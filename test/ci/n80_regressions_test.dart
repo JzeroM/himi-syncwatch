@@ -17,11 +17,11 @@ void main() {
           'android/app/src/main/kotlin/com/himi/syncwatch/nativeplayer/NativePlayerScreenView.kt')
       .readAsStringSync();
 
-  test('详情页返回：播放中连弹两层（无 hasMedia 时序依赖）', () {
-    expect(detail, contains('navigator.pop()'),
-        reason: '播放中先弹掉隐身的 player');
+  test('详情页返回：播放中 popUntil 一次回首页', () {
+    expect(detail, contains('popUntil((r) => r.isFirst)'),
+        reason: '播放中一次弹掉隐身 player + detail 回首页');
     expect(detail, contains('!widget.roomMode && qt != null && qt.isAlive'),
-        reason: '仅单人 Qt 播放中连弹两层');
+        reason: '仅单人 Qt 播放中回首页');
   });
 
   test('置灰立即生效：不再依赖 hasMedia', () {

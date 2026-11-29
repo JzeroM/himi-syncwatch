@@ -467,16 +467,30 @@ int main(int argc, char* argv[]) {
                      [host, overlay, syncOverlayGeometry, &lastOverlayDiag]() {
         if (host == nullptr || overlay == nullptr) return;
         // QQuickWindow（QWindow）没有 isMinimized()，用 visibility 判定。
-        // 698 N77：控件层显隐必须**同时**看可见性与激活态——
-        // overlay 是逐像素透明的 Qt::Tool 窗口但吃鼠标；宿主失活时若仍
-        // 显示，会盖在 Flutter 主窗上吞点击/触发系统 beep。这里在「双窗
-        // 都失活」时隐藏（失活时控件本来也不显示），任一激活时恢复。
+        // 698 N81：激活态改用系统真值 GetForegroundWindow()（不依赖 Qt
+        // isActive 跨进程回落是否可靠）。Flutter 主窗前台时把 Qt 视频窗 +
+        // 控件层压到底（HWND_BOTTOM），确保「选哪个窗口鼠标就到哪个窗口」
+        // ——主窗可点、无 beep；点视频窗（任务栏）再抬回来。
+        const HWND hostHwnd = reinterpret_cast<HWND>(host->winId());
+        const HWND overlayHwnd = reinterpret_cast<HWND>(overlay->winId());
+        const HWND fg = ::GetForegroundWindow();
+        const bool qtForeground = (fg == hostHwnd) || (fg == overlayHwnd);
         const bool hostVisible = host->isVisible()
                 && host->visibility() != QWindow::Minimized;
-        const bool active = host->isActive() || overlay->isActive();
-        const bool show = hostVisible && active;
+        const bool show = hostVisible && qtForeground;
         if (overlay->isVisible() != show) {
             overlay->setVisible(show);
+        }
+        if (!qtForeground) {
+            // Flutter 主窗前台：把 Qt 窗组压到底，绝不盖住主窗。
+            if (hostHwnd != nullptr) {
+                ::SetWindowPos(hostHwnd, HWND_BOTTOM, 0, 0, 0, 0,
+                               SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+            if (overlayHwnd != nullptr) {
+                ::SetWindowPos(overlayHwnd, HWND_BOTTOM, 0, 0, 0, 0,
+                               SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
         }
         // 698 N78：点击穿透兜底——失活时给透明控件层加 WS_EX_TRANSPARENT，
         // 让点击**物理上**穿过透明层落到下层 Flutter 主窗（恢复「选哪个
@@ -497,8 +511,7 @@ int main(int argc, char* argv[]) {
             lastOverlayDiag = now;
             qInfo().noquote() << "[overlay-diag] show=" << show
                               << "hostVisible=" << hostVisible
-                              << "hostActive=" << host->isActive()
-                              << "overlayActive=" << overlay->isActive()
+                              << "qtForeground=" << qtForeground
                               << "overlayVisible=" << overlay->isVisible()
                               << "exStyle=" << Qt::hex
                               << ::GetWindowLongPtrW(oh, GWL_EXSTYLE)

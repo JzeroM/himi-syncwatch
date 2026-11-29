@@ -795,10 +795,8 @@ void main() {
       expect(mpvCpp, contains('void MpvWindow::setRoomChrome(bool room)'));
     });
 
-    test('K2 687：返回按钮恢复但仅单人显示', () {
-      // 679 曾整体移除；687 恢复（仅单人）。
-      expect(topBar, contains('Icons.arrowBack'));
-      expect(topBar, contains('visible: !playerState.isRoom'));
+    test('K2 698 N81：返回按钮已移除', () {
+      expect(topBar, isNot(contains('Icons.arrowBack')));
     });
 
     test('K3 顶栏拖拽区走 startSystemMove', () {

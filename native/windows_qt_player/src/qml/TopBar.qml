@@ -89,18 +89,7 @@ Rectangle {
         anchors.rightMargin: Theme.barPadH
         spacing: 8
 
-        // 687：左上角返回按钮（**仅单人模式**）。
-        //
-        // 房间模式不显示——退出统一走右侧 Flutter 面板窗的关闭确认。
-        // 点击发 `requestExit`，由 Dart 侧走 `_safePopPlayerPage()` +
-        // `closeQtPlayer()`（与原生 X 关闭同一条链路）。
-        ControlButton {
-            visible: !playerState.isRoom
-            icon: Icons.arrowBack
-            iconSize: Theme.topIconSize
-            tooltip: "返回"
-            onClicked: pipeServer.sendCommand({"type": "requestExit"})
-        }
+        // 698 N81：左上角「返回」控件已移除（用户不需要；退出走窗口原生 X）。
 
         // 标题（保底 56 宽，超出省略）
         Text {

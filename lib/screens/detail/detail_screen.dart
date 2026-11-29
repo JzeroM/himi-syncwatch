@@ -2020,15 +2020,13 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
               child: IconButton(
                 icon: Icon(Icons.arrow_back, color: HimiText.primary(context)),
                 onPressed: () {
-                  // 698 N80：单人 Qt 双窗口播放中，播放器路由「隐身存活」
+                  // 698 N81：单人 Qt 双窗口播放中，播放器路由「隐身存活」
                   // 压在详情之上——直接 pop 会先弹掉隐身的 player（无可见
-                  // 变化，「返回」看似失效）。此时连弹两层（player + detail）
-                  // 回到上一级（首页/分类），视频继续在 Qt 窗播放。
+                  // 变化）。这里 popUntil 一次回首页（弹掉 player + detail），
+                  // 视频继续在 Qt 窗播放；不播放仍普通 pop。
                   final qt = MpvSessionPlatform.activeQtAdapter;
                   if (!widget.roomMode && qt != null && qt.isAlive) {
-                    final navigator = Navigator.of(context);
-                    navigator.pop(); // 弹掉隐身的 player
-                    navigator.pop(); // 弹掉 detail，回上一级
+                    Navigator.of(context).popUntil((r) => r.isFirst);
                   } else {
                     Navigator.of(context).pop();
                   }

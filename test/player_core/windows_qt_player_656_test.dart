@@ -199,21 +199,15 @@ void main() {
       //   解码图标是 memory（原 highQuality 是「HD」错字形）；
       //   新增 tune（显示调节）；倍速/全屏**不在顶栏**（桌面倍速在底栏、
       //   全屏只在底栏，用户明确）。
-      // 687：**返回按钮恢复**（仅单人模式）——679 曾按用户要求移除，
-      // 但真机反馈单人播放也需要它退出播放。房间模式仍不显示（退出统一
-      // 走右侧 Flutter 面板窗的关闭确认）。
+      // 698 N81：左上角「返回」按钮已移除（用户不需要，退出走详情页返回/原生 X）。
       for (final icon in [
         'Icons.memory',
         'Icons.tune',
-        'Icons.arrowBack',
       ]) {
         expect(topBar, contains(icon), reason: '顶栏缺 $icon');
       }
-      // 返回按钮必须受房间态门控
-      final backIdx = topBar.indexOf('Icons.arrowBack');
-      expect(topBar.substring(backIdx - 200, backIdx),
-          contains('visible: !playerState.isRoom'),
-          reason: '返回按钮仅单人显示');
+      expect(topBar, isNot(contains('Icons.arrowBack')),
+          reason: 'N81 已移除返回按钮');
       expect(topBar, contains('playerState.title'));
       expect(topBar, contains('playerState.networkSpeedText'));
       // 667：内核胶囊已删（Qt 恒 MPV，用户要求去引擎控件）

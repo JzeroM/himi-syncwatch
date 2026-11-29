@@ -23,15 +23,17 @@ void main() {
     return src.substring(start, (start + 3400).clamp(0, src.length));
   }
 
-  test('Qt 控件层显隐 + 点击穿透（失活隐藏且 WS_EX_TRANSPARENT）', () {
-    expect(cpp, contains('hostVisible && active'),
-        reason: '显示条件必须同时看宿主可见 + 任一激活');
-    expect(cpp, contains('host->isActive() || overlay->isActive()'),
-        reason: '双窗任一激活才显示（只看宿主失活会把点控件的瞬间误藏）');
+  test('Qt 控件层显隐 + 点击穿透 + Flutter 前台压底', () {
+    expect(cpp, contains('hostVisible && qtForeground'),
+        reason: '显示条件 = 宿主可见 + GetForegroundWindow 判定前台');
+    expect(cpp, contains('GetForegroundWindow()'),
+        reason: '激活态用系统真值，不依赖 Qt isActive 跨进程回落');
     expect(cpp, contains('overlay->setVisible(show)'),
         reason: '用统一的 show 裁决显隐，杜绝透明层在宿主失活时仍显示');
     expect(cpp, contains('WS_EX_TRANSPARENT'),
-        reason: 'N78：失活时点击穿透，透明层物理上挡不住鼠标（恢复选哪个窗口鼠标就到哪个窗口）');
+        reason: '失活时点击穿透，透明层物理上挡不住鼠标');
+    expect(cpp, contains('HWND_BOTTOM'),
+        reason: 'Flutter 前台时把 Qt 窗组压到底，确保主窗可点');
   });
 
   test('单人退出/会话顶替路径用 focus() 抬主窗（不自动抬）', () {

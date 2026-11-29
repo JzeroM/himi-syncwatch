@@ -144,23 +144,10 @@ void main() {
   // B. 左上角返回按钮（仅单人）
   // ═══════════════════════════════════════════════════════════════
 
-  group('B 左上角返回按钮', () {
-    test('B1 按钮存在且仅单人显示', () {
-      expect(topBar, contains('icon: Icons.arrowBack'));
-      expect(topBar, contains('visible: !playerState.isRoom'));
-      expect(topBar, contains('tooltip: "返回"'));
-    });
-
-    test('B2 点击发 requestExit（与原生 X 同一链路）', () {
-      expect(topBar, contains('"type": "requestExit"'));
-    });
-
-    test('B3 返回按钮在标题之前（左上角）', () {
-      final backIdx = topBar.indexOf('Icons.arrowBack');
-      final titleIdx = topBar.indexOf('text: playerState.title');
-      expect(backIdx, greaterThan(0));
-      expect(titleIdx, greaterThan(backIdx),
-          reason: '返回按钮必须在标题左侧');
+  group('B 左上角返回按钮（698 N81 已移除）', () {
+    test('B1 按钮已移除（返回改走详情页返回 / 原生 X）', () {
+      expect(topBar, isNot(contains('Icons.arrowBack')));
+      expect(topBar, isNot(contains('"type": "requestExit"')));
     });
   });
 
