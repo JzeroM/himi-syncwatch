@@ -464,7 +464,8 @@ int main(int argc, char* argv[]) {
     auto* syncTimer = new QTimer(&app);
     ULONGLONG lastOverlayDiag = 0;  // 诊断日志节流（每 2s 一条）
     QObject::connect(syncTimer, &QTimer::timeout, &app,
-                     [host, overlay, syncOverlayGeometry, &lastOverlayDiag]() {
+                     [host, overlay, syncOverlayGeometry, &lastOverlayDiag,
+                      &mpv]() {
         if (host == nullptr || overlay == nullptr) return;
         // QQuickWindow（QWindow）没有 isMinimized()，用 visibility 判定。
         // 698 N81：激活态改用系统真值 GetForegroundWindow()（不依赖 Qt
@@ -481,7 +482,10 @@ int main(int argc, char* argv[]) {
         if (overlay->isVisible() != show) {
             overlay->setVisible(show);
         }
-        if (!qtForeground) {
+        // 698：**房间模式不压底**——房间两窗要「同一层、始终相邻」，点
+        // 面板窗时把 Qt 视频窗压到 z-order 最底会拆散两窗（真机回归）。
+        // 房间的「一起抬升」由 raisedToFront / raiseTogether 联动处理。
+        if (!qtForeground && !mpv.isRoomLinkageMode()) {
             // Flutter 主窗前台：把 Qt 窗组压到底，绝不盖住主窗。
             if (hostHwnd != nullptr) {
                 ::SetWindowPos(hostHwnd, HWND_BOTTOM, 0, 0, 0, 0,

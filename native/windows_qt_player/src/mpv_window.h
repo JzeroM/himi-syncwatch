@@ -166,6 +166,12 @@ public:
     /// 改为「同层但不置顶」，此接口不再改变窗口层级。
     Q_INVOKABLE void setTopmost(bool topmost);
 
+    /// 698：当前是否处于房间「并排联动」模式（`setTopmost(true)` 置位）。
+    ///
+    /// 单人模式恒 false；房间并排开启后为 true。main.cpp 的 50ms 前台
+    /// 压底（HWND_BOTTOM）据此跳过房间模式，保留「两窗同层」。
+    bool isRoomLinkageMode() const { return topmost_; }
+
     /// 678：临时显示/隐藏宿主窗（房间弹窗期间让位给 Flutter 主窗）。
     ///
     /// 【为什么不用最小化】最小化后 mpv 会停渲染，恢复时要重新起播

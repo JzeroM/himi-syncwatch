@@ -324,6 +324,16 @@ void main() {
       expect(fg, contains('HWND_TOP'));
       expect(fg, isNot(contains('HWND_TOPMOST')));
     });
+
+    test('D11 前台压底带房间门禁（房间不压底，保留两窗同层）', () {
+      // 698 真机回归：N81 的 50ms 定时器在 Flutter 前台时无条件把 Qt
+      // 窗压到 HWND_BOTTOM，单人模式对，但房间模式拆散了两窗（不再同层）。
+      // 房间模式（并排联动）必须跳过压底。
+      expect(mpvH, contains('bool isRoomLinkageMode() const'),
+          reason: 'MpvWindow 暴露房间并排联动开关');
+      expect(codeOnly(mainCpp), contains('!mpv.isRoomLinkageMode()'),
+          reason: 'HWND_BOTTOM 压底前判断房间模式，房间不压底');
+    });
   });
 
   // ═══════════════════════════════════════════════════════════════
