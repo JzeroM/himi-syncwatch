@@ -60,13 +60,13 @@ class ExperimentalSettingsScreen extends ConsumerWidget {
             // 697：从「通用」迁入——诊断相关操作集中在本页。
             settingsTvWrapRow(
               tvMode: settings.tvMode,
-              onTap: () => LogService().shareLogs(),
+              onTap: () => LogService().shareLogs(context: context),
               child: ListTile(
                 key: const ValueKey('exportLogsTile'),
                 leading: const Icon(Icons.bug_report),
                 title: const Text('导出运行日志'),
                 subtitle: const Text('保存最近 1000 条日志并分享'),
-                onTap: () => LogService().shareLogs(),
+                onTap: () => LogService().shareLogs(context: context),
               ),
             ),
           ],

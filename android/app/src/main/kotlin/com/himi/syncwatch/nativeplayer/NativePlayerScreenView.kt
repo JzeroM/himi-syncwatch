@@ -1216,7 +1216,9 @@ class NativePlayerScreenView(
     private fun updateMediaBadges() {
         mediaBadgeRow.removeAllViews()
         val badges = parseMediaBadges(lastState.mediaInfoJson)
-        if (lastState.isRoom || badges.isEmpty()) {
+        // 698 N79：锁定态徽章行随其他控件一起隐藏（否则锁定后仍残留、
+        // 且不自动隐藏）。
+        if (lastState.isRoom || badges.isEmpty() || lastState.locked) {
             mediaBadgeRow.visibility = View.GONE
             return
         }
@@ -5124,6 +5126,8 @@ class NativePlayerScreenView(
             seekRow.visibility = GONE
             logoImage.visibility = GONE
             logoSpacer.visibility = GONE
+            // 698 N79：锁定态徽章行也要隐藏（其余控件都在此 GONE，漏了它）。
+            mediaBadgeRow.visibility = GONE
             // 调试面板的显隐由 DebugPanelView.apply 统一判（含 locked），
             // 这里不再单独设 GONE——否则下次状态推送会把它重新显示出来。
             transportGroup.visibility = GONE

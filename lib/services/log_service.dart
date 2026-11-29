@@ -1,7 +1,11 @@
 import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+
+import 'package:himi_syncwatch/widgets/app_toast.dart';
 
 class LogService {
   static final LogService _instance = LogService._();
@@ -196,12 +200,62 @@ class LogService {
     return file.writeAsString(content);
   }
 
-  Future<void> shareLogs() async {
-    final file = await exportToFile();
+  /// 导出运行日志（设置 → 实验性 → 诊断）。
+  ///
+  /// - 桌面（Windows/macOS/Linux）：`share_plus` 的系统分享面板没有
+  ///   「存到磁盘」选项，用户拿不到文件 → 改用 `FilePicker` 另存为；
+  /// - Android/iOS：保持系统分享面板；
+  /// - 鸿蒙：暂无（分享面板未接，先不导出）。
+  ///
+  /// Windows 导出内容额外并入 Qt 播放器日志（含 [overlay-diag] 诊断）。
+  Future<void> shareLogs({BuildContext? context}) async {
+    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
+      final content = await _collectWithQtLog();
+      final ts = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
+      final path = await FilePicker.platform.saveFile(
+        dialogTitle: '导出运行日志',
+        fileName: 'himi_logs_$ts.log',
+        type: FileType.custom,
+        allowedExtensions: ['log'],
+      );
+      if (path == null) return; // 用户取消
+      try {
+        await File(path).writeAsString(content);
+        if (context != null && context.mounted) {
+          showAppToast(context, '日志已保存：$path');
+        }
+      } catch (e) {
+        if (context != null && context.mounted) {
+          showAppToast(context, '导出失败：$e');
+        }
+      }
+      return;
+    }
     if (Platform.operatingSystem == 'ohos') return;
+    final file = await exportToFile();
     await SharePlus.instance.share(
       ShareParams(files: [XFile(file.path)], text: 'HIMI 运行日志'),
     );
+  }
+
+  /// 桌面导出内容：Flutter 运行日志 +（Windows）Qt 播放器日志。
+  ///
+  /// Qt 播放器日志在 `<exe目录>/himi_qt_player/himi_qt_player.log`，
+  /// 里面的 `[overlay-diag] show/hostActive/fgqt/exStyle` 用于定位
+  /// 「单人模式主窗点不动」这类双窗口问题。
+  Future<String> _collectWithQtLog() async {
+    final sb = StringBuffer(await collectFullLog());
+    if (Platform.isWindows) {
+      final qtLog = File(
+          '${File(Platform.resolvedExecutable).parent.path}/himi_qt_player/himi_qt_player.log');
+      try {
+        if (await qtLog.exists()) {
+          sb.write('\n\n===== himi_qt_player.log =====\n');
+          sb.write(await qtLog.readAsString());
+        }
+      } catch (_) {}
+    }
+    return sb.toString();
   }
 
   void clear() => _logs.clear();
