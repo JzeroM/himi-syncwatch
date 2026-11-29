@@ -77,9 +77,6 @@ class PlayerState : public QObject {
     // ── 剧集 Logo（660，照 Flutter）──
     Q_PROPERTY(QString logoUrl READ logoUrl NOTIFY changed)
 
-    // ── 亮度（660，照 Flutter 播放页亮度滑杆）──
-    Q_PROPERTY(double brightness READ brightness NOTIFY changed)
-
     // ── 多版本（662，照 Flutter 底栏「多版本」按钮）──
     Q_PROPERTY(QVariantList versions READ versionsVariant NOTIFY versionsChanged)
     Q_PROPERTY(int versionCount READ versionCount NOTIFY versionsChanged)
@@ -270,8 +267,6 @@ public:
     QString clockFormat() const { return clockFormat_; }
 
     QString logoUrl() const { return logoUrl_; }
-
-    double brightness() const { return brightness_; }
 
     /// 多版本（`versions` 数组的轻量投影，MediaSource 名）。
     struct Version {
@@ -489,8 +484,6 @@ private:
     QString clockFormat_;
 
     QString logoUrl_;
-
-    double brightness_ = 0.5;
 
     double subtitleScale_ = 1.0;
     int subtitleMarginY_ = 22;

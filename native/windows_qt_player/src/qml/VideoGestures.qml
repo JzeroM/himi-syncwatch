@@ -34,7 +34,7 @@ Item {
     property var showSegmentMenu: null
     /// 672：滚轮转交（悬浮层注入：(delta) 调选中滑杆）；null = 忽略。
     property var wheelHandler: null
-    /// 675 D：点视频区（tap 判定落定时）回调——取消音量/亮度选中态。
+    /// 675 D：点视频区（tap 判定落定时）回调——取消音量选中态。
     property var onTap: null
 
     function doShowControls() {

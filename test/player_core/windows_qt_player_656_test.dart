@@ -644,16 +644,13 @@ void main() {
       expect(bottomBar, contains('PlayerSlider'));
       expect(bottomBar, contains('skipPrevious'));
       expect(bottomBar, contains('skipNext'));
-      expect(bottomBar, contains('Icons.brightness'));
+      // 698：亮度控件已移除（亮度默认跟随屏幕），不再有亮度图标
+      expect(bottomBar, isNot(contains('Icons.brightness')));
     });
 
     test('音量滑杆 96 宽 + 数值 28（Flutter 规格）', () {
       expect(themeQml, contains('fpSliderWidth: 96'));
       expect(themeQml, contains('fpVolumeValueWidth: 28'));
-    });
-
-    test('亮度滑杆用黄色 #FFD54F（Flutter 规格）', () {
-      expect(themeQml, contains('fpBrightnessIcon: "#FFD54F"'));
     });
 
     test('进度条 track 4 / thumb 6（Flutter 规格）', () {
@@ -676,10 +673,11 @@ void main() {
       expect(mainQmlSrc, contains('EpisodeLogo'));
     });
 
-    test('PlayerState 有 brightness 与 logoUrl', () {
-      expect(stateH, contains('Q_PROPERTY(double brightness'));
+    test('PlayerState 有 logoUrl（亮度已移除）', () {
       expect(stateH, contains('Q_PROPERTY(QString logoUrl'));
-      expect(stateCpp, contains('"brightness"'));
+      // 698：亮度控件移除，PlayerState 不再有 brightness 字段
+      expect(stateH, isNot(contains('brightness')));
+      expect(stateCpp, isNot(contains('"brightness"')));
     });
 
     test('图标码点全为 FontAwesome（BMP 内，无 5 位码点问题）', () {
@@ -705,6 +703,8 @@ void main() {
     });
 
     test('NativePlayerState 有 brightness 字段', () {
+      // 698：仅移除 **Qt 播放器** 的亮度控件；NativePlayerState 的
+      // brightness 字段仍保留（安卓/鸿蒙原生 UI 继续使用）。
       final ns = File(
         'lib/services/player/native/native_player_state.dart',
       ).readAsStringSync();
@@ -712,14 +712,18 @@ void main() {
       expect(ns, contains("'brightness': brightness"));
     });
 
-    test('Qt 亮度回调链路连通', () {
+    test('Qt 亮度回调链路已移除（亮度默认跟随屏幕）', () {
       final adapterSrc =
           File('lib/services/player/qt_player_adapter.dart').readAsStringSync();
+      final sessionSrc =
+          File('lib/services/player/qt_player_session.dart').readAsStringSync();
       final screenSrc =
           File('lib/screens/player/player_screen.dart').readAsStringSync();
-      expect(adapterSrc, contains('onBrightnessChanged'));
-      expect(adapterSrc, contains("'setBrightness'"));
-      expect(screenSrc, contains('adapter.onBrightnessChanged'));
+      expect(adapterSrc, isNot(contains('onBrightnessChanged')));
+      expect(adapterSrc, isNot(contains("'setBrightness'")));
+      expect(sessionSrc, isNot(contains('applyBrightness')));
+      expect(screenSrc, isNot(contains('adapter.onBrightnessChanged')));
+      expect(screenSrc, isNot(contains("template['brightness']")));
     });
   });
 
@@ -1622,10 +1626,11 @@ void main() {
       expect(overlay4, isNot(contains('root.hideTimer')));
     });
 
-    test('B1 音量/亮度玻璃胶囊 + 数值无 %', () {
+    test('B1 音量玻璃胶囊 + 数值无 %（亮度已移除）', () {
       expect(bottom4, contains('radius: 16'));
       expect(bottom4, contains('Math.round(playerState.volume * 100)'));
-      expect(bottom4, contains('Math.round(playerState.brightness * 100)'));
+      // 698：亮度胶囊已移除，仅音量保留
+      expect(bottom4, isNot(contains('playerState.brightness')));
       expect(bottom4, isNot(contains('valueSuffix: "%"')));
       expect(adjust4, isNot(contains('valueSuffix: "%"')));
     });
@@ -1656,7 +1661,8 @@ void main() {
       expect(state5, contains('Q_INVOKABLE void patchValue'));
       expect(stateCpp5, contains('void PlayerState::patchValue'));
       expect(overlay5, contains('root.patchState("volume"'));
-      expect(overlay5, contains('root.patchState("brightness"'));
+      // 698：亮度已移除，不再镜像 brightness
+      expect(overlay5, isNot(contains('patchState("brightness"')));
       expect(overlay5, contains('root.patchState("positionMs"'));
     });
 

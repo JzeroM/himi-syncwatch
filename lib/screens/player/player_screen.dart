@@ -3783,7 +3783,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final template = mpv is MpvPlayerAdapter
         ? mpv.buildNativePlayerState().toJson()
         : <String, Object?>{};
-    template['brightness'] = _brightnessNotifier.value;
     final session = QtPlayerSession.attach(
       adapter: adapter,
       template: template,
@@ -3808,20 +3807,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _currentEpisodeIndex = index;
       if (_danmakuOn) unawaited(_loadDanmaku());
       _syncNativePanelData();
-    };
-    session.applyBrightness = (v) async {
-      try {
-        await ScreenBrightness().setApplicationScreenBrightness(v);
-      } catch (e) {
-        LogService().log('QtPlayer', '会话亮度设置失败: $e');
-      }
-    };
-    // Qt 亮度滑杆 → 写系统亮度（会话阶段不依赖本页面存活）
-    adapter.onBrightnessChanged = (v) {
-      unawaited(session.applyBrightness?.call(v) ?? Future<void>.value());
-      if (!mounted || _disposed) return;
-      _brightness = v;
-      _brightnessNotifier.value = v;
     };
     // 【671 B3】不再立即 pop——播放页**隐身存活**（build 门禁
     // SizedBox.shrink + 路由 opaque:false，详情页照常透出，视觉与
@@ -3857,16 +3842,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 677：观众权限注入（适配器侧最后一道防线）
     adapter.canControlPlayback = _canControlPlayback;
     adapter.onTransportIntent = _handleQtTransportIntent;
-    // 亮度是本地 UI（两端都允许观众调）——房间分支没有 session，
-    // 这里直接写本页状态。
-    adapter.onBrightnessChanged = (v) {
-      if (!mounted || _disposed) return;
-      _brightness = v;
-      _brightnessNotifier.value = v;
-      unawaited(
-        ScreenBrightness().setApplicationScreenBrightness(v).catchError((_) {}),
-      );
-    };
     adapter.onSplitLayout = (layout) {
       unawaited(_applyRoomSplitLayout(layout));
     };
@@ -4586,8 +4561,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     //
     // Qt 侧消费的是同一份 `NativePlayerState`（87 字段），与安卓/鸿蒙
     // 原生 UI 一致。这里额外附带 `playUrl`，Qt 据此决定是否需要 loadfile。
-    // 660：补充 `brightness`（在 _brightnessNotifier，不在 adapter）和
-    // `logoUrl`（已在 NativePlayerState，但需确认传入）。
     final qt = MpvSessionPlatform.activeQtAdapter;
     if (qt != null && !qt.isDisposed) {
       // 【窗口 697 回归：Windows 弹幕一直是 0 个】
@@ -4600,7 +4573,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       stateJson['durationMs'] = qt.duration;
       stateJson['paused'] = qt.state != AdapterPlaybackState.playing;
       stateJson['speed'] = qt.playbackRate;
-      stateJson['brightness'] = _brightnessNotifier.value;
       // 681：Qt 接管时 `_player` 是**空闲引擎**（`_prepared` 恒 false），
       // 直接用会让 Qt 的占位层「请从资源面板选择要播放的内容」永远显示
       // ——即使 mpv 正在播。改用 Qt 的真实播放态判断。

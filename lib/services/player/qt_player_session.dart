@@ -43,9 +43,6 @@ class QtPlayerSession {
   /// 切版本解析（同上）。
   Future<QtMediaTarget?> Function(int versionIndex)? resolveVersion;
 
-  /// 亮度应用（写系统亮度）。
-  Future<void> Function(double brightness)? applyBrightness;
-
   /// 671：切集后的轻量页面驱动（弹幕重拉 + 状态推送）——弹幕数据
   /// 不能随会话接管断供（Qt 弹幕不显示的根因）。
   Future<void> Function(int episodeIndex)? onEpisodeSwitched;

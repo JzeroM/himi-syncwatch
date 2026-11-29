@@ -72,7 +72,7 @@ ApplicationWindow {
     // 播放器又变成开（QML 初值没跟设置同步）。
     property bool danmakuOn: playerState.danmakuEnabled
 
-    // 672：滑杆选中态（"" / "volume" / "brightness"）——选中后窗口任意
+    // 672：滑杆选中态（"" / "volume"）——选中后窗口任意
     // 位置滚轮调节该滑杆；悬停胶囊滚轮直接调该胶囊（BottomBar 内）。
     property string selectedSlider: ""
 
@@ -82,10 +82,6 @@ ApplicationWindow {
             root.patchState("volume", v)
             mpvWindow.setVolume(v)
             pipeServer.sendCommand({"type": "setVolume", "volume": v})
-        } else if (which === "brightness") {
-            var b = Math.max(0, Math.min(1, playerState.brightness + dir * 0.05))
-            root.patchState("brightness", b)
-            pipeServer.sendCommand({"type": "setBrightness", "brightness": b})
         }
     }
 
@@ -148,7 +144,7 @@ ApplicationWindow {
         danmakuPanelOpen = false
         mediaInfoOpen = false
         segmentMenu.visible = false
-        // 675 D：点别处（含开面板）取消音量/亮度选中态
+        // 675 D：点别处（含开面板）取消音量选中态
         selectedSlider = ""
     }
 
@@ -361,12 +357,6 @@ ApplicationWindow {
             mpvWindow.setVolume(v)
             pipeServer.sendCommand({"type": "setVolume", "volume": v})
             root.patchState("volume", v)
-        }
-        onBrightnessChanged: (v) => {
-            pipeServer.sendCommand({
-                "type": "setBrightness", "brightness": v
-            })
-            root.patchState("brightness", v)
         }
         onSeekFinished: (ratio) => {
             var ms = Math.round(ratio * playerState.durationMs)

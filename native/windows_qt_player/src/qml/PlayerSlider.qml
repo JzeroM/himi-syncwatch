@@ -83,7 +83,7 @@ Item {
     // isPressed 由 true→false 的瞬间，`Binding`（when: !isPressed）会
     // **立刻把 slider.value 写回 root.value（外部旧值）**，Connections
     // 随后读到旧值再 finished() → seek 回旧位置（真机：进度条拖不动/
-    // 点击跳不过去，音量亮度因为有 onMoved 实时回写所以正常）。
+    // 点击跳不过去，音量因为有 onMoved 实时回写所以正常）。
     // 现在改为松手时**先显式 finished(拖动值)**，再解除绑定保护。
 
     // 【675 B / 676】统一按压-拖动（Flutter Slider 语义）：按下即跳到

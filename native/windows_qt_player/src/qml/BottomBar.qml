@@ -45,7 +45,6 @@ Rectangle {
     // 695：视频详细信息（仅非房间；底栏最右按钮）
     signal mediaInfoClicked()
     signal volumeChanged(real v)
-    signal brightnessChanged(real v)
     // 672：滑杆选中态（点击胶囊选中；选中后窗口滚轮调节该滑杆）
     property string selectedSlider: ""
     signal sliderSelected(string which)
@@ -290,66 +289,6 @@ Rectangle {
                         Text {
                             anchors.centerIn: parent
                             text: Math.round(playerState.volume * 100)
-                            color: theme.textColor
-                            font.pixelSize: Theme.captionSize
-                        }
-                    }
-                }
-            }
-
-            // 【671 B1】亮度玻璃胶囊（同音量；数值不带 %）
-            Rectangle {
-                id: briCapsule
-                Layout.preferredHeight: 32
-                Layout.preferredWidth: 210
-                radius: 16
-                color: Qt.rgba(1, 1, 1, 0.10)
-                border.width: root.selectedSlider === "brightness" ? 2 : 0
-                border.color: theme.focusColor
-
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.sliderSelected("brightness")
-                    onWheel: (wheel) => {
-                        root.wheelAdjust("brightness", wheel.angleDelta.y > 0 ? 1 : -1)
-                        wheel.accepted = true
-                    }
-                }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 6
-                    spacing: 6
-
-                    Text {
-                        text: Icons.brightness
-                        font.family: iconFont.name
-                        font.pixelSize: Theme.fpSliderIconSize
-                        color: Theme.fpBrightnessIcon
-                    }
-                    PlayerSlider {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 30
-                        text: ""
-                        labelWidth: 0
-                        showValue: false
-                        fillColor: Theme.fpBrightnessIcon
-                        minimumValue: 0
-                        maximumValue: 100
-                        value: playerState.brightness * 100
-                        onMoved: (v) => root.brightnessChanged(v / 100)
-                    }
-                    Rectangle {
-                        Layout.preferredWidth: 34
-                        Layout.preferredHeight: 22
-                        radius: 6
-                        color: Qt.rgba(1, 1, 1, 0.10)
-                        Text {
-                            anchors.centerIn: parent
-                            text: Math.round(playerState.brightness * 100)
                             color: theme.textColor
                             font.pixelSize: Theme.captionSize
                         }
