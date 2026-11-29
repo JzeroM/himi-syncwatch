@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/providers/palette_provider.dart';
-import 'package:himi_syncwatch/services/log_service.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/models/emby_playback_settings.dart';
 import 'package:himi_syncwatch/models/hero_rating.dart';
@@ -2021,25 +2020,27 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
               child: IconButton(
                 icon: Icon(Icons.arrow_back, color: HimiText.primary(context)),
                 onPressed: () {
-                  // 698 N84：单人 Qt 双窗口播放中，播放器路由「隐身存活」
-                  // 压在详情之上——go(/) 直接替换整个路由栈回首页。此处加
-                  // 诊断日志，钉死「点击是否进入 / 走哪个分支 / go 是否异常」。
+                  // 698 N85：单人 Qt 双窗口播放中，播放器路由「隐身存活」
+                  // 压在详情之上。连弹两层（player + detail）回上一级
+                  // （首页/收藏/分类），视频继续在 Qt 窗播放；不播放仍普通 pop。
+                  //
+                  // 根因已修：此前所有导航改法（pop 两次 / popUntil /
+                  // context.pop / go('/')）都无效，是播放页的 ModalBarrier
+                  // （HitTestBehavior.opaque）吞掉了点击——详情页「可见却点
+                  // 不到」，onPressed 根本不触发。NoBarrierPage 移除 barrier
+                  // 后，这里才能被真正点到。
                   final qt = MpvSessionPlatform.activeQtAdapter;
                   final router = GoRouter.of(context);
-                  LogService().log(
-                      'Detail',
-                      '返回点击 room=${widget.roomMode} qt=${qt != null} '
-                      'alive=${qt?.isAlive} path=${router.state.uri.path}');
-                  if (!widget.roomMode && qt != null && qt.isAlive) {
-                    try {
-                      router.go('/');
-                      LogService().log('Detail', '返回 go(/) 已执行');
-                    } catch (e) {
-                      LogService().log('Detail', '返回 go(/) 异常: $e');
-                    }
+                  final topIsPlayer =
+                      router.state.uri.path.startsWith('/player/');
+                  if (!widget.roomMode &&
+                      qt != null &&
+                      qt.isAlive &&
+                      topIsPlayer) {
+                    router.pop(); // 弹掉隐身的 player → 详情
+                    router.pop(); // 弹掉详情 → 上一级
                   } else {
                     Navigator.of(context).pop();
-                    LogService().log('Detail', '返回普通 pop');
                   }
                 },
               ),

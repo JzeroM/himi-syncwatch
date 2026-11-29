@@ -17,12 +17,15 @@ void main() {
           'android/app/src/main/kotlin/com/himi/syncwatch/nativeplayer/NativePlayerScreenView.kt')
       .readAsStringSync();
 
-  test('详情页返回：播放中 go(/) 直接回首页（替换整个栈）', () {
-    expect(detail, contains("router.go(\'/\')"),
-        reason: '用 go(/) 替换整个导航栈，一次到位');
+  test('详情页返回：播放中连弹两层（player+detail）回上一级', () {
+    expect(detail, contains('router.pop(); // 弹掉隐身的 player'),
+        reason: '第一层弹掉隐身的 player');
+    expect(detail, contains('router.pop(); // 弹掉详情'),
+        reason: '第二层弹掉详情回上一级');
+    expect(detail, contains('topIsPlayer'),
+        reason: '仅当 player 路由在顶时连弹两层（防 ESC 已弹掉后过弹）');
     expect(detail, contains('!widget.roomMode'), reason: '仅非房间模式');
-    expect(detail, contains('qt.isAlive'), reason: 'Qt 播放器存活才走 go(/)');
-    expect(detail, contains('返回点击'), reason: '诊断日志（定位返回失效）');
+    expect(detail, contains('qt.isAlive'), reason: 'Qt 播放器存活才连弹两层');
   });
 
   test('置灰立即生效：不再依赖 hasMedia', () {
@@ -53,5 +56,18 @@ void main() {
         reason: 'scheduleAutoHide 不再对锁定态 early-return');
     expect(native, contains('leadingGroup.visibility = if (!tv) VISIBLE else GONE'),
         reason: '锁控件仅手机模式（TV 下 GONE）');
+  });
+
+  test('播放页用 NoBarrierPage（移除 ModalBarrier，详情页可点）', () {
+    final router =
+        File('lib/core/router.dart').readAsStringSync();
+    final nbp =
+        File('lib/core/no_barrier_page.dart').readAsStringSync();
+    expect(router, contains('NoBarrierPage<void>'),
+        reason: '播放页路由改用 NoBarrierPage');
+    expect(router, contains('final singleQt = defaultTargetPlatform == TargetPlatform.windows'),
+        reason: '仅在 Windows 单人 Qt 下移除 barrier（房间/常规模式仍走 CustomTransitionPage）');
+    expect(nbp, contains('Widget buildModalBarrier() => const SizedBox.shrink();'),
+        reason: '覆写 buildModalBarrier 返回零尺寸，不吞点击/不触发 beep');
   });
 }

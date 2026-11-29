@@ -153,8 +153,13 @@ void main() {
       final src = read('lib/core/router.dart');
       final start = src.indexOf("path: '/player/:id'");
       expect(start, greaterThan(-1));
-      final body = src.substring(start, start + 900);
+      // 播放页路由块较长（含 singleQt 分支与注释），取到下一个顶层路由。
+      final nextRoute = src.indexOf('GoRoute(', start + 1);
+      final body = src.substring(
+          start, nextRoute > start ? nextRoute : start + 2500);
       expect(body, contains('opaque: false'));
+      // 698 N85：单人 Qt 用 NoBarrierPage 移除 ModalBarrier（详情页可见且可点）
+      expect(body, contains('NoBarrierPage<void>'));
     });
   });
 }

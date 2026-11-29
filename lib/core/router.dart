@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:himi_syncwatch/core/no_barrier_page.dart';
+import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
 import 'package:himi_syncwatch/screens/home/home_screen.dart';
 import 'package:himi_syncwatch/screens/detail/detail_screen.dart';
 import 'package:himi_syncwatch/screens/player/player_screen.dart';
@@ -241,28 +244,53 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           // PlayerScreen 使用透明 Scaffold + Windows 原生视频子窗口。
           // MaterialPage 会铺一层不透明 Material，遮住下层 HWND；这里改用
           // 不自绘背景的 CustomTransitionPage，让视频区域保持 alpha=0。
+          //
+          // 698 N85：单人 Qt（Windows、非房间）播放页零尺寸、详情页在
+          // 下方透出，本应「可见且可交互」。但 ModalRoute 无条件铺一层
+          // 全屏 ModalBarrier（HitTestBehavior.opaque）吞掉所有点击
+          //（dismissible=false 时还触发系统 beep）——详情页「可见却点不到」，
+          // 返回按钮 onPressed 根本不触发（ESC 是键盘事件不受影响所以能返回）。
+          // 单人 Qt 改用 NoBarrierPage（覆写 buildModalBarrier 返回零尺寸），
+          // 让详情页可见且可交互；房间/常规模式仍走 CustomTransitionPage
+          //（全屏内容自带 hit-test，barrier 照旧挡下层，行为不变）。
+          final singleQt = defaultTargetPlatform == TargetPlatform.windows &&
+              state.uri.queryParameters['roomCode'] == null &&
+              // 与 PlayerScreen.initState 的隐身条件对齐：Qt 不可用（exe 缺失）
+              // 时会回退 Flutter 全屏播放器，此时必须保留 barrier 挡下层。
+              MpvSessionPlatform.qtPlayerEnabled &&
+              (MpvSessionPlatform.qtPlayerExePath ??
+                      MpvSessionPlatform.resolveQtPlayerExePath()) !=
+                  null;
+          final Widget child = PlayerScreen(
+            itemId: state.pathParameters['id']!,
+            roomCode: state.uri.queryParameters['roomCode'],
+            mediaSourceId: state.uri.queryParameters['mediaSourceId'],
+            isHost: state.uri.queryParameters['isHost'] == 'true',
+            audienceName: state.uri.queryParameters['name'] ?? '',
+            serverId: state.uri.queryParameters['server'],
+            logoUrl: state.uri.queryParameters['logo'],
+            startMs:
+                int.tryParse(state.uri.queryParameters['startMs'] ?? '') ?? 0,
+            year: int.tryParse(state.uri.queryParameters['year'] ?? ''),
+            kind: state.uri.queryParameters['kind'],
+            isAnimation: state.uri.queryParameters['anim'] == '1',
+          );
+          if (singleQt) {
+            return NoBarrierPage<void>(
+              key: state.pageKey,
+              // 649：Windows 原生独立窗口接管时，播放页不渲染可见内容，
+              // 详情页需在下方透出 → opaque 必须为 false。
+              opaque: false,
+              child: child,
+            );
+          }
           return CustomTransitionPage<void>(
             key: state.pageKey,
-            // 649：Windows 原生独立窗口接管时，播放页不渲染可见内容，
-            // 详情页需在下方透出 → opaque 必须为 false。
             opaque: false,
             transitionDuration: Duration.zero,
             reverseTransitionDuration: Duration.zero,
-            transitionsBuilder: (_, __, ___, child) => child,
-            child: PlayerScreen(
-              itemId: state.pathParameters['id']!,
-              roomCode: state.uri.queryParameters['roomCode'],
-              mediaSourceId: state.uri.queryParameters['mediaSourceId'],
-              isHost: state.uri.queryParameters['isHost'] == 'true',
-              audienceName: state.uri.queryParameters['name'] ?? '',
-              serverId: state.uri.queryParameters['server'],
-              logoUrl: state.uri.queryParameters['logo'],
-              startMs:
-                  int.tryParse(state.uri.queryParameters['startMs'] ?? '') ?? 0,
-              year: int.tryParse(state.uri.queryParameters['year'] ?? ''),
-              kind: state.uri.queryParameters['kind'],
-              isAnimation: state.uri.queryParameters['anim'] == '1',
-            ),
+            transitionsBuilder: (_, __, ___, ch) => ch,
+            child: child,
           );
         },
       ),

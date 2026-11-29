@@ -332,6 +332,25 @@ Qt 6 高 DPI 缩放恒开：`QWindow::setGeometry`/`QScreen::geometry` 是
 （`MpvWindow::insetToPx`）。新写任何 Win32 ↔ Qt 交界先问单位；自检日志
 带 `dpr=`（截图即诊断）。回归测试：`windows_dpi_overlay_test.dart`。
 
+### `opaque:false` 路由的下层「可见却点不到」——ModalBarrier 吞点击（698）
+
+`ModalRoute.buildModalBarrier` **无条件**返回全屏 `ModalBarrier`（即使
+`barrierColor` 为 null），其内部 `_ModalBarrierGestureDetector` 用
+`HitTestBehavior.opaque` 吞掉**所有**点击；`dismissible=false` 时被点还会
+`SystemSound.play(alert)`（系统 beep）。
+
+所以「上层路由 `opaque:false` + `SizedBox.shrink`，让下层详情页透出」
+这个设计**只能让下层可见、不能让它可交互**——点击全被上层的透明 barrier
+吸收，下层按钮 `onPressed` 根本不触发（ESC 是键盘事件，不受 barrier 影响，
+所以「点返回没用、ESC 能返回」）。曾误判为导航逻辑问题，连换 pop 两次 /
+popUntil / context.pop / go('/') 都无效，根因在 barrier。
+
+修法（`lib/core/no_barrier_page.dart`）：自定义 `Page`/`PageRoute` 覆写
+`buildModalBarrier()` 返回 `SizedBox.shrink()`，仅用于「上层零尺寸、须把
+交互让给下层」的单人 Qt 播放页（`/player` 在 Windows 非房间时）；房间/
+常规全屏内容自带 hit-test，barrier 照旧挡下层，**别全局移除**。回归测试：
+`test/core/go_root_deep_stack_test.dart`（含 `CustomTransitionPage` 复现组）。
+
 ### media_kit 不是引擎（694 引擎收敛，别再混）
 
 引擎收敛表（`PlayerEngineFactory.supportedEngines`，681 起）：
