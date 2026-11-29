@@ -17,11 +17,13 @@ void main() {
           'android/app/src/main/kotlin/com/himi/syncwatch/nativeplayer/NativePlayerScreenView.kt')
       .readAsStringSync();
 
-  test('详情页返回：播放中 popUntil 一次回首页', () {
-    expect(detail, contains('popUntil((r) => r.isFirst)'),
-        reason: '播放中一次弹掉隐身 player + detail 回首页');
-    expect(detail, contains('!widget.roomMode && qt != null && qt.isAlive'),
-        reason: '仅单人 Qt 播放中回首页');
+  test('详情页返回：播放中用 context.pop 连弹两层（go_router 正规）', () {
+    expect(detail, contains('context.pop()'),
+        reason: '用 go_router 正规 pop（popUntil 会与声明式 Navigator 脱节）');
+    expect(detail, contains('topPath.startsWith(\'/player/\')'),
+        reason: '仅当 player 路由在顶上时连弹两层');
+    expect(detail, contains('!widget.roomMode'), reason: '仅非房间模式');
+    expect(detail, contains('qt.isAlive'), reason: 'Qt 播放器存活才连弹两层');
   });
 
   test('置灰立即生效：不再依赖 hasMedia', () {
