@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/providers/palette_provider.dart';
+import 'package:himi_syncwatch/services/log_service.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/models/emby_playback_settings.dart';
 import 'package:himi_syncwatch/models/hero_rating.dart';
@@ -2020,16 +2021,25 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
               child: IconButton(
                 icon: Icon(Icons.arrow_back, color: HimiText.primary(context)),
                 onPressed: () {
-                  // 698 N83：单人 Qt 双窗口播放中，播放器路由「隐身存活」
-                  // 压在详情之上——pop/popUntil/context.pop 都会被 go_router
-                  // 的声明式 Navigator 吃掉一层（或拿到已失效 context）。
-                  // 改用 go_router 的 go('/') 直接替换整个路由栈到首页，
-                  // 一次到位，视频继续在 Qt 窗播放；不播放仍普通 pop。
+                  // 698 N84：单人 Qt 双窗口播放中，播放器路由「隐身存活」
+                  // 压在详情之上——go(/) 直接替换整个路由栈回首页。此处加
+                  // 诊断日志，钉死「点击是否进入 / 走哪个分支 / go 是否异常」。
                   final qt = MpvSessionPlatform.activeQtAdapter;
+                  final router = GoRouter.of(context);
+                  LogService().log(
+                      'Detail',
+                      '返回点击 room=${widget.roomMode} qt=${qt != null} '
+                      'alive=${qt?.isAlive} path=${router.state.uri.path}');
                   if (!widget.roomMode && qt != null && qt.isAlive) {
-                    GoRouter.of(context).go('/');
+                    try {
+                      router.go('/');
+                      LogService().log('Detail', '返回 go(/) 已执行');
+                    } catch (e) {
+                      LogService().log('Detail', '返回 go(/) 异常: $e');
+                    }
                   } else {
                     Navigator.of(context).pop();
+                    LogService().log('Detail', '返回普通 pop');
                   }
                 },
               ),

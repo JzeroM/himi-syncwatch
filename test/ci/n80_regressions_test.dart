@@ -18,10 +18,11 @@ void main() {
       .readAsStringSync();
 
   test('详情页返回：播放中 go(/) 直接回首页（替换整个栈）', () {
-    expect(detail, contains("GoRouter.of(context).go(\'/\')"),
+    expect(detail, contains("router.go(\'/\')"),
         reason: '用 go(/) 替换整个导航栈，一次到位');
     expect(detail, contains('!widget.roomMode'), reason: '仅非房间模式');
     expect(detail, contains('qt.isAlive'), reason: 'Qt 播放器存活才走 go(/)');
+    expect(detail, contains('返回点击'), reason: '诊断日志（定位返回失效）');
   });
 
   test('置灰立即生效：不再依赖 hasMedia', () {
