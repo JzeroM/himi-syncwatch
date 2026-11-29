@@ -9638,6 +9638,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       final notifier = ref.read(nativePlayerActiveProvider.notifier);
       if (notifier.state) notifier.state = false;
     } catch (_) {}
+    // 698 N80：退出时清空「当前播放资源」——否则停止后详情页仍置灰。
+    try {
+      ref.read(currentPlayingItemIdProvider.notifier).state = null;
+    } catch (_) {}
     if (!_videoLayerDetached) {
       setState(() => _videoLayerDetached = true);
       // 等一帧：让 Texture/Video widget 真正 dispose，触发引擎释放纹理。

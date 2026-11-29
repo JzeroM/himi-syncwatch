@@ -136,28 +136,39 @@ void main() {
     });
   });
 
-  group('④ 锁定态底栏常显（锁控件不再消失）', () {
-    test('锁定分支强制 bottomBar VISIBLE', () {
+  group('④ 锁定态锁钮自动隐藏（698 N80 对齐 Flutter）', () {
+    test('锁定分支 bottomBar 跟随 controlsVisible', () {
       final idx = kotlinScreen.indexOf('if (!tv && state.locked) {');
       expect(idx, greaterThan(0));
       final body = kotlinScreen.substring(idx, idx + 1500);
-      expect(body, contains('bottomBar.visibility = VISIBLE'));
+      expect(body,
+          contains('bottomBar.visibility = if (controlsVisible) VISIBLE else GONE'));
     });
 
-    test('setControlsVisible 在锁定态不藏底栏、不排自动隐藏', () {
+    test('setControlsVisible 在锁定态也按 visible 显隐 + 排自动隐藏', () {
       final idx = kotlinScreen.indexOf('private fun setControlsVisible(visible: Boolean) {');
       expect(idx, greaterThan(0));
       final body = kotlinScreen.substring(idx, idx + 900);
       expect(body, contains('if (!lastState.tvMode && lastState.locked) {'));
-      expect(body, contains('bottomBar.visibility = VISIBLE'));
-      // 自动隐藏计时器在锁定态直接 return（否则 5s 后又藏掉锁钮）。
+      expect(body, contains('bottomBar.visibility = if (visible) VISIBLE else GONE'));
+      expect(body, contains('if (visible) scheduleAutoHide()'));
       final autoIdx = kotlinScreen.indexOf('private fun scheduleAutoHide() {');
       final autoBody = kotlinScreen.substring(autoIdx, autoIdx + 500);
-      expect(autoBody, contains('if (!lastState.tvMode && lastState.locked) return'));
+      expect(autoBody,
+          isNot(contains('if (!lastState.tvMode && lastState.locked) return')));
     });
 
-    test('注释记录根因', () {
-      expect(kotlinScreen, contains('锁定态切资源后锁控件消失'));
+    test('锁定态点屏浮现锁钮（tapLayer 走 setControlsVisible(true)）', () {
+      expect(kotlinScreen, contains('if (lastState.locked) {'));
+      expect(kotlinScreen, contains('setControlsVisible(true)'));
+    });
+
+    test('tick 不再跳过锁定态自动隐藏', () {
+      final idx = kotlinScreen.indexOf('private fun tick() {');
+      expect(idx, greaterThan(0));
+      final body = kotlinScreen.substring(idx, idx + 500);
+      expect(body, contains('controlsVisible && !lastState.paused'));
+      expect(body, isNot(contains('!lockedUi')));
     });
   });
 

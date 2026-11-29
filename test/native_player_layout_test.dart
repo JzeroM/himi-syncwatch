@@ -1593,8 +1593,11 @@ void main() {
       expect(screen, contains('if (id > 0) _selectEmbyAudio(id - 1);'));
     });
 
-    test('锁定态点屏不再闪现顶栏（tap 抑制 + 顶栏 GONE）', () {
-      expect(kotlinScreen, contains('if (lastState.locked) return@setOnClickListener'));
+    test('锁定态点屏浮现锁钮、顶栏仍 GONE（698 N80 对齐 Flutter）', () {
+      // 锁定态点屏从「直接 return」改为「setControlsVisible(true)」浮现锁钮 + 自动隐藏；
+      // 顶栏依旧 GONE（锁定态只出底栏锁钮，不出顶栏）。
+      expect(kotlinScreen, contains('if (lastState.locked) {'));
+      expect(kotlinScreen, contains('setControlsVisible(true)'));
       final locked = RegExp(r'if \(!tv && state\.locked\) \{[\s\S]{0,120}topBar\.visibility = GONE')
           .firstMatch(kotlinScreen);
       expect(locked, isNotNull);

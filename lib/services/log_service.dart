@@ -42,7 +42,12 @@ class LogService {
     if (_logs.length > _maxLogs) _logs.removeAt(0);
     // 用 stdout 而非 print：print 会被 _installErrorHooks 的兜底覆写回
     // LogService.log → 死循环；stdout.writeln 直写控制台不回环。
-    stdout.writeln(entry);
+    try {
+      stdout.writeln(entry);
+    } catch (_) {
+      // 698 N80：Windows GUI 无控制台/句柄无效时 stdout.writeln 抛
+      // 「句柄无效」，不能因此刷 FATAL。
+    }
     _appendToRuntime(entry);
     if (sync) flushSync();
   }

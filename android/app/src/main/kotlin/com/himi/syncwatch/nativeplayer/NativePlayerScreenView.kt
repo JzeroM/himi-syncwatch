@@ -502,8 +502,11 @@ class NativePlayerScreenView(
             // tap → 会把刚弹出的片头片尾卡立刻收走（真机回归「面板弹出就
             // 自动收回」）。长按后短窗内忽略 tap。
             if (System.currentTimeMillis() < suppressTapUntilMs) return@setOnClickListener
-            // 锁定态点屏不显示顶栏（Flutter：只浮现左缘解锁钮）。
-            if (lastState.locked) return@setOnClickListener
+            // 698 N80：锁定态点屏浮现锁钮并重起自动隐藏（对齐 Flutter）。
+            if (lastState.locked) {
+                setControlsVisible(true)
+                return@setOnClickListener
+            }
             if (activePanel != null) {
                 closePanel()
                 return@setOnClickListener
@@ -5134,18 +5137,12 @@ class NativePlayerScreenView(
             trailingGroup.visibility = GONE
             skipPromptChip.visibility = GONE
             leadingGroup.visibility = VISIBLE
-            // 【真机回归：锁定态切资源后锁控件消失】597 修正。
-            //
-            // 旧实现只把 `leadingGroup` 设为 VISIBLE，**没设 bottomBar 自身**
-            // 的可见性——它由 `setControlsVisible()` 控制。锁定期间用户去
-            // 资源面板切集/切资源时，宿主会走 `closePanel()` →
-            // `renderOverlays()`，而自动隐藏计时器（5s）也可能已把
-            // `controlsVisible` 置 false；之后没有任何路径把底栏显回来，
-            // 锁钮就永久消失（只能解锁一次才恢复）。
-            //
-            // 锁定态本就该常显底栏（里面只剩锁钮），与 Flutter
-            // `_buildLockOnlyControls` 一致——这里强制 VISIBLE。
-            bottomBar.visibility = VISIBLE
+            // 【锁定态底栏显隐由 controlsVisible 决定】
+            // 698 N80：锁钮也自动隐藏（对齐 Flutter——锁定后锁钮 5s 收起、
+            // 点屏再浮现）。底栏里面只剩锁钮，故这里跟随 controlsVisible
+            //（不再强制 VISIBLE）；点屏由 tapLayer 的 `setControlsVisible(true)`
+            // 把它显回来。
+            bottomBar.visibility = if (controlsVisible) VISIBLE else GONE
             lockButton.text = String(Character.toChars(NativePlayerIcons.ICON_LOCK))
             // 锁定中不允许面板（Flutter 面板层带 !locked 条件）。
             if (activePanel != null || segmentCardOpen) {
@@ -5186,10 +5183,9 @@ class NativePlayerScreenView(
 
     private fun tick() {
         clockText.text = currentClock()
-        // 锁定态不自动隐藏（597）：底栏里只剩锁钮，藏掉后用户无法解锁，
-        // 只能退出播放页。与 Flutter `_buildLockOnlyControls` 常显一致。
-        val lockedUi = !lastState.tvMode && lastState.locked
-        if (!lockedUi && controlsVisible && !lastState.paused &&
+        // 698 N80：锁定态也自动隐藏锁钮（对齐 Flutter——锁钮 5s 收起、
+        // 点屏再浮现）。底栏只剩锁钮，收起不影响解锁（点屏即浮现）。
+        if (controlsVisible && !lastState.paused &&
             System.currentTimeMillis() > hideDeadlineMs
         ) {
             setControlsVisible(false)
@@ -5200,11 +5196,11 @@ class NativePlayerScreenView(
 
     private fun setControlsVisible(visible: Boolean) {
         controlsVisible = visible
-        // 锁定态底栏常显（只剩锁钮，对齐 Flutter `_buildLockOnlyControls`）。
-        // 597：自动隐藏计时器会在切资源/切集时把底栏藏掉，锁钮随之消失。
+        // 698 N80：锁定态也按 visible 决定底栏显隐（锁钮自动隐藏，对齐 Flutter）。
         if (!lastState.tvMode && lastState.locked) {
             topBar.visibility = GONE
-            bottomBar.visibility = VISIBLE
+            bottomBar.visibility = if (visible) VISIBLE else GONE
+            if (visible) scheduleAutoHide()
             return
         }
         topBar.visibility = if (visible) VISIBLE else GONE
@@ -5219,8 +5215,6 @@ class NativePlayerScreenView(
     private fun scheduleAutoHide() {
         hideDeadlineMs = System.currentTimeMillis() + AUTO_HIDE_MS
         mainHandler.removeCallbacks(hideRunnable)
-        // 锁定态不自动隐藏（Flutter 锁定态控件常显，否则锁钮无法再点）。
-        if (!lastState.tvMode && lastState.locked) return
         if (!lastState.paused) mainHandler.postDelayed(hideRunnable, AUTO_HIDE_MS)
     }
 

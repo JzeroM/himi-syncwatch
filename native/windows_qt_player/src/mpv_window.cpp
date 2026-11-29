@@ -1287,10 +1287,18 @@ void MpvWindow::pumpEvents() {
                     auto* node = static_cast<mpv_node*>(prop->data);
                     outPrimaries_ = nodeString(*node, "primaries");
                     outGamma_ = nodeString(*node, "gamma");
-                    qInfo().noquote()
-                        << QStringLiteral("[hdr] 实际输出 %1").arg(
-                               videoOutputActual());
-                    emit firstFrameRendered();
+                    // 698 N80：DV/HDR 下 video-out-params 每帧重发，去重避免
+                    // 日志刷屏；firstFrameRendered 也只发一次。
+                    const QString actual = videoOutputActual();
+                    if (actual != lastHdrLog_) {
+                        lastHdrLog_ = actual;
+                        qInfo().noquote()
+                            << QStringLiteral("[hdr] 实际输出 %1").arg(actual);
+                    }
+                    if (!firstFrameEmitted_) {
+                        firstFrameEmitted_ = true;
+                        emit firstFrameRendered();
+                    }
                 } else if (name == QLatin1String("pause") &&
                            prop->format == MPV_FORMAT_FLAG &&
                            prop->data != nullptr) {

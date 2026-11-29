@@ -385,6 +385,10 @@ private:
 
     QString outPrimaries_;
     QString outGamma_;
+    /// 698 N80：HDR 实际输出去重（video-out-params 每帧重发时避免日志刷屏）。
+    QString lastHdrLog_;
+    /// 698 N80：首帧信号只发一次（避免每帧往 Flutter 推 playerReady patch）。
+    bool firstFrameEmitted_ = false;
     QString lastError_;
 
     QTimer* timer_ = nullptr;

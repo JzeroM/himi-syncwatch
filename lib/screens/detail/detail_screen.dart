@@ -595,7 +595,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   /// 698 N72：Qt 双窗口单人态「同资源播放中」判定——同资源详情按钮禁用。
   bool get _qtPlayingThis {
     final qt = MpvSessionPlatform.activeQtAdapter;
-    if (qt == null || !qt.isAlive || !qt.hasMedia) return false;
+    if (qt == null || !qt.isAlive) return false;
     final playingId = ref.read(currentPlayingItemIdProvider);
     return playingId != null && playingId == _item?.id;
   }
@@ -604,7 +604,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   /// 变化时详情页重建，「播放/建房」按钮实时变灰/恢复。
   bool get _qtPlayingThisWatch {
     final qt = MpvSessionPlatform.activeQtAdapter;
-    if (qt == null || !qt.isAlive || !qt.hasMedia) return false;
+    if (qt == null || !qt.isAlive) return false;
     final playingId = ref.watch(currentPlayingItemIdProvider);
     return playingId != null && playingId == _item?.id;
   }
@@ -2019,7 +2019,20 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
               showShadow: false,
               child: IconButton(
                 icon: Icon(Icons.arrow_back, color: HimiText.primary(context)),
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () {
+                  // 698 N80：单人 Qt 双窗口播放中，播放器路由「隐身存活」
+                  // 压在详情之上——直接 pop 会先弹掉隐身的 player（无可见
+                  // 变化，「返回」看似失效）。此时连弹两层（player + detail）
+                  // 回到上一级（首页/分类），视频继续在 Qt 窗播放。
+                  final qt = MpvSessionPlatform.activeQtAdapter;
+                  if (!widget.roomMode && qt != null && qt.isAlive) {
+                    final navigator = Navigator.of(context);
+                    navigator.pop(); // 弹掉隐身的 player
+                    navigator.pop(); // 弹掉 detail，回上一级
+                  } else {
+                    Navigator.of(context).pop();
+                  }
+                },
               ),
             ),
           ),
