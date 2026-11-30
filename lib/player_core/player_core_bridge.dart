@@ -36,6 +36,11 @@ class PlayerCoreBridge
       ? (core as HimiPlayerCoreAdapter).delegate
       : null;
 
+  /// 699：引擎 eof 活跃位——转发给底层 HIMI adapter（mpv 有 eof-reached），
+  /// 无从查询时恒 true（由上层位置判据兜底，保守不漏报）。
+  @override
+  bool get eofActive => wrappedAdapter?.eofActive ?? true;
+
   T? wrappedAs<T extends himi.PlayerAdapter>() {
     final adapter = wrappedAdapter;
     return adapter is T ? adapter : null;

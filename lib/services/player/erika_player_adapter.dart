@@ -362,6 +362,10 @@ class ErikaPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
 
   // ── 属性 ──────────────────────────────────────────────────
 
+  /// 699：引擎 eof 活跃位（Erika 不暴露 eof-reached → 恒 true）。
+  @override
+  bool get eofActive => true;
+
   @override
   int get position {
     if (_state != AdapterPlaybackState.playing || _buffering) {

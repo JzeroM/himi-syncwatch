@@ -1121,6 +1121,11 @@ export default class HimiMpvOhosPlugin implements FlutterPlugin, MethodCallHandl
     lib.setOptionString('hwdec-codecs',
       'h264,hevc,mpeg2video,mpeg4,h263,vvc,av1,vp9,vp8');
     lib.setOptionString('hwdec-software-fallback', 'yes');
+    // 699：HTTP(S) 流掉线自动重连（不再直接暴露成 EOF → 画面定格）。
+    // 不开 reconnect_at_eof（真 EOF 会无限重连）；服务器侧彻底断流
+    // 由 Dart 侧 EofRecoveryPolicy 兜底整流重载。
+    lib.setOptionString('stream-lavf-o',
+      'reconnect=1,reconnect_streamed=1,reconnect_delay_max=5');
 
     // ── HDR/SDR 色彩（v1.2.95 重构）────────────────────────
     // 用户原始基线：SDR 色彩亮度本来就正确，只有 HDR 暗。

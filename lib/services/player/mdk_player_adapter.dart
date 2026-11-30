@@ -135,6 +135,11 @@ class MdkPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
   @override
   int get position => _disposed ? 0 : _player.position;
 
+  /// 699：引擎 eof 活跃位（mdk 不暴露 eof-reached → 恒 true，
+  /// 由上层位置判据兜底；mdk 的 end 判定走 [PlayerScreen.shouldHandleEngineEnd]）。
+  @override
+  bool get eofActive => true;
+
   @override
   int get duration => _disposed ? 0 : _player.mediaInfo.duration;
 

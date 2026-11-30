@@ -64,6 +64,10 @@ public:
     ///（真机回归「删了但还在播」）。
     void stopPlayback();
 
+    /// 699：`eof-reached` 当前值（Dart 防抖后复核「eof 仍成立」用——
+    /// seek 瞬态假 eof 会翻回 false，真中断/播完保持 true）。
+    bool eofReached() const { return eofReached_; }
+
     // 664：以下控件操作暴露给 QML 直驱（控件本地化）——Flutter 侧
     // 无人应答（播放页已回详情页）时控件依然可用；QML 同时把命令
     // 发给 Flutter 做记账（弹幕同步等），两边都写幂等无副作用。

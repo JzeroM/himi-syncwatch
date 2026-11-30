@@ -183,12 +183,15 @@ void main() {
       expect(body, contains('adapter.onPlaybackEnded = _handleQtPlaybackEnded'));
     });
 
-    test('C6 复用 _handleEpisodeFinished + 双守卫（692 对齐安卓）', () {
-      final body = extract(playerScreen, 'void _handleQtPlaybackEnded()');
+    test('C6 复用 _handleEpisodeFinished + 守卫（692 对齐安卓；699 起分流）', () {
+      // 699：`_handleQtPlaybackEnded` 只做转发（真假 EOF 分流与恢复见
+      // `_handleEngineEof` / EofRecoveryPolicy）；自动下一集仍复用
+      // `_handleEpisodeFinished`，seek 冷却守卫仍在。
+      final entry = extract(playerScreen, 'void _handleQtPlaybackEnded()');
+      expect(entry, contains('_onEngineEofEdge('));
+      final body = extract(playerScreen, 'void _handleEngineEof(');
       expect(body, contains('_handleEpisodeFinished('));
-      // 守卫 1：时长未知忽略
-      expect(body, contains('_duration.inMilliseconds <= 0'));
-      // 守卫 2：seek 冷却期
+      // seek 冷却守卫
       expect(body, contains('autoNextSeekCooldown'));
       expect(body, contains('_lastSeekCompletedAt'));
     });

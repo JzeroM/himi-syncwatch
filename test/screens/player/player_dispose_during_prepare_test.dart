@@ -54,6 +54,9 @@ class _HangingPreparePlayerAdapter
   int get position => 0;
 
   @override
+  bool get eofActive => true;
+
+  @override
   int get duration => 0;
 
   @override

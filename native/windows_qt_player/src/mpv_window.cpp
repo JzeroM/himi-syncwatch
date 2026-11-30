@@ -206,6 +206,13 @@ bool MpvWindow::attach(QWindow* host, bool hdr, bool hlg) {
     mpv_set_option_string(mpv_, "hwdec-software-fallback", "yes");
     mpv_set_option_string(mpv_, "cache", "yes");
     mpv_set_option_string(mpv_, "cache-on-disk", "no");
+    // 699：HTTP(S) 流掉线自动重连（服务器掐线/转码停止/网络抖动不再直接
+    // 暴露成 EOF → 画面定格「卡住不动」）。reconnect_streamed 覆盖
+    // chunked/转码流（无 Range 也可重连）。**不开 `reconnect_at_eof`**：
+    // 真播完的 EOF 会被无限重连。服务器侧彻底断流时 ffmpeg 仍报 EOF，
+    // 由 Dart 侧 EofRecoveryPolicy 兜底整流重载。
+    mpv_set_option_string(mpv_, "stream-lavf-o",
+                          "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5");
     mpv_set_option_string(mpv_, "sub-ass", "yes");
     mpv_set_option_string(mpv_, "sub-visibility", "yes");
     // 【676】字幕调节全类型生效（对齐安卓）：mpv 默认 `scale`，但显式

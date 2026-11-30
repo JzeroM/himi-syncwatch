@@ -250,7 +250,8 @@ void main() {
 
     test('F3 定时器位置读取已是真实引擎（689 已修，防回退）', () {
       final start = playerScreen.indexOf('_evaluateSkipPrompt(pos);');
-      final before = playerScreen.substring(start - 600, start);
+      // 699：tick 在读取后插入了时长补同步块，回看窗口放宽到 1000。
+      final before = playerScreen.substring(start - 1000, start);
       expect(codeOnly(before), contains('_reportEngine.position'));
     });
   });

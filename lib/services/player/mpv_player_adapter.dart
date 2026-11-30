@@ -83,6 +83,10 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
   /// mpv `eof-reached` 状态（播完判定）。
   bool _eofReached = false;
 
+  /// 699：eof 活跃位（播放页防抖后复核「eof 仍成立」）。
+  @override
+  bool get eofActive => _eofReached;
+
   StreamController<
           ({AdapterPlaybackState oldValue, AdapterPlaybackState newValue})>?
       _stateCtrl;
@@ -129,9 +133,6 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
   @override
   Future<void> seek({required int positionMs}) async {
     if (_disposed) return;
-    // seek 冷却标记：部分 demuxer 在 seek 期间会瞬时报 eof-reached，
-    // 状态机若立即采信会触发自动重播（真机 v1.2.93「快进从头播」）。
-    _lastSeekCommandAt = DateTime.now();
     await _player?.seek(positionMs);
     // seek 后进度权威值以轮询/事件回读为准；此处先推本地乐观值，
     // 避免原生 UI 进度条回弹。
@@ -139,30 +140,21 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
     _pushNativeUiState(immediate: true);
   }
 
-  /// 最近一次 seek 命令时间（eof 采信冷却依据）。
-  DateTime? _lastSeekCommandAt;
-
   /// 播完判定：`eof-reached=true` → 置 end 位；回到 false（换集/重播）→ 清位。
   ///
-  /// 双守卫（v1.2.94，免疫式修复「快进从头播」）：
-  /// 1. 时长未知（duration<=0）忽略——直播/转码流 seek 后瞬时报 eof；
-  /// 2. **seek 后 5 秒冷却期内忽略**——文件流 seek 期间 demuxer 也可能
-  ///    瞬时翻 eof 位，两路（事件/轮询）都过这道闸。
+  /// 699：适配器层**不再按「时长未知/seek 冷却」吞 eof**——那会让假 EOF
+  /// （流中断）永远到不了上层 → 画面永久定格（真机日志 16:37:44 现场，
+  /// 「视频卡住不动，重新播放才可以」）。真播完/假 EOF 分流、seek/转码流
+  /// 瞬时假 eof 防抖、恢复预算（快败链）统一在播放页 `_handleEngineEof`
+  /// + [EofRecoveryPolicy]（含 2s 防抖 + seek 冷却延后采信）。
   void _handleEofReached(bool reached) {
-    if (reached) {
-      if (_durationMs <= 0) {
-        LogService().log('mpv', 'eof-reached 但时长未知，忽略（防 seek 误判播完）');
-        return;
-      }
-      final lastSeek = _lastSeekCommandAt;
-      if (lastSeek != null &&
-          DateTime.now().difference(lastSeek).inSeconds < 5) {
-        LogService().log('mpv', 'eof-reached 在 seek 冷却期内，忽略');
-        return;
-      }
-    }
+    if (reached == _eofReached) return;
     _eofReached = reached;
     if (reached) {
+      // 699：不再在适配器层按「时长未知/seek 冷却」吞掉 eof——那会让
+      // 假 EOF（流中断）**永远到不了上层** → 画面定格（真机日志
+      // 16:37:44 现场）。真播完/假 EOF 的分流与恢复统一在播放页
+      // `EofRecoveryPolicy`（含 2s 防抖 + seek 冷却 + 快败链）。
       _setStatus(_mediaStatus | AdapterMediaStatus.end);
     } else {
       _setStatus(AdapterMediaStatus(
@@ -2119,8 +2111,8 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
       case 7: // MPV_EVENT_END_FILE
         // mpv 在播完后发 END_FILE；以 eof-reached 区分「自然播完」与
         // 「被 stop/换源打断」，只有前者才置 end（否则会误触发自动下一集）。
-        // 时长未知时 _eofReached 已被 _handleEofReached 拦截（v1.2.91）。
-        if (_eofReached && _durationMs > 0) {
+        // 699：时长未知不再拦截——分流/恢复由播放页 EofRecoveryPolicy 负责。
+        if (_eofReached) {
           _setStatus(_mediaStatus | AdapterMediaStatus.end);
         }
         break;

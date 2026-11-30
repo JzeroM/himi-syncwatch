@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fvp/mdk.dart' as mdk;
 import 'package:himi_syncwatch/player_core/player_core_bridge.dart';
+import 'package:himi_syncwatch/services/player/playback_recovery.dart';
 import 'package:himi_syncwatch/services/player/player_adapter.dart';
 import 'package:himi_syncwatch/services/player/player_engine.dart';
 import 'package:himi_syncwatch/services/player/player_hotkey_bridge.dart';
@@ -1243,6 +1244,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   // ---- 视频流同线路自动重载（v1.1.245）----
   /// 流中断（invalid/取流失败/缓冲超时）时的退避重载调度。
   final StreamReloadScheduler _streamReload = StreamReloadScheduler();
+
+  /// 699：EOF 恢复策略（真播完/假 EOF 分流 + 快败链，见 [EofRecoveryPolicy]）。
+  final EofRecoveryPolicy _eofPolicy = EofRecoveryPolicy();
+
+  /// 699：EOF 边沿防抖定时器（seek/转码流瞬时假 eof 不采信）。
+  Timer? _eofDebounceTimer;
+
+  /// 699：EOF 边沿到达时的位置（防抖后仍在推进 = 假尖峰）。
+  int _eofEdgePosMs = 0;
 
   /// 缓冲 watchdog：持续 buffering/stalled 超过阈值触发同线路重载。
   /// 仅当期间播放位置停滞（无推进）才判为真卡死；position 持续推进说明
@@ -5129,6 +5139,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     int? fallbackDurationMs,
   }) async {
     _fallbackDurationMs = fallbackDurationMs ?? 0;
+    // 699：换媒/手动加载清 EOF 快败链（重载恢复链**不**重置——
+    // 由 _streamReload.inFlight 区分：恢复重载走 beginFlight 后才进来）。
+    if (!_streamReload.inFlight) _eofPolicy.reset();
     if (!mounted) return false;
     _beginSkipPromptSuppression();
     // 会话级 EGL 守卫基准（v1.2.14）：本次流加载前的检测器状态快照。
@@ -5769,25 +5782,38 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
       // 检查是否播放结束
       if (event.newValue.test(AdapterMediaStatus.end)) {
-        // mdk keyframe seek 窗口会误报 end 位（拖进度条误切集）：
-        // seek/拖动中或位置远离结尾的 end 一律忽略。
-        final seekAt = _lastSeekCompletedAt;
-        final seekInProgress = _isSeekingPlayback ||
-            _isDraggingSlider ||
-            (seekAt != null &&
-                DateTime.now().difference(seekAt) <
-                    PlayerScreen.autoNextSeekCooldown);
-        if (PlayerScreen.shouldHandleEngineEnd(
-          seekInProgress: seekInProgress,
-          // 694：读真实引擎位置（Windows Qt 接管时 `_player.position`
-          // 恒 0，会把「远离结尾」判定带偏）。
-          positionMs: _reportPosition,
-          durationMs: _duration.inMilliseconds,
-        )) {
-          unawaited(_handleEpisodeFinished(
-            completedAtMs:
-                _duration.inMilliseconds > 0 ? _duration.inMilliseconds : null,
-          ));
+        // 699：mpv `eof-reached` → 统一走恢复策略（真播完/假 EOF 分流 +
+        // 自动重载恢复，见 [EofRecoveryPolicy]）。
+        //
+        // 【为什么单独分 mpv】旧实现「时长未知/位置远离结尾一律忽略」
+        // 把**假 EOF（流中断）也吞了** → 画面永久定格（真机日志
+        // 16:37:44 现场，「重新播放才可以」）。mdk 保持原判据——它的
+        // keyframe seek 窗口会误报 end 位，且流中断走 invalid/stalled
+        // 重载链（_maybeStreamReload），不走 eof。
+        if (_currentEngine == PlayerEngine.mpv) {
+          _onEngineEofEdge('mpv');
+        } else {
+          // mdk keyframe seek 窗口会误报 end 位（拖进度条误切集）：
+          // seek/拖动中或位置远离结尾的 end 一律忽略。
+          final seekAt = _lastSeekCompletedAt;
+          final seekInProgress = _isSeekingPlayback ||
+              _isDraggingSlider ||
+              (seekAt != null &&
+                  DateTime.now().difference(seekAt) <
+                      PlayerScreen.autoNextSeekCooldown);
+          if (PlayerScreen.shouldHandleEngineEnd(
+            seekInProgress: seekInProgress,
+            // 694：读真实引擎位置（Windows Qt 接管时 `_player.position`
+            // 恒 0，会把「远离结尾」判定带偏）。
+            positionMs: _reportPosition,
+            durationMs: _duration.inMilliseconds,
+          )) {
+            unawaited(_handleEpisodeFinished(
+              completedAtMs: _duration.inMilliseconds > 0
+                  ? _duration.inMilliseconds
+                  : null,
+            ));
+          }
         }
       }
 
@@ -5892,6 +5918,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // 原生负值防御：seek 窗口/异常时 mdk position 可能返回 -1 等，
       // 不写入（跳过本 tick，等 seek 完成后回读同步）。
       if (pos < 0) return;
+      // 699：Qt 接管时无引擎事件驱动时长同步（`_setupPlayerListeners`
+      // 挂在空闲引擎上永不触发），`_duration` 恒 0 → 自动下一集与假 EOF
+      // 分流全部失效（「时长未知」恒真，真机日志 16:37:44 现场）。
+      // 按 tick 补同步（`_syncDurationFromPlayer` 取到即停，代价可忽略）。
+      if (_duration.inMilliseconds <= 0) _syncDurationFromPlayer();
       if (pos > 0) _markPlaybackStarted();
       if (pos != _positionNotifier.value.inMilliseconds) {
         _position = Duration(milliseconds: pos);
@@ -5922,6 +5953,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       final jumpSuspect = PlayerScreen.isPositionJumpSuspect(
           _lastTickPosMs, pos, _duration.inMilliseconds);
       _lastTickPosMs = pos;
+      // 699：健康推进即重置 EOF 快败链（覆盖「手动回拖后播了一段又在
+      // 同一位置断」——仅靠 eof 位置差会误累计快败）。
+      _eofPolicy.noteProgress(pos);
       if (PlayerScreen.shouldAutoNextEpisode(
         positionMs: pos,
         durationMs: _duration.inMilliseconds,
@@ -7595,8 +7629,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _cancelStallWatchdog();
     // resumeMs：调用方已捕获的进度（切解码档前），优先用它——切档前先改
     // videoDecoders 可能已重置 position，内部捕获会丢进度。
-    final posMs = resumeMs ?? _player.position;
-    final wasPlaying = _player.state == AdapterPlaybackState.playing;
+    // 699：位置/状态读真实引擎（Windows Qt 接管时 `_player` 是空闲引擎，
+    // position 恒 0 → 重载会从头播，把续播进度打丢）。重载后引擎实例
+    // 可能已重建（Qt 会话重建），故**每次现读** `_reportEngine` 不缓存。
+    final posMs = resumeMs ?? _reportPosition;
+    final wasPlaying = _reportEngine.state == AdapterPlaybackState.playing;
     LogService().log('Player', '同线路自动重载 pos=${posMs}ms playing=$wasPlaying');
     try {
       if (!_isPlayerReady) return;
@@ -7624,7 +7661,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (!mounted) return;
       // 暂停态还原：重载默认起播，需恢复暂停（同 resume 路径）
       if (!wasPlaying) {
-        _player.state = AdapterPlaybackState.paused;
+        _reportEngine.state = AdapterPlaybackState.paused;
         _position = Duration(milliseconds: posMs);
         _positionNotifier.value = _position;
         _syncPlayState();
@@ -7636,8 +7673,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // inFlight 期间 _loadStream 内部 catch 的 _maybeStreamReload 会被
     // canSchedule 吞掉，需在此补处理，否则重试链断裂。
     if (!mounted) return;
-    final ms = _player.mediaStatus;
-    final st = _player.state;
+    final ms = _reportEngine.mediaStatus;
+    final st = _reportEngine.state;
     final broken = ms.test(AdapterMediaStatus.invalid) ||
         ms.test(AdapterMediaStatus.stalled);
     final healthy = st == AdapterPlaybackState.playing &&
@@ -8831,33 +8868,86 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   // 切集（房主操作 + 发送RTM命令）
   /// 691/692：Qt 自然播完 → 自动切下一集（对齐安卓/鸿蒙 `eof-reached`）。
-  ///
-  /// 【与安卓完全一致的双守卫】见 `MpvPlayerAdapter._handleEofReached`：
-  /// 1. **时长未知忽略**——直播/转码流 seek 后瞬时报 eof；
-  /// 2. **seek 冷却期内忽略**——文件流 seek 期间 demuxer 也可能瞬时翻 eof。
-  ///
-  /// 【为什么不用 `shouldHandleEngineEnd`】那个判据是「位置接近时长」，
-  /// 防的是 mdk keyframe seek 误报 `MediaStatus.end`。Qt 的 `eof-reached`
-  /// 是 mpv 内核直接给出的真实结束标志，不需要位置推断。
+  /// 699：真假 EOF 分流与恢复统一走 [_onEngineEofEdge]（[EofRecoveryPolicy]）。
   void _handleQtPlaybackEnded() {
     if (!mounted || _disposed) return;
-    // 守卫 1：时长未知（直播/转码流）
-    if (_duration.inMilliseconds <= 0) {
-      LogService().log('Player', 'Qt eof 但时长未知，忽略（防 seek 误判播完）');
+    _onEngineEofEdge('Qt');
+  }
+
+  /// 699：引擎 EOF 边沿统一入口（Qt `playbackEnded` / mpv `end` 状态位）。
+  ///
+  /// 2s 防抖后才采信：seek/转码流 seek 后 `eof-reached` 会瞬时翻真
+  /// （旧「时长未知一律忽略」守卫防的就是这类误报，但同时把**真·假 EOF**
+  /// 也吞了 → 画面永久定格，「重新播放才可以」，真机日志 16:37:44 现场）。
+  /// 防抖期内位置仍在推进 = 假尖峰，忽略；真 eof 保持定格，2s 后照常采信。
+  void _onEngineEofEdge(String source) {
+    if (!mounted || _disposed) return;
+    _eofEdgePosMs = _reportPosition;
+    _eofDebounceTimer?.cancel();
+    _eofDebounceTimer = Timer(const Duration(seconds: 2), () {
+      _eofDebounceTimer = null;
+      _handleEngineEof(source);
+    });
+  }
+
+  /// 699：防抖后的 EOF 采信与分流（真播完 / 假 EOF 自动恢复 / 中断）。
+  void _handleEngineEof(String source) {
+    if (!mounted || _disposed) return;
+    // 换媒/重载进行中：eof 属于旧流或重载瞬态，不采信。
+    if (_isSwitchingMedia ||
+        _streamReload.inFlight ||
+        _streamReload.hasPending) {
       return;
     }
-    // 守卫 2：seek 冷却期
+    // 699：eof 已翻回（seek 瞬态假 eof / 数据已恢复）→ 不采信。
+    // 防抖期间位置恢复推进的场景由此复核；引擎无 eof 位时恒 true
+    // （由下方位置推进判据兜底）。
+    if (!_reportEngine.eofActive) return;
+    final pos = _reportPosition;
+    // 位置仍在推进 → eof 尖峰（seek/转码流瞬时翻转），忽略。
+    if (pos > _eofEdgePosMs + 1000) return;
+    // seek 冷却期：拖动/seek 后瞬时假 eof（对齐旧守卫 2）。**不丢事件**，
+    // 延后再采信——真 eof 会保持定格，仍能处理（旧实现直接 return，
+    // 冷却期内的真 eof 就永远丢了）。
     final seekAt = _lastSeekCompletedAt;
-    if (seekAt != null &&
-        DateTime.now().difference(seekAt) <
-            PlayerScreen.autoNextSeekCooldown) {
-      LogService().log('Player', 'Qt eof 在 seek 冷却期内，忽略');
+    if (_isSeekingPlayback ||
+        _isDraggingSlider ||
+        (seekAt != null &&
+            DateTime.now().difference(seekAt) <
+                PlayerScreen.autoNextSeekCooldown)) {
+      _eofDebounceTimer?.cancel();
+      _eofDebounceTimer = Timer(const Duration(seconds: 2), () {
+        _eofDebounceTimer = null;
+        _handleEngineEof(source);
+      });
       return;
     }
-    LogService().log('Player', 'Qt 自然播完 → 自动下一集');
-    unawaited(_handleEpisodeFinished(
-      completedAtMs: _duration.inMilliseconds,
-    ));
+    final action = _eofPolicy.onEof(
+      positionMs: pos,
+      durationMs: _duration.inMilliseconds,
+    );
+    switch (action) {
+      case EofAction.finish:
+        LogService().log('Player', '$source eof → 按播完处理（自动下一集）');
+        unawaited(_handleEpisodeFinished(
+          completedAtMs:
+              _duration.inMilliseconds > 0 ? _duration.inMilliseconds : null,
+        ));
+      case EofAction.recover:
+        LogService().log(
+            'Player', '$source 流中断(假 EOF) pos=${pos}ms → 自动重载恢复');
+        final willSchedule = _streamReload.canSchedule;
+        _maybeStreamReload('流中断(假 EOF)');
+        if (!willSchedule && _streamReload.exhausted) {
+          showAppToast(context, '网络异常，播放已中断');
+        } else if (willSchedule) {
+          showAppToast(context, '播放中断，正在自动恢复…');
+        }
+      case EofAction.interrupt:
+        LogService().log(
+            'Player', '$source 假 EOF 恢复失败 pos=${pos}ms → 判中断（不误切集）');
+        showAppToast(context, '播放中断，自动恢复失败（可回拖进度条重试）');
+    }
   }
 
   /// 当前集播放完毕：自动切下一集；已是最后一集则提示完播。
@@ -9470,6 +9560,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _diagnosticTimer?.cancel();
     _sampleTimer?.cancel();
     _danmakuRetryTimer?.cancel();
+    // 699：EOF 防抖定时器清理（防泄漏）
+    _eofDebounceTimer?.cancel();
     // 同线路重载清理（v1.1.245）：取消 pending 定时器防泄漏
     _streamReload.cancelPending();
     _cancelStallWatchdog();

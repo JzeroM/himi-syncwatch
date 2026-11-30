@@ -37,6 +37,10 @@ Map<String, String> buildWindowsMpvOptions({
       'hwdec-software-fallback': 'yes',
       'cache': 'yes',
       'cache-on-disk': 'no',
+      // 699：HTTP(S) 流掉线自动重连（不再直接暴露成 EOF → 画面定格）。
+      // 不开 reconnect_at_eof（真 EOF 会无限重连）；服务器侧彻底断流
+      // 由 Dart 侧 EofRecoveryPolicy 兜底整流重载。
+      'stream-lavf-o': 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=5',
       'msg-level':
           'all=warn,vo/gpu-next=v,vo/gpu-next/d3d11=debug,gpu=debug,vd=debug,ao=debug,ao/wasapi=debug,af=debug,cplayer=debug',
       'demuxer-max-bytes': '${256 * 1024 * 1024}',
@@ -73,6 +77,10 @@ Map<String, String> buildWindowsMpvTextureOptions({
       'hwdec-software-fallback': 'yes',
       'cache': 'yes',
       'cache-on-disk': 'no',
+      // 699：HTTP(S) 流掉线自动重连（不再直接暴露成 EOF → 画面定格）。
+      // 不开 reconnect_at_eof（真 EOF 会无限重连）；服务器侧彻底断流
+      // 由 Dart 侧 EofRecoveryPolicy 兜底整流重载。
+      'stream-lavf-o': 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=5',
       'msg-level':
           'all=warn,vo=debug,gpu=debug,vd=debug,ao=debug,ao/wasapi=debug,af=debug,cplayer=debug',
       'demuxer-max-bytes': '${256 * 1024 * 1024}',

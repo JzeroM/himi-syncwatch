@@ -580,6 +580,10 @@ class HimiMpvAndroidSession implements MpvSession {
                   : 'auto')),
       'hwdec-software-fallback': 'yes',
       'cache': 'yes',
+      // 699：HTTP(S) 流掉线自动重连（不再直接暴露成 EOF → 画面定格）。
+      // 不开 reconnect_at_eof（真 EOF 会无限重连）；服务器侧彻底断流
+      // 由 Dart 侧 EofRecoveryPolicy 兜底整流重载。
+      'stream-lavf-o': 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=5',
       // 698 N12-D：创建期默认 200MB/100MB/30s（三端统一；旧 500MB 是
       // TV 低内存「遥控闪退」LMK 风险项）；Dart 在 load 前按设置
       //（缓冲双滑杆 + TV 保护上限）覆盖写入，此为窗口期兜底。

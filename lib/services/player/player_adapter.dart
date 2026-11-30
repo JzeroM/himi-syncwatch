@@ -214,6 +214,13 @@ abstract class PlayerAdapter {
   /// 当前播放位置（ms）。
   int get position;
 
+  /// 699：引擎 eof 活跃位（`eof-reached` 当前是否成立）。
+  ///
+  /// 【用途】播放页 EOF 防抖后复核——seek 瞬态假 eof 会翻回 false，
+  /// 真中断/播完保持 true。**不支持该查询的引擎返回 true**（由位置
+  /// 推进判据兜底），语义保守不漏报。
+  bool get eofActive => true;
+
   /// 媒体时长（ms）；未加载完成时为 0。
   int get duration;
 

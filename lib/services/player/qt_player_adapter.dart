@@ -164,6 +164,7 @@ class QtPlayerAdapter implements PlayerAdapter {
     final paused = data['paused'] as bool?;
     final rate = (data['rate'] as num?)?.toDouble();
     final buffering = data['buffering'] as bool?;
+    final eof = data['eof'] as bool?;
 
     // 682：**卸载态不接受暂停/播放镜像**。
     //
@@ -175,6 +176,7 @@ class QtPlayerAdapter implements PlayerAdapter {
     if (!_hasMedia) {
       _positionMs = 0;
       _durationMs = 0;
+      _eofReached = false;
       _setMediaStatus(AdapterMediaStatus.unloaded);
       _setState(AdapterPlaybackState.stopped);
       return;
@@ -182,6 +184,7 @@ class QtPlayerAdapter implements PlayerAdapter {
 
     if (pos != null) _positionMs = pos;
     if (dur != null) _durationMs = dur;
+    if (eof != null) _eofReached = eof;
     if (rate != null && rate > 0) _playbackRate = rate;
     if (buffering != null) {
       _setMediaStatus(buffering
@@ -202,6 +205,15 @@ class QtPlayerAdapter implements PlayerAdapter {
   /// `stopPlayback()` 回传的 `paused:true` 会把状态翻成 `paused`，导致
   /// 删空资源后仍判定「有内容」→ 占位不显示（真机回归）。
   bool get hasMedia => _hasMedia && !_disposed;
+
+  /// 699：Qt 侧 `eof-reached` 活跃位（playback 帧 `eof` 字段镜像）。
+  ///
+  /// 【用途】播放页 EOF 防抖后复核——seek 瞬态假 eof 会翻回 false，
+  /// 真中断/播完保持 true。不采信 eof 尖峰（防「快进触发重载」回归）。
+  bool _eofReached = false;
+
+  @override
+  bool get eofActive => _eofReached;
 
   /// 677：窗口态（全屏）。
   void _applyWindowState(Map<String, Object?> data) {
@@ -277,6 +289,7 @@ class QtPlayerAdapter implements PlayerAdapter {
     _positionMs = 0;
     _durationMs = 0;
     _bufferedMs = 0;
+    _eofReached = false;
     _mediaUri = '';
     // 682：先清标志再置状态——Qt 收到 stop 会回 `paused:true`，
     // 标志未清时会被 `_applyPlayback` 翻回 `paused`（占位文字消失）。

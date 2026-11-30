@@ -851,6 +851,8 @@ int main(int argc, char* argv[]) {
         pb.insert(QStringLiteral("paused"), state.paused());
         pb.insert(QStringLiteral("rate"), state.speed());
         pb.insert(QStringLiteral("buffering"), state.buffering());
+        // 699：eof 活跃位（Dart 防抖后复核「eof 仍成立」）。
+        pb.insert(QStringLiteral("eof"), mpv.eofReached());
         pipe.sendPlayback(pb);
     });
     const auto flushPlaybackSoon = [playbackTimer]() {
@@ -863,7 +865,7 @@ int main(int argc, char* argv[]) {
 
     // 边沿（暂停/播放）立即发，不等节流。
     QObject::connect(&mpv, &MpvWindow::pausedChanged, &app,
-                     [&pipe, &state](bool paused) {
+                     [&mpv, &pipe, &state](bool paused) {
                          QJsonObject pb;
                          pb.insert(QStringLiteral("positionMs"),
                                    state.positionMs());
@@ -873,6 +875,8 @@ int main(int argc, char* argv[]) {
                          pb.insert(QStringLiteral("rate"), state.speed());
                          pb.insert(QStringLiteral("buffering"),
                                    state.buffering());
+                         // 699：eof 活跃位（防抖后复核用）。
+                         pb.insert(QStringLiteral("eof"), mpv.eofReached());
                          pipe.sendPlayback(pb);
                      });
 

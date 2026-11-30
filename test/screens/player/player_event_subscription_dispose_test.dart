@@ -57,6 +57,9 @@ class _FakeStreamingPlayerAdapter implements PlayerAdapter {
   Future<void> prepare({int startMs = 0}) async {}
   @override
   int get position => 0;
+
+  @override
+  bool get eofActive => true;
   @override
   int get duration => 0;
   @override

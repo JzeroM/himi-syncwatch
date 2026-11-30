@@ -42,6 +42,9 @@ class _FakePlayerAdapter implements PlayerAdapter {
   Future<void> prepare({int startMs = 0}) async {}
   @override
   int get position => positionMs;
+
+  @override
+  bool get eofActive => true;
   @override
   int get duration => _durationMs;
   @override

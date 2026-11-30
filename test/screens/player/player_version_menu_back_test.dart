@@ -47,6 +47,9 @@ class _FakeStreamingPlayerAdapter implements PlayerAdapter {
 
   @override
   int get position => 0;
+
+  @override
+  bool get eofActive => true;
   @override
   int get duration => _durationMs;
   int _durationMs = 0;
