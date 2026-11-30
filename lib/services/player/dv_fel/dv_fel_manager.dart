@@ -1,0 +1,72 @@
+/// 699：杜比视界 **P7 FEL 增强层合成**——开关下发与生效判定。
+///
+/// 【机制（mpv 0.42，`gpu-next`）】P7 NALU 交织流（EL 位流以
+/// `HEVC_NAL_UNSPEC63` 交织在 BL 里）经 mpv `mp_dovi_split` 自动拆出
+/// **虚拟 EL dependent 轨**（`track-list/N/dependent == true` 的 video
+/// 轨），gpu-next 把 BL+EL 合成完整 P7 画面。
+///
+/// 【开关 = EL 轨选择】mpv 无现成 FEL 选项；控制面是 track 选择：
+/// `track-list/N/selected` 置 yes/no（标量子属性，各端 getProperty 均可
+/// 读）。取消选中 → EL 不进解码链 → 只播基础层（省 GPU）。
+///
+/// 【默认关】FEL 逐帧合成有 GPU 开销（低端设备保守）。
+///
+/// 【旧内核】mpv <0.42（无 dovi_split）不会出现 dependent 视频轨 →
+/// 状态报「引擎不支持」。
+library;
+
+/// DV P7 FEL 状态（调试面板状态行直接消费）。
+enum DvFelState {
+  on('✓ 已合成（P7 FEL）'),
+  off('✗ 开关关'),
+  voUnsupported('✗ 未合成（vo 非 gpu-next）'),
+  engineUnsupported('✗ 未合成（引擎不支持）'),
+  notP7('— 非 P7');
+
+  const DvFelState(this.label);
+  final String label;
+}
+
+/// track-list 标量投影（避开 NODE 属性——鸿蒙 MpvLib 不支持 NODE）。
+class DvFelTrack {
+  const DvFelTrack({
+    required this.index,
+    required this.dependent,
+    required this.selected,
+  });
+
+  final int index;
+  final bool dependent;
+  final bool selected;
+}
+
+/// 699 DV P7 FEL 守卫与判定（纯函数，可单测）。
+class DvFelGuard {
+  DvFelGuard._();
+
+  /// 扫描上限（track-list 长度上限防御；正常片源轨数 <20）。
+  static const int maxScanTracks = 32;
+
+  /// EL 轨 = **dependent 的 video 轨**（BL 是非 dependent video 轨）。
+  /// 找不到返回 null（旧内核 / 非 NALU 交织 P7）。
+  static int? findElTrackIndex(List<DvFelTrack> videoTracks) {
+    for (final t in videoTracks) {
+      if (t.dependent) return t.index;
+    }
+    return null;
+  }
+
+  /// 生效判定（下发后的显示状态）。
+  static DvFelState resolve({
+    required bool enabled,
+    required bool isP7,
+    required bool gpuNext,
+    required int? elTrackIndex,
+  }) {
+    if (!isP7) return DvFelState.notP7;
+    if (elTrackIndex == null) return DvFelState.engineUnsupported;
+    if (!enabled) return DvFelState.off;
+    if (!gpuNext) return DvFelState.voUnsupported;
+    return DvFelState.on;
+  }
+}

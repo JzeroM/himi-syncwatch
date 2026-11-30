@@ -29,8 +29,10 @@ mkdir -p "$WORK" "$OUT"
 clone_at https://github.com/shinchiro/mpv-winbuild-cmake "$SRC" "$WINDOWS_MPVBUILD"
 
 python3 - "$SRC/packages/mpv.cmake" "$SRC/packages/ffmpeg.cmake" \
-  "$WINDOWS_MPV_COMMIT" "$WINDOWS_FFMPEG_TAG" <<'PY'
+  "$SRC/packages/libplacebo.cmake" \
+  "$WINDOWS_MPV_COMMIT" "$WINDOWS_FFMPEG_TAG" "$WINDOWS_LIBPLACEBO_COMMIT" <<'PY'
 import pathlib
+import re
 import sys
 
 def pin(path, repo, tag):
@@ -46,8 +48,28 @@ def pin(path, repo, tag):
     )
     p.write_text(text)
 
-pin(sys.argv[1], 'https://github.com/mpv-player/mpv.git', sys.argv[3])
-pin(sys.argv[2], 'https://github.com/FFmpeg/FFmpeg.git', sys.argv[4])
+def retag(path, tag):
+    # 699：libplacebo.cmake 自带 GIT_TAG（shinchiro 钉某版本）——直接换钉，
+    # mpv 0.42 要求 libplacebo ≥7.387（P7 FEL 合成）。
+    p = pathlib.Path(path)
+    text = p.read_text()
+    parts = text.split('ExternalProject_Add_Step', 1)
+    head = parts[0]
+    if 'GIT_TAG' in head:
+        head = re.sub(r'GIT_TAG\s+\S+', f'GIT_TAG {tag}', head, count=1)
+    else:
+        head = head.replace(
+            '    GIT_REPOSITORY https://code.videolan.org/videolan/libplacebo.git\n',
+            '    GIT_REPOSITORY https://code.videolan.org/videolan/libplacebo.git\n'
+            f'    GIT_TAG {tag}\n',
+            1,
+        )
+    tail = 'ExternalProject_Add_Step' + parts[1] if len(parts) > 1 else ''
+    p.write_text(head + tail)
+
+pin(sys.argv[1], 'https://github.com/mpv-player/mpv.git', sys.argv[4])
+pin(sys.argv[2], 'https://github.com/FFmpeg/FFmpeg.git', sys.argv[5])
+retag(sys.argv[3], sys.argv[6])
 PY
 
 sed -i '/-Dsubrandr=enabled/d; /-Dlibcurl=enabled/d; s/-Dvapoursynth=enabled/-Dvapoursynth=disabled/' "$SRC/packages/mpv.cmake"

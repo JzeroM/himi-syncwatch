@@ -82,6 +82,7 @@ import 'package:himi_syncwatch/services/danmaku/danmaku_match_memory.dart';
 import 'package:himi_syncwatch/services/player/anime4k/anime4k_catalog.dart';
 import 'package:himi_syncwatch/services/player/anime4k/anime4k_manager.dart';
 import 'package:himi_syncwatch/services/player/dynamic_brightness/dynamic_brightness_manager.dart';
+import 'package:himi_syncwatch/services/player/dv_fel/dv_fel_manager.dart';
 import 'package:himi_syncwatch/services/danmaku/danmaku_search_controller.dart';
 import 'package:himi_syncwatch/services/danmaku/danmaku_server_pool.dart';
 import 'package:himi_syncwatch/services/danmaku/danmaku_matcher.dart';
@@ -2846,6 +2847,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 694：尺寸就绪 → 4K 守卫可判定，重放 Anime4K（签名不变化时跳过）。
     unawaited(_applyAnime4K());
     unawaited(_applySdrToHdr());
+    unawaited(_applyDvFel());
     // 尺寸/媒体信息就绪 → 运行期复核 HDR（自动路由依据）
     _refreshHdrContent();
     _nudgeOverlayRepaint('尺寸变更 ${size.width.toInt()}x${size.height.toInt()}');
@@ -2916,6 +2918,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         // 694：同上，重建后按新尺寸重放 Anime4K。
         unawaited(_applyAnime4K());
         unawaited(_applySdrToHdr());
+        unawaited(_applyDvFel());
       }
     });
     LogService().log('Diag',
@@ -4521,6 +4524,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         anime4kEnabled: ref.read(settingsProvider).anime4kEnabled,
         sdrToHdrStatus: _sdrToHdrStatus,
         dynamicBrightnessStatus: _dynamicBrightnessStatus,
+        dvFelStatus: _dvFelStatus,
         danmakuSpeed: settings.danmakuSpeed,
         danmakuFontSize: settings.danmakuFontSize,
         danmakuColorMode: settings.danmakuColorMode,
@@ -4626,8 +4630,62 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   String _sdrToHdrStatus = '关';
   String _dynamicBrightnessStatus = '关';
 
+  /// 699：DV P7 FEL 增强层合成状态（调试面板行）。
+  String _dvFelStatus = '— 非 P7';
+
   /// 698：应用 SDR→HDR 增强（① 直出 mpv 属性 + ② 上映射着色器）。
   /// 调用时机同 [_applyAnime4K]（初始化 / 尺寸就绪 / 设置变更）。
+  /// 699：杜比视界 P7 FEL 增强层合成——开关下发（EL dependent 轨选中/取消）
+  /// + 生效状态（调试面板）。
+  ///
+  /// 机制见 [DvFelGuard]：mpv 0.42 `dovi_split` 拆出虚拟 EL dependent 轨，
+  /// 开关 = `track-list/N/selected`。字段名均走标量子属性（鸿蒙 MpvLib 不
+  /// 支持 NODE）。
+  Future<void> _applyDvFel() async {
+    final settings = ref.read(settingsProvider);
+    String status;
+    final profileStr =
+        await _readMpvProperty('current-tracks/video/dolby-vision-profile');
+    final isP7 = int.tryParse(profileStr?.trim() ?? '') == 7;
+    if (!isP7) {
+      status = DvFelState.notP7.label;
+    } else {
+      final tracks = <DvFelTrack>[];
+      for (var n = 0; n < DvFelGuard.maxScanTracks; n++) {
+        final type = await _readMpvProperty('track-list/$n/type');
+        if (type == null || type.isEmpty) break;
+        if (type != 'video') continue;
+        final dep = await _readMpvProperty('track-list/$n/dependent');
+        final sel = await _readMpvProperty('track-list/$n/selected');
+        tracks.add(DvFelTrack(
+          index: n,
+          dependent: dep == 'yes',
+          selected: sel == 'yes',
+        ));
+      }
+      final elIndex = DvFelGuard.findElTrackIndex(tracks);
+      if (elIndex == null) {
+        status = DvFelState.engineUnsupported.label;
+      } else {
+        // 开关下发（幂等；bool 属性收 yes/no）。
+        await _setMpvProperty(
+            'track-list/$elIndex/selected', settings.dvFel ? 'yes' : 'no');
+        final vo = await _readMpvProperty('current-vo') ?? '';
+        status = DvFelGuard.resolve(
+          enabled: settings.dvFel,
+          isP7: true,
+          gpuNext: vo.contains('gpu-next'),
+          elTrackIndex: elIndex,
+        ).label;
+      }
+    }
+    if (_dvFelStatus != status) {
+      _dvFelStatus = status;
+      if (mounted && !_disposed) _syncNativePanelData();
+    }
+    LogService().log('DV-FEL', 'status=$status (dvFel=${settings.dvFel})');
+  }
+
   Future<void> _applySdrToHdr() async {
     final settings = ref.read(settingsProvider);
     final mpv = _player;
@@ -4870,6 +4928,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             .update(anime4kEnabled: !cur));
         unawaited(_applyAnime4K(force: true));
         unawaited(_applySdrToHdr());
+        unawaited(_applyDvFel());
       case SearchDanmaku(:final keyword):
         unawaited(_searchDanmakuFromPanel(keyword));
       case BindDanmaku(:final episodeId):
@@ -5127,6 +5186,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 694 S2：引擎属性就绪后应用 Anime4K（初值；尺寸就绪后会签名重放）。
     unawaited(_applyAnime4K());
     unawaited(_applySdrToHdr());
+    unawaited(_applyDvFel());
     final renderer = AppSettings.effectiveAudioRenderer(
         ref.read(settingsProvider).audioRenderer);
     if (renderer != 'auto') {
@@ -5915,6 +5975,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // 694：Anime4K 签名检查（设置/尺寸/HDR 变化才重放，纯字符串比较）。
       unawaited(_applyAnime4K());
       unawaited(_applySdrToHdr());
+      unawaited(_applyDvFel());
       // 695：媒体徽章 + 详情条目刷新（内部 5s 节流；仅非房间）。
       unawaited(_refreshMediaInfo());
       // 冻结兜底（v1.1.69 F-h；v1.2.14 修条件漏洞）：直写档（故障直写 /
@@ -10857,6 +10918,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     durationMs: _durationMs,
                     bufferedMs: _bufferedMs,
                     speed: _speed,
+                    // 699：DV P7 FEL 增强层合成状态（面板行）。
+                    dvFelStatus: _dvFelStatus,
                   ),
                   exportDiagnostics: _exportFullDiagnostics,
                   onDrag: (delta) {
@@ -12381,6 +12444,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         // 否则要等下次重播才生效——真机回归）。
         unawaited(_applyAnime4K(force: true));
         unawaited(_applySdrToHdr());
+        unawaited(_applyDvFel());
         // 进度一致：传入切换前捕获的 currentPos（切档前改 videoDecoders
         // 可能已重置 position，内部捕获会丢进度）。
         await _reloadSameLine(resumeMs: currentPos);

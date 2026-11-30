@@ -70,6 +70,8 @@ class DebugMetricsCollector {
     required int durationMs,
     required int bufferedMs,
     required double speed,
+    // 699：DV P7 FEL 增强层合成状态（播放页管线产物，见 DvFelGuard）。
+    String dvFelStatus = '— 非 P7',
   }) async {
     final props = await _adapter.readDebugProperties(_mpvPropertyNames);
     // 标量路径优先；整块 JSON 只在 NODE 可读的平台（Windows）兜底。
@@ -87,7 +89,7 @@ class DebugMetricsCollector {
       ),
       _inputColorGroup(videoParams, props),
       _outputColorGroup(videoParams, props),
-      _dvGroup(videoParams, props),
+      _dvGroup(videoParams, props, dvFelStatus),
       _pipelineGroup(props),
       _danmakuGroup(),
     ]);
@@ -253,6 +255,7 @@ class DebugMetricsCollector {
   DebugMetricGroup _dvGroup(
     VideoColorInfo? v,
     Map<String, String> props,
+    String dvFelStatus,
   ) {
     // 【697 真机回归：P5 显示「非 DV 内容」】不能只看 mpv 的
     // dolby-vision-profile——鸿蒙读不到该属性（恒 0）。Emby 元数据
@@ -302,6 +305,17 @@ class DebugMetricsCollector {
             'P5 风险',
             '当前后端不支持 DV 元数据，画面会偏色',
             severity: Severity.error,
+          ),
+        // 699：P7 FEL 增强层合成状态（开关 / 生效判定）。
+        if (profile == 7)
+          DebugMetricRow(
+            'P7 FEL',
+            dvFelStatus,
+            severity: dvFelStatus.startsWith('✓')
+                ? Severity.good
+                : (dvFelStatus.startsWith('✗')
+                    ? Severity.warn
+                    : Severity.normal),
           ),
       ],
     );

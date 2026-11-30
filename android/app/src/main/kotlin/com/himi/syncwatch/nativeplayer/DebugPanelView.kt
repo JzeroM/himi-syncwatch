@@ -194,6 +194,7 @@ internal class DebugPanelView(context: Context) : LinearLayout(context) {
         // ── 698/699：SDR→HDR 增强判定（直出 / 动态亮度增强，调试用）──
         addRow("SDR→HDR 直出", state.sdrToHdrStatus)
         addRow("动态亮度增强", state.dynamicBrightnessStatus)
+        addRow("DV P7 FEL", state.dvFelStatus)
 
         // ── 播放 ──
         addGroup(KEY_PLAYBACK, "播放", highlighted = false)

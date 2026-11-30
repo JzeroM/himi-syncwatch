@@ -696,6 +696,7 @@ export class NativePlayerUiState {
     this.anime4kEnabled = jsonBool(obj.anime4kEnabled, this.anime4kEnabled);
     this.sdrToHdrStatus = jsonStr(obj.sdrToHdrStatus, this.sdrToHdrStatus);
     this.dynamicBrightnessStatus = jsonStr(obj.dynamicBrightnessStatus, this.dynamicBrightnessStatus);
+    this.dvFelStatus = jsonStr(obj.dvFelStatus, this.dvFelStatus);
     this.segmentEnabled = jsonBool(obj.segmentEnabled, this.segmentEnabled);
     this.segmentIntroEndMs = jsonNullableInt(obj.segmentIntroEndMs);
     this.segmentOutroStartMs = jsonNullableInt(obj.segmentOutroStartMs);

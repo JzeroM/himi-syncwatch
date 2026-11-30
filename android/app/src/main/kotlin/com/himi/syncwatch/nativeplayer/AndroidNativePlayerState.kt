@@ -315,6 +315,8 @@ data class AndroidNativePlayerState(
     /** 698/699：SDR→HDR 增强状态行（直出 / 动态亮度增强）。 */
     val sdrToHdrStatus: String = "",
     val dynamicBrightnessStatus: String = "",
+    /** 699：DV P7 FEL 增强层合成状态行（调试面板）。 */
+    val dvFelStatus: String = "— 非 P7",
     val danmakuSpeed: Double = 1.0,
     val danmakuFontSize: Double = 0.5,
     val danmakuOpacity: Double = 0.6,
@@ -545,6 +547,7 @@ data class AndroidNativePlayerState(
             anime4kEnabled = json.optBoolean("anime4kEnabled", false),
             sdrToHdrStatus = json.optString("sdrToHdrStatus", ""),
             dynamicBrightnessStatus = json.optString("dynamicBrightnessStatus", ""),
+            dvFelStatus = json.optString("dvFelStatus", "— 非 P7"),
             danmakuSpeed = json.optDouble("danmakuSpeed", 1.0),
             danmakuFontSize = json.optDouble("danmakuFontSize", 0.5),
             danmakuOpacity = json.optDouble("danmakuOpacity", 0.6),

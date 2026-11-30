@@ -102,7 +102,26 @@ fi
 log "应用 HarmonyOS 补丁"
 (
   cd "$SRC"
-  ./patch.sh
+  # 699 P7 FEL：不调上游 patch.sh（其 git apply 严格上下文——libplacebo
+  # 7.387 上两补丁 hunk 偏移 8 行会失败）。等价语义改用 `patch -F3` 容错
+  # 应用（实测 v7.387.0 均过）；幂等：已应用则跳过，打不上才报错。
+  for dep_path in patches/*/; do
+    dep=$(basename "$dep_path")
+    [ -d "libmpv/$dep" ] || continue
+    echo "Patching $dep..."
+    for p in "$dep_path"*.patch; do
+      [ -f "$p" ] || continue
+      echo "Applying $p..."
+      if patch -d "libmpv/$dep" -p1 --dry-run -F3 < "$p" >/dev/null 2>&1; then
+        patch -d "libmpv/$dep" -p1 -F3 < "$p"
+      elif patch -d "libmpv/$dep" -p1 --dry-run -F3 --reverse < "$p" >/dev/null 2>&1; then
+        echo "已应用，跳过: $p"
+      else
+        echo "补丁无法应用: $p" >&2
+        exit 1
+      fi
+    done
+  done
 )
 
 log "构建 HarmonyOS libmpv"

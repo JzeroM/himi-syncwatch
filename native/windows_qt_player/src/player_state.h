@@ -182,6 +182,9 @@ class PlayerState : public QObject {
     Q_PROPERTY(QString sdrToHdrStatus READ sdrToHdrStatus NOTIFY changed)
     Q_PROPERTY(QString dynamicBrightnessStatus READ dynamicBrightnessStatus NOTIFY changed)
 
+    // 699：DV P7 FEL 增强层合成状态行（调试面板）。
+    Q_PROPERTY(QString dvFelStatus READ dvFelStatus NOTIFY changed)
+
     /// 697：调试文本（左上角多行小字叠加）。
     ///
     /// 由 `main.cpp` 的定时器从 `MpvWindow::debugText()` 拉取后写入。
@@ -362,6 +365,8 @@ public:
 
     QString sdrToHdrStatus() const { return sdrToHdrStatus_; }
     QString dynamicBrightnessStatus() const { return dynamicBrightnessStatus_; }
+
+    QString dvFelStatus() const { return dvFelStatus_; }
 
     QString debugText() const { return debugText_; }
     void setDebugText(const QString& text);
@@ -546,6 +551,9 @@ private:
     // 698/699：SDR→HDR 增强状态行（直出 / 动态亮度增强）。
     QString sdrToHdrStatus_;
     QString dynamicBrightnessStatus_;
+
+    // 699：DV P7 FEL 增强层合成状态行。
+    QString dvFelStatus_;
     QString debugText_;
 
     QList<Episode> episodes_;

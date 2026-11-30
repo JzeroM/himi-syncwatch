@@ -152,6 +152,26 @@ Column {
     Row {
         spacing: 8
         Text {
+            text: "DV P7 FEL"
+            color: "#8AFFFFFF"
+            font.pixelSize: 11
+            style: Text.Outline
+            styleColor: Qt.rgba(0, 0, 0, 0.85)
+        }
+        Text {
+            width: root.textMaxWidth - 60
+            text: playerState.dvFelStatus
+            color: "#CCFFFFFF"
+            font.pixelSize: 11
+            style: Text.Outline
+            styleColor: Qt.rgba(0, 0, 0, 0.85)
+            elide: Text.ElideRight
+        }
+    }
+
+    Row {
+        spacing: 8
+        Text {
             text: "动态亮度增强"
             color: "#8AFFFFFF"
             font.pixelSize: 11

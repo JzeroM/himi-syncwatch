@@ -94,6 +94,12 @@ class AppSettings {
   /// 解耦：跟随「输出是否 HDR」生效（HDR 片源或开直出），SDR 输出不应用。
   final bool dynamicBrightness;
 
+  /// 699：杜比视界 P7 FEL 增强层合成（mpv 0.42+ / gpu-next）。
+  ///
+  /// 【默认关】FEL 逐帧合成有 GPU 开销（低端设备保守）；P7 内容默认播
+  /// 基础层，手动开启才合成增强层。开关 = 选中/取消 EL dependent 轨。
+  final bool dvFel;
+
   // ── MDK 引擎专属（网络流缓冲，下次起播生效）──
   /// setBufferRange 的 min（ms，默认 3000）：网络流抗抖动垫。
   final int mdkBufferMinMs;
@@ -502,6 +508,7 @@ class AppSettings {
     this.sdrToHdr = false,
     this.sdrToHdrTargetNits = 1000,
     this.dynamicBrightness = false,
+    this.dvFel = false,
     this.mdkBufferMinMs = mdkBufferMinMsDefault,
     this.mdkBufferMaxMs = mdkBufferMaxMsDefault,
     this.mdkDemuxCacheRanges = demuxCacheRangesDefault,
@@ -646,6 +653,7 @@ class AppSettings {
     bool? sdrToHdr,
     int? sdrToHdrTargetNits,
     bool? dynamicBrightness,
+    bool? dvFel,
     int? mdkBufferMinMs,
     int? mdkBufferMaxMs,
     int? mdkDemuxCacheRanges,
@@ -735,6 +743,7 @@ class AppSettings {
       sdrToHdr: sdrToHdr ?? this.sdrToHdr,
       sdrToHdrTargetNits: sdrToHdrTargetNits ?? this.sdrToHdrTargetNits,
       dynamicBrightness: dynamicBrightness ?? this.dynamicBrightness,
+      dvFel: dvFel ?? this.dvFel,
       mdkBufferMinMs: mdkBufferMinMs ?? this.mdkBufferMinMs,
       mdkBufferMaxMs: mdkBufferMaxMs ?? this.mdkBufferMaxMs,
       mdkDemuxCacheRanges: mdkDemuxCacheRanges ?? this.mdkDemuxCacheRanges,
@@ -854,6 +863,7 @@ class AppSettings {
         'sdrToHdr': sdrToHdr,
         'sdrToHdrTargetNits': sdrToHdrTargetNits,
         'dynamicBrightness': dynamicBrightness,
+        'dvFel': dvFel,
         'mdkBufferMinMs': mdkBufferMinMs,
         'mdkBufferMaxMs': mdkBufferMaxMs,
         'mdkDemuxCacheRanges': mdkDemuxCacheRanges,
@@ -1057,6 +1067,7 @@ class AppSettings {
       // 旧存档 key `sdrToHdrUpMapping`（699 改名前）容错迁移。
       dynamicBrightness: json['dynamicBrightness'] == true ||
           json['sdrToHdrUpMapping'] == true,
+      dvFel: json['dvFel'] == true,
       // 'media_kit' 为已移除引擎（694 引擎收敛死码清理），旧存档容错。
       playerKernel:
           const ['mdk', 'erika', 'mpv'].contains(json['playerKernel'])

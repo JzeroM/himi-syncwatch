@@ -332,6 +332,22 @@ List<Widget> _mpvChildren(
         ),
       ],
 
+    // ── 699：杜比视界 P7 FEL 增强层合成（mpv 0.42+ / gpu-next）──
+    const Divider(height: 1),
+    settingsTvWrapRow(
+      tvMode: settings.tvMode,
+      onTap: () => notifier.update(dvFel: !settings.dvFel),
+      child: SwitchListTile(
+        title: const Text('杜比视界 P7 FEL 增强层合成'),
+        subtitle: const Text(
+          '双层杜比视界（P7）合成增强层，画质更完整；逐帧合成占用 GPU，'
+          '默认关闭，低端设备可保持关闭',
+        ),
+        value: settings.dvFel,
+        onChanged: (v) => notifier.update(dvFel: v),
+      ),
+    ),
+
     // ── 694：Anime4K 实时画质增强（mpv glsl-shaders）──
     // 694 真机验证后四端一致展示（含鸿蒙；调试面板另有快捷开关）。
     const Divider(height: 1),

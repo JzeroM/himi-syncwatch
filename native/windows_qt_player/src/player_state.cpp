@@ -248,6 +248,9 @@ void PlayerState::applyJson(const QJsonObject& jsonIn, bool remote) {
     dirty |= assign(dynamicBrightnessStatus_,
                     readString(json, "dynamicBrightnessStatus",
                               dynamicBrightnessStatus_));
+    // 699：DV P7 FEL 增强层合成状态行（调试面板）。
+    dirty |= assign(dvFelStatus_,
+                    readString(json, "dvFelStatus", dvFelStatus_));
 
     // ── 选集 ──
     const QJsonValue eps = json.value(QLatin1String("episodes"));

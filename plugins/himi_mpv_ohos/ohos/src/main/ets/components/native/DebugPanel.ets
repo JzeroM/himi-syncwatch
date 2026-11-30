@@ -117,7 +117,7 @@ export struct DebugPanel {
   /** A4K 状态签名（epoch 驱动重建；只在变化时触发，避免每帧抖）。 */
   private stateSig(): string {
     const s: NativePlayerUiState = this.host.state;
-    return `${s.anime4kEnabled}|${s.anime4kStatus}|${s.sdrToHdrStatus}|${s.dynamicBrightnessStatus}`;
+    return `${s.anime4kEnabled}|${s.anime4kStatus}|${s.sdrToHdrStatus}|${s.dynamicBrightnessStatus}|${s.dvFelStatus}`;
   }
 
   /** 694：A4K 状态行 + 隐藏开关（点击乐观切换）。 */
@@ -142,6 +142,26 @@ export struct DebugPanel {
     .onClick((): void => {
       this.host.optimisticToggleAnime4K();
     });
+  }
+
+  /** 699：DV P7 FEL 增强层合成状态（调试用）。 */
+  @Builder
+  DvFelRow() {
+    Row() {
+      Text('DV P7 FEL')
+        .fontSize(10.5)
+        .fontColor(LABEL_COLOR)
+        .width(66);
+      Text(this.state().dvFelStatus)
+        .fontSize(10.5)
+        .fontColor(NORMAL_COLOR)
+        .layoutWeight(1)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis });
+    }
+    .width('100%')
+    .height(22)
+    .padding({ left: 14, right: 8 });
   }
 
   /** 698/699：SDR→HDR 增强判定（直出 / 动态亮度增强，调试用）。 */
@@ -500,6 +520,11 @@ export struct DebugPanel {
             ForEach([this.epoch], (e: number) => {
               this.A4KRow();
             }, (e: number): string => `a4k-row-${e}`);
+
+            // ── 699：DV P7 FEL 增强层合成 ──
+            ForEach([this.epoch], (e: number) => {
+              this.DvFelRow();
+            }, (e: number): string => `dvfel-row-${e}`);
 
             // ── 698/699：SDR→HDR 增强判定（直出 / 动态亮度增强）──
             ForEach([this.epoch], (e: number) => {
