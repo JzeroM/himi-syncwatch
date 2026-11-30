@@ -128,6 +128,47 @@ Column {
         }
     }
 
+    // ── 698：SDR→HDR 增强判定（直出 / 上映射，调试用）──
+    Row {
+        spacing: 8
+        Text {
+            text: "SDR→HDR 直出"
+            color: "#8AFFFFFF"
+            font.pixelSize: 11
+            style: Text.Outline
+            styleColor: Qt.rgba(0, 0, 0, 0.85)
+        }
+        Text {
+            width: root.textMaxWidth - 60
+            text: playerState.sdrToHdrStatus
+            color: "#CCFFFFFF"
+            font.pixelSize: 11
+            style: Text.Outline
+            styleColor: Qt.rgba(0, 0, 0, 0.85)
+            elide: Text.ElideRight
+        }
+    }
+
+    Row {
+        spacing: 8
+        Text {
+            text: "SDR→HDR 上映射"
+            color: "#8AFFFFFF"
+            font.pixelSize: 11
+            style: Text.Outline
+            styleColor: Qt.rgba(0, 0, 0, 0.85)
+        }
+        Text {
+            width: root.textMaxWidth - 60
+            text: playerState.sdrToHdrUpMappingStatus
+            color: "#CCFFFFFF"
+            font.pixelSize: 11
+            style: Text.Outline
+            styleColor: Qt.rgba(0, 0, 0, 0.85)
+            elide: Text.ElideRight
+        }
+    }
+
     // ── 指标正文（多行）──
     Text {
         width: root.textMaxWidth

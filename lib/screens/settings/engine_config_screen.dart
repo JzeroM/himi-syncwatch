@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/settings_common.dart';
+import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/services/player/player_adapter.dart';
 import 'package:himi_syncwatch/services/player/anime4k/anime4k_catalog.dart';
 import 'package:himi_syncwatch/services/player/player_engine.dart';
@@ -289,26 +290,88 @@ List<Widget> _mpvChildren(
     // 选集/音轨/字幕）。关掉只剩「有视频没控件」的裸窗口，没有合理
     // 场景。运行时由 `MpvSessionPlatform.qtPlayerEnabled` 恒 true 兜底。
 
+    // ── 698：SDR→HDR 增强（mpv 直出 + 可选动态上映射着色器）──
+    const Divider(height: 1),
+      const ListTile(
+        leading: Icon(Icons.hdr_on),
+        title: Text('SDR→HDR 增强'),
+        subtitle: Text(
+          'SDR 片源在 HDR 屏上以更高亮度输出。仅 HDR 屏 + SDR 片源生效，'
+          '其余静默跳过（iOS 无 mpv 通路）',
+        ),
+      ),
+      settingsTvWrapRow(
+        tvMode: settings.tvMode,
+        onTap: () => notifier.update(sdrToHdr: !settings.sdrToHdr),
+        child: SwitchListTile(
+          title: const Text('SDR→HDR 直出'),
+          subtitle: const Text('mpv 把 SDR 片源以 PQ/HDR 直出（①）'),
+          value: settings.sdrToHdr,
+          onChanged: (v) {
+            notifier.update(sdrToHdr: v);
+            // 关掉直出时，上映射着色器自动回退（依赖直出）。
+            if (!v && settings.sdrToHdrUpMapping) {
+              notifier.update(sdrToHdrUpMapping: false);
+            }
+          },
+        ),
+      ),
+      if (settings.sdrToHdr) ...[
+        const Divider(height: 1),
+        settingOptionTile(
+          context: context,
+          tvMode: settings.tvMode,
+          title: '目标峰值亮度',
+          subtitle: 'SDR→HDR 输出峰值（nits）；对齐显示器峰值',
+          labels: const {
+            '600': '600 nits',
+            '1000': '1000 nits',
+            '1500': '1500 nits',
+            '2000': '2000 nits',
+          },
+          value: '${settings.sdrToHdrTargetNits}',
+          onSelected: (v) =>
+              notifier.update(sdrToHdrTargetNits: int.tryParse(v) ?? 1000),
+        ),
+      ],
+
     // ── 694：Anime4K 实时画质增强（mpv glsl-shaders）──
     // 694 真机验证后四端一致展示（含鸿蒙；调试面板另有快捷开关）。
     const Divider(height: 1),
       const ListTile(
         leading: Icon(Icons.auto_awesome),
-        title: Text('Anime4K 画质增强'),
+        title: Text('画质增强'),
         subtitle: Text(
-          '实时超分 + 线条锐化（GLSL 着色器）。默认关闭；'
-          '增强会占用 GPU，低配设备/4K/HDR 内容默认跳过（可强开）',
+          'GLSL 着色器：Anime4K（超分锐化）/ SDR→HDR 上映射。单选；'
+          '增强会占用 GPU',
         ),
       ),
-      settingsTvWrapRow(
+      // 698：增强着色器**单选**（off / anime4k / sdrToHdrUpMapping）——
+      // 二者同写 mpv glsl-shaders 槽位，互斥。选 sdrToHdrUpMapping 需先
+      // 开「SDR→HDR 直出」（UI 层拦截 + toast）。
+      settingOptionTile(
+        context: context,
         tvMode: settings.tvMode,
-        onTap: () => notifier.update(anime4kEnabled: !settings.anime4kEnabled),
-        child: SwitchListTile(
-          title: const Text('启用增强'),
-          subtitle: const Text('总开关；仅在 HW（硬解）档生效（HW+/软解档自动禁用）'),
-          value: settings.anime4kEnabled,
-          onChanged: (v) => notifier.update(anime4kEnabled: v),
-        ),
+        title: '增强着色器',
+        subtitle: '关 / Anime4K / SDR→HDR 上映射（单选互斥）',
+        labels: const {
+          'off': '关',
+          'anime4k': 'Anime4K（超分锐化）',
+          'sdrToHdrUpMapping': 'SDR→HDR 上映射',
+        },
+        value: settings.sdrToHdrUpMapping
+            ? 'sdrToHdrUpMapping'
+            : (settings.anime4kEnabled ? 'anime4k' : 'off'),
+        onSelected: (v) {
+          if (v == 'sdrToHdrUpMapping' && !settings.sdrToHdr) {
+            showAppToast(context, '请先开启 SDR→HDR 直出');
+            return;
+          }
+          notifier.update(
+            anime4kEnabled: v == 'anime4k',
+            sdrToHdrUpMapping: v == 'sdrToHdrUpMapping',
+          );
+        },
       ),
       const Divider(height: 1),
       settingOptionTile(

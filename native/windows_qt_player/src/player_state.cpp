@@ -242,6 +242,13 @@ void PlayerState::applyJson(const QJsonObject& jsonIn, bool remote) {
     dirty |= assign(anime4kEnabled_,
                     readBool(json, "anime4kEnabled", anime4kEnabled_));
 
+    // 698：SDR→HDR 增强状态行（调试面板）。
+    dirty |= assign(sdrToHdrStatus_,
+                    readString(json, "sdrToHdrStatus", sdrToHdrStatus_));
+    dirty |= assign(sdrToHdrUpMappingStatus_,
+                    readString(json, "sdrToHdrUpMappingStatus",
+                              sdrToHdrUpMappingStatus_));
+
     // ── 选集 ──
     const QJsonValue eps = json.value(QLatin1String("episodes"));
     if (eps.isArray()) setEpisodes(eps.toArray());

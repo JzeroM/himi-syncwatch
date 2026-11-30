@@ -528,6 +528,9 @@ export class NativePlayerUiState {
   /** 694：Anime4K 状态行与开关态（调试面板隐藏开关用）。 */
   anime4kStatus: string = '';
   anime4kEnabled: boolean = false;
+  /** 698：SDR→HDR 增强状态行（调试面板两行）。 */
+  sdrToHdrStatus: string = '';
+  sdrToHdrUpMappingStatus: string = '';
   /** 片头片尾功能开关与已存标记（毫秒；无标记为 null）。 */
   segmentEnabled: boolean = false;
   segmentIntroEndMs: number | null = null;
@@ -691,6 +694,8 @@ export class NativePlayerUiState {
     this.danmakuSearchKeyword = jsonStr(obj.danmakuSearchKeyword, this.danmakuSearchKeyword);
     this.anime4kStatus = jsonStr(obj.anime4kStatus, this.anime4kStatus);
     this.anime4kEnabled = jsonBool(obj.anime4kEnabled, this.anime4kEnabled);
+    this.sdrToHdrStatus = jsonStr(obj.sdrToHdrStatus, this.sdrToHdrStatus);
+    this.sdrToHdrUpMappingStatus = jsonStr(obj.sdrToHdrUpMappingStatus, this.sdrToHdrUpMappingStatus);
     this.segmentEnabled = jsonBool(obj.segmentEnabled, this.segmentEnabled);
     this.segmentIntroEndMs = jsonNullableInt(obj.segmentIntroEndMs);
     this.segmentOutroStartMs = jsonNullableInt(obj.segmentOutroStartMs);

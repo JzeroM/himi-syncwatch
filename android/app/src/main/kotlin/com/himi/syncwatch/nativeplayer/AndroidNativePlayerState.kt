@@ -312,6 +312,9 @@ data class AndroidNativePlayerState(
     /** 694：Anime4K 状态行与开关态（调试面板隐藏开关用）。 */
     val anime4kStatus: String = "",
     val anime4kEnabled: Boolean = false,
+    /** 698：SDR→HDR 增强状态行（调试面板两行）。 */
+    val sdrToHdrStatus: String = "",
+    val sdrToHdrUpMappingStatus: String = "",
     val danmakuSpeed: Double = 1.0,
     val danmakuFontSize: Double = 0.5,
     val danmakuOpacity: Double = 0.6,
@@ -540,6 +543,8 @@ data class AndroidNativePlayerState(
             danmakuSearchKeyword = json.optString("danmakuSearchKeyword", ""),
             anime4kStatus = json.optString("anime4kStatus", ""),
             anime4kEnabled = json.optBoolean("anime4kEnabled", false),
+            sdrToHdrStatus = json.optString("sdrToHdrStatus", ""),
+            sdrToHdrUpMappingStatus = json.optString("sdrToHdrUpMappingStatus", ""),
             danmakuSpeed = json.optDouble("danmakuSpeed", 1.0),
             danmakuFontSize = json.optDouble("danmakuFontSize", 0.5),
             danmakuOpacity = json.optDouble("danmakuOpacity", 0.6),

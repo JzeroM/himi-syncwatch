@@ -117,7 +117,7 @@ export struct DebugPanel {
   /** A4K 状态签名（epoch 驱动重建；只在变化时触发，避免每帧抖）。 */
   private stateSig(): string {
     const s: NativePlayerUiState = this.host.state;
-    return `${s.anime4kEnabled}|${s.anime4kStatus}`;
+    return `${s.anime4kEnabled}|${s.anime4kStatus}|${s.sdrToHdrStatus}|${s.sdrToHdrUpMappingStatus}`;
   }
 
   /** 694：A4K 状态行 + 隐藏开关（点击乐观切换）。 */
@@ -142,6 +142,45 @@ export struct DebugPanel {
     .onClick((): void => {
       this.host.optimisticToggleAnime4K();
     });
+  }
+
+  /** 698：SDR→HDR 增强判定（直出 / 上映射，调试用）。 */
+  @Builder
+  SdrToHdrRows() {
+    Column() {
+      Row() {
+        Text('SDR→HDR 直出')
+          .fontSize(10.5)
+          .fontColor(LABEL_COLOR)
+          .width(66);
+        Text(this.state().sdrToHdrStatus)
+          .fontSize(10.5)
+          .fontColor(NORMAL_COLOR)
+          .layoutWeight(1)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis });
+      }
+      .width('100%')
+      .height(22)
+      .padding({ left: 14, right: 8 });
+
+      Row() {
+        Text('SDR→HDR 上映射')
+          .fontSize(10.5)
+          .fontColor(LABEL_COLOR)
+          .width(66);
+        Text(this.state().sdrToHdrUpMappingStatus)
+          .fontSize(10.5)
+          .fontColor(NORMAL_COLOR)
+          .layoutWeight(1)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis });
+      }
+      .width('100%')
+      .height(22)
+      .padding({ left: 14, right: 8 });
+    }
+    .width('100%');
   }
 
   private isCollapsed(key: string): boolean {
@@ -461,6 +500,11 @@ export struct DebugPanel {
             ForEach([this.epoch], (e: number) => {
               this.A4KRow();
             }, (e: number): string => `a4k-row-${e}`);
+
+            // ── 698：SDR→HDR 增强判定（直出 / 上映射）──
+            ForEach([this.epoch], (e: number) => {
+              this.SdrToHdrRows();
+            }, (e: number): string => `sdrhdr-row-${e}`);
 
             ForEach(this.buildGroups(), (group: DebugGroupSpec) => {
               // 【必须单一根节点】ArkTS 的 ForEach builder 只允许一个根组件，

@@ -193,6 +193,24 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
     unawaited(_refreshHdrOutputForCurrentSession());
   }
 
+  // ── 698：SDR→HDR 直出（① 开关 + 目标峰值）──
+  bool _sdrToHdr = false;
+  int _sdrToHdrTargetNits = 1000;
+
+  /// 设置 SDR→HDR 直出（①）：SDR 内容在 HDR 屏上以 PQ 直出。
+  void setSdrToHdr({required bool enabled, int targetNits = 1000}) {
+    if (_sdrToHdr == enabled && _sdrToHdrTargetNits == targetNits) return;
+    _sdrToHdr = enabled;
+    _sdrToHdrTargetNits = targetNits;
+    unawaited(_refreshHdrOutputForCurrentSession());
+  }
+
+  /// SDR→HDR 直出是否开启（①）。
+  bool get sdrToHdrEnabled => _sdrToHdr;
+
+  /// SDR→HDR 目标峰值（nits）。
+  int get sdrToHdrTargetNits => _sdrToHdrTargetNits;
+
   /// 656：当前媒体是否 HDR（只读，供 Qt 播放器启动时传参）。
   bool get isHdrContent => _hdrContentForMedia;
 
@@ -565,7 +583,10 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
     return (session as MpvHostWindowSession).hostEvents;
   }
 
-  Future<void> _applyHdrOutputProperties(bool enabled) async {
+  Future<void> _applyHdrOutputProperties(
+    bool enabled, {
+    String? targetPeak,
+  }) async {
     final player = _player;
     if (player == null) return;
     _targetTrc = enabled ? (_hlgContentForMedia ? 'hlg' : 'pq') : 'auto';
@@ -581,7 +602,9 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
             'target-colorspace-hint': 'yes',
             'target-prim': 'bt.2020',
             'target-trc': _hlgContentForMedia ? 'hlg' : 'pq',
-            'hdr-compute-peak': 'auto',
+            // 698：SDR→HDR 直出显式下发 target-peak（libplacebo 反向
+            // tone-map 把 SDR 抬到该峰值）；HDR 内容走 hdr-compute-peak。
+            if (targetPeak != null) 'target-peak': targetPeak else 'hdr-compute-peak': 'auto',
             'tone-mapping': toneMapping,
             if (_dvContentForMedia) 'tone-mapping-mode': 'hybrid',
             if (defaultTargetPlatform == TargetPlatform.windows)
@@ -620,24 +643,31 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
     if (player == null || !player.usesNativeSurface) return;
     final effective = _resolveMpvVideoOutput();
     if (effective != MpvOutputPolicy.surface) return;
+    final displayHdr = await _queryDisplayHdr();
     final decision = MpvOutputPolicy.resolve(
       videoOutput: effective,
       contentHdr: _hdrContentForMedia,
-      displayHdr: await _queryDisplayHdr(),
+      displayHdr: displayHdr,
       forceNativeSurface: _forceNativeSurface,
     );
-    if (!decision.nativeSurface || decision.hdrOutput == _hdrOutputActive) {
-      return;
-    }
-    await _applyHdrOutputProperties(decision.hdrOutput);
-    _hdrOutputActive = decision.hdrOutput && player.usesNativeSurface;
+    if (!decision.nativeSurface) return;
+    // 698：SDR→HDR 直出——SDR 内容 + 开关开 + 显示 HDR → 也走 HDR 输出。
+    final sdrToHdrActive = _sdrToHdr && displayHdr && !_hdrContentForMedia;
+    final effectiveHdr = decision.hdrOutput || sdrToHdrActive;
+    if (effectiveHdr == _hdrOutputActive) return;
+    await _applyHdrOutputProperties(
+      effectiveHdr,
+      targetPeak: sdrToHdrActive ? '$_sdrToHdrTargetNits' : null,
+    );
+    _hdrOutputActive = effectiveHdr && player.usesNativeSurface;
     _targetTrc =
         _hdrOutputActive ? (_hlgContentForMedia ? 'hlg' : 'pq') : 'auto';
     LogService().log(
       'mpv',
-      'HDR 输出更新: ${decision.hdrOutput ? "HDR 直出" : "SDR tone map"} '
+      'HDR 输出更新: ${effectiveHdr ? "HDR 直出" : "SDR tone map"} '
           '(content=${_hdrContentForMedia ? "HDR" : "SDR"}, '
-          'display=${decision.hdrOutput || !_hdrContentForMedia ? "-" : "SDR"})',
+          'sdrToHdr=${sdrToHdrActive ? "on" : "off"}, '
+          'display=${displayHdr ? "HDR" : "SDR"})',
     );
   }
 
@@ -702,6 +732,10 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
       displayHdr: displayHdr,
       forceNativeSurface: _forceNativeSurface,
     );
+    // 698：SDR→HDR 直出——SDR 内容 + 开关开 + 显示 HDR → 也走 HDR 输出。
+    final sdrToHdrActive = _sdrToHdr && displayHdr && !_hdrContentForMedia;
+    final effectiveHdr = decision.hdrOutput || sdrToHdrActive;
+    final targetPeak = sdrToHdrActive ? '$_sdrToHdrTargetNits' : null;
     final nativeSurface = decision.nativeSurface;
     // 原生播放器 UI 门控：请求路径为 surface 时才可能启用；实际是否
     // 启用要等会话创建后按原生回报的 usesNativeSurface 确认。
@@ -733,8 +767,8 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
         height: initH,
         nativeSurface: nativeSurface,
         nativeUi: nativeUiRequested,
-        hdr: decision.hdrOutput,
-        hlg: decision.hdrOutput && _hlgContentForMedia,
+        hdr: effectiveHdr,
+        hlg: effectiveHdr && _hlgContentForMedia,
         // 697：DV 内容传给原生层，决定 tone-mapping 策略
         //（bt.2390 + hybrid，而非 clip）。
         dv: _dvContentForMedia,
@@ -781,17 +815,22 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
         unawaited(_openNativeUiIfNeeded());
       }
       _ensureEventSubscription();
-      _appliedHdrOutput = decision.hdrOutput;
-    } else if (_appliedHdrOutput != decision.hdrOutput) {
-      await _applyHdrOutputProperties(decision.hdrOutput);
-      _appliedHdrOutput = decision.hdrOutput;
+      _appliedHdrOutput = effectiveHdr;
+      // 698：SDR→HDR 需显式 target-peak（新会话 create 只带 hdr 标志，
+      // 不设 target-peak）——补写一次属性，确保存活。
+      if (sdrToHdrActive) {
+        await _applyHdrOutputProperties(true, targetPeak: targetPeak);
+      }
+    } else if (_appliedHdrOutput != effectiveHdr) {
+      await _applyHdrOutputProperties(effectiveHdr, targetPeak: targetPeak);
+      _appliedHdrOutput = effectiveHdr;
     }
     final reportedHdr = player.hdrOutputActive;
     _hdrOutputActive =
-        player.usesNativeSurface && (reportedHdr ?? decision.hdrOutput);
-    if (reportedHdr != null && reportedHdr != decision.hdrOutput) {
+        player.usesNativeSurface && (reportedHdr ?? effectiveHdr);
+    if (reportedHdr != null && reportedHdr != effectiveHdr) {
       LogService()
-          .log('mpv', 'HDR 状态不一致: 请求 ${decision.hdrOutput}，原生回报 $reportedHdr');
+          .log('mpv', 'HDR 状态不一致: 请求 $effectiveHdr，原生回报 $reportedHdr');
     }
     _targetTrc =
         _hdrOutputActive ? (_hlgContentForMedia ? 'hlg' : 'pq') : 'auto';

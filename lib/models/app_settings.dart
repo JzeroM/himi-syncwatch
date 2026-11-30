@@ -82,6 +82,17 @@ class AppSettings {
   final bool anime4kOnHdr;
   final bool showSyncDebug;
 
+  // ── 698：SDR→HDR 增强（mpv 直出 + 可选动态上映射着色器）──
+  /// ① SDR→HDR 直出（mpv `target-trc=pq` + `target-peak`；独立开关）。
+  final bool sdrToHdr;
+
+  /// ① 目标峰值亮度（nits，默认 1000）。
+  final int sdrToHdrTargetNits;
+
+  /// ② SDR→HDR 动态上映射着色器（移植 ReShade；与 Anime4K **单选互斥**，
+  /// UI 走「增强着色器」单选；仅 `sdrToHdr` 开启时生效）。
+  final bool sdrToHdrUpMapping;
+
   // ── MDK 引擎专属（网络流缓冲，下次起播生效）──
   /// setBufferRange 的 min（ms，默认 3000）：网络流抗抖动垫。
   final int mdkBufferMinMs;
@@ -487,6 +498,9 @@ class AppSettings {
     this.anime4kQuality = 'balanced',
     this.anime4kIn4k = false,
     this.anime4kOnHdr = false,
+    this.sdrToHdr = false,
+    this.sdrToHdrTargetNits = 1000,
+    this.sdrToHdrUpMapping = false,
     this.mdkBufferMinMs = mdkBufferMinMsDefault,
     this.mdkBufferMaxMs = mdkBufferMaxMsDefault,
     this.mdkDemuxCacheRanges = demuxCacheRangesDefault,
@@ -628,6 +642,9 @@ class AppSettings {
     String? anime4kQuality,
     bool? anime4kIn4k,
     bool? anime4kOnHdr,
+    bool? sdrToHdr,
+    int? sdrToHdrTargetNits,
+    bool? sdrToHdrUpMapping,
     int? mdkBufferMinMs,
     int? mdkBufferMaxMs,
     int? mdkDemuxCacheRanges,
@@ -714,6 +731,9 @@ class AppSettings {
       anime4kQuality: anime4kQuality ?? this.anime4kQuality,
       anime4kIn4k: anime4kIn4k ?? this.anime4kIn4k,
       anime4kOnHdr: anime4kOnHdr ?? this.anime4kOnHdr,
+      sdrToHdr: sdrToHdr ?? this.sdrToHdr,
+      sdrToHdrTargetNits: sdrToHdrTargetNits ?? this.sdrToHdrTargetNits,
+      sdrToHdrUpMapping: sdrToHdrUpMapping ?? this.sdrToHdrUpMapping,
       mdkBufferMinMs: mdkBufferMinMs ?? this.mdkBufferMinMs,
       mdkBufferMaxMs: mdkBufferMaxMs ?? this.mdkBufferMaxMs,
       mdkDemuxCacheRanges: mdkDemuxCacheRanges ?? this.mdkDemuxCacheRanges,
@@ -830,6 +850,9 @@ class AppSettings {
         'anime4kQuality': anime4kQuality,
         'anime4kIn4k': anime4kIn4k,
         'anime4kOnHdr': anime4kOnHdr,
+        'sdrToHdr': sdrToHdr,
+        'sdrToHdrTargetNits': sdrToHdrTargetNits,
+        'sdrToHdrUpMapping': sdrToHdrUpMapping,
         'mdkBufferMinMs': mdkBufferMinMs,
         'mdkBufferMaxMs': mdkBufferMaxMs,
         'mdkDemuxCacheRanges': mdkDemuxCacheRanges,
@@ -1026,6 +1049,11 @@ class AppSettings {
           : 'balanced',
       anime4kIn4k: json['anime4kIn4k'] == true,
       anime4kOnHdr: json['anime4kOnHdr'] == true,
+      sdrToHdr: json['sdrToHdr'] == true,
+      sdrToHdrTargetNits: json['sdrToHdrTargetNits'] is int
+          ? json['sdrToHdrTargetNits'] as int
+          : 1000,
+      sdrToHdrUpMapping: json['sdrToHdrUpMapping'] == true,
       // 'media_kit' 为已移除引擎（694 引擎收敛死码清理），旧存档容错。
       playerKernel:
           const ['mdk', 'erika', 'mpv'].contains(json['playerKernel'])

@@ -79,6 +79,7 @@ import 'package:himi_syncwatch/screens/settings/danmaku_config_screen.dart';
 import 'package:himi_syncwatch/services/danmaku/danmaku_match_memory.dart';
 import 'package:himi_syncwatch/services/player/anime4k/anime4k_catalog.dart';
 import 'package:himi_syncwatch/services/player/anime4k/anime4k_manager.dart';
+import 'package:himi_syncwatch/services/player/sdr_to_hdr/sdr_to_hdr_manager.dart';
 import 'package:himi_syncwatch/services/danmaku/danmaku_search_controller.dart';
 import 'package:himi_syncwatch/services/danmaku/danmaku_server_pool.dart';
 import 'package:himi_syncwatch/services/danmaku/danmaku_matcher.dart';
@@ -2833,6 +2834,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _applyVideoAvfilter(size);
     // 694：尺寸就绪 → 4K 守卫可判定，重放 Anime4K（签名不变化时跳过）。
     unawaited(_applyAnime4K());
+    unawaited(_applySdrToHdr());
     // 尺寸/媒体信息就绪 → 运行期复核 HDR（自动路由依据）
     _refreshHdrContent();
     _nudgeOverlayRepaint('尺寸变更 ${size.width.toInt()}x${size.height.toInt()}');
@@ -2902,6 +2904,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         _applyVideoAvfilter(applySize);
         // 694：同上，重建后按新尺寸重放 Anime4K。
         unawaited(_applyAnime4K());
+        unawaited(_applySdrToHdr());
       }
     });
     LogService().log('Diag',
@@ -4505,6 +4508,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         danmakuSearchKeyword: _danmakuSearchKeyword() ?? '',
         anime4kStatus: _anime4kStatus,
         anime4kEnabled: ref.read(settingsProvider).anime4kEnabled,
+        sdrToHdrStatus: _sdrToHdrStatus,
+        sdrToHdrUpMappingStatus: _sdrToHdrUpMappingStatus,
         danmakuSpeed: settings.danmakuSpeed,
         danmakuFontSize: settings.danmakuFontSize,
         danmakuColorMode: settings.danmakuColorMode,
@@ -4605,6 +4610,93 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   /// 694：Anime4K 状态行（调试面板显示）与应用签名（变化才重放）。
   String _anime4kStatus = '关';
+
+  // ── 698：SDR→HDR 增强状态（调试面板两行）──
+  String _sdrToHdrStatus = '关';
+  String _sdrToHdrUpMappingStatus = '关';
+
+  /// 698：应用 SDR→HDR 增强（① 直出 mpv 属性 + ② 上映射着色器）。
+  /// 调用时机同 [_applyAnime4K]（初始化 / 尺寸就绪 / 设置变更）。
+  Future<void> _applySdrToHdr() async {
+    final settings = ref.read(settingsProvider);
+    final mpv = _player;
+    final isHdrContent = mpv is MpvPlayerAdapter ? mpv.isHdrContent : false;
+    // iOS（Erika，非 mpv）无 mpv 通路 → 静默跳过。
+    final isIos = defaultTargetPlatform == TargetPlatform.iOS;
+    // 显示 HDR 能力：mpv 适配器回读；未知时保守按「不支持」（静默跳过）。
+    bool displayHdr = false;
+    if (mpv is MpvPlayerAdapter) {
+      displayHdr = mpv.mpvDisplayHdr ?? false;
+    }
+    final directOn = settings.sdrToHdr;
+    final upMappingOn = settings.sdrToHdrUpMapping;
+
+    // ① 直出：写 mpv target-trc=pq + target-peak（守卫：非 HDR 屏 / 片源 HDR / iOS）。
+    String directStatus;
+    if (isIos) {
+      directStatus = '跳过：iOS 无 mpv';
+    } else if (!directOn) {
+      directStatus = '关';
+    } else if (!displayHdr) {
+      directStatus = '跳过：非 HDR 屏';
+    } else if (isHdrContent) {
+      directStatus = '跳过：片源原生 HDR';
+    } else {
+      directStatus = '✓ 直出 ${settings.sdrToHdrTargetNits}nits';
+      final mpvAdapter = mpv;
+      if (mpvAdapter is MpvPlayerAdapter) {
+        mpvAdapter.setSdrToHdr(
+          enabled: true,
+          targetNits: settings.sdrToHdrTargetNits,
+        );
+      }
+    }
+    // 关闭直出时回退 SDR 输出。
+    if (!directOn && !isIos && mpv is MpvPlayerAdapter) {
+      mpv.setSdrToHdr(enabled: false);
+    }
+
+    // ② 上映射着色器（单选，与 Anime4K 互斥）。
+    final upSkip = SdrToHdrGuard.checkUpMapping(
+      directOn: directOn,
+      upMappingOn: upMappingOn,
+      displayHdr: displayHdr,
+      isHdrContent: isHdrContent,
+    );
+    String upStatus;
+    if (isIos) {
+      upStatus = '跳过：iOS 无 mpv';
+    } else if (upSkip != SdrToHdrSkipReason.none) {
+      upStatus = upSkip.label;
+      // 选了上映射但守卫拦截 → 清空链（避免残留；Anime4K 已因单选跳过）。
+      await _setMpvProperty('glsl-shaders', '');
+    } else {
+      final result = await SdrToHdrPipeline.apply(
+        directOn: directOn,
+        upMappingOn: upMappingOn,
+        displayHdr: displayHdr,
+        isHdrContent: isHdrContent,
+        setProperty: _setMpvProperty,
+        readProperty: _readMpvProperty,
+        recentErrors: _recentMpvErrors,
+      );
+      upStatus = result.statusLabel;
+      if (!result.applied) {
+        await _setMpvProperty('glsl-shaders', '');
+      }
+    }
+
+    if (_sdrToHdrStatus != directStatus) {
+      _sdrToHdrStatus = directStatus;
+      if (mounted && !_disposed) _syncNativePanelData();
+    }
+    if (_sdrToHdrUpMappingStatus != upStatus) {
+      _sdrToHdrUpMappingStatus = upStatus;
+      if (mounted && !_disposed) _syncNativePanelData();
+    }
+    LogService().log(
+        'SDR→HDR', '直出=$directStatus | 上映射=$upStatus (display=$displayHdr)');
+  }
   String _anime4kSig = '';
 
   /// 弹幕弹窗状态镜像（进 NativePlayerUiExtras 快照，原生壳只读渲染）。
@@ -4756,6 +4848,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             .read(settingsProvider.notifier)
             .update(anime4kEnabled: !cur));
         unawaited(_applyAnime4K(force: true));
+        unawaited(_applySdrToHdr());
       case SearchDanmaku(:final keyword):
         unawaited(_searchDanmakuFromPanel(keyword));
       case BindDanmaku(:final episodeId):
@@ -5012,6 +5105,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _applySubtitleStyle();
     // 694 S2：引擎属性就绪后应用 Anime4K（初值；尺寸就绪后会签名重放）。
     unawaited(_applyAnime4K());
+    unawaited(_applySdrToHdr());
     final renderer = AppSettings.effectiveAudioRenderer(
         ref.read(settingsProvider).audioRenderer);
     if (renderer != 'auto') {
@@ -5772,6 +5866,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
       // 694：Anime4K 签名检查（设置/尺寸/HDR 变化才重放，纯字符串比较）。
       unawaited(_applyAnime4K());
+      unawaited(_applySdrToHdr());
       // 695：媒体徽章 + 详情条目刷新（内部 5s 节流；仅非房间）。
       unawaited(_refreshMediaInfo());
       // 冻结兜底（v1.1.69 F-h；v1.2.14 修条件漏洞）：直写档（故障直写 /
@@ -11351,6 +11446,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 调用时机：初始化 / 尺寸就绪 / 500ms 节拍签名检查 / 设置变更。
   Future<void> _applyAnime4K({bool force = false}) async {
     final settings = ref.read(settingsProvider);
+    // 698 单选互斥：选了 SDR→HDR 上映射 → glsl-shaders 由 [_applySdrToHdr]
+    // 接管，Anime4K 不挂（同槽冲突）；状态行标注。
+    if (settings.sdrToHdrUpMapping) {
+      const status = '关（单选 SDR→HDR 上映射）';
+      if (_anime4kStatus != status) {
+        _anime4kStatus = status;
+        if (mounted && !_disposed) _syncNativePanelData();
+      }
+      return;
+    }
     final mpv = _player;
     final size = _videoNativeSize;
     final sig = '${settings.anime4kEnabled}|${settings.decodeMode}|'
@@ -12149,6 +12254,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         // 694：切解码档立即重放 Anime4K（仅 HW 档生效；force 跳过签名，
         // 否则要等下次重播才生效——真机回归）。
         unawaited(_applyAnime4K(force: true));
+        unawaited(_applySdrToHdr());
         // 进度一致：传入切换前捕获的 currentPos（切档前改 videoDecoders
         // 可能已重置 position，内部捕获会丢进度）。
         await _reloadSameLine(resumeMs: currentPos);
