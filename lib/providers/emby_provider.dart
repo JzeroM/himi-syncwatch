@@ -73,6 +73,8 @@ final embyServiceFactoryProvider =
         accessToken: server.accessToken!,
         userId: server.userId!,
         serverId: server.serverId,
+        // 699：每服务器自定义 UA（空 = 默认 kEmbyUserAgent）。
+        userAgent: server.userAgent,
       );
     }
     return service;

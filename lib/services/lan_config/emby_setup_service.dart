@@ -53,6 +53,7 @@ class EmbySetupService {
     required String password,
     String? serverName,
     void Function(String serverName)? onServerInfo,
+    String? userAgent,
   }) async {
     final url = serverUrl.trim();
     final user = username.trim();
@@ -60,7 +61,7 @@ class EmbySetupService {
       throw EmbySetupException('服务器地址和用户名不能为空');
     }
 
-    final info = await embyService.pingServer(url);
+    final info = await embyService.pingServer(url, userAgent: userAgent);
     final pingedName = (info['ServerName'] as String?) ?? url;
     final pingedId = (info['Id'] as String?) ?? '';
     final displayName = (serverName != null && serverName.trim().isNotEmpty)
@@ -73,6 +74,7 @@ class EmbySetupService {
       username: user,
       password: password,
       deviceId: authService.deviceId,
+      userAgent: userAgent,
     );
 
     final authUser = authResult['User'] as Map<String, dynamic>?;
@@ -100,6 +102,8 @@ class EmbySetupService {
       username: user,
       accessToken: accessToken,
       userId: userId,
+      // 699：每服务器自定义 User-Agent。
+      userAgent: userAgent?.trim().isEmpty ?? true ? null : userAgent!.trim(),
     );
 
     await authService.saveSession(

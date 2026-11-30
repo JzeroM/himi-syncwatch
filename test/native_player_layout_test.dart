@@ -1043,7 +1043,9 @@ void main() {
     });
 
     test('logo 不随控件重建（防闪烁）', () {
-      expect(ohosView, contains('Image(this.logoUrl)'));
+      // 699：图片出口换 UaImage（UA 白名单网关拦截）；意图不变——logo
+      // 必须在重建块外渲染。
+      expect(ohosView, contains('UaImage({ url: this.logoUrl'));
       final bottom = RegExp(
         r'BottomBar\(\$\$: ControlsRef\) \{[\s\S]*?\n  \}',
       ).firstMatch(ohosView);

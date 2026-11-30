@@ -22,6 +22,12 @@ class EmbyServerConfig {
   /// .strm 内容 URL）作为播放地址，服务器不兼容时回退代理取流。
   final bool strmDirectPlay;
 
+  /// 699：自定义 User-Agent（可选；空 = 默认 kEmbyUserAgent）。
+  ///
+  /// 媒体中转/CDN 网关可能按 UA 关键词白名单拦截热链（各家中转规则
+  /// 不同），被拦时可在服务器设置里填该网关放行的 UA 自救。
+  final String? userAgent;
+
   EmbyServerConfig({
     required this.id,
     required this.serverUrl,
@@ -34,6 +40,7 @@ class EmbyServerConfig {
     this.activeRouteUrl,
     this.autoFailover = true,
     this.strmDirectPlay = false,
+    this.userAgent,
   });
 
   EmbyServerConfig copyWith({
@@ -48,6 +55,8 @@ class EmbyServerConfig {
     bool clearActiveRoute = false,
     bool? autoFailover,
     bool? strmDirectPlay,
+    String? userAgent,
+    bool clearUserAgent = false,
   }) {
     return EmbyServerConfig(
       id: id,
@@ -62,6 +71,7 @@ class EmbyServerConfig {
           clearActiveRoute ? null : (activeRouteUrl ?? this.activeRouteUrl),
       autoFailover: autoFailover ?? this.autoFailover,
       strmDirectPlay: strmDirectPlay ?? this.strmDirectPlay,
+      userAgent: clearUserAgent ? null : (userAgent ?? this.userAgent),
     );
   }
 
@@ -77,6 +87,7 @@ class EmbyServerConfig {
         'activeRouteUrl': activeRouteUrl,
         'autoFailover': autoFailover,
         'strmDirectPlay': strmDirectPlay,
+        'userAgent': userAgent,
       };
 
   factory EmbyServerConfig.fromJson(Map<String, dynamic> json) {
@@ -96,6 +107,7 @@ class EmbyServerConfig {
       activeRouteUrl: json['activeRouteUrl'] as String?,
       autoFailover: json['autoFailover'] as bool? ?? true,
       strmDirectPlay: json['strmDirectPlay'] as bool? ?? false,
+      userAgent: json['userAgent'] as String?,
     );
   }
 

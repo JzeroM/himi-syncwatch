@@ -75,6 +75,7 @@ class _CapturingEmbySetup implements EmbySetupService {
     required String password,
     String? serverName,
     void Function(String serverName)? onServerInfo,
+    String? userAgent,
   }) async {
     lastUrl = serverUrl;
     onServerInfo?.call(serverName ?? '测试服务器');

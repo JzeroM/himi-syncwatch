@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
+import 'package:himi_syncwatch/services/emby_user_agent.dart';
 
 class EmbyImage extends ConsumerWidget {
   final String? url;
@@ -18,6 +19,9 @@ class EmbyImage extends ConsumerWidget {
   /// 显式图片 Token：跨服务器聚合条目必须传来源服务器 Token。
   final String? accessToken;
 
+  /// 显式 User-Agent：跨服务器聚合条目按来源服务器传（699 网关 UA 拦截）。
+  final String? userAgent;
+
   /// 图片加载完成后的淡入时长；小尺寸海报可缩短以减少迟滞感。
   final Duration fadeInDuration;
 
@@ -31,6 +35,7 @@ class EmbyImage extends ConsumerWidget {
     this.placeholder,
     this.cacheWidth,
     this.accessToken,
+    this.userAgent,
     this.fadeInDuration = const Duration(milliseconds: 250),
   });
 
@@ -45,6 +50,9 @@ class EmbyImage extends ConsumerWidget {
 
     final headers = <String, String>{
       if (token != null) 'X-Emby-Token': token,
+      // 699：UA 白名单网关拦截（见 kEmbyUserAgent）；跨服务器条目按来源
+      // 服务器的自定义 UA。
+      'User-Agent': resolveEmbyUserAgent(userAgent ?? config?.userAgent),
     };
 
     return CachedNetworkImage(

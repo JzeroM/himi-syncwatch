@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fvp/mdk.dart' as mdk;
 import 'package:himi_syncwatch/player_core/player_core_bridge.dart';
+import 'package:himi_syncwatch/services/emby_user_agent.dart';
 import 'package:himi_syncwatch/services/player/playback_recovery.dart';
 import 'package:himi_syncwatch/services/player/player_adapter.dart';
 import 'package:himi_syncwatch/services/player/player_engine.dart';
@@ -5319,7 +5320,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           hdr: mpv?.isHdrContent ?? false,
           hlg: mpv?.isHlgContent ?? false,
           dv: mpv?.isDvContent ?? false,
-          headers: token.isNotEmpty ? {'X-Emby-Token': token} : const {},
+          headers: {
+            if (token.isNotEmpty) 'X-Emby-Token': token,
+            // 699：UA 白名单网关拦截（每服务器自定义 UA）。
+            'User-Agent': resolveEmbyUserAgent(
+                ref.read(embyConfigForProvider(serverId))?.userAgent),
+          },
           startMs: startMs,
           // 664：会话阶段的切集/切版本解析（纯数据闭包：捕获服务实例
           // 与字段读取，pop 后 State 销毁也能安全执行）。
@@ -5375,6 +5381,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         }
       }
 
+      // 699：UA 白名单网关拦截（每服务器自定义 UA，load 前生效）。
+      _applyPlaybackUserAgent(resolveEmbyUserAgent(
+          ref.read(embyConfigForProvider(serverId))?.userAgent));
       _player.media = streamUrl;
       await _player.prepare(startMs: startMs);
       // prepare 期间可能已 dispose：必须先复查再触碰 player。
@@ -5524,6 +5533,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // 检查是否已被更新的请求抢占
       if (requestId != _playRequestId || !mounted) return;
 
+      // 699：UA 白名单网关拦截（房间观众取流同链路）。
+      _applyPlaybackUserAgent(
+          resolveEmbyUserAgent(ref.read(embyConfigProvider)?.userAgent));
       // 切换视频前重置进度（与首次播放状态一致）
       _position = Duration.zero;
       _positionNotifier.value = Duration.zero;
@@ -11348,6 +11360,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   /// 694 S2：mpv 属性路由（Windows Qt 走管道命令；安卓/鸿蒙走会话）。
+  /// 699：给当前播放引擎下发 User-Agent（媒体中转网关 UA 白名单拦截，
+  /// 见 kEmbyUserAgent）。mpv 走 user-agent 流选项；mdk/Erika 走桥接
+  ///（avformat/avio.user_agent / 请求头）。
+  void _applyPlaybackUserAgent(String ua) {
+    final player = _player;
+    if (player is PlayerCoreBridge) {
+      player.applyUserAgent(ua);
+      return;
+    }
+    unawaited(_setMpvProperty('user-agent', ua));
+  }
+
   Future<void> _setMpvProperty(String name, String value) async {
     final qt = MpvSessionPlatform.activeQtAdapter;
     if (defaultTargetPlatform == TargetPlatform.windows &&

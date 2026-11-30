@@ -30,6 +30,11 @@ class PlayerCoreBridge
     core.setUserAgent(kEmbyUserAgent);
   }
 
+  /// 699：按服务器自定义 UA 覆盖（空 = 回默认）。
+  void applyUserAgent(String ua) {
+    core.setUserAgent(resolveEmbyUserAgent(ua));
+  }
+
   final AbstractPlayer core;
 
   /// 694：三段式释放第一段——静止渲染/解码线程（MDK 实做 stop+waitFor）。

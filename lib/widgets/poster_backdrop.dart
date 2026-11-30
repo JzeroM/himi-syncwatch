@@ -2,7 +2,9 @@ import 'dart:math' as math;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/palette_provider.dart';
+import 'package:himi_syncwatch/services/emby_user_agent.dart';
 import 'package:himi_syncwatch/services/poster_palette.dart';
 
 /// 698 N56 背景 = **多色海报光场**（与原海报光影一致 + 微随机）：
@@ -46,7 +48,8 @@ class _PosterBackdropState extends ConsumerState<PosterBackdrop> {
 
     // 新图就绪检测：解码 → 光场算好才切（保持旧场）。
     if (url != _readyUrl && !_fieldCache.containsKey(url)) {
-      final provider = _ambientProvider(url);
+      final provider =
+          _ambientProvider(url, userAgent: _configUserAgent(ref));
       final stream = provider.resolve(const ImageConfiguration());
       late ImageStreamListener listener;
       listener = ImageStreamListener((info, _) {
@@ -83,16 +86,25 @@ class _PosterBackdropState extends ConsumerState<PosterBackdrop> {
 }
 
 /// 预热背景海报图（轮播切页前调——ImageCache 解码缓存命中，切换即时）。
-void precacheAmbientPoster(String url) {
-  _ambientProvider(url).resolve(const ImageConfiguration());
+void precacheAmbientPoster(String url, {String? userAgent}) {
+  _ambientProvider(url, userAgent: userAgent).resolve(const ImageConfiguration());
 }
 
 /// 测试注入（默认 null = 生产 CachedNetworkImageProvider）。
 ImageProvider Function(String url)? debugAmbientImageProvider;
 
+/// 699：当前激活服务器的自定义 User-Agent（背景图走激活服务器）。
+String? _configUserAgent(WidgetRef ref) =>
+    ref.read(embyConfigProvider)?.userAgent;
+
 /// 降采样海报 provider（宽 8px 解码——光场取色源）。
-ImageProvider _ambientProvider(String url) => ResizeImage(
-      debugAmbientImageProvider?.call(url) ?? CachedNetworkImageProvider(url),
+ImageProvider _ambientProvider(String url, {String? userAgent}) => ResizeImage(
+      debugAmbientImageProvider?.call(url) ??
+          CachedNetworkImageProvider(
+            url,
+            // 699：UA 白名单网关拦截（见 kEmbyUserAgent）。
+            headers: withEmbyUa(null, userAgent: userAgent),
+          ),
       width: 8,
       allowUpscaling: true,
     );

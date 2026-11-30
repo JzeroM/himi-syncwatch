@@ -173,6 +173,9 @@ object NativeLogoLoader {
     private fun download(url: String): ByteArray? = try {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
+            // 699：媒体中转网关 UA 白名单拦截（与主工程 kEmbyUserAgent
+            // 同值，test/services/emby_user_agent_test 固化）。
+            conn.setRequestProperty("User-Agent", "HIMI/1.0 (mpv)")
             conn.connectTimeout = CONNECT_TIMEOUT_MS
             conn.readTimeout = READ_TIMEOUT_MS
             conn.instanceFollowRedirects = true

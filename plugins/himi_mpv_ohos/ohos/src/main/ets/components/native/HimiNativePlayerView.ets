@@ -11,6 +11,7 @@
  * 本地进度插值；命令经 host 乐观更新后回传 Dart（见 host 的 optimistic*）。
  */
 
+import { UaImage } from './UaImage';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import settings from '@ohos.settings';
@@ -1912,11 +1913,10 @@ export struct HimiNativePlayerView {
       // 缩略图 56×36（圆角 4；无图时灰底 + movie 图标）
       Stack({ alignContent: Alignment.Center }) {
         if (ep.poster.length > 0) {
-          Image(ep.poster)
+          // 699：UA 白名单网关拦截 → UaImage（带 User-Agent 下载）。
+          UaImage({ url: ep.poster, desiredWidth: 112, desiredHeight: 72, radius: 4 })
             .width(56)
-            .height(36)
-            .objectFit(ImageFit.Cover)
-            .borderRadius(4);
+            .height(36);
         } else {
           Column()
             .width(56)
@@ -2388,10 +2388,10 @@ export struct HimiNativePlayerView {
             // 在壳内的独立 ForEach 里按 epoch 重建取新值。
             Column() {
               if (this.logoUrl.length > 0) {
-                Image(this.logoUrl)
+                // 699：UA 白名单网关拦截 → UaImage（带 User-Agent 下载）。
+                UaImage({ url: this.logoUrl, desiredWidth: 480, desiredHeight: 88, fit: ImageFit.Contain })
                   .width(240)
                   .height(44)
-                  .objectFit(ImageFit.Contain)
                   .margin({ bottom: 4 });
               }
               ForEach([this.controlsEpoch], (epoch: number): void => {

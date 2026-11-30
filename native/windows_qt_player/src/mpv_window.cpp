@@ -491,10 +491,21 @@ void MpvWindow::load(const QString& url,
     if (!headers.isEmpty()) {
         QStringList fields;
         for (auto it = headers.constBegin(); it != headers.constEnd(); ++it) {
+            // 699：User-Agent 单独走 `user-agent` 选项（http-header-fields
+            // 覆盖 UA 不可靠；媒体中转网关按 UA 白名单拦截）。
+            if (it.key().compare(QLatin1String("User-Agent"),
+                                 Qt::CaseInsensitive) == 0) {
+                mpv_set_option_string(
+                    mpv_, "user-agent",
+                    it.value().toUtf8().constData());
+                continue;
+            }
             fields << QStringLiteral("%1: %2").arg(it.key(), it.value());
         }
-        mpv_set_option_string(mpv_, "http-header-fields",
-                              fields.join(QLatin1String(",")).toUtf8().constData());
+        if (!fields.isEmpty()) {
+            mpv_set_option_string(mpv_, "http-header-fields",
+                                  fields.join(QLatin1String(",")).toUtf8().constData());
+        }
     }
 
     const QByteArray u = url.toUtf8();

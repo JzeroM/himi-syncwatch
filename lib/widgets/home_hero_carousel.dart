@@ -271,6 +271,8 @@ class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
     // ——切换瞬间缓存命中，背景与轮播同步（消除「下方背景是上一张」）。
     final nextUrl = HomeHeroCarousel.heroImageUrl(widget.items[next]);
     if (nextUrl != null && nextUrl.isNotEmpty) {
+      // 预热用默认 UA（699）；自定义 UA 服务器由 PosterBackdrop 实际
+      // 加载路径带对（同一 URL 缓存共享，预热失败仅损失预热）。
       precacheAmbientPoster(nextUrl);
       PosterPalette.extract(nextUrl);
     }

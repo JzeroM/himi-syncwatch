@@ -12,7 +12,7 @@ final serverRouteServiceProvider = Provider<ServerRouteService>((ref) {
     configNotifier: ref.read(embyConfigProvider.notifier),
     readServers: () => ref.read(embyServerListProvider),
     readActiveConfig: () => ref.read(embyConfigProvider),
-    ping: (url) => EmbyService().pingServer(url),
+    ping: (url, {userAgent}) => EmbyService().pingServer(url, userAgent: userAgent),
   );
 });
 
@@ -50,7 +50,9 @@ class ServerRouteService {
   final EmbyServerConfig? Function() readActiveConfig;
 
   /// 注入可测：并发 ping 某 URL，返回耗时 ms；失败抛异常。
-  final Future<Map<String, dynamic>> Function(String url) ping;
+  /// 699：带可选 UA（每服务器自定义 User-Agent，网关 UA 白名单拦截）。
+  final Future<Map<String, dynamic>> Function(String url, {String? userAgent})
+      ping;
 
   /// 更新线路字段并落盘（列表 + 激活 + session 三写）。
   Future<void> persist(EmbyServerConfig config) async {
@@ -68,10 +70,10 @@ class ServerRouteService {
   }
 
   /// 单线测速：ping [url] 返回延迟 ms；失败返回 null。
-  Future<int?> measureUrl(String url) async {
+  Future<int?> measureUrl(String url, {String? userAgent}) async {
     final sw = Stopwatch()..start();
     try {
-      await ping(url);
+      await ping(url, userAgent: userAgent);
       sw.stop();
       return sw.elapsedMilliseconds;
     } catch (_) {
@@ -85,7 +87,8 @@ class ServerRouteService {
     EmbyServerConfig config,
   ) async {
     final urls = [config.serverUrl, ...config.routes.map((r) => r.url)];
-    final latencies = await Future.wait(urls.map(measureUrl));
+    final latencies = await Future.wait(
+        urls.map((u) => measureUrl(u, userAgent: config.userAgent)));
     return (
       main: RouteProbeResult(url: config.serverUrl, latencyMs: latencies.first),
       routes: [

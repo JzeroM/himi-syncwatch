@@ -66,6 +66,7 @@ class EmbyAuthService {
     String? activeRouteUrl,
     bool autoFailover = true,
     bool strmDirectPlay = false,
+    String? userAgent,
   }) async {
     final data = {
       'id': id,                // 新增：保存 id 字段，防止重启后全勾选
@@ -79,6 +80,7 @@ class EmbyAuthService {
       if (activeRouteUrl != null) 'activeRouteUrl': activeRouteUrl,
       'autoFailover': autoFailover,
       'strmDirectPlay': strmDirectPlay,
+      if (userAgent != null && userAgent.isNotEmpty) 'userAgent': userAgent,
     };
     await _secureStorage.write(key: 'session_$serverId', value: jsonEncode(data));
   }
@@ -156,12 +158,13 @@ class EmbyAuthService {
     required String accessToken,
     required String serverId,
     required String userId,
+    String? userAgent,
   }) async {
     final dio = Dio(BaseOptions(
       baseUrl: serverUrl,
       headers: {
         // 699：中转网关 UA 白名单拦截根因（见 kEmbyUserAgent）。
-        'User-Agent': kEmbyUserAgent,
+        'User-Agent': resolveEmbyUserAgent(userAgent),
         'X-Emby-Token': accessToken,
         'X-Emby-Authorization': _authHeader(serverId, userId, accessToken),
       },
@@ -191,12 +194,12 @@ class EmbyAuthService {
     return dio;
   }
 
-  Future<Dio> pingServer(String serverUrl) async {
+  Future<Dio> pingServer(String serverUrl, {String? userAgent}) async {
     final dio = Dio(BaseOptions(
       baseUrl: serverUrl,
       connectTimeout: const Duration(seconds: 5),
       // 699：中转网关 UA 白名单拦截根因（见 kEmbyUserAgent）。
-      headers: {'User-Agent': kEmbyUserAgent},
+      headers: {'User-Agent': resolveEmbyUserAgent(userAgent)},
     ));
     (dio.httpClientAdapter as IOHttpClientAdapter).createHttpClient = () {
       final client = HttpClient()

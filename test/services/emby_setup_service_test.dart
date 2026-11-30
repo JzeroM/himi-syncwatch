@@ -23,6 +23,7 @@ class _RecordingAuthService extends FakeEmbyAuthService {
     String? activeRouteUrl,
     bool autoFailover = true,
     bool strmDirectPlay = false,
+    String? userAgent,
   }) async {
     savedSessions.add({
       'serverId': serverId,
@@ -32,6 +33,7 @@ class _RecordingAuthService extends FakeEmbyAuthService {
       'username': username,
       'id': id,
       'accessToken': accessToken,
+      'userAgent': userAgent,
     });
   }
 

@@ -33,6 +33,7 @@ class _ThrowingEmbySetup extends EmbySetupService {
     required String password,
     String? serverName,
     void Function(String serverName)? onServerInfo,
+    String? userAgent,
   }) async {
     throw EmbySetupException('服务器地址和用户名不能为空');
   }

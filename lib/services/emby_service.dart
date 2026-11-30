@@ -61,7 +61,8 @@ class EmbyService {
   EmbyService() {
     _dio = Dio();
     // 699：默认 User-Agent（媒体中转网关 UA 白名单拦截，见 kEmbyUserAgent）。
-    _dio.options.headers['User-Agent'] = kEmbyUserAgent;
+    // configure 可按服务器覆盖（每服务器自定义 UA）。
+    _dio.options.headers['User-Agent'] = userAgent;
     (_dio.httpClientAdapter as IOHttpClientAdapter).createHttpClient = () {
       final client = HttpClient()
         ..badCertificateCallback =
@@ -69,6 +70,9 @@ class EmbyService {
       return client;
     };
   }
+
+  /// 699：生效 User-Agent（默认 kEmbyUserAgent；configure 按服务器覆盖）。
+  String userAgent = kEmbyUserAgent;
 
   String? get serverUrl => _serverUrl;
   String? get mediaUrl => _mediaUrl ?? _serverUrl;
@@ -85,7 +89,11 @@ class EmbyService {
     required String serverId,
     String? mediaUrl,
     String deviceId = 'himi-001',
+    String? userAgent,
   }) {
+    // 699：每服务器自定义 UA（空 = 默认）。
+    this.userAgent = resolveEmbyUserAgent(userAgent);
+    _dio.options.headers['User-Agent'] = this.userAgent;
     _serverUrl = serverUrl;
     _mediaUrl = mediaUrl;
     _accessToken = accessToken;
@@ -132,12 +140,13 @@ class EmbyService {
         'ServerId="$_serverId"';
   }
 
-  Future<Map<String, dynamic>> pingServer(String serverUrl) async {
+  Future<Map<String, dynamic>> pingServer(String serverUrl,
+      {String? userAgent}) async {
     final dio = Dio(BaseOptions(
       baseUrl: serverUrl,
       connectTimeout: const Duration(seconds: 5),
       // 699：中转网关 UA 白名单拦截根因（见 kEmbyUserAgent）。
-      headers: {'User-Agent': kEmbyUserAgent},
+      headers: {'User-Agent': resolveEmbyUserAgent(userAgent ?? this.userAgent)},
     ));
     (dio.httpClientAdapter as IOHttpClientAdapter).createHttpClient = () {
       final client = HttpClient()
@@ -165,11 +174,12 @@ class EmbyService {
     required String username,
     required String password,
     required String deviceId,
+    String? userAgent,
   }) async {
     final dio = Dio(BaseOptions(
       baseUrl: serverUrl,
       // 699：中转网关 UA 白名单拦截根因（见 kEmbyUserAgent）。
-      headers: {'User-Agent': kEmbyUserAgent},
+      headers: {'User-Agent': resolveEmbyUserAgent(userAgent ?? this.userAgent)},
     ));
     (dio.httpClientAdapter as IOHttpClientAdapter).createHttpClient = () {
       final client = HttpClient()

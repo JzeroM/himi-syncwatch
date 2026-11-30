@@ -62,6 +62,8 @@ class _ServiceSettingsSheetState extends ConsumerState<_ServiceSettingsSheet> {
             username: input.username,
             password: input.password,
             deviceId: _server.id,
+            // 699：每服务器自定义 UA（网关 UA 白名单拦截场景）。
+            userAgent: _server.userAgent,
           );
       final user = authResult['User'] as Map?;
       final userId = user?['Id'] as String? ?? '';

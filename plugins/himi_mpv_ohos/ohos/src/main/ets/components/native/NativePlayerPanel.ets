@@ -13,6 +13,7 @@
  * 面板数据来自宿主权威快照的 tracks/episodes/versions。
  */
 
+import { UaImage } from './UaImage';
 import {
   MediaInfoGroupG,
   MediaInfoPayloadG,
@@ -1102,11 +1103,10 @@ export struct NativePlayerPanel {
             //（对齐 Flutter EpisodeSelectPanel 卡片）。
             Stack({ alignContent: Alignment.TopEnd }) {
               if (e.poster.length > 0) {
-                Image(e.poster)
+                // 699：UA 白名单网关拦截 → UaImage（带 User-Agent 下载）。
+                UaImage({ url: e.poster, desiredWidth: 640, desiredHeight: 360, radius: 8 })
                   .width('100%')
                   .aspectRatio(16 / 9)
-                  .objectFit(ImageFit.Cover)
-                  .borderRadius(8)
               } else {
                 Column()
                   .width('100%')

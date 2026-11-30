@@ -131,6 +131,7 @@ class FakeEmbyAuthService extends EmbyAuthService {
     String? activeRouteUrl,
     bool autoFailover = true,
     bool strmDirectPlay = false,
+    String? userAgent,
   }) async {
     lastSavedSessionRoutes = routes;
     lastSavedActiveRouteUrl = activeRouteUrl;
@@ -475,7 +476,8 @@ class FakeEmbyService extends EmbyService {
   String? lastAuthPassword;
 
   @override
-  Future<Map<String, dynamic>> pingServer(String serverUrl) async {
+  Future<Map<String, dynamic>> pingServer(String serverUrl,
+      {String? userAgent}) async {
     final latency = pingLatencyMs;
     if (latency != null) {
       await Future.delayed(Duration(milliseconds: latency));
@@ -491,6 +493,7 @@ class FakeEmbyService extends EmbyService {
     required String username,
     required String password,
     required String deviceId,
+    String? userAgent,
   }) async {
     lastAuthUsername = username;
     lastAuthPassword = password;

@@ -11,3 +11,23 @@
 /// 白名单关键词不同，此为通用兜底；网关规则不认时只能服务器侧放行
 ///（或换线路）。
 const String kEmbyUserAgent = 'HIMI/1.0 (mpv)';
+
+/// 解析生效 UA：服务器自定义优先，空则回默认 [kEmbyUserAgent]。
+///
+/// 全项目所有 HTTP 出口（API / 图片 / 播放 / 原生封面）统一走本函数，
+/// 保证「每服务器可自定义 UA」在各层一致生效。
+String resolveEmbyUserAgent(String? custom) {
+  final trimmed = custom?.trim() ?? '';
+  return trimmed.isEmpty ? kEmbyUserAgent : trimmed;
+}
+
+/// 给请求头注入生效 UA（已带 User-Agent 时保留——每服务器自定义优先）。
+///
+/// 图片/缓存下载等散落出口统一走本函数，保证默认 UA 与自定义 UA 一致。
+Map<String, String> withEmbyUa(Map<String, String>? headers, {String? userAgent}) {
+  final h = <String, String>{...?headers};
+  final existing = h['User-Agent']?.trim() ?? '';
+  h['User-Agent'] =
+      existing.isNotEmpty ? existing : resolveEmbyUserAgent(userAgent);
+  return h;
+}

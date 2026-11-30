@@ -386,7 +386,8 @@ void main() {
         'plugins/himi_mpv_ohos/ohos/src/main/ets/components/native/'
         'NativePlayerPanel.ets',
       ).readAsStringSync();
-      expect(panel, contains('Image(e.poster)'),
+      // 699：图片出口换 UaImage（UA 白名单网关拦截）。
+      expect(panel, contains('UaImage({ url: e.poster'),
           reason: '鸿蒙选集卡片须渲染封面图');
       expect(panel, contains('aspectRatio(16 / 9)'),
           reason: '鸿蒙选集封面须 16:9');

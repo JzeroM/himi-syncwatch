@@ -121,6 +121,7 @@ class BackupService {
         'activeRouteUrl': session['activeRouteUrl'],
         'autoFailover': session['autoFailover'] ?? true,
         'strmDirectPlay': session['strmDirectPlay'] ?? false,
+        'userAgent': session['userAgent'],
       });
     }
 
@@ -270,6 +271,7 @@ class BackupService {
         final activeRouteUrl = m['activeRouteUrl'] as String?;
         final autoFailover = (m['autoFailover'] as bool?) ?? true;
         final strmDirectPlay = (m['strmDirectPlay'] as bool?) ?? false;
+        final userAgent = m['userAgent'] as String?;
         await _auth.saveSession(
           id: id,
           serverId: serverId,
@@ -282,6 +284,7 @@ class BackupService {
           activeRouteUrl: activeRouteUrl,
           autoFailover: autoFailover,
           strmDirectPlay: strmDirectPlay,
+          userAgent: userAgent,
         );
         // 用落盘内容重建配置对象，供 UI 立即刷新（避免再读一遍存储）。
         restoredConfigs.add(EmbyServerConfig.fromJson(<String, dynamic>{
@@ -292,6 +295,7 @@ class BackupService {
           'activeRouteUrl': activeRouteUrl,
           'autoFailover': autoFailover,
           'strmDirectPlay': strmDirectPlay,
+          'userAgent': userAgent,
         }));
       }
       if (restoredConfigs.isNotEmpty) {

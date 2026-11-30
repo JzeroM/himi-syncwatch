@@ -1,3 +1,4 @@
+import 'package:himi_syncwatch/services/emby_user_agent.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -73,7 +74,8 @@ class ServerAvatar extends StatelessWidget {
           width: size,
           height: size,
           fit: BoxFit.cover,
-          headers: imageHeaders,
+          // 699：UA 白名单网关拦截（见 kEmbyUserAgent）。
+          headers: withEmbyUa(imageHeaders),
           // 加载中显示渐变字标，避免闪白与进度圈
           loadingBuilder: (context, child, progress) =>
               progress == null ? child : _gradient(),

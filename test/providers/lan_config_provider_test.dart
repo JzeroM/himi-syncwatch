@@ -34,6 +34,7 @@ class _StubEmbySetup extends EmbySetupService {
     required String password,
     String? serverName,
     void Function(String serverName)? onServerInfo,
+    String? userAgent,
   }) async {
     lastCall = {
       'serverUrl': serverUrl,

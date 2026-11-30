@@ -1,3 +1,4 @@
+import 'package:himi_syncwatch/services/emby_user_agent.dart';
 import 'dart:async';
 
 import 'package:color_thief_dart/color_thief_dart.dart' as thief;
@@ -591,7 +592,9 @@ class PosterPalette {
 
   static Future<ui.Image?> _loadImage(String url,
       {Map<String, String>? headers}) {
-    final provider = CachedNetworkImageProvider(url, headers: headers);
+    // 699：UA 白名单网关拦截（见 kEmbyUserAgent）。
+    final provider =
+        CachedNetworkImageProvider(url, headers: withEmbyUa(headers));
     final completer = Completer<ui.Image?>();
     final stream = provider.resolve(const ImageConfiguration());
     late ImageStreamListener listener;

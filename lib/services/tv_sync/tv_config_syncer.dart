@@ -69,6 +69,7 @@ class TvConfigSyncer {
           activeRouteUrl: cfg.activeRouteUrl,
           autoFailover: cfg.autoFailover,
           strmDirectPlay: cfg.strmDirectPlay,
+          userAgent: cfg.userAgent,
         );
         merged[idx] = synced;
       } else {
@@ -88,6 +89,7 @@ class TvConfigSyncer {
           activeRouteUrl: cfg.activeRouteUrl,
           autoFailover: cfg.autoFailover,
           strmDirectPlay: cfg.strmDirectPlay,
+          userAgent: cfg.userAgent,
         );
         merged.add(synced);
         activateTarget ??= synced;
@@ -104,6 +106,7 @@ class TvConfigSyncer {
         activeRouteUrl: synced.activeRouteUrl,
         autoFailover: synced.autoFailover,
         strmDirectPlay: synced.strmDirectPlay,
+        userAgent: synced.userAgent,
       );
     }
 

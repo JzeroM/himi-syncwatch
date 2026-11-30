@@ -1117,6 +1117,8 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
   late final TextEditingController _usernameController;
   final _passwordController = TextEditingController();
   final _remarkController = TextEditingController();
+  // 699：自定义 User-Agent（可选；空 = 默认 kEmbyUserAgent）。
+  late final TextEditingController _uaController;
   // 695：密码可见性（小眼睛切换），默认打码。
   bool _obscurePassword = true;
   late bool _useHttps;
@@ -1134,6 +1136,7 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
     final server = widget.editServer;
     _nameController = TextEditingController(text: server?.serverName ?? '');
     _usernameController = TextEditingController(text: server?.username ?? '');
+    _uaController = TextEditingController(text: server?.userAgent ?? '');
     if (server != null) {
       final parsed = parseServerUrl(server.serverUrl);
       _hostController =
@@ -1158,6 +1161,7 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
     _hostController.dispose();
     _pathController.dispose();
     _portController.dispose();
+    _uaController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
     _remarkController.dispose();
@@ -1228,6 +1232,7 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
               username: _usernameController.text,
               password: _passwordController.text,
               serverName: name.isEmpty ? null : name,
+              userAgent: _uaController.text.trim(),
               onServerInfo: (srvName) {
                 if (mounted) setState(() => _serverName = srvName);
               },
@@ -1263,6 +1268,7 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
         username: username,
         password: password,
         deviceId: server.id,
+        userAgent: _uaController.text.trim(),
       );
       final newServerId = authResult['ServerId'] ?? server.serverId;
       newConfig = server.copyWith(
@@ -1272,6 +1278,8 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
         accessToken: authResult['AccessToken'],
         userId: authResult['User']['Id'],
         serverId: newServerId,
+        userAgent: _uaController.text.trim(),
+        clearUserAgent: _uaController.text.trim().isEmpty,
       );
 
       final existingServers = ref.read(embyServerListProvider);
@@ -1286,6 +1294,8 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
         serverUrl: url,
         serverName: name,
         username: username,
+        userAgent: _uaController.text.trim(),
+        clearUserAgent: _uaController.text.trim().isEmpty,
       );
     }
 
@@ -1309,6 +1319,7 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
       activeRouteUrl: newConfig.activeRouteUrl,
       autoFailover: newConfig.autoFailover,
       strmDirectPlay: newConfig.strmDirectPlay,
+      userAgent: newConfig.userAgent,
     );
   }
 
@@ -1420,6 +1431,14 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
                 controller: _remarkController,
                 hintText: '输入备注信息（可选）',
               ),
+            // 699：自定义 User-Agent——媒体中转/CDN 网关可能按 UA 白名单
+            // 拦截热链（各家中转规则不同），被拦时填该网关放行的 UA 自救。
+            _formField(
+              label: '自定义 User-Agent（可选）',
+              controller: _uaController,
+              fieldKey: const Key('serverUserAgentField'),
+              hintText: '留空默认 HIMI/1.0 (mpv)；网关拦截时填放行的 UA',
+            ),
             if (_error != null) ...[
               const SizedBox(height: 8),
               Text(_error!,

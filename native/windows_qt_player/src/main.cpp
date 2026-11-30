@@ -38,10 +38,29 @@ namespace {
 /// 【673】封面网络磁盘缓存（对齐安卓 NativeLogoLoader 磁盘 LRU）：
 /// Emby 海报响应落盘 64MB LRU——重开面板/重启应用秒开，不再每次
 /// 全量重新下载（真机回归「选集面板封面加载太慢」）。
+/// 699：所有 QML 网络请求（封面/Logo 图片）统一注入 User-Agent。
+///
+/// 【为什么】媒体中转/CDN 网关按 UA 关键词白名单拦截热链，Qt 默认
+/// UA 会被回 520 → 封面全不显示。与主工程 kEmbyUserAgent 同值
+///（test/services/emby_user_agent_test 固化）。
+class UaNetworkAccessManager : public QNetworkAccessManager {
+public:
+    using QNetworkAccessManager::QNetworkAccessManager;
+
+protected:
+    QNetworkReply* createRequest(Operation op,
+                                 const QNetworkRequest& req,
+                                 QIODevice* outgoing) override {
+        QNetworkRequest r(req);
+        r.setRawHeader("User-Agent", "HIMI/1.0 (mpv)");
+        return QNetworkAccessManager::createRequest(op, r, outgoing);
+    }
+};
+
 class DiskCacheNamFactory : public QQmlNetworkAccessManagerFactory {
 public:
     QNetworkAccessManager* create(QObject* parent) override {
-        auto* nam = new QNetworkAccessManager(parent);
+        auto* nam = new UaNetworkAccessManager(parent);
         auto* cache = new QNetworkDiskCache(nam);
         const QString dir = QStandardPaths::writableLocation(
                                 QStandardPaths::CacheLocation) +

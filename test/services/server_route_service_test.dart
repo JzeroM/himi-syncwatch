@@ -22,7 +22,7 @@ import '../helpers/test_fakes.dart';
     configNotifier: config,
     readServers: () => list.state,
     readActiveConfig: () => config.state,
-    ping: (url) async {
+    ping: (url, {userAgent}) async {
       final ms = pingResults[url];
       if (ms == null) throw Exception('unreachable: $url');
       await Future<void>.delayed(Duration(milliseconds: ms));
