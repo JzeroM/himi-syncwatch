@@ -301,7 +301,9 @@ require_file "$PREFIX/lib/libmpv.so"
 # libmpv.so 发布前会被 strip，HDR 符号只在未 strip 的前缀产物中可见。
 grep_binary "$PREFIX/lib/libmpv.so" 'vo_android_preferred_csp' || die "libmpv 缺少 Android HDR colorspace 支持"
 # libplacebo 是静态库（default_library=static），符号在 libmpv.so 里
-grep_binary "$PREFIX/lib/libmpv.so" 'pl_gpu_create_vk' || die "libmpv 缺少 Vulkan 后端（DV compute shader 不可用）"
+# 699：libplacebo 7.387 起 Vulkan 创建 API 迁移（pl_gpu_create_vk →
+# pl_vulkan_create，旧符号已删）——断言跟新名，防「有后端但断言误报」。
+grep_binary "$PREFIX/lib/libmpv.so" 'pl_vulkan_create' || die "libmpv 缺少 Vulkan 后端（DV compute shader 不可用）"
 # 【必须有】SPIR-V 编译器：`Initialized SPIR-V compiler '%s'` 只在
 # compilers[] 非空时才会生成（数组为空时整段循环是死代码，字符串会被
 # 编译器消除）。这条断言能挡住「有 Vulkan 后端但起不来」的假成功——
