@@ -2167,19 +2167,21 @@ class NativePlayerScreenView(
         applyPressFeedback(panelToggleButton)
         trailingGroup.addView(panelToggleButton, llp(dp(32), dp(32), NPTheme.CONTROL_GAP))
 
-        // 695：视频详细信息按钮（底栏最右；仅非房间，产品拍板）。
+        // 695：视频详细信息按钮（底栏最右；仅非房间显示，产品拍板）。
         // **成员实例复用**（同兄弟按钮）：临时实例每次重建会丢焦点标记（TV
         // 遥控到不了）；持久实例在 applyFocusability 时入链、重建 re-add 不变。
-        if (!lastState.isRoom) {
-            val infoBtn = mediaInfoButtonView
-                ?: iconButton(NativePlayerIcons.ICON_INFO) {
-                    openPanel(PANEL_MEDIA_INFO)
-                }.also { mediaInfoButtonView = it }
-            trailingGroup.addView(
-                infoBtn,
-                llp(dp(32), dp(32), NPTheme.CONTROL_GAP),
-            )
-        }
+        //
+        // 房间/单人切换不重建底栏（rebuildBars 只在手机↔TV 切换时触发），
+        // 所以这里恒 add，由 [applyLayoutMode] 按 `isRoom` 统一显隐——否则
+        // 构建期判一次 isRoom 会残留到房间模式（真机：房间底栏多一个信息钮）。
+        val infoBtn = mediaInfoButtonView
+            ?: iconButton(NativePlayerIcons.ICON_INFO) {
+                openPanel(PANEL_MEDIA_INFO)
+            }.also { mediaInfoButtonView = it }
+        trailingGroup.addView(
+            infoBtn,
+            llp(dp(32), dp(32), NPTheme.CONTROL_GAP),
+        )
 
         // HDR 徽标：Flutter 控制层**没有**这个元素（只在调试面板里体现），
         // 原生多画一个会与 Flutter 观感不一致 → 移除，HDR 信息走诊断行。
@@ -5081,6 +5083,9 @@ class NativePlayerScreenView(
             if (!state.isRoom && state.versions.size > 1) VISIBLE else GONE
         episodeButton?.visibility =
             if (!state.isRoom && state.episodes.size > 1) VISIBLE else GONE
+        // 695：视频详细信息按钮——仅单人模式显示，房间模式隐藏
+        // （与 Flutter `widget.roomCode == null` 判定一致）。
+        mediaInfoButtonView?.visibility = if (state.isRoom) GONE else VISIBLE
 
         // 弹幕图标随开关切换（comment ↔ comments_disabled）并变色
         // （694 M3：开 = 主题橙，与 Flutter/QML 壳一致）

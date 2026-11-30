@@ -2,6 +2,7 @@ package com.himi.syncwatch.nativeplayer
 
 import android.content.Context
 import android.graphics.Rect
+import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -31,9 +32,16 @@ import kotlin.math.roundToInt
  * 每个可点击后代补到 ≥ [HIT_SLOP]dp（左右由空槽补、上下由容器高补），
  * 只扩大热区、不改变任何视觉。
  *
- * 转发链路：本容器坐标 → 逆变换回子项自然坐标 → `child.dispatchTouchEvent`
- * （用 dispatch 而非 handle，保留 `applyPressFeedback` 的 OnTouchListener
- * 按下反馈）。
+ * 转发链路：本容器坐标 → 逆变换回子项自然坐标 → 再减 target 在子项里的
+ * 累计偏移得 target 自身局部坐标 → `target.dispatchTouchEvent`（用 dispatch
+ * 而非 handle，保留 `applyPressFeedback` 的 OnTouchListener 按下反馈）。
+ *
+ * 【坐标系坑（真机「点了没反应」根因）】旧实现把「子项自然坐标」直接派给
+ * 深层 target，差了 target 在子项里的 left/top 偏移。纯 tap（DOWN+UP 零
+ * 位移）时 `View.onTouchEvent` 不校验坐标、UP 直接 performClick → 成功；
+ * 手指必有 ACTION_MOVE → `View.pointInView(x, y, touchSlop)` 用错坐标判为
+ * 「移出控件」→ 取消按下态、不触发点击。adb `input tap` 零位移所以能复现
+ * 不出来，真手指必现。
  */
 internal class ScaleDownBox(
     context: Context,
@@ -114,7 +122,12 @@ internal class ScaleDownBox(
         if (scale >= 0.999f) return super.dispatchTouchEvent(ev)
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             hitTarget = findHitChild(ev.x, ev.y)
-            if (hitTarget != null) buildHitRect(hitTarget!!)
+            if (hitTarget != null) {
+                buildHitRect(hitTarget!!)
+                // 诊断：缩放态命中了谁（真机定位「点了没反应」用，logcat）。
+                Log.d(TAG, "scaled-hit target=${hitTarget!!.javaClass.simpleName} " +
+                    "scale=$scale ev=(${ev.x.toInt()},${ev.y.toInt()})")
+            }
         }
         val target = hitTarget ?: return super.dispatchTouchEvent(ev)
         if (ev.actionMasked == MotionEvent.ACTION_DOWN &&
@@ -125,12 +138,16 @@ internal class ScaleDownBox(
         }
         val child = getChildAt(0) ?: return false
         // 绘制映射：c = child.left + pivot + (p - pivot) * scale
-        // 逆变换：  p = pivot + (c - child.left - pivot) / scale
+        // 逆变换：  p = pivot + (c - child.left - pivot) / scale → child 自然坐标。
         val inv = 1f / scale
-        val px = child.pivotX + (ev.x - child.left - child.pivotX) * inv
-        val py = child.pivotY + (ev.y - child.top - child.pivotY) * inv
+        val cx = child.pivotX + (ev.x - child.left - child.pivotX) * inv
+        val cy = child.pivotY + (ev.y - child.top - child.pivotY) * inv
+        // 【根因修复】再减 target 在 child 里的累计偏移 → target 自身局部坐标。
+        // 旧实现拿 child 坐标直接派给深层 target：ACTION_MOVE 时
+        // View.pointInView 用错坐标系判「移出控件」→ 取消点击。
+        val off = offsetInChild(target)
         val mapped = MotionEvent.obtain(ev)
-        mapped.setLocation(px, py)
+        mapped.setLocation(cx - off[0], cy - off[1])
         val handled = target.dispatchTouchEvent(mapped)
         mapped.recycle()
         if (ev.actionMasked == MotionEvent.ACTION_UP ||
@@ -177,6 +194,25 @@ internal class ScaleDownBox(
         return null
     }
 
+    /**
+     * [target] 在 child（[getChildAt] 0，被缩放的那个子项）自然坐标系里的
+     * 累计 left/top 偏移（像素）。用于把 child 局部坐标换算成 target 自身
+     * 局部坐标——旧实现漏了这一步，导致缩放态下深层按钮点不中。
+     */
+    private fun offsetInChild(target: View): IntArray {
+        var ox = 0
+        var oy = 0
+        var v: View? = target
+        val child = getChildAt(0)
+        while (v != null && v !== child) {
+            ox += v.left
+            oy += v.top
+            val p = v.parent
+            v = p as? View
+        }
+        return intArrayOf(ox, oy)
+    }
+
     /** 以目标可点击后代的**绘制矩形**为基准向外扩到 ≥44dp（容器坐标）。 */
     private fun buildHitRect(target: View) {
         val loc = IntArray(2)
@@ -206,5 +242,6 @@ internal class ScaleDownBox(
     companion object {
         /** 缩放态下补足的最小触摸热区（dp）。Android 官方推荐值。 */
         const val HIT_SLOP = 44
+        private const val TAG = "ScaleDownBox"
     }
 }

@@ -57,6 +57,29 @@ void main() {
       expect(kotlinScreen, contains('topTailBox'));
     });
 
+    test('缩放态触摸坐标换算到 target 局部空间（真机「点了没反应」根因）', () {
+      // 698 真机：房间分栏收窄 → scale<1 → ScaleDownBox 自制分发。旧实现把
+      // child 自然坐标直接派给深层 target，ACTION_MOVE 时 View.pointInView
+      // 用错坐标系判「移出控件」→ 取消点击（手指有位移必现，adb tap 零位移
+      // 不现）。修复 = 再减 target 在 child 里的累计偏移。
+      expect(kotlinScaleBox, contains('offsetInChild(target)'),
+          reason: '必须把 child 坐标再换算到 target 自身局部空间');
+      expect(kotlinScaleBox, contains('mapped.setLocation(cx - off[0], cy - off[1])'),
+          reason: '派发坐标必须减去 target 在 child 里的累计偏移');
+      expect(
+        kotlinScaleBox,
+        isNot(matches(RegExp(r'mapped\.setLocation\(px, py\)'))),
+        reason: '不得再用 child 局部坐标直接派给深层 target（旧 bug）',
+      );
+    });
+
+    test('视频详细信息按钮仅单人显示，房间隐藏', () {
+      // 房间/单人切换不重建底栏，需在 applyLayoutMode 按 isRoom 统一显隐；
+      // 旧实现只在构建期判一次 isRoom，会残留到房间模式。
+      expect(kotlinScreen, contains('mediaInfoButtonView?.visibility = if (state.isRoom) GONE else VISIBLE'),
+          reason: '房间模式隐藏、单人显示');
+    });
+
     test('Android 底栏结构等价 Flutter PlayerBottomRow(centered)', () {
       // Flutter：Expanded(leading) | transport | Expanded(trailing + FittedBox)
       expect(kotlinScreen, contains('leadingSlot'));
