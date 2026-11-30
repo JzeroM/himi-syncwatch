@@ -1121,6 +1121,9 @@ export default class HimiMpvOhosPlugin implements FlutterPlugin, MethodCallHandl
     lib.setOptionString('hwdec-codecs',
       'h264,hevc,mpeg2video,mpeg4,h263,vvc,av1,vp9,vp8');
     lib.setOptionString('hwdec-software-fallback', 'yes');
+    // 699：默认 User-Agent（中转网关 UA 白名单拦截 Lavf 默认）。
+    // 与主工程 kEmbyUserAgent 同值（test/services/emby_user_agent_test 固化）。
+    lib.setOptionString('user-agent', 'HIMI/1.0 (mpv)');
     // 699：HTTP(S) 流掉线自动重连（不再直接暴露成 EOF → 画面定格）。
     // 不开 reconnect_at_eof（真 EOF 会无限重连）；服务器侧彻底断流
     // 由 Dart 侧 EofRecoveryPolicy 兜底整流重载。

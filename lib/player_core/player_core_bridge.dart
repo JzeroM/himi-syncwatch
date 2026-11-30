@@ -1,3 +1,4 @@
+import '../services/emby_user_agent.dart';
 import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' show Size;
@@ -23,7 +24,11 @@ class PlayerCoreBridge
         himi.ErikaPlayerProvider,
         himi.MediaLoadWaitPlayer,
         himi.ErikaDanmakuPlayer {
-  PlayerCoreBridge(this.core);
+  PlayerCoreBridge(this.core) {
+    // 699：默认 User-Agent（媒体中转网关 UA 白名单拦截，见 kEmbyUserAgent）。
+    // mdk（avformat/avio.user_agent，sticky）与 Erika（请求头）各自实现。
+    core.setUserAgent(kEmbyUserAgent);
+  }
 
   final AbstractPlayer core;
 

@@ -1,3 +1,4 @@
+import 'emby_user_agent.dart';
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:device_info_plus/device_info_plus.dart';
@@ -159,6 +160,8 @@ class EmbyAuthService {
     final dio = Dio(BaseOptions(
       baseUrl: serverUrl,
       headers: {
+        // 699：中转网关 UA 白名单拦截根因（见 kEmbyUserAgent）。
+        'User-Agent': kEmbyUserAgent,
         'X-Emby-Token': accessToken,
         'X-Emby-Authorization': _authHeader(serverId, userId, accessToken),
       },
@@ -189,7 +192,12 @@ class EmbyAuthService {
   }
 
   Future<Dio> pingServer(String serverUrl) async {
-    final dio = Dio(BaseOptions(baseUrl: serverUrl, connectTimeout: const Duration(seconds: 5)));
+    final dio = Dio(BaseOptions(
+      baseUrl: serverUrl,
+      connectTimeout: const Duration(seconds: 5),
+      // 699：中转网关 UA 白名单拦截根因（见 kEmbyUserAgent）。
+      headers: {'User-Agent': kEmbyUserAgent},
+    ));
     (dio.httpClientAdapter as IOHttpClientAdapter).createHttpClient = () {
       final client = HttpClient()
         ..badCertificateCallback =

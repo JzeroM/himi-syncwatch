@@ -1,3 +1,4 @@
+import 'package:himi_syncwatch/services/emby_user_agent.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show Size;
@@ -848,6 +849,9 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
     );
     try {
       await player.setProperty('hwdec', effectiveHwdec);
+      // 699：默认 User-Agent（媒体中转网关 UA 白名单拦截 ffmpeg 默认
+      // Lavf/...，见 kEmbyUserAgent）。user-agent 是流选项，load 前设即可。
+      await player.setProperty('user-agent', kEmbyUserAgent);
       if (effectiveHwdec != 'no') {
         // 硬解模式下允许 mpv 在硬件不支持时回退软解（auto 语义）；
         // 纯硬解（auto-safe）档同样保留回退，否则不支持的编码会直接黑屏。

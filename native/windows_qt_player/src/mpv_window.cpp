@@ -204,6 +204,9 @@ bool MpvWindow::attach(QWindow* host, bool hdr, bool hlg) {
     mpv_set_option_string(mpv_, "gpu-hwdec-interop", "auto");
     mpv_set_option_string(mpv_, "hwdec", "auto-copy");
     mpv_set_option_string(mpv_, "hwdec-software-fallback", "yes");
+    // 699：默认 User-Agent（媒体中转网关 UA 白名单拦截 ffmpeg 默认
+    // Lavf/...；与主工程 kEmbyUserAgent 同值）。
+    mpv_set_option_string(mpv_, "user-agent", "HIMI/1.0 (mpv)");
     mpv_set_option_string(mpv_, "cache", "yes");
     mpv_set_option_string(mpv_, "cache-on-disk", "no");
     // 699：HTTP(S) 流掉线自动重连（服务器掐线/转码停止/网络抖动不再直接

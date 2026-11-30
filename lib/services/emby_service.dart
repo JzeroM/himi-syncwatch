@@ -1,3 +1,4 @@
+import 'emby_user_agent.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
@@ -59,6 +60,8 @@ class EmbyService {
 
   EmbyService() {
     _dio = Dio();
+    // 699：默认 User-Agent（媒体中转网关 UA 白名单拦截，见 kEmbyUserAgent）。
+    _dio.options.headers['User-Agent'] = kEmbyUserAgent;
     (_dio.httpClientAdapter as IOHttpClientAdapter).createHttpClient = () {
       final client = HttpClient()
         ..badCertificateCallback =
@@ -133,6 +136,8 @@ class EmbyService {
     final dio = Dio(BaseOptions(
       baseUrl: serverUrl,
       connectTimeout: const Duration(seconds: 5),
+      // 699：中转网关 UA 白名单拦截根因（见 kEmbyUserAgent）。
+      headers: {'User-Agent': kEmbyUserAgent},
     ));
     (dio.httpClientAdapter as IOHttpClientAdapter).createHttpClient = () {
       final client = HttpClient()
@@ -161,7 +166,11 @@ class EmbyService {
     required String password,
     required String deviceId,
   }) async {
-    final dio = Dio(BaseOptions(baseUrl: serverUrl));
+    final dio = Dio(BaseOptions(
+      baseUrl: serverUrl,
+      // 699：中转网关 UA 白名单拦截根因（见 kEmbyUserAgent）。
+      headers: {'User-Agent': kEmbyUserAgent},
+    ));
     (dio.httpClientAdapter as IOHttpClientAdapter).createHttpClient = () {
       final client = HttpClient()
         ..badCertificateCallback =
