@@ -136,5 +136,15 @@ void main() {
       expect(sh, contains('retag('));
       expect(sh, contains('libplacebo.cmake'));
     });
+
+    test('vulkan.pc 版本声明过 mpv 0.42 关卡（>= 1.4.309）', () {
+      // 【真机坑】mpv 0.42 meson `dependency('vulkan', version: '>= 1.4.309')`
+      // ——pc 版本串如实写 1.3 会**静默禁用** mpv 侧 vulkan 上下文 →
+      // libmpv 无 Vulkan 后端（构建期断言抓到）。
+      final android = File('scripts/mpv/build_android.sh').readAsStringSync();
+      expect(android, contains('Version: 1.4.309'));
+      final ohos = File('scripts/mpv/build_ohos.sh').readAsStringSync();
+      expect(ohos, contains('Version: 1.4.309'));
+    });
   });
 }

@@ -133,7 +133,11 @@ libdir=${prefix}/lib
 
 Name: Vulkan
 Description: Vulkan Graphics API (NDK sysroot stub)
-Version: 1.3.238
+# 699：mpv 0.42 meson 要求 vulkan >= 1.4.309（version 关卡，编译期实际
+# 只用到 Vulkan 1.3 API——NDK r30 headers 含 VK_VERSION_1_3 宏）。
+# 版本串如实声明会卡死 mpv 侧 vulkan 自动探测 → vo 的 vulkan 上下文
+# 不编 → libmpv 无 Vulkan 后端（构建期断言抓到）。
+Version: 1.4.309
 Cflags: -I${includedir}
 # 【必须链接 -lvulkan】mpv 的 Vulkan context 直接调用
 # vkCreateAndroidSurfaceKHR / vkGetInstanceProcAddr 等符号。

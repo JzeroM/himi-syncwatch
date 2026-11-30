@@ -99,6 +99,28 @@ if ! command -v cargo-cinstall >/dev/null 2>&1; then
   cargo install cargo-c --features=vendored-openssl
 fi
 
+log "兜底 vulkan.pc（mpv 0.42 要求 version >= 1.4.309）"
+# 【699】mpv 0.42 meson: dependency('vulkan', version: '>= 1.4.309')——
+# SDK 自带 vulkan.pc 版本不达标时 mpv 侧 vulkan 被**静默禁用** →
+# libmpv 无 Vulkan 后端（android 侧构建期断言已实证此坑）。编译期实际
+# 只用 Vulkan 1.3 API，版本串按 mpv 关卡声明。写到 DEST 的 pkgconfig
+# （PKG_CONFIG_PATH 优先于 SDK 的 PKG_CONFIG_LIBDIR，env.sh 已设）。
+OHOS_SYSROOT="${OHOS_SDK_DIR:-/sdk}/linux/native/sysroot"
+[ -d "$OHOS_SYSROOT/usr/include/vulkan" ] || die "SDK 缺少 Vulkan 头文件: $OHOS_SYSROOT/usr/include/vulkan"
+VULKAN_PC="$SRC/libmpv/arm64-build/lib/pkgconfig/vulkan.pc"
+mkdir -p "$(dirname "$VULKAN_PC")"
+cat > "$VULKAN_PC" <<VULKANPC
+prefix=$OHOS_SYSROOT/usr
+includedir=\${prefix}/include
+libdir=\${prefix}/lib
+
+Name: Vulkan
+Description: Vulkan Graphics API (OpenHarmony SDK sysroot)
+Version: 1.4.309
+Cflags: -I\${includedir}
+Libs: -L\${libdir}/aarch64-linux-ohos -L\${libdir} -lvulkan
+VULKANPC
+
 log "应用 HarmonyOS 补丁"
 (
   cd "$SRC"
