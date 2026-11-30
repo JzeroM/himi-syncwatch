@@ -80,7 +80,7 @@ import 'package:himi_syncwatch/screens/settings/danmaku_config_screen.dart';
 import 'package:himi_syncwatch/services/danmaku/danmaku_match_memory.dart';
 import 'package:himi_syncwatch/services/player/anime4k/anime4k_catalog.dart';
 import 'package:himi_syncwatch/services/player/anime4k/anime4k_manager.dart';
-import 'package:himi_syncwatch/services/player/sdr_to_hdr/sdr_to_hdr_manager.dart';
+import 'package:himi_syncwatch/services/player/dynamic_brightness/dynamic_brightness_manager.dart';
 import 'package:himi_syncwatch/services/danmaku/danmaku_search_controller.dart';
 import 'package:himi_syncwatch/services/danmaku/danmaku_server_pool.dart';
 import 'package:himi_syncwatch/services/danmaku/danmaku_matcher.dart';
@@ -4519,7 +4519,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         anime4kStatus: _anime4kStatus,
         anime4kEnabled: ref.read(settingsProvider).anime4kEnabled,
         sdrToHdrStatus: _sdrToHdrStatus,
-        sdrToHdrUpMappingStatus: _sdrToHdrUpMappingStatus,
+        dynamicBrightnessStatus: _dynamicBrightnessStatus,
         danmakuSpeed: settings.danmakuSpeed,
         danmakuFontSize: settings.danmakuFontSize,
         danmakuColorMode: settings.danmakuColorMode,
@@ -4621,9 +4621,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 694：Anime4K 状态行（调试面板显示）与应用签名（变化才重放）。
   String _anime4kStatus = '关';
 
-  // ── 698：SDR→HDR 增强状态（调试面板两行）──
+  // ── 698/699：SDR→HDR 增强状态（调试面板两行：直出 / 动态亮度增强）──
   String _sdrToHdrStatus = '关';
-  String _sdrToHdrUpMappingStatus = '关';
+  String _dynamicBrightnessStatus = '关';
 
   /// 698：应用 SDR→HDR 增强（① 直出 mpv 属性 + ② 上映射着色器）。
   /// 调用时机同 [_applyAnime4K]（初始化 / 尺寸就绪 / 设置变更）。
@@ -4639,18 +4639,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       displayHdr = mpv.mpvDisplayHdr ?? false;
     }
     final directOn = settings.sdrToHdr;
-    final upMappingOn = settings.sdrToHdrUpMapping;
 
     // ① 直出：写 mpv target-trc=pq + target-peak（守卫：非 HDR 屏 / 片源 HDR / iOS）。
+    final directSkip = SdrToHdrDirectGuard.check(
+      directOn: directOn,
+      displayHdr: displayHdr,
+      isHdrContent: isHdrContent,
+    );
     String directStatus;
     if (isIos) {
       directStatus = '跳过：iOS 无 mpv';
-    } else if (!directOn) {
-      directStatus = '关';
-    } else if (!displayHdr) {
-      directStatus = '跳过：非 HDR 屏';
-    } else if (isHdrContent) {
-      directStatus = '跳过：片源原生 HDR';
+    } else if (directSkip != SdrToHdrDirectSkipReason.none) {
+      directStatus = directSkip.label;
     } else {
       directStatus = '✓ 直出 ${settings.sdrToHdrTargetNits}nits';
       final mpvAdapter = mpv;
@@ -4666,33 +4666,43 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       mpv.setSdrToHdr(enabled: false);
     }
 
-    // ② 上映射着色器（单选，与 Anime4K 互斥）。
-    final upSkip = SdrToHdrGuard.checkUpMapping(
-      directOn: directOn,
-      upMappingOn: upMappingOn,
-      displayHdr: displayHdr,
-      isHdrContent: isHdrContent,
-    );
-    String upStatus;
-    if (isIos) {
-      upStatus = '跳过：iOS 无 mpv';
-    } else if (upSkip != SdrToHdrSkipReason.none) {
-      upStatus = upSkip.label;
-      // 选了上映射但守卫拦截 → 清空链（避免残留；Anime4K 已因单选跳过）。
+    // ② 动态亮度增强（单选，与 Anime4K 互斥；699 起与开关①解耦）。
+    //
+    // 【生效判定（699 定稿）】跟随「输出是否 HDR」：HDR 片源（自动直出）
+    // 或开开关①（SDR 转 HDR 直出）→ 生效；SDR 输出**不应用**（抬升的
+    // 高光装不下、裁切发白，不是增强）。
+    final hdrOutput = isHdrContent || directOn;
+    String dynStatus;
+    if (!settings.dynamicBrightness) {
+      // 未选中：glsl-shaders 槽位归 Anime4K/off 管，这里**绝不碰**链
+      //（旧实现在 `off` 时也清链，会误删 Anime4K 的链——竞态）。
+      dynStatus = '关';
+    } else if (isIos) {
+      dynStatus = '跳过：iOS 无 mpv';
       await _setMpvProperty('glsl-shaders', '');
     } else {
-      final result = await SdrToHdrPipeline.apply(
-        directOn: directOn,
-        upMappingOn: upMappingOn,
+      final skip = DynamicBrightnessGuard.check(
+        enabled: true,
         displayHdr: displayHdr,
-        isHdrContent: isHdrContent,
-        setProperty: _setMpvProperty,
-        readProperty: _readMpvProperty,
-        recentErrors: _recentMpvErrors,
+        hdrOutput: hdrOutput,
       );
-      upStatus = result.statusLabel;
-      if (!result.applied) {
+      if (skip != DynamicBrightnessSkipReason.none) {
+        dynStatus = skip.label;
+        // 选了但守卫拦截 → 清空链（避免残留；Anime4K 已因单选跳过）。
         await _setMpvProperty('glsl-shaders', '');
+      } else {
+        final result = await DynamicBrightnessPipeline.apply(
+          enabled: true,
+          displayHdr: displayHdr,
+          hdrOutput: hdrOutput,
+          setProperty: _setMpvProperty,
+          readProperty: _readMpvProperty,
+          recentErrors: _recentMpvErrors,
+        );
+        dynStatus = result.statusLabel;
+        if (!result.applied) {
+          await _setMpvProperty('glsl-shaders', '');
+        }
       }
     }
 
@@ -4700,12 +4710,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _sdrToHdrStatus = directStatus;
       if (mounted && !_disposed) _syncNativePanelData();
     }
-    if (_sdrToHdrUpMappingStatus != upStatus) {
-      _sdrToHdrUpMappingStatus = upStatus;
+    if (_dynamicBrightnessStatus != dynStatus) {
+      _dynamicBrightnessStatus = dynStatus;
       if (mounted && !_disposed) _syncNativePanelData();
     }
-    LogService().log(
-        'SDR→HDR', '直出=$directStatus | 上映射=$upStatus (display=$displayHdr)');
+    LogService().log('SDR→HDR',
+        '直出=$directStatus | 动态亮度增强=$dynStatus (display=$displayHdr)');
   }
   String _anime4kSig = '';
 
@@ -11538,10 +11548,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 调用时机：初始化 / 尺寸就绪 / 500ms 节拍签名检查 / 设置变更。
   Future<void> _applyAnime4K({bool force = false}) async {
     final settings = ref.read(settingsProvider);
-    // 698 单选互斥：选了 SDR→HDR 上映射 → glsl-shaders 由 [_applySdrToHdr]
+    // 698 单选互斥：选了动态亮度增强 → glsl-shaders 由 [_applySdrToHdr]
     // 接管，Anime4K 不挂（同槽冲突）；状态行标注。
-    if (settings.sdrToHdrUpMapping) {
-      const status = '关（单选 SDR→HDR 上映射）';
+    if (settings.dynamicBrightness) {
+      const status = '关（单选 动态亮度增强）';
       if (_anime4kStatus != status) {
         _anime4kStatus = status;
         if (mounted && !_disposed) _syncNativePanelData();

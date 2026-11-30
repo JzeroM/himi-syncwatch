@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/settings_common.dart';
-import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/services/player/player_adapter.dart';
 import 'package:himi_syncwatch/services/player/anime4k/anime4k_catalog.dart';
 import 'package:himi_syncwatch/services/player/player_engine.dart';
@@ -308,11 +307,9 @@ List<Widget> _mpvChildren(
           subtitle: const Text('mpv 把 SDR 片源以 PQ/HDR 直出（①）'),
           value: settings.sdrToHdr,
           onChanged: (v) {
+            // 699：与「动态亮度增强」解耦——关直出不再联动关着色器
+            //（着色器跟随输出状态自动生效/停用）。
             notifier.update(sdrToHdr: v);
-            // 关掉直出时，上映射着色器自动回退（依赖直出）。
-            if (!v && settings.sdrToHdrUpMapping) {
-              notifier.update(sdrToHdrUpMapping: false);
-            }
           },
         ),
       ),
@@ -342,34 +339,32 @@ List<Widget> _mpvChildren(
         leading: Icon(Icons.auto_awesome),
         title: Text('画质增强'),
         subtitle: Text(
-          'GLSL 着色器：Anime4K（超分锐化）/ SDR→HDR 上映射。单选；'
+          'GLSL 着色器：Anime4K（超分锐化）/ 动态亮度增强。单选；'
           '增强会占用 GPU',
         ),
       ),
-      // 698：增强着色器**单选**（off / anime4k / sdrToHdrUpMapping）——
-      // 二者同写 mpv glsl-shaders 槽位，互斥。选 sdrToHdrUpMapping 需先
-      // 开「SDR→HDR 直出」（UI 层拦截 + toast）。
+      // 698/699：增强着色器**单选**（off / anime4k / dynamicBrightness）——
+      // 二者同写 mpv glsl-shaders 槽位，互斥。动态亮度增强跟随「输出是否
+      // HDR」生效（HDR 片源或开直出；SDR 输出不应用），与开关①解耦。
       settingOptionTile(
         context: context,
         tvMode: settings.tvMode,
         title: '增强着色器',
-        subtitle: '关 / Anime4K / SDR→HDR 上映射（单选互斥）',
+        subtitle: '关 / Anime4K / 动态亮度增强（单选互斥；HDR 输出时生效）',
         labels: const {
           'off': '关',
           'anime4k': 'Anime4K（超分锐化）',
-          'sdrToHdrUpMapping': 'SDR→HDR 上映射',
+          'dynamicBrightness': '动态亮度增强',
         },
-        value: settings.sdrToHdrUpMapping
-            ? 'sdrToHdrUpMapping'
+        value: settings.dynamicBrightness
+            ? 'dynamicBrightness'
             : (settings.anime4kEnabled ? 'anime4k' : 'off'),
         onSelected: (v) {
-          if (v == 'sdrToHdrUpMapping' && !settings.sdrToHdr) {
-            showAppToast(context, '请先开启 SDR→HDR 直出');
-            return;
-          }
+          // 699：与开关①解耦——不拦截、不联动（SDR 片源想生效开直出即可，
+          // 状态行/子标题已说明；选中与否都随时可切）。
           notifier.update(
             anime4kEnabled: v == 'anime4k',
-            sdrToHdrUpMapping: v == 'sdrToHdrUpMapping',
+            dynamicBrightness: v == 'dynamicBrightness',
           );
         },
       ),

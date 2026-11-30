@@ -128,7 +128,7 @@ Column {
         }
     }
 
-    // ── 698：SDR→HDR 增强判定（直出 / 上映射，调试用）──
+    // ── 698/699：SDR→HDR 增强判定（直出 / 动态亮度增强，调试用）──
     Row {
         spacing: 8
         Text {
@@ -152,7 +152,7 @@ Column {
     Row {
         spacing: 8
         Text {
-            text: "SDR→HDR 上映射"
+            text: "动态亮度增强"
             color: "#8AFFFFFF"
             font.pixelSize: 11
             style: Text.Outline
@@ -160,7 +160,7 @@ Column {
         }
         Text {
             width: root.textMaxWidth - 60
-            text: playerState.sdrToHdrUpMappingStatus
+            text: playerState.dynamicBrightnessStatus
             color: "#CCFFFFFF"
             font.pixelSize: 11
             style: Text.Outline

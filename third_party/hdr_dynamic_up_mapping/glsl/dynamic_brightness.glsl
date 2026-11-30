@@ -1,5 +1,6 @@
 /*
- * SDR -> HDR Dynamic Up-Mapping (mpv GLSL)
+ * 动态亮度增强 / Dynamic Brightness Boost (mpv GLSL)
+ * (ported from HDR Dynamic Up-Mapping)
  *
  * 移植自 MiyakoIsland/HDR-Dynamic-Up-Mapping-PQ 的 ReShade 着色器
  * （hdr_dynamic_up_mapping_pq.fx），Copyright (C) 2026 Miyako Island。
@@ -16,9 +17,12 @@
  *
  * 【观感】真机 HDR 屏实测为准（Windows HDR 显示器 / Android OLED / 鸿蒙
  * HDR 屏）；默认关闭。
+ *
+ * 【生效（699）】跟随「输出是否 HDR」：HDR 片源（自动直出）或开
+ * 「SDR→HDR 直出」后生效；SDR 输出不应用。片源 SDR/HDR 通用。
  */
 
-//!DESC SDR->HDR Up-Mapping (ported, GPL-3.0)
+//!DESC Dynamic Brightness (ported from HDR Dynamic Up-Mapping, GPL-3.0)
 //!HOOK MAIN
 //!BIND HOOKED
 

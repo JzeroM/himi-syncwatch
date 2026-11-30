@@ -191,9 +191,9 @@ internal class DebugPanelView(context: Context) : LinearLayout(context) {
         // ── 694：Anime4K 状态行 + 隐藏开关（真机验证入口；点击切换）──
         addA4kRow(state)
 
-        // ── 698：SDR→HDR 增强判定（直出 / 上映射，调试用）──
+        // ── 698/699：SDR→HDR 增强判定（直出 / 动态亮度增强，调试用）──
         addRow("SDR→HDR 直出", state.sdrToHdrStatus)
-        addRow("SDR→HDR 上映射", state.sdrToHdrUpMappingStatus)
+        addRow("动态亮度增强", state.dynamicBrightnessStatus)
 
         // ── 播放 ──
         addGroup(KEY_PLAYBACK, "播放", highlighted = false)

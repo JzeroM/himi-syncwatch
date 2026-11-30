@@ -178,9 +178,9 @@ class PlayerState : public QObject {
     Q_PROPERTY(QString anime4kStatus READ anime4kStatus NOTIFY changed)
     Q_PROPERTY(bool anime4kEnabled READ anime4kEnabled NOTIFY changed)
 
-    // 698：SDR→HDR 增强状态行（调试面板两行）。
+    // 698/699：SDR→HDR 增强状态行（直出 / 动态亮度增强）。
     Q_PROPERTY(QString sdrToHdrStatus READ sdrToHdrStatus NOTIFY changed)
-    Q_PROPERTY(QString sdrToHdrUpMappingStatus READ sdrToHdrUpMappingStatus NOTIFY changed)
+    Q_PROPERTY(QString dynamicBrightnessStatus READ dynamicBrightnessStatus NOTIFY changed)
 
     /// 697：调试文本（左上角多行小字叠加）。
     ///
@@ -361,7 +361,7 @@ public:
     bool anime4kEnabled() const { return anime4kEnabled_; }
 
     QString sdrToHdrStatus() const { return sdrToHdrStatus_; }
-    QString sdrToHdrUpMappingStatus() const { return sdrToHdrUpMappingStatus_; }
+    QString dynamicBrightnessStatus() const { return dynamicBrightnessStatus_; }
 
     QString debugText() const { return debugText_; }
     void setDebugText(const QString& text);
@@ -543,9 +543,9 @@ private:
     QString anime4kStatus_;
     bool anime4kEnabled_ = false;
 
-    // 698：SDR→HDR 增强状态行。
+    // 698/699：SDR→HDR 增强状态行（直出 / 动态亮度增强）。
     QString sdrToHdrStatus_;
-    QString sdrToHdrUpMappingStatus_;
+    QString dynamicBrightnessStatus_;
     QString debugText_;
 
     QList<Episode> episodes_;

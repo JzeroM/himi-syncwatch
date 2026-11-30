@@ -89,9 +89,10 @@ class AppSettings {
   /// ① 目标峰值亮度（nits，默认 1000）。
   final int sdrToHdrTargetNits;
 
-  /// ② SDR→HDR 动态上映射着色器（移植 ReShade；与 Anime4K **单选互斥**，
-  /// UI 走「增强着色器」单选；仅 `sdrToHdr` 开启时生效）。
-  final bool sdrToHdrUpMapping;
+  /// ② 动态亮度增强着色器（移植 ReShade HDR Dynamic Up-Mapping；与
+  /// Anime4K **单选互斥**，UI 走「增强着色器」单选）。699 起与开关①
+  /// 解耦：跟随「输出是否 HDR」生效（HDR 片源或开直出），SDR 输出不应用。
+  final bool dynamicBrightness;
 
   // ── MDK 引擎专属（网络流缓冲，下次起播生效）──
   /// setBufferRange 的 min（ms，默认 3000）：网络流抗抖动垫。
@@ -500,7 +501,7 @@ class AppSettings {
     this.anime4kOnHdr = false,
     this.sdrToHdr = false,
     this.sdrToHdrTargetNits = 1000,
-    this.sdrToHdrUpMapping = false,
+    this.dynamicBrightness = false,
     this.mdkBufferMinMs = mdkBufferMinMsDefault,
     this.mdkBufferMaxMs = mdkBufferMaxMsDefault,
     this.mdkDemuxCacheRanges = demuxCacheRangesDefault,
@@ -644,7 +645,7 @@ class AppSettings {
     bool? anime4kOnHdr,
     bool? sdrToHdr,
     int? sdrToHdrTargetNits,
-    bool? sdrToHdrUpMapping,
+    bool? dynamicBrightness,
     int? mdkBufferMinMs,
     int? mdkBufferMaxMs,
     int? mdkDemuxCacheRanges,
@@ -733,7 +734,7 @@ class AppSettings {
       anime4kOnHdr: anime4kOnHdr ?? this.anime4kOnHdr,
       sdrToHdr: sdrToHdr ?? this.sdrToHdr,
       sdrToHdrTargetNits: sdrToHdrTargetNits ?? this.sdrToHdrTargetNits,
-      sdrToHdrUpMapping: sdrToHdrUpMapping ?? this.sdrToHdrUpMapping,
+      dynamicBrightness: dynamicBrightness ?? this.dynamicBrightness,
       mdkBufferMinMs: mdkBufferMinMs ?? this.mdkBufferMinMs,
       mdkBufferMaxMs: mdkBufferMaxMs ?? this.mdkBufferMaxMs,
       mdkDemuxCacheRanges: mdkDemuxCacheRanges ?? this.mdkDemuxCacheRanges,
@@ -852,7 +853,7 @@ class AppSettings {
         'anime4kOnHdr': anime4kOnHdr,
         'sdrToHdr': sdrToHdr,
         'sdrToHdrTargetNits': sdrToHdrTargetNits,
-        'sdrToHdrUpMapping': sdrToHdrUpMapping,
+        'dynamicBrightness': dynamicBrightness,
         'mdkBufferMinMs': mdkBufferMinMs,
         'mdkBufferMaxMs': mdkBufferMaxMs,
         'mdkDemuxCacheRanges': mdkDemuxCacheRanges,
@@ -1053,7 +1054,9 @@ class AppSettings {
       sdrToHdrTargetNits: json['sdrToHdrTargetNits'] is int
           ? json['sdrToHdrTargetNits'] as int
           : 1000,
-      sdrToHdrUpMapping: json['sdrToHdrUpMapping'] == true,
+      // 旧存档 key `sdrToHdrUpMapping`（699 改名前）容错迁移。
+      dynamicBrightness: json['dynamicBrightness'] == true ||
+          json['sdrToHdrUpMapping'] == true,
       // 'media_kit' 为已移除引擎（694 引擎收敛死码清理），旧存档容错。
       playerKernel:
           const ['mdk', 'erika', 'mpv'].contains(json['playerKernel'])

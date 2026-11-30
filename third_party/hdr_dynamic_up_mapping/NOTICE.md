@@ -2,7 +2,7 @@
 
 ## 来源
 
-`glsl/sdr_to_hdr.glsl` 是对 **MiyakoIsland/HDR-Dynamic-Up-Mapping-PQ** 的
+`glsl/dynamic_brightness.glsl`（曾名 `sdr_to_hdr.glsl`，699 随功能改名「动态亮度增强」）是对 **MiyakoIsland/HDR-Dynamic-Up-Mapping-PQ** 的
 ReShade 着色器（`hdr_dynamic_up_mapping_pq.fx`）的 **mpv GLSL 移植版**，
 用于把 SDR 片源在 HDR 屏上向上映射到更高亮度。
 
@@ -15,8 +15,14 @@ ReShade 着色器（`hdr_dynamic_up_mapping_pq.fx`）的 **mpv GLSL 移植版**�
 本组件为 GPL-3.0 授权的**衍生作品**（GPL-3.0 license）。
 完整许可文本见本目录 `LICENSE`。
 
-衍生/移植需保持 GPL-3.0：本目录下 `glsl/sdr_to_hdr.glsl` 同样按
+衍生/移植需保持 GPL-3.0：本目录下 `glsl/dynamic_brightness.glsl` 同样按
 **GPL-3.0** 发布，保留上游版权声明。
+
+## 699 改名与生效范围
+
+功能名改为**动态亮度增强**：不再限定 SDR 片源/前置 SDR→HDR 直出，
+**SDR/HDR 片源通用**，跟随「输出是否 HDR」生效（HDR 片源自动直出，或开
+「SDR→HDR 直出」把 SDR 转 HDR 输出）；非 HDR 屏跳过。
 
 ## 移植说明（与原 `.fx` 的差异）
 

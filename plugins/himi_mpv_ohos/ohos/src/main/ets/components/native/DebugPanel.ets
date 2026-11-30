@@ -117,7 +117,7 @@ export struct DebugPanel {
   /** A4K 状态签名（epoch 驱动重建；只在变化时触发，避免每帧抖）。 */
   private stateSig(): string {
     const s: NativePlayerUiState = this.host.state;
-    return `${s.anime4kEnabled}|${s.anime4kStatus}|${s.sdrToHdrStatus}|${s.sdrToHdrUpMappingStatus}`;
+    return `${s.anime4kEnabled}|${s.anime4kStatus}|${s.sdrToHdrStatus}|${s.dynamicBrightnessStatus}`;
   }
 
   /** 694：A4K 状态行 + 隐藏开关（点击乐观切换）。 */
@@ -144,7 +144,7 @@ export struct DebugPanel {
     });
   }
 
-  /** 698：SDR→HDR 增强判定（直出 / 上映射，调试用）。 */
+  /** 698/699：SDR→HDR 增强判定（直出 / 动态亮度增强，调试用）。 */
   @Builder
   SdrToHdrRows() {
     Column() {
@@ -165,11 +165,11 @@ export struct DebugPanel {
       .padding({ left: 14, right: 8 });
 
       Row() {
-        Text('SDR→HDR 上映射')
+        Text('动态亮度增强')
           .fontSize(10.5)
           .fontColor(LABEL_COLOR)
           .width(66);
-        Text(this.state().sdrToHdrUpMappingStatus)
+        Text(this.state().dynamicBrightnessStatus)
           .fontSize(10.5)
           .fontColor(NORMAL_COLOR)
           .layoutWeight(1)
@@ -501,7 +501,7 @@ export struct DebugPanel {
               this.A4KRow();
             }, (e: number): string => `a4k-row-${e}`);
 
-            // ── 698：SDR→HDR 增强判定（直出 / 上映射）──
+            // ── 698/699：SDR→HDR 增强判定（直出 / 动态亮度增强）──
             ForEach([this.epoch], (e: number) => {
               this.SdrToHdrRows();
             }, (e: number): string => `sdrhdr-row-${e}`);
