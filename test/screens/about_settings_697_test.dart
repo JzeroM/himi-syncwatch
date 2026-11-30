@@ -34,7 +34,7 @@ void main() {
     });
 
     test('1.2 QQ 群号正确', () {
-      expect(AboutSettingsScreen.qqGroup, '1041283071');
+      expect(AboutSettingsScreen.qqGroup, '1072523684');
     });
 
     test('1.3 邮箱正确', () {

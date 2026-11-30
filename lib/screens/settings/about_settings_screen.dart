@@ -17,7 +17,7 @@ class AboutSettingsScreen extends ConsumerStatefulWidget {
   static const githubUrl = 'https://github.com/JzeroM/himi-syncwatch';
 
   /// 项目 QQ 群。
-  static const qqGroup = '1041283071';
+  static const qqGroup = '1072523684';
 
   /// 联系邮箱。
   static const email = '2640256446jm@gmail.com';
