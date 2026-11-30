@@ -531,6 +531,8 @@ export class NativePlayerUiState {
   /** 698/699：SDR→HDR 增强状态行（直出 / 动态亮度增强）。 */
   sdrToHdrStatus: string = '';
   dynamicBrightnessStatus: string = '';
+  /** 699：DV P7 FEL 增强层合成状态行（调试面板）。 */
+  dvFelStatus: string = '— 非 P7';
   /** 片头片尾功能开关与已存标记（毫秒；无标记为 null）。 */
   segmentEnabled: boolean = false;
   segmentIntroEndMs: number | null = null;
