@@ -390,7 +390,12 @@ void main() {
       expect(patch, contains('ff_dovi_split_bsf'));
       expect(patch, contains('OBJS-\$(CONFIG_DOVI_SPLIT_BSF)'));
       final sh = File('scripts/mpv/build_ohos.sh').readAsStringSync();
-      // 必须在 checkout 后显式应用（幂等：apply --check / --reverse 跳过）
+      // 必须在 checkout 后显式应用。幂等三段式（699 实测踩坑）：
+      // 完整应用→跳过；干净→应用；半应用残留→清理再应用
+      //（checkout_ref 重置 tracked 注册文件但留下 untracked dovi_split.c
+      // ——半应用态让 git apply 与 reverse check 双失败）。
+      expect(sh, contains('apply --check --reverse'));
+      expect(sh, contains('清理补丁半应用残留'));
       expect(sh, contains('ohos-ffmpeg-dovi-split.patch'));
       expect(sh, contains('git -C "\$SRC/libmpv/ffmpeg" apply'));
     });

@@ -93,15 +93,27 @@ checkout_ref "$SRC/libmpv/libplacebo" "$OHOS_LIBPLACEBO"
 # 「未检测到增强层」鸿蒙根因）。移植 n9.0.2 的 bsf/dovi_split.c 单文件 +
 # 两行注册（extern + Makefile OBJS），configure 默认启用该 BSF。
 DOVI_SPLIT_PATCH="$SCRIPT_DIR/patches/ohos-ffmpeg-dovi-split.patch"
-if git -C "$SRC/libmpv/ffmpeg" apply --check "$DOVI_SPLIT_PATCH" 2>/dev/null; then
-  git -C "$SRC/libmpv/ffmpeg" apply "$DOVI_SPLIT_PATCH"
+apply_dovi_split_patch() {
+  # 幂等三段式：完整应用→跳过；干净→应用；**部分残留→先清理再应用**
+  # （checkout_ref 会重置 tracked 注册文件但留下 untracked 的
+  #  dovi_split.c——半应用态会让 git apply 与 reverse check 双失败）。
+  if git -C "$SRC/libmpv/ffmpeg" apply --check --reverse "$DOVI_SPLIT_PATCH" 2>/dev/null; then
+    echo "已应用，跳过: ohos-ffmpeg-dovi-split.patch"
+    return 0
+  fi
+  if ! git -C "$SRC/libmpv/ffmpeg" apply --check "$DOVI_SPLIT_PATCH" 2>/dev/null; then
+    echo "清理补丁半应用残留..."
+    rm -f "$SRC/libmpv/ffmpeg/libavcodec/bsf/dovi_split.c"
+    git -C "$SRC/libmpv/ffmpeg" checkout -- \
+      libavcodec/bitstream_filters.c libavcodec/bsf/Makefile
+  fi
+  git -C "$SRC/libmpv/ffmpeg" apply "$DOVI_SPLIT_PATCH" || {
+    echo "补丁无法应用: ohos-ffmpeg-dovi-split.patch" >&2
+    return 1
+  }
   echo "已应用: ohos-ffmpeg-dovi-split.patch"
-elif git -C "$SRC/libmpv/ffmpeg" apply --check --reverse "$DOVI_SPLIT_PATCH" 2>/dev/null; then
-  echo "已应用，跳过: ohos-ffmpeg-dovi-split.patch"
-else
-  echo "补丁无法应用: ohos-ffmpeg-dovi-split.patch" >&2
-  exit 1
-fi
+}
+apply_dovi_split_patch
 
 log "准备 Rust OHOS 工具链"
 if ! command -v rustup >/dev/null 2>&1; then
