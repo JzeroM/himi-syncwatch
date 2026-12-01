@@ -88,32 +88,47 @@ checkout_ref "$SRC/libmpv/mpv" "$OHOS_MPV"
 checkout_ref "$SRC/libmpv/ffmpeg" "$OHOS_FFMPEG"
 checkout_ref "$SRC/libmpv/libplacebo" "$OHOS_LIBPLACEBO"
 
+DOVI_SPLIT_PATCH="$SCRIPT_DIR/patches/ohos-ffmpeg-dovi-split.patch"
+HVCE_GATE_PATCH="$SCRIPT_DIR/patches/ohos-mpv-hvce-gate.patch"
+# 通用幂等三段式：完整应用→跳过；干净→应用；半应用残留→还原再应用
+# （checkout_ref 会重置 tracked 文件但留下 untracked 新文件——半应用态
+# 会让 git apply 与 reverse check 双失败）。
+apply_kernel_patch() {
+  local tree="$1" patch="$2" name restore
+  name=$(basename "$patch")
+  shift 2
+  restore=("$@")
+  if git -C "$tree" apply --check --reverse "$patch" 2>/dev/null; then
+    echo "已应用，跳过: $name"
+    return 0
+  fi
+  if ! git -C "$tree" apply --check "$patch" 2>/dev/null; then
+    echo "清理补丁半应用残留: $name"
+    for f in "${restore[@]}"; do
+      if git -C "$tree" ls-files --error-unmatch "$f" >/dev/null 2>&1; then
+        git -C "$tree" checkout -- "$f"
+      else
+        rm -f "$tree/$f"
+      fi
+    done
+  fi
+  git -C "$tree" apply "$patch" || {
+    echo "补丁无法应用: $name" >&2
+    return 1
+  }
+  echo "已应用: $name"
+}
 # 【699 P7 FEL】鸿蒙 FFmpeg（feat-ohos-n8.0，n8.0 基线）缺 dovi_split BSF
 # ——单轨 NALU 交织 P7 的虚拟 EL 轨由它拆出，缺了 EL 轨永不创建（三端
 # 「未检测到增强层」鸿蒙根因）。移植 n9.0.2 的 bsf/dovi_split.c 单文件 +
-# 两行注册（extern + Makefile OBJS），configure 默认启用该 BSF。
-DOVI_SPLIT_PATCH="$SCRIPT_DIR/patches/ohos-ffmpeg-dovi-split.patch"
-apply_dovi_split_patch() {
-  # 幂等三段式：完整应用→跳过；干净→应用；**部分残留→先清理再应用**
-  # （checkout_ref 会重置 tracked 注册文件但留下 untracked 的
-  #  dovi_split.c——半应用态会让 git apply 与 reverse check 双失败）。
-  if git -C "$SRC/libmpv/ffmpeg" apply --check --reverse "$DOVI_SPLIT_PATCH" 2>/dev/null; then
-    echo "已应用，跳过: ohos-ffmpeg-dovi-split.patch"
-    return 0
-  fi
-  if ! git -C "$SRC/libmpv/ffmpeg" apply --check "$DOVI_SPLIT_PATCH" 2>/dev/null; then
-    echo "清理补丁半应用残留..."
-    rm -f "$SRC/libmpv/ffmpeg/libavcodec/bsf/dovi_split.c"
-    git -C "$SRC/libmpv/ffmpeg" checkout -- \
-      libavcodec/bitstream_filters.c libavcodec/bsf/Makefile
-  fi
-  git -C "$SRC/libmpv/ffmpeg" apply "$DOVI_SPLIT_PATCH" || {
-    echo "补丁无法应用: ohos-ffmpeg-dovi-split.patch" >&2
-    return 1
-  }
-  echo "已应用: ohos-ffmpeg-dovi-split.patch"
-}
-apply_dovi_split_patch
+# AV_PKT_DATA_HEVC_CONF 枚举 + 两行注册（extern + Makefile OBJS），
+# configure 默认启用该 BSF。
+apply_kernel_patch "$SRC/libmpv/ffmpeg" "$DOVI_SPLIT_PATCH" \
+  libavcodec/bsf/dovi_split.c libavcodec/bitstream_filters.c libavcodec/bsf/Makefile
+# mpv 侧：demux_mkv 的 hvcE 挂载被版本门控（n9 枚举）挡死——上面已移植
+# 枚举，放开门控让 EL extradata 进 dovi_split BSF。
+apply_kernel_patch "$SRC/libmpv/mpv" "$HVCE_GATE_PATCH" \
+  demux/demux_mkv.c
 
 log "准备 Rust OHOS 工具链"
 # PATH 前置：rustup/cargo-c 常装在 ~/.cargo/bin，先入 PATH 再判缺失

@@ -306,3 +306,33 @@ index 0000000..dd58b79
 +    .close          = dovi_split_close,
 +    .filter         = dovi_split_filter,
 +};
+diff --git a/libavcodec/packet.c b/libavcodec/packet.c
+index 2d1f282..36c8331 100644
+--- a/libavcodec/packet.c
++++ b/libavcodec/packet.c
+@@ -310,6 +310,7 @@ const char *av_packet_side_data_name(enum AVPacketSideDataType type)
+     case AV_PKT_DATA_LCEVC:                      return "LCEVC NAL data";
+     case AV_PKT_DATA_3D_REFERENCE_DISPLAYS:      return "3D Reference Displays Info";
+     case AV_PKT_DATA_RTCP_SR:                    return "RTCP Sender Report";
++    case AV_PKT_DATA_HEVC_CONF:                  return "HEVC enhancement-layer decoder configuration";
+     }
+     return NULL;
+ }
+diff --git a/libavcodec/packet.h b/libavcodec/packet.h
+index 55389a9..2db5a5f 100644
+--- a/libavcodec/packet.h
++++ b/libavcodec/packet.h
+@@ -370,6 +370,13 @@ enum AVPacketSideDataType {
+      * If its value becomes huge, some code using it
+      * needs to be updated as it assumes it to be smaller than other limits.
+      */
++    /**
++     * The HEVCDecoderConfigurationRecord of the enhancement layer,
++     * corresponding BlockAdditionMapping in Matroska. The data is a raw
++     * HEVCDecoderConfigurationRecord as defined in ISO 14496-15.
++     */
++    AV_PKT_DATA_HEVC_CONF,
++
+     AV_PKT_DATA_NB
+ };
+ 

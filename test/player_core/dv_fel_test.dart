@@ -389,6 +389,15 @@ void main() {
       expect(patch, contains('bsf/dovi_split.c'));
       expect(patch, contains('ff_dovi_split_bsf'));
       expect(patch, contains('OBJS-\$(CONFIG_DOVI_SPLIT_BSF)'));
+      // n8.0 缺 AV_PKT_DATA_HEVC_CONF（n9 枚举）——dovi_split.c 引用它，
+      // 不移植枚举编译必挂（构建实测）。必须同补丁带过去。
+      expect(patch, contains('AV_PKT_DATA_HEVC_CONF'));
+      // mpv 侧配套：demux_mkv 的 hvcE 挂载版本门控（>= 62.35.100）挡住
+      // n8.0（61.x）——补丁放开门控，EL extradata 才进 dovi_split BSF。
+      final gate =
+          File('scripts/mpv/patches/ohos-mpv-hvce-gate.patch').readAsStringSync();
+      expect(gate, contains('#if 1'));
+      expect(gate, contains('track->hvce.len > 0'));
       final sh = File('scripts/mpv/build_ohos.sh').readAsStringSync();
       // 必须在 checkout 后显式应用。幂等三段式（699 实测踩坑）：
       // 完整应用→跳过；干净→应用；半应用残留→清理再应用
@@ -397,7 +406,9 @@ void main() {
       expect(sh, contains('apply --check --reverse'));
       expect(sh, contains('清理补丁半应用残留'));
       expect(sh, contains('ohos-ffmpeg-dovi-split.patch'));
-      expect(sh, contains('git -C "\$SRC/libmpv/ffmpeg" apply'));
+      expect(sh, contains('ohos-mpv-hvce-gate.patch'));
+      expect(sh, contains('apply_kernel_patch'));
+      expect(sh, contains('git -C "\$tree" apply'));
     });
 
     test('libmpv 侧 dovi_split 断言（libavcodec 有 BSF ≠ mpv 会用）', () {
