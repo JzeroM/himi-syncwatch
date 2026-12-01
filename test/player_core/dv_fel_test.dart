@@ -56,6 +56,17 @@ void main() {
       expect(r.source, DvFelP7Source.emby);
     });
 
+    test('轨级 profile 兜底：current-tracks 读不到但轨上有 7 → P7', () {
+      final r = DvFelGuard.judgeP7(
+        mpvProfileStr: '',
+        embyProfile: 0,
+        elTrackPresent: false,
+        anyTrackProfile7: true,
+      );
+      expect(r.isP7, isTrue);
+      expect(r.source, DvFelP7Source.mpv);
+    });
+
     test('三源皆无 → 非 P7', () {
       final r = DvFelGuard.judgeP7(
           mpvProfileStr: '0', embyProfile: 0, elTrackPresent: false);
@@ -181,6 +192,39 @@ void main() {
       final sh = File('scripts/mpv/build_windows.sh').readAsStringSync();
       expect(sh, contains('retag('));
       expect(sh, contains('libplacebo.cmake'));
+    });
+
+    test('Emby 兜底现算（免疫赋值时机断链）+ _refreshHdrContent 补设', () {
+      final screen =
+          File('lib/screens/player/player_screen.dart').readAsStringSync();
+      // 现算：_applyDvFel 直接从 _embyVideoStream 取，不读适配器缓存
+      expect(screen, contains('_embyDoviProfileFrom(_embyVideoStream)'));
+      // 补设：详情数据到达后刷新
+      expect(
+          screen,
+          contains(
+              'p0.embyDoviProfile = _embyDoviProfileFrom(_embyVideoStream)'));
+    });
+
+    test('show-dependent-tracks 显形：扫描前下发 + 四端创建期 options', () {
+      final screen =
+          File('lib/screens/player/player_screen.dart').readAsStringSync();
+      expect(screen, contains("_setMpvProperty('show-dependent-tracks', 'yes')"));
+      const files = [
+        'native/windows_qt_player/src/mpv_window.cpp',
+        'plugins/himi_mpv_android/lib/himi_mpv_android.dart',
+        'plugins/himi_mpv_windows/lib/himi_mpv_windows.dart',
+        'plugins/himi_mpv_ohos/ohos/src/main/ets/components/plugin/HimiMpvOhosPlugin.ets',
+      ];
+      for (final f in files) {
+        expect(File(f).readAsStringSync(), contains('show-dependent-tracks'),
+            reason: f);
+      }
+    });
+
+    test('dovi_split BSF 断言（P7 增强层拆出的硬依赖）', () {
+      final sh = File('scripts/mpv/build_android.sh').readAsStringSync();
+      expect(sh, contains("'dovi_split'"));
     });
 
     test('P7 判定重放（属性/轨晚到补判）+ 换媒清零', () {

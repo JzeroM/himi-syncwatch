@@ -359,6 +359,9 @@ case "$ABI:$machine" in
 esac
 grep_binary "$OUT/libmpv.so" 'mediacodec' || die "libmpv.so 缺少 MediaCodec"
 grep_binary "$OUT/libavcodec.so" 'dovi' || die "libavcodec.so 缺少 DoVi"
+# 699：DV P7 FEL 依赖 dovi_split BSF（dovi_split.c: av_bsf_get_by_name
+# 找不到就静默只播基础层、不建 EL 轨）——精确断言。
+grep_binary "$OUT/libavcodec.so" 'dovi_split' || die "libavcodec.so 缺少 dovi_split BSF（P7 FEL 增强层无法拆出）"
 
 "$SCRIPT_DIR/package_android_jars.sh" "$OUT" "$ABI" "$MPV_OUT_ROOT/android/jars"
 log "Android 内核完成: $ABI"

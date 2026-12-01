@@ -52,11 +52,17 @@ class DvFelTrack {
     required this.index,
     required this.dependent,
     required this.selected,
+    this.dolbyVisionProfile = 0,
   });
 
   final int index;
   final bool dependent;
   final bool selected;
+
+  /// 轨级 DV Profile（`track-list/N/dolby-vision-profile`；0 = 无）。
+  /// P7 元数据可能挂 EL 虚拟轨（`current-tracks` 读 BL 恒 0）——
+  /// 轨级扫描是最可靠的 mpv 实测源。
+  final int dolbyVisionProfile;
 }
 
 /// 699 DV P7 FEL 守卫与判定（纯函数，可单测）。
@@ -85,10 +91,15 @@ class DvFelGuard {
     required String? mpvProfileStr,
     required int embyProfile,
     required bool elTrackPresent,
+    bool anyTrackProfile7 = false,
   }) {
     final mpvProfile = int.tryParse(mpvProfileStr?.trim() ?? '') ?? 0;
     if (mpvProfile > 0) {
       return (isP7: mpvProfile == 7, source: DvFelP7Source.mpv);
+    }
+    // 轨级 profile（P7 元数据挂 EL 虚拟轨时 current-tracks 读不到）
+    if (anyTrackProfile7) {
+      return (isP7: true, source: DvFelP7Source.mpv);
     }
     if (elTrackPresent) {
       return (isP7: true, source: DvFelP7Source.elTrack);
@@ -97,6 +108,17 @@ class DvFelGuard {
       return (isP7: true, source: DvFelP7Source.emby);
     }
     return (isP7: false, source: DvFelP7Source.mpv);
+  }
+
+  /// 三源诊断串（判非 P7 时附在状态行——真机一眼定案）。
+  static String diagnose({
+    required String? mpvProfileStr,
+    required int embyProfile,
+    required bool elTrackPresent,
+  }) {
+    final mpvProfile = int.tryParse(mpvProfileStr?.trim() ?? '') ?? 0;
+    return 'mpv:$mpvProfile 轨:${elTrackPresent ? '有' : '无'} '
+        'Emby:$embyProfile';
   }
 
   /// 状态串 + 来源标注（非 P7 不标注）。

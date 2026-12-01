@@ -207,6 +207,9 @@ bool MpvWindow::attach(QWindow* host, bool hdr, bool hlg) {
     // 699：默认 User-Agent（媒体中转网关 UA 白名单拦截 ffmpeg 默认
     // Lavf/...；与主工程 kEmbyUserAgent 同值）。
     mpv_set_option_string(mpv_, "user-agent", "HIMI/1.0 (mpv)");
+    // 699：EL dependent 轨默认隐藏（track_is_visible 过滤）——DV P7 FEL
+    // 判定/开关下发要扫它，显形。
+    mpv_set_option_string(mpv_, "show-dependent-tracks", "yes");
     mpv_set_option_string(mpv_, "cache", "yes");
     mpv_set_option_string(mpv_, "cache-on-disk", "no");
     // 699：HTTP(S) 流掉线自动重连（服务器掐线/转码停止/网络抖动不再直接
