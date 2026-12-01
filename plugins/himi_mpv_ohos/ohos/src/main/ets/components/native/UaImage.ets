@@ -25,6 +25,8 @@ export struct UaImage {
   fit: ImageFit = ImageFit.Cover;
   /** 圆角（容器 + 图片同裁）。 */
   radius: number = 0;
+  /** 图片对齐（默认居中；logo 场景用 TopStart 对齐安卓 FIT_START）。 */
+  align: Alignment = Alignment.Center;
 
   @State pixelMap: PixelMap | undefined = undefined;
   private loadedUrl: string = '';
@@ -77,10 +79,25 @@ export struct UaImage {
       }
       let pm: PixelMap;
       if (this.desiredWidth > 0 && this.desiredHeight > 0) {
+        // 699：desiredSize 传固定框会被部分解码器**强制拉伸**变形
+        // （真机 logo 案例：非 16:9 图被拉成框比例 + 满框显大）——
+        // 先取原尺寸换算「等比最大内接框」再解码。
+        let dw = this.desiredWidth;
+        let dh = this.desiredHeight;
+        try {
+          const info = await src.getImageInfo();
+          const iw = info.width > 0 ? info.width : dw;
+          const ih = info.height > 0 ? info.height : dh;
+          const k = Math.min(dw / iw, dh / ih);
+          dw = Math.max(1, Math.round(iw * k));
+          dh = Math.max(1, Math.round(ih * k));
+        } catch (_) {
+          // getImageInfo 不可用 → 沿用框值（旧行为兜底）
+        }
         pm = await src.createPixelMap({
           desiredSize: {
-            width: this.desiredWidth,
-            height: this.desiredHeight,
+            width: dw,
+            height: dh,
           },
         });
       } else {
@@ -101,6 +118,7 @@ export struct UaImage {
           .width('100%')
           .height('100%')
           .objectFit(this.fit)
+          .alignment(this.align)
           .borderRadius(this.radius);
       }
     }

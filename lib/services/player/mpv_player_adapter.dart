@@ -2684,6 +2684,11 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
       danmakuSearchKeyword: _nativeUiExtras.danmakuSearchKeyword,
       anime4kStatus: _nativeUiExtras.anime4kStatus,
       anime4kEnabled: _nativeUiExtras.anime4kEnabled,
+      // 699：状态行必须经本 builder 拷贝进 state 顶层（586 坑：值随
+      // extras 下发但序列化读顶层——漏拷贝则面板恒显默认值「— 非 P7」）。
+      sdrToHdrStatus: _nativeUiExtras.sdrToHdrStatus,
+      dynamicBrightnessStatus: _nativeUiExtras.dynamicBrightnessStatus,
+      dvFelStatus: _nativeUiExtras.dvFelStatus,
       // 弹幕时间窗：原生 UI 下 Flutter 弹幕层随视频区一并退场，弹幕改由
       // 原生层渲染（真机回归「弹幕开关点了没反应」）。窗口随每次状态推送
       // 刷新，原生端按 timeMs 与当前播放位置自调度（seek 自愈）。

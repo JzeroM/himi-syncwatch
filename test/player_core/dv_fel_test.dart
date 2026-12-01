@@ -317,6 +317,35 @@ void main() {
       expect(sh, contains("'dovi_split'"));
     });
 
+    test('状态行必须过 buildNativePlayerState 拷贝（586 坑防复发）', () {
+      // 【真机回归】值随 extras 下发但序列化读 state 顶层——builder 漏
+      // 拷贝则面板恒显默认值（「— 非 P7」卡死案）。
+      final adapter =
+          File('lib/services/player/mpv_player_adapter.dart').readAsStringSync();
+      for (final field in const [
+        'anime4kStatus: _nativeUiExtras.anime4kStatus',
+        'sdrToHdrStatus: _nativeUiExtras.sdrToHdrStatus',
+        'dynamicBrightnessStatus: _nativeUiExtras.dynamicBrightnessStatus',
+        'dvFelStatus: _nativeUiExtras.dvFelStatus',
+      ]) {
+        expect(adapter, contains(field), reason: 'builder 漏拷贝 $field');
+      }
+    });
+
+    test('UaImage 保比解码（desiredSize 强拉变形修复）+ logo 左上对齐', () {
+      final ua = File(
+              'plugins/himi_mpv_ohos/ohos/src/main/ets/components/native/UaImage.ets')
+          .readAsStringSync();
+      expect(ua, contains('getImageInfo()'));
+      expect(ua, contains('Math.min(dw / iw, dh / ih)'));
+      expect(ua, contains('alignment(this.align)'));
+      final view = File(
+              'plugins/himi_mpv_ohos/ohos/src/main/ets/components/native/HimiNativePlayerView.ets')
+          .readAsStringSync();
+      // logo 对齐安卓 FIT_START（等比 + 左上）
+      expect(view, contains('align: Alignment.TopStart'));
+    });
+
     test('P7 判定重放（属性/轨晚到补判）+ 换媒清零', () {
       final screen =
           File('lib/screens/player/player_screen.dart').readAsStringSync();
