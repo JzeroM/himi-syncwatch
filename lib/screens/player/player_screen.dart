@@ -4780,8 +4780,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             'prof=${t.dolbyVisionProfile} img=${t.image ? 1 : 0} '
             'cur=${t.isCurrent ? 1 : 0} "${t.title}"}')
         .join(' ');
+    // WARN 捕获：mpv 侧 'dovi_split' BSF not available / Profile 7 splitter
+    // 等关键警告是 EL 轨不创建的一锤定音证据（699 安卓真因即此类）——
+    // 适配器 ring 里捞出来拼进本行，免翻全量日志。
+    final mpvWarn = (_player is MpvPlayerAdapter)
+        ? (_player as MpvPlayerAdapter)
+            .recentMpvErrors()
+            .where((e) =>
+                e.contains('dovi') ||
+                e.contains('Dolby') ||
+                e.contains('BSF') ||
+                e.contains('enhancement'))
+            .join(' | ')
+        : '';
     LogService().log('DV-FEL',
-        'status=$status (dvFel=${settings.dvFel}, profile=${profileStr ?? '-'}, tracks=${tracks.length}, el=$elIndex, emby=$embyProfile, showDep=${showDep ?? '-'}, vo=$voRaw) tracks=[$trackDump]');
+        'status=$status (dvFel=${settings.dvFel}, profile=${profileStr ?? '-'}, tracks=${tracks.length}, el=$elIndex, emby=$embyProfile, showDep=${showDep == null ? '读取失败' : (showDep.isEmpty ? '空(疑bool串化失败)' : showDep)}, vo=$voRaw) tracks=[$trackDump]${mpvWarn.isEmpty ? '' : ' mpvWarn=[$mpvWarn]'}');
     _dvFelAppliedSwitch = settings.dvFel;
     _armDvFelRetry();
   }
@@ -4798,6 +4811,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _dvFelRetryCount++;
       unawaited(_applyDvFel());
     });
+  }
+
+  /// 699 卡顿归因：开始缓冲时记录「码率 vs 网速」（网络不足明示）。
+  Future<void> _logStallAttribution() async {
+    final rateBps = await _readVideoStreamRate();
+    final kbps = _mediaBitrate > 0 ? _mediaBitrate : _videoBitrate;
+    LogService().log('Diag',
+        stallAttribution(kbps: kbps, rateKbps: rateBps == null ? null : (rateBps * 8 / 1000).round()));
   }
 
   Future<void> _applySdrToHdr() async {
@@ -6040,7 +6061,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       final isBuffering = event.newValue.test(AdapterMediaStatus.buffering);
       if (!wasBuffering && isBuffering) {
         _diag.onStallStart('buffering');
-        LogService().log('Diag', '开始缓冲');
+        // 699 卡顿归因：缓冲时顺带比对「片源码率 vs 视频流实测网速」——
+        // 网速 < 码率 1.2 倍即明示网络不足（软件补不了带宽；单轨交织 P7
+        // 的 86Mbps 是全量双层码流，踢 EL 只省解码不省流量）。
+        unawaited(_logStallAttribution());
         _startStallWatchdog();
       }
       final isRecovered = !event.newValue.test(AdapterMediaStatus.buffering) &&

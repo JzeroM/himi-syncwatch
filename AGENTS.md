@@ -50,6 +50,19 @@ mpv-android 的 `buildscripts/scripts/libplacebo.sh` 控制：
 `mpv-kernels.yml` 产物。改了 `scripts/mpv/**` 后必须等 kernels 构建完
 再跑 release，否则 APK 里是旧 libmpv。
 
+**内核查找别钉死分支（699 真因）**：release 的 kernels 查找曾写死
+`branch=main`——feat 分支上新构建的内核（含 dovi_split 集成）永远被
+忽略，release 一直复用 main 的旧内核（`libmpv.so` 零 dovi_split →
+P7 EL 轨永不创建，真机恒报「未检测到增强层」）。现已改为当前分支优先、
+main 兜底。**判断内核新旧别看构建号，直接查二进制**：
+
+    unzip -p full-arm64-v8a.jar lib/arm64-v8a/libmpv.so > libmpv.so
+    grep -ac 'dovi_split' libmpv.so     # 0 = 旧内核，P7 FEL 不可用
+
+同理：`libavcodec.so` 有 `dovi_split` BSF **≠** mpv 会用它——
+`libmpv.so` 侧集成（`mp_dovi_split_create`）才是 EL 轨创建的开关，
+构建期两侧都要断言（`build_android.sh` 现有双断言）。
+
 ### 安卓启用 Vulkan 的三个必踩坑
 
 697 真机回归：启用 libplacebo Vulkan 后 app **启动即白屏**。链路是：

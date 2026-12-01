@@ -362,6 +362,11 @@ grep_binary "$OUT/libavcodec.so" 'dovi' || die "libavcodec.so 缺少 DoVi"
 # 699：DV P7 FEL 依赖 dovi_split BSF（dovi_split.c: av_bsf_get_by_name
 # 找不到就静默只播基础层、不建 EL 轨）——精确断言。
 grep_binary "$OUT/libavcodec.so" 'dovi_split' || die "libavcodec.so 缺少 dovi_split BSF（P7 FEL 增强层无法拆出）"
+# 699 真因补钉：libavcodec 有 BSF ≠ mpv 会用它——mpv 侧 demux/dovi_split.c
+# 集成（mp_dovi_split_create）编没编进去才是 EL 轨创建的开关。旧 mpv 内核
+# libmpv.so 零引用 dovi_split、却能过上一条断言 → 真机 EL 轨永不创建
+# （699 安卓「未检测到增强层」根因）。两侧都断言才闭环。
+grep_binary "$OUT/libmpv.so" 'dovi_split' || die "libmpv.so 缺少 dovi_split 集成（mpv 侧未编入，EL 轨永不创建——检查 ANDROID_MPV_COMMIT 是否 0.42 线）"
 
 "$SCRIPT_DIR/package_android_jars.sh" "$OUT" "$ABI" "$MPV_OUT_ROOT/android/jars"
 log "Android 内核完成: $ABI"

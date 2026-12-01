@@ -380,6 +380,39 @@ void main() {
       expect(screen, contains('_dvFelRetryCount = 0;'));
     });
 
+    test('鸿蒙 FFmpeg dovi_split BSF 移植补丁接入（n8.0 缺 BSF 根因）', () {
+      // 【699 真因】鸿蒙 FFmpeg（feat-ohos-n8.0）无 dovi_split BSF →
+      // 单轨交织 P7 的虚拟 EL 轨永不创建。补丁 = n9.0.2 单文件移植
+      // （bsf/dovi_split.c + extern + Makefile OBJS 两行注册）。
+      final patch =
+          File('scripts/mpv/patches/ohos-ffmpeg-dovi-split.patch').readAsStringSync();
+      expect(patch, contains('bsf/dovi_split.c'));
+      expect(patch, contains('ff_dovi_split_bsf'));
+      expect(patch, contains('OBJS-\$(CONFIG_DOVI_SPLIT_BSF)'));
+      final sh = File('scripts/mpv/build_ohos.sh').readAsStringSync();
+      // 必须在 checkout 后显式应用（幂等：apply --check / --reverse 跳过）
+      expect(sh, contains('ohos-ffmpeg-dovi-split.patch'));
+      expect(sh, contains('git -C "\$SRC/libmpv/ffmpeg" apply'));
+    });
+
+    test('libmpv 侧 dovi_split 断言（libavcodec 有 BSF ≠ mpv 会用）', () {
+      // 【699 安卓真因】旧内核 libavcodec 有 BSF 但 libmpv 零 dovi_split
+      // 集成（旧 mpv）→ EL 轨永不创建，而旧断言只查 libavcodec 漏检。
+      // 两侧都断言才闭环（真机实证：新内核 libmpv 含 dovi_split ×8）。
+      final sh = File('scripts/mpv/build_android.sh').readAsStringSync();
+      expect(sh, contains("grep_binary \"\$OUT/libmpv.so\" 'dovi_split'"));
+    });
+
+    test('release.yml 内核查找不钉死 branch=main（旧内核复用真因）', () {
+      // 【699 真因】查找条件 branch=main → feat 分支新构建的内核
+      //（含 dovi_split 集成）永远被忽略，release 一直复用 main 旧内核。
+      // 改为当前分支优先、main 兜底。
+      final yml = File('.github/workflows/release.yml').readAsStringSync();
+      expect(yml, contains('find_run "\$WORKFLOW_REF"'));
+      expect(yml, contains('WORKFLOW_REF: \${{ github.ref_name }}'));
+      expect(yml, isNot(contains('runs?branch=main&status=completed')));
+    });
+
     test('vulkan.pc 版本声明过 mpv 0.42 关卡（>= 1.4.309）', () {
       // 【真机坑】mpv 0.42 meson `dependency('vulkan', version: '>= 1.4.309')`
       // ——pc 版本串如实写 1.3 会**静默禁用** mpv 侧 vulkan 上下文 →

@@ -1,7 +1,46 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:himi_syncwatch/services/playback_diagnostics.dart';
 
 void main() {
+  group('699 卡顿归因（码率 vs 网速）', () {
+    test('网速不足明示缺口（< 码率 1.2 倍）', () {
+      final msg = stallAttribution(kbps: 86600, rateKbps: 3000);
+      expect(msg, contains('开始缓冲'));
+      expect(msg, contains('86.6Mbps'));
+      expect(msg, contains('3.0Mbps'));
+      expect(msg, contains('网络不足'));
+      expect(msg, contains('需≥103.9Mbps'));
+    });
+
+    test('网速可覆盖码率 → 不误报', () {
+      final msg = stallAttribution(kbps: 8000, rateKbps: 30000);
+      expect(msg, contains('网络可覆盖码率'));
+      expect(msg, isNot(contains('网络不足')));
+    });
+
+    test('边界：网速 = 码率 1.2 倍不算不足', () {
+      final msg = stallAttribution(kbps: 10000, rateKbps: 12000);
+      expect(msg, contains('网络可覆盖码率'));
+    });
+
+    test('网速未知 / 码率未知：只给已知侧，不编结论', () {
+      expect(stallAttribution(kbps: 86600, rateKbps: null), contains('网速未知'));
+      expect(stallAttribution(kbps: 86600, rateKbps: null),
+          isNot(contains('网络不足')));
+      expect(stallAttribution(kbps: 0, rateKbps: 3000), contains('码率未知'));
+      expect(stallAttribution(kbps: 0, rateKbps: null), '开始缓冲');
+    });
+
+    test('归因走纯函数（player_screen 只做取数）', () {
+      final screen =
+          File('lib/screens/player/player_screen.dart').readAsStringSync();
+      expect(screen, contains('stallAttribution('));
+      expect(screen, contains('_logStallAttribution()'));
+    });
+  });
+
   group('PlaybackDiagnostics 采样', () {
     test('首个样本建立会话时间基准', () {
       var now = DateTime(2026, 1, 1, 12, 0, 0);

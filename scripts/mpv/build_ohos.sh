@@ -88,6 +88,21 @@ checkout_ref "$SRC/libmpv/mpv" "$OHOS_MPV"
 checkout_ref "$SRC/libmpv/ffmpeg" "$OHOS_FFMPEG"
 checkout_ref "$SRC/libmpv/libplacebo" "$OHOS_LIBPLACEBO"
 
+# 【699 P7 FEL】鸿蒙 FFmpeg（feat-ohos-n8.0，n8.0 基线）缺 dovi_split BSF
+# ——单轨 NALU 交织 P7 的虚拟 EL 轨由它拆出，缺了 EL 轨永不创建（三端
+# 「未检测到增强层」鸿蒙根因）。移植 n9.0.2 的 bsf/dovi_split.c 单文件 +
+# 两行注册（extern + Makefile OBJS），configure 默认启用该 BSF。
+DOVI_SPLIT_PATCH="$SCRIPT_DIR/patches/ohos-ffmpeg-dovi-split.patch"
+if git -C "$SRC/libmpv/ffmpeg" apply --check "$DOVI_SPLIT_PATCH" 2>/dev/null; then
+  git -C "$SRC/libmpv/ffmpeg" apply "$DOVI_SPLIT_PATCH"
+  echo "已应用: ohos-ffmpeg-dovi-split.patch"
+elif git -C "$SRC/libmpv/ffmpeg" apply --check --reverse "$DOVI_SPLIT_PATCH" 2>/dev/null; then
+  echo "已应用，跳过: ohos-ffmpeg-dovi-split.patch"
+else
+  echo "补丁无法应用: ohos-ffmpeg-dovi-split.patch" >&2
+  exit 1
+fi
+
 log "准备 Rust OHOS 工具链"
 if ! command -v rustup >/dev/null 2>&1; then
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \

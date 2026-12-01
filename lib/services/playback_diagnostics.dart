@@ -4,6 +4,26 @@
 /// 所有状态在 [reset] 时清空；切集、seek 回退、重新加载时自动重置。
 library;
 
+/// 699 卡顿归因：片源码率 vs 视频流实测网速的对比结论（纯函数，可单测）。
+///
+/// [kbps] 片源码率（kbps，未知传 0）；[rateKbps] mpv `cache-speed` 折算的
+/// 视频流网速（kbps，未知传 null）。返回诊断片段：
+/// 网速不足（< 码率 1.2 倍）时明示缺口——软件补不了带宽（单轨交织 P7
+/// 的高码率是全量双层码流，踢 EL 只省解码不省流量）。
+String stallAttribution({required int kbps, required int? rateKbps}) {
+  if (kbps <= 0 && rateKbps == null) return '开始缓冲';
+  final br = kbps > 0 ? '${(kbps / 1000).toStringAsFixed(1)}Mbps' : '未知';
+  final nr =
+      rateKbps != null ? '${(rateKbps / 1000).toStringAsFixed(1)}Mbps' : '未知';
+  String verdict = '';
+  if (rateKbps != null && kbps > 0) {
+    verdict = rateKbps < kbps * 1.2
+        ? ' → 网络不足（需≥${(kbps * 1.2 / 1000).toStringAsFixed(1)}Mbps，实测约$nr）'
+        : ' → 网络可覆盖码率';
+  }
+  return '开始缓冲（码率$br，网速$nr$verdict）';
+}
+
 /// 单个采样点。
 class DiagSample {
   /// 距离本次会话开始的毫秒数

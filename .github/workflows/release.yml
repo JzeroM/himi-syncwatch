@@ -20,21 +20,32 @@ jobs:
     outputs:
       run_id: ${{ steps.latest.outputs.run_id }}
     steps:
-      - name: 查找最近一次成功的 main 内核运行
+      - name: 查找最近一次成功的内核运行（当前分支优先）
         id: latest
         env:
           GH_TOKEN: ${{ github.token }}
+          # 699 真因：旧查询钉死 branch=main——feat 分支上新构建的内核
+          #（含 mpv 0.42 dovi_split 集成）永远被忽略，release 一直复用
+          # main 上的旧内核（libmpv 无 dovi_split → P7 EL 轨永不创建）。
+          # 改为当前分支优先、全分支兜底，且产物必须完整（android+windows）。
+          WORKFLOW_REF: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          run_id=$(gh api \
-            "repos/${GITHUB_REPOSITORY}/actions/workflows/mpv-kernels.yml/runs?branch=main&status=completed&per_page=20" \
-            --jq '[.workflow_runs[] | select(.conclusion == "success")][0].id // empty')
+          find_run() {
+            gh api \
+              "repos/${GITHUB_REPOSITORY}/actions/workflows/mpv-kernels.yml/runs?branch=$1&status=completed&per_page=20" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success")][0].id // empty'
+          }
+          run_id=$(find_run "$WORKFLOW_REF")
+          if [ -z "$run_id" ] && [ "$WORKFLOW_REF" != "main" ]; then
+            run_id=$(find_run main)
+          fi
           if [ -z "$run_id" ]; then
-            echo "未找到 main 上成功的 MPV Kernels 运行；请先触发 MPV Kernels" >&2
+            echo "未找到成功的 MPV Kernels 运行；请先触发 MPV Kernels" >&2
             exit 1
           fi
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          echo "复用内核产物运行: $run_id"
+          echo "复用内核产物运行: $run_id（分支优先级: $WORKFLOW_REF → main）"
 
   flutter-analyze:
     runs-on: ubuntu-latest
