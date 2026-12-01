@@ -3119,11 +3119,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 判定为 HDR 时回写面板 `_hdrType`（1.1.187）：Emby 误标 SDR 的
   /// strm/重封装项以运行期 colorSpace 为准，保证面板取证与路由一致。
   void _refreshHdrContent() {
-    // 699：Emby DV Profile 兜底补设（赋值时机断链修复——详情数据到达后
-    // 才有 _embyVideoStream，此处统一刷新；_applyDvFel 另有现算双保险）。
+    // 699：Emby DV 标志补设（赋值时机断链修复——详情数据到达后才有
+    // _embyVideoStream，此处统一刷新；_applyDvFel 另有现算双保险）。
+    // dvContent 同补：调试面板「非 DV 内容」误报的根因（只在 _loadStream
+    // 设一次，_embyVideoStream 未就绪时赋 false 后永不补）。
     final p0 = _player;
     if (p0 is MpvPlayerAdapter) {
       p0.embyDoviProfile = _embyDoviProfileFrom(_embyVideoStream);
+      p0.dvContent = _embyVideoStream?.isDolbyVision == true;
     }
     if (_hdrContent) return;
     var hdr = _embyVideoStream?.isHDR == true ||
@@ -4646,6 +4649,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 699：P7 已定型（任一判据命中）→ 停止重放。
   bool _dvFelP7Determined = false;
 
+  /// 699：已下发的开关态（tick 短路判据）。
+  bool? _dvFelAppliedSwitch;
+
   /// 698：应用 SDR→HDR 增强（① 直出 mpv 属性 + ② 上映射着色器）。
   /// 调用时机同 [_applyAnime4K]（初始化 / 尺寸就绪 / 设置变更）。
   /// 699：杜比视界 P7 FEL 增强层合成——开关下发（EL dependent 轨选中/取消）
@@ -4669,6 +4675,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 「资源是 P7 却显示非 P7」的主犯）。
   Future<void> _applyDvFel() async {
     final settings = ref.read(settingsProvider);
+    // 699 tick 减耗：P7 已定型且当前开关态已下发 → 短路（500ms tick 会
+    // 配对调用本函数；短路后零 IPC）。换媒/开关切换/未定型时照常执行。
+    if (_dvFelP7Determined && _dvFelAppliedSwitch == settings.dvFel) return;
     // EL dependent 轨默认隐藏（track_is_visible 过滤）——先显形再扫描。
     await _setMpvProperty('show-dependent-tracks', 'yes');
     // 轨扫描（EL dependent 轨 = dovi_split 产物；也是开关下发目标）。
@@ -4681,11 +4690,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       final sel = await _readMpvProperty('track-list/$n/selected');
       final prof =
           await _readMpvProperty('track-list/$n/dolby-vision-profile');
+      final img = await _readMpvProperty('track-list/$n/image');
+      final art = await _readMpvProperty('track-list/$n/albumart');
       tracks.add(DvFelTrack(
         index: n,
         dependent: dep == 'yes',
         selected: sel == 'yes',
         dolbyVisionProfile: int.tryParse(prof?.trim() ?? '') ?? 0,
+        image: img == 'yes',
+        albumart: art == 'yes',
       ));
     }
     final elIndex = DvFelGuard.findElTrackIndex(tracks);
@@ -4733,6 +4746,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     LogService().log('DV-FEL',
         'status=$status (dvFel=${settings.dvFel}, profile=${profileStr ?? '-'}, tracks=${tracks.length}, el=$elIndex, emby=$embyProfile)');
     _dvFelP7Determined = judged.isP7;
+    _dvFelAppliedSwitch = settings.dvFel;
     _armDvFelRetry();
   }
 
@@ -5280,6 +5294,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 699：换媒重启 P7 判定重放。
     _dvFelRetryCount = 0;
     _dvFelP7Determined = false;
+    _dvFelAppliedSwitch = null;
     _dvFelRetryTimer?.cancel();
     _dvFelRetryTimer = null;
     if (!mounted) return false;

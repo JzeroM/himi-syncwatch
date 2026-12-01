@@ -26,6 +26,34 @@ void main() {
       expect(idx, isNull);
     });
 
+    test('双轨 P7 启发：profile7 非选中轨即 EL（mpv 分组放弃场景）', () {
+      // 真机 tracks=3 案例：mpv demux_mkv 分组被保守放弃（BL 候选多于
+      // 一条）→ EL 不标 dependent → 启发判据兜住。
+      final idx = DvFelGuard.findElTrackIndex(const [
+        DvFelTrack(index: 0, dependent: false, selected: true, dolbyVisionProfile: 7),
+        DvFelTrack(index: 1, dependent: false, selected: false, dolbyVisionProfile: 7),
+      ]);
+      expect(idx, 1);
+    });
+
+    test('封面/图片轨排除（image/albumart 干扰 BL/EL 判定）', () {
+      final idx = DvFelGuard.findElTrackIndex(const [
+        DvFelTrack(index: 0, dependent: false, selected: true, dolbyVisionProfile: 7),
+        DvFelTrack(index: 1, dependent: false, selected: false, dolbyVisionProfile: 7, image: true),
+        DvFelTrack(index: 2, dependent: false, selected: false, albumart: true),
+      ]);
+      expect(idx, isNull, reason: 'image/albumart 轨不是 EL');
+    });
+
+    test('dependent 判据优先于双轨启发', () {
+      final idx = DvFelGuard.findElTrackIndex(const [
+        DvFelTrack(index: 0, dependent: false, selected: true, dolbyVisionProfile: 7),
+        DvFelTrack(index: 1, dependent: true, selected: true, dolbyVisionProfile: 7),
+        DvFelTrack(index: 2, dependent: false, selected: false, dolbyVisionProfile: 7),
+      ]);
+      expect(idx, 1);
+    });
+
     test('扫描上限防御（maxScanTracks）', () {
       expect(DvFelGuard.maxScanTracks, 32);
     });
@@ -192,6 +220,28 @@ void main() {
       final sh = File('scripts/mpv/build_windows.sh').readAsStringSync();
       expect(sh, contains('retag('));
       expect(sh, contains('libplacebo.cmake'));
+    });
+
+    test('tick 减耗：定型且开关态已下发 → 短路（零 IPC）', () {
+      final screen =
+          File('lib/screens/player/player_screen.dart').readAsStringSync();
+      expect(
+          screen,
+          contains(
+              '_dvFelP7Determined && _dvFelAppliedSwitch == settings.dvFel'));
+    });
+
+    test('FEL 行无条件渲染（不再 profile==7 才显示）+ dvContent 补设', () {
+      final collector =
+          File('lib/services/debug/debug_metrics_collector.dart')
+              .readAsStringSync();
+      expect(collector, contains("'P7 FEL'"));
+      expect(collector, isNot(contains('if (profile == 7)')));
+      final screen =
+          File('lib/screens/player/player_screen.dart').readAsStringSync();
+      expect(
+          screen,
+          contains('p0.dvContent = _embyVideoStream?.isDolbyVision == true'));
     });
 
     test('Emby 兜底现算（免疫赋值时机断链）+ _refreshHdrContent 补设', () {

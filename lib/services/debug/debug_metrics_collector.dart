@@ -306,17 +306,17 @@ class DebugMetricsCollector {
             '当前后端不支持 DV 元数据，画面会偏色',
             severity: Severity.error,
           ),
-        // 699：P7 FEL 增强层合成状态（开关 / 生效判定）。
-        if (profile == 7)
-          DebugMetricRow(
-            'P7 FEL',
-            dvFelStatus,
-            severity: dvFelStatus.startsWith('✓')
-                ? Severity.good
-                : (dvFelStatus.startsWith('✗')
-                    ? Severity.warn
-                    : Severity.normal),
-          ),
+        // 699：P7 FEL 增强层合成状态（开关 / 生效判定）——**无条件渲染**
+        // （曾按 profile==7 才渲染：属性读空时整行缺席，用户看不到判定）。
+        DebugMetricRow(
+          'P7 FEL',
+          dvFelStatus,
+          severity: dvFelStatus.startsWith('✓')
+              ? Severity.good
+              : (dvFelStatus.startsWith('✗')
+                  ? Severity.warn
+                  : Severity.normal),
+        ),
       ],
     );
   }

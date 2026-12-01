@@ -53,6 +53,8 @@ class DvFelTrack {
     required this.dependent,
     required this.selected,
     this.dolbyVisionProfile = 0,
+    this.image = false,
+    this.albumart = false,
   });
 
   final int index;
@@ -63,6 +65,14 @@ class DvFelTrack {
   /// P7 元数据可能挂 EL 虚拟轨（`current-tracks` 读 BL 恒 0）——
   /// 轨级扫描是最可靠的 mpv 实测源。
   final int dolbyVisionProfile;
+
+  /// 封面/图片轨（`track-list/N/image` / `albumart`）——**不是**视频轨，
+  /// 识别 EL 时必须排除（多图轨会干扰 BL/EL 判定，真机 tracks=3 案例）。
+  final bool image;
+  final bool albumart;
+
+  /// 真实视频轨（非封面/图片轨）。
+  bool get isRealVideo => !image && !albumart;
 }
 
 /// 699 DV P7 FEL 守卫与判定（纯函数，可单测）。
@@ -72,11 +82,23 @@ class DvFelGuard {
   /// 扫描上限（track-list 长度上限防御；正常片源轨数 <20）。
   static const int maxScanTracks = 32;
 
-  /// EL 轨 = **dependent 的 video 轨**（BL 是非 dependent video 轨）。
-  /// 找不到返回 null（旧内核 / 非 NALU 交织 P7）。
+  /// EL 轨识别（多级，按序）：
+  ///
+  /// ① `dependent` 轨——NALU 交织（dovi_split 虚拟轨）或**分组成功**的
+  ///   双轨 P7（demux_mkv 给分组 EL 标 dependent_track=true）；
+  /// ② **双轨 P7 启发**——分组被 mpv 保守放弃的场景（BL 候选多于一条 /
+  ///   轨道配置记录缺失，`demux_mkv.c` `if (bl_track) return;`）：真实
+  ///   视频轨中 `dolby-vision-profile == 7` 且**非选中轨**者即 EL
+  ///   （BL 是 selected/default）。
+  ///
+  /// 封面/图片轨（image/albumart）一律排除。找不到返回 null。
   static int? findElTrackIndex(List<DvFelTrack> videoTracks) {
-    for (final t in videoTracks) {
+    final real = videoTracks.where((t) => t.isRealVideo).toList();
+    for (final t in real) {
       if (t.dependent) return t.index;
+    }
+    for (final t in real) {
+      if (t.dolbyVisionProfile == 7 && !t.selected) return t.index;
     }
     return null;
   }
