@@ -63,6 +63,17 @@ main 兜底。**判断内核新旧别看构建号，直接查二进制**：
 `libmpv.so` 侧集成（`mp_dovi_split_create`）才是 EL 轨创建的开关，
 构建期两侧都要断言（`build_android.sh` 现有双断言）。
 
+**mpv 0.42 `tls-verify` 默认翻转（700 真因）**：2026-05-28 起 mpv 默认
+**开** TLS 验证，而内核不带 CA bundle → **合法证书也验证失败**
+（mpv 报 `outdated CA bundle`）→ https 流全打不开 → 错误路径连锁闪退。
+旧内核默认关验证所以一直侥幸正常。修法：`TlsCaService` 解包 vendored
+Mozilla `assets/certs/cacert.pem` 到沙盒，`prepare` 写 `tls-ca-file`
+（安卓 stream_curl→CURLOPT_CAINFO；鸿蒙 stream_lavf→ca_file；Windows
+shinchiro 自带 CA 不受影响）。**别用 `tls-verify=no` 关验证了事**——
+证书合法，恢复验证通过才是正解。服务器证书疑云先 `openssl s_client`
+在线验证，别被 Dart 侧 `badCertificateCallback => true` 的防御写法误导
+成「自签」错判。
+
 ### 安卓启用 Vulkan 的三个必踩坑
 
 697 真机回归：启用 libplacebo Vulkan 后 app **启动即白屏**。链路是：

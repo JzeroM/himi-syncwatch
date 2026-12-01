@@ -16,6 +16,7 @@ import 'native/native_player_state.dart';
 import 'package:himi_syncwatch/services/decode_mode_service.dart';
 import 'package:himi_syncwatch/services/debug/debug_metrics.dart';
 import 'package:himi_syncwatch/services/log_service.dart';
+import 'package:himi_syncwatch/services/tls_ca_service.dart';
 import 'package:image/image.dart' as img;
 
 import 'player_adapter.dart';
@@ -852,6 +853,13 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
       // 699：默认 User-Agent（媒体中转网关 UA 白名单拦截 ffmpeg 默认
       // Lavf/...，见 kEmbyUserAgent）。user-agent 是流选项，load 前设即可。
       await player.setProperty('user-agent', kEmbyUserAgent);
+      // 700：TLS CA bundle（mpv 0.42 起 tls-verify 默认 true，内核不带
+      // CA 包 → 合法证书也验证失败 → https 流全打不开，见 TlsCaService）。
+      // load 前设即可；解包失败跳过（退回 mpv 默认）。
+      final caPath = await TlsCaService.ensure();
+      if (caPath != null) {
+        await player.setProperty('tls-ca-file', caPath);
+      }
       if (effectiveHwdec != 'no') {
         // 硬解模式下允许 mpv 在硬件不支持时回退软解（auto 语义）；
         // 纯硬解（auto-safe）档同样保留回退，否则不支持的编码会直接黑屏。
@@ -2846,6 +2854,8 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
   }
 
   Future<void> _disposeImpl() async {
+    // 700 面包屑：teardown 是闪退嫌疑链最后一环，sync 落盘（崩溃后可定案）。
+    LogService().log('mpv', 'dispose begin', sync: true);
     // 先置销毁位：此后所有 setter / 属性回调直接忽略。
     _disposed = true;
     _pollTimer?.cancel();

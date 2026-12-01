@@ -163,6 +163,7 @@ flutter:
     - third_party/anime4k/glsl/
     - third_party/hdr_dynamic_up_mapping/glsl/
     - assets/subfont.ttf
+    - assets/certs/
     - assets/images/
     - assets/images/platforms/
     - assets/icons/

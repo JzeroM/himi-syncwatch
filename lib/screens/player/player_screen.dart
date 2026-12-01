@@ -5348,6 +5348,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 699：换媒/手动加载清 EOF 快败链（重载恢复链**不**重置——
     // 由 _streamReload.inFlight 区分：恢复重载走 beginFlight 后才进来）。
     if (!_streamReload.inFlight) _eofPolicy.reset();
+    // 700 面包屑：重载路径进 _loadStream 同步落盘（崩溃链定位）。
+    if (_streamReload.inFlight) {
+      LogService().log('Player', '重载进 _loadStream', sync: true);
+    }
     // 699：换媒重启 P7 判定重放。
     _dvFelRetryCount = 0;
     _dvFelResolved = false;
@@ -6042,7 +6046,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
       // 播放错误处理
       if (event.newValue.test(AdapterMediaStatus.invalid)) {
-        LogService().log('Player', '播放错误: ${event.newValue}');
+        // 700 面包屑：流失败→重载→teardown 是闪退嫌疑链，每步 sync 落盘
+        //（native 崩溃不等异步 flush——最后一行即崩溃前最后动作）。
+        LogService().log('Player', '播放错误: ${event.newValue}', sync: true);
         _addBroadcastMessage('播放出错');
         // 视频流同线路自动重载（v1.1.245）：invalid 按退避重载当前流
         final willSchedule = _streamReload.canSchedule;
@@ -7840,7 +7846,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   void _maybeStreamReload(String reason) {
     if (!mounted || !_streamReload.canSchedule) return;
     _streamReload.schedule(() {
-      LogService().log('Player', '$reason → 调度同线路重载');
+      LogService().log('Player', '$reason → 调度同线路重载', sync: true);
       unawaited(_reloadSameLine());
     });
   }
@@ -7853,6 +7859,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// - 单集：[_loadStream]（带 startMs，不复位退避预算）
   Future<void> _reloadSameLine({int? resumeMs}) async {
     if (!mounted || !_streamReload.beginFlight()) return;
+    LogService().log('Player', '同线路重载 begin', sync: true);
     _cancelStallWatchdog();
     // resumeMs：调用方已捕获的进度（切解码档前），优先用它——切档前先改
     // videoDecoders 可能已重置 position，内部捕获会丢进度。
