@@ -55,6 +55,7 @@ class DvFelTrack {
     this.dolbyVisionProfile = 0,
     this.image = false,
     this.albumart = false,
+    this.title = '',
   });
 
   final int index;
@@ -70,6 +71,10 @@ class DvFelTrack {
   /// 识别 EL 时必须排除（多图轨会干扰 BL/EL 判定，真机 tracks=3 案例）。
   final bool image;
   final bool albumart;
+
+  /// 轨标题（`track-list/N/title`）——双轨 P7 的 EL 常带 Enhancement/EL
+  /// 字样（dovi_split 虚拟轨固定叫 "Dolby Vision enhancement layer"）。
+  final String title;
 
   /// 真实视频轨（非封面/图片轨）。
   bool get isRealVideo => !image && !albumart;
@@ -89,7 +94,10 @@ class DvFelGuard {
   /// ② **双轨 P7 启发**——分组被 mpv 保守放弃的场景（BL 候选多于一条 /
   ///   轨道配置记录缺失，`demux_mkv.c` `if (bl_track) return;`）：真实
   ///   视频轨中 `dolby-vision-profile == 7` 且**非选中轨**者即 EL
-  ///   （BL 是 selected/default）。
+  ///   （BL 是 selected/default）；
+  /// ③ **title 启发**——轨级 profile 也读不到时（属性 flaky）：标题含
+  ///   enhancement/el/fel 字样且非选中者即 EL（dovi_split 虚拟轨固定叫
+  ///   "Dolby Vision enhancement layer"）。
   ///
   /// 封面/图片轨（image/albumart）一律排除。找不到返回 null。
   static int? findElTrackIndex(List<DvFelTrack> videoTracks) {
@@ -100,8 +108,28 @@ class DvFelGuard {
     for (final t in real) {
       if (t.dolbyVisionProfile == 7 && !t.selected) return t.index;
     }
+    for (final t in real) {
+      if (!t.selected && _titleLooksLikeEl(t.title)) return t.index;
+    }
     return null;
   }
+
+  /// title 启发判据（不区分大小写）。
+  static bool _titleLooksLikeEl(String title) {
+    final t = title.toLowerCase();
+    return t.contains('enhancement') || t.contains('fel') ||
+        RegExp(r'(^|[^a-z])el([^a-z]|$)').hasMatch(t);
+  }
+
+  /// 「双管齐下」的 vf 侧：`vf=format=enhancement-layer=<yes|no>`。
+  ///
+  /// mpv 0.42 `vf=format` 的官方 FEL 控制面（`enhancement-layer=no` 时
+  /// 配对的增强层帧被丢弃，不进合成）；与 EL 轨 `selected`（管解码/拉流）
+  /// 成对下发——一个管「混不混」、一个管「干不干活」。
+  /// 注意：mpv 引擎的 `vf` 槽位无其它滤镜占用（视频滤镜走 mdk 的
+  /// `video.avfilter`，仅非 mpv 引擎）。
+  static String enhancementVf(bool enabled) =>
+      'format=enhancement-layer=${enabled ? 'yes' : 'no'}';
 
   /// 三源 P7 判定（699）：mpv 实测 > EL 轨实测 > Emby 元数据声明。
   ///

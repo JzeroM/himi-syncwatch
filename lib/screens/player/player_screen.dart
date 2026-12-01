@@ -4646,8 +4646,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Timer? _dvFelRetryTimer;
   int _dvFelRetryCount = 0;
 
-  /// 699：P7 已定型（任一判据命中）→ 停止重放。
-  bool _dvFelP7Determined = false;
+  /// 699：**活干完**（EL 轨识别 + 双下发完成）→ 停止补扫/短路 tick。
+  bool _dvFelResolved = false;
 
   /// 699：已下发的开关态（tick 短路判据）。
   bool? _dvFelAppliedSwitch;
@@ -4675,9 +4675,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 「资源是 P7 却显示非 P7」的主犯）。
   Future<void> _applyDvFel() async {
     final settings = ref.read(settingsProvider);
-    // 699 tick 减耗：P7 已定型且当前开关态已下发 → 短路（500ms tick 会
-    // 配对调用本函数；短路后零 IPC）。换媒/开关切换/未定型时照常执行。
-    if (_dvFelP7Determined && _dvFelAppliedSwitch == settings.dvFel) return;
+    // 699 tick 减耗：**活干完**（EL 识别 + 双下发）且开关态一致 → 短路
+    // （500ms tick 会配对调用本函数；短路后零 IPC）。注意终止条件是
+    // 「resolved」不是「P7 判定命中」——emby 兜底会早于 mpv 轨就绪命中，
+    // 以判定为终止会把补扫掐死在 tracks=0 的窗口（真机回归）。
+    if (_dvFelResolved && _dvFelAppliedSwitch == settings.dvFel) return;
     // EL dependent 轨默认隐藏（track_is_visible 过滤）——先显形再扫描。
     await _setMpvProperty('show-dependent-tracks', 'yes');
     // 轨扫描（EL dependent 轨 = dovi_split 产物；也是开关下发目标）。
@@ -4692,6 +4694,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           await _readMpvProperty('track-list/$n/dolby-vision-profile');
       final img = await _readMpvProperty('track-list/$n/image');
       final art = await _readMpvProperty('track-list/$n/albumart');
+      final title = await _readMpvProperty('track-list/$n/title');
       tracks.add(DvFelTrack(
         index: n,
         dependent: dep == 'yes',
@@ -4699,6 +4702,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         dolbyVisionProfile: int.tryParse(prof?.trim() ?? '') ?? 0,
         image: img == 'yes',
         albumart: art == 'yes',
+        title: title ?? '',
       ));
     }
     final elIndex = DvFelGuard.findElTrackIndex(tracks);
@@ -4725,7 +4729,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       status = DvFelGuard.statusLabel(
           DvFelState.engineUnsupported, judged.source);
     } else {
-      // 开关下发（幂等；bool 属性收 yes/no）。
+      // 【双管齐下（699）】一个管「混不混」、一个管「干不干活」：
+      // - vf=format=enhancement-layer：合成层丢弃增强层帧（开关关时
+      //   画面确定只用基础层）；
+      // - track-list/N/selected：EL 轨踢出解码/拉流（开关关时
+      //   码率与解码负载减半——弱网卡顿主因之一）。
+      await _setMpvProperty(
+          'vf', DvFelGuard.enhancementVf(settings.dvFel));
       await _setMpvProperty(
           'track-list/$elIndex/selected', settings.dvFel ? 'yes' : 'no');
       final vo = await _readMpvProperty('current-vo') ?? '';
@@ -4738,6 +4748,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         ),
         judged.source,
       );
+      // 「活干完」= EL 轨识别 + 双下发完成（这才终止补扫——P7 判定命中
+      // 不等于完成，emby 兜底会早于 mpv 轨就绪命中，见 12:59 日志回归）。
+      _dvFelResolved = true;
     }
     if (_dvFelStatus != status) {
       _dvFelStatus = status;
@@ -4745,15 +4758,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
     LogService().log('DV-FEL',
         'status=$status (dvFel=${settings.dvFel}, profile=${profileStr ?? '-'}, tracks=${tracks.length}, el=$elIndex, emby=$embyProfile)');
-    _dvFelP7Determined = judged.isP7;
     _dvFelAppliedSwitch = settings.dvFel;
     _armDvFelRetry();
   }
 
-  /// 699：P7 判定重放（属性/轨起播后才就绪）——判非 P7 时每 2s 重判，
-  /// 定型（判上 P7）或超限（约 30s）即停；换媒由 [_loadStream] 清零重启。
+  /// 699：补扫重放（属性/轨起播后才就绪）——未 resolved 前每 2s 重判，
+  /// EL 识别+下发完成或超限（约 30s）即停；换媒由 [_loadStream] 清零重启。
   void _armDvFelRetry() {
-    if (_dvFelP7Determined) return;
+    if (_dvFelResolved) return;
     if (_dvFelRetryCount >= 15) return;
     _dvFelRetryTimer?.cancel();
     _dvFelRetryTimer = Timer(const Duration(seconds: 2), () {
@@ -5293,7 +5305,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (!_streamReload.inFlight) _eofPolicy.reset();
     // 699：换媒重启 P7 判定重放。
     _dvFelRetryCount = 0;
-    _dvFelP7Determined = false;
+    _dvFelResolved = false;
     _dvFelAppliedSwitch = null;
     _dvFelRetryTimer?.cancel();
     _dvFelRetryTimer = null;

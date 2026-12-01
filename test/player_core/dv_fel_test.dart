@@ -45,6 +45,31 @@ void main() {
       expect(idx, isNull, reason: 'image/albumart 轨不是 EL');
     });
 
+    test('title 启发：profile 读不到时 Enhancement/EL 标题即 EL', () {
+      final idx = DvFelGuard.findElTrackIndex(const [
+        DvFelTrack(index: 0, dependent: false, selected: true),
+        DvFelTrack(
+            index: 1,
+            dependent: false,
+            selected: false,
+            title: 'Dolby Vision enhancement layer'),
+      ]);
+      expect(idx, 1, reason: 'dovi_split 虚拟轨固定标题命中');
+      final idx2 = DvFelGuard.findElTrackIndex(const [
+        DvFelTrack(index: 0, dependent: false, selected: true),
+        DvFelTrack(index: 1, dependent: false, selected: false, title: 'EL'),
+      ]);
+      expect(idx2, 1);
+    });
+
+    test('title 启发要求非选中（BL 不能被误判）', () {
+      final idx = DvFelGuard.findElTrackIndex(const [
+        DvFelTrack(
+            index: 0, dependent: false, selected: true, title: 'EL 版本'),
+      ]);
+      expect(idx, isNull);
+    });
+
     test('dependent 判据优先于双轨启发', () {
       final idx = DvFelGuard.findElTrackIndex(const [
         DvFelTrack(index: 0, dependent: false, selected: true, dolbyVisionProfile: 7),
@@ -222,13 +247,28 @@ void main() {
       expect(sh, contains('libplacebo.cmake'));
     });
 
-    test('tick 减耗：定型且开关态已下发 → 短路（零 IPC）', () {
+    test('tick 短路/补扫终止 = resolved（活干完），不是 P7 判定命中', () {
+      // 【回归（12:59 日志）】以「P7 判定命中」为终止 → emby 兜底早于
+      // mpv 轨就绪命中 → 补扫掐死在 tracks=0 窗口 → EL 永远找不到。
       final screen =
           File('lib/screens/player/player_screen.dart').readAsStringSync();
       expect(
           screen,
           contains(
-              '_dvFelP7Determined && _dvFelAppliedSwitch == settings.dvFel'));
+              '_dvFelResolved && _dvFelAppliedSwitch == settings.dvFel'));
+      expect(screen, contains('if (_dvFelResolved) return;'));
+      expect(screen, isNot(contains('_dvFelP7Determined')));
+    });
+
+    test('开关双管齐下：vf enhancement-layer + EL 轨 selected 成对下发', () {
+      // 一个管「混不混」（vf=format=enhancement-layer），一个管
+      // 「干不干活」（track-list/N/selected）。
+      expect(DvFelGuard.enhancementVf(true), 'format=enhancement-layer=yes');
+      expect(DvFelGuard.enhancementVf(false), 'format=enhancement-layer=no');
+      final screen =
+          File('lib/screens/player/player_screen.dart').readAsStringSync();
+      expect(screen, contains("'vf', DvFelGuard.enhancementVf(settings.dvFel)"));
+      expect(screen, contains("DvFelGuard.enhancementVf(settings.dvFel));"));
     });
 
     test('FEL 行无条件渲染（不再 profile==7 才显示）+ dvContent 补设', () {
