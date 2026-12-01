@@ -26,19 +26,27 @@ void main() {
       expect(idx, isNull);
     });
 
-    test('双轨 P7 启发：profile7 非选中轨即 EL（mpv 分组放弃场景）', () {
-      // 真机 tracks=3 案例：mpv demux_mkv 分组被保守放弃（BL 候选多于
-      // 一条）→ EL 不标 dependent → 启发判据兜住。
+    test('双轨 P7 启发：profile7 非当前轨即 EL（分组放弃场景）', () {
       final idx = DvFelGuard.findElTrackIndex(const [
-        DvFelTrack(index: 0, dependent: false, selected: true, dolbyVisionProfile: 7),
+        DvFelTrack(index: 0, dependent: false, selected: true, dolbyVisionProfile: 7, isCurrent: true),
         DvFelTrack(index: 1, dependent: false, selected: false, dolbyVisionProfile: 7),
+      ]);
+      expect(idx, 1);
+    });
+
+    test('EL 被 mpv 自动选中（selected=true）仍识别（三端「未合成」真因）', () {
+      // 【真因】mpv 把 EL 与 BL 连带自动选中——旧 !selected 判据把真 EL
+      // 排除。判 BL 用 isCurrent，不用 selected。
+      final idx = DvFelGuard.findElTrackIndex(const [
+        DvFelTrack(index: 0, dependent: false, selected: true, dolbyVisionProfile: 7, isCurrent: true),
+        DvFelTrack(index: 1, dependent: false, selected: true, dolbyVisionProfile: 7),
       ]);
       expect(idx, 1);
     });
 
     test('封面/图片轨排除（image/albumart 干扰 BL/EL 判定）', () {
       final idx = DvFelGuard.findElTrackIndex(const [
-        DvFelTrack(index: 0, dependent: false, selected: true, dolbyVisionProfile: 7),
+        DvFelTrack(index: 0, dependent: false, selected: true, dolbyVisionProfile: 7, isCurrent: true),
         DvFelTrack(index: 1, dependent: false, selected: false, dolbyVisionProfile: 7, image: true),
         DvFelTrack(index: 2, dependent: false, selected: false, albumart: true),
       ]);
@@ -62,10 +70,14 @@ void main() {
       expect(idx2, 1);
     });
 
-    test('title 启发要求非选中（BL 不能被误判）', () {
+    test('title 启发要求非当前轨（BL 不能被误判）', () {
       final idx = DvFelGuard.findElTrackIndex(const [
         DvFelTrack(
-            index: 0, dependent: false, selected: true, title: 'EL 版本'),
+            index: 0,
+            dependent: false,
+            selected: true,
+            title: 'EL 版本',
+            isCurrent: true),
       ]);
       expect(idx, isNull);
     });
@@ -126,6 +138,14 @@ void main() {
       expect(r.isP7, isFalse);
     });
 
+    test('布尔属性串兼容（yes/true/1——MpvLib 各端格式差异免疫）', () {
+      expect(DvFelGuard.parseFlag('yes'), isTrue);
+      expect(DvFelGuard.parseFlag('true'), isTrue);
+      expect(DvFelGuard.parseFlag('1'), isTrue);
+      expect(DvFelGuard.parseFlag('no'), isFalse);
+      expect(DvFelGuard.parseFlag(null), isFalse);
+    });
+
     test('来源标注：非 P7 不标注；兜底命中带后缀', () {
       expect(DvFelGuard.statusLabel(DvFelState.notP7), '— 非 P7');
       expect(DvFelGuard.statusLabel(DvFelState.on), '✓ 已合成（P7 FEL）');
@@ -137,7 +157,7 @@ void main() {
       expect(
           DvFelGuard.statusLabel(
               DvFelState.engineUnsupported, DvFelP7Source.emby),
-          '✗ 未合成（无增强层或引擎不支持）· Emby 元数据');
+          '⚠ 未检测到增强层轨（合成默认开，开关未生效）· Emby 元数据');
     });
   });
 

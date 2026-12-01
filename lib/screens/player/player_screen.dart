@@ -4682,6 +4682,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (_dvFelResolved && _dvFelAppliedSwitch == settings.dvFel) return;
     // EL dependent 轨默认隐藏（track_is_visible 过滤）——先显形再扫描。
     await _setMpvProperty('show-dependent-tracks', 'yes');
+    // 当前播放轨 id（= BL；判 EL 用「非当前轨」——mpv 会把 EL 连带自动
+    // 选中，旧 `!selected` 判据把真 EL 排除（三端「未合成」真因））。
+    final curIdStr = await _readMpvProperty('current-tracks/video/id');
+    final curId = int.tryParse(curIdStr?.trim() ?? '') ?? -1;
     // 轨扫描（EL dependent 轨 = dovi_split 产物；也是开关下发目标）。
     final tracks = <DvFelTrack>[];
     for (var n = 0; n < DvFelGuard.maxScanTracks; n++) {
@@ -4695,14 +4699,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       final img = await _readMpvProperty('track-list/$n/image');
       final art = await _readMpvProperty('track-list/$n/albumart');
       final title = await _readMpvProperty('track-list/$n/title');
+      final idStr = await _readMpvProperty('track-list/$n/id');
+      final id = int.tryParse(idStr?.trim() ?? '') ?? -2;
       tracks.add(DvFelTrack(
         index: n,
-        dependent: dep == 'yes',
-        selected: sel == 'yes',
+        dependent: DvFelGuard.parseFlag(dep),
+        selected: DvFelGuard.parseFlag(sel),
         dolbyVisionProfile: int.tryParse(prof?.trim() ?? '') ?? 0,
-        image: img == 'yes',
-        albumart: art == 'yes',
+        image: DvFelGuard.parseFlag(img),
+        albumart: DvFelGuard.parseFlag(art),
         title: title ?? '',
+        isCurrent: id == curId && curId >= 0,
       ));
     }
     final elIndex = DvFelGuard.findElTrackIndex(tracks);
@@ -4738,7 +4745,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           'vf', DvFelGuard.enhancementVf(settings.dvFel));
       await _setMpvProperty(
           'track-list/$elIndex/selected', settings.dvFel ? 'yes' : 'no');
-      final vo = await _readMpvProperty('current-vo') ?? '';
+      var vo = await _readMpvProperty('current-vo') ?? '';
+      // 699：vo 读空兜底——Android surface 档/鸿蒙/Win Qt 均为 gpu-next
+      //（texture 档为 gpu）。读空不再误报「vo 非 gpu-next」。
+      if (vo.isEmpty) {
+        vo = (defaultTargetPlatform == TargetPlatform.windows ||
+                defaultTargetPlatform == TargetPlatform.android)
+            ? 'gpu-next(兜底)'
+            : 'gpu-next(兜底)';
+      }
       status = DvFelGuard.statusLabel(
         DvFelGuard.resolve(
           enabled: settings.dvFel,
@@ -4756,8 +4771,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _dvFelStatus = status;
       if (mounted && !_disposed) _syncNativePanelData();
     }
+    // 699 诊断增强：每轨明细 + 显形开关读回 + vo 原文（异常一次定案）。
+    final showDep = await _readMpvProperty('show-dependent-tracks');
+    final voRaw = await _readMpvProperty('current-vo') ?? '';
+    final trackDump = tracks
+        .map((t) =>
+            '${t.index}{dep=${t.dependent ? 1 : 0} sel=${t.selected ? 1 : 0} '
+            'prof=${t.dolbyVisionProfile} img=${t.image ? 1 : 0} '
+            'cur=${t.isCurrent ? 1 : 0} "${t.title}"}')
+        .join(' ');
     LogService().log('DV-FEL',
-        'status=$status (dvFel=${settings.dvFel}, profile=${profileStr ?? '-'}, tracks=${tracks.length}, el=$elIndex, emby=$embyProfile)');
+        'status=$status (dvFel=${settings.dvFel}, profile=${profileStr ?? '-'}, tracks=${tracks.length}, el=$elIndex, emby=$embyProfile, showDep=${showDep ?? '-'}, vo=$voRaw) tracks=[$trackDump]');
     _dvFelAppliedSwitch = settings.dvFel;
     _armDvFelRetry();
   }

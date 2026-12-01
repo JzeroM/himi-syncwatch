@@ -20,7 +20,7 @@ enum DvFelState {
   on('✓ 已合成（P7 FEL）'),
   off('✗ 开关关'),
   voUnsupported('✗ 未合成（vo 非 gpu-next）'),
-  engineUnsupported('✗ 未合成（无增强层或引擎不支持）'),
+  engineUnsupported('⚠ 未检测到增强层轨（合成默认开，开关未生效）'),
   notP7('— 非 P7');
 
   const DvFelState(this.label);
@@ -56,6 +56,7 @@ class DvFelTrack {
     this.image = false,
     this.albumart = false,
     this.title = '',
+    this.isCurrent = false,
   });
 
   final int index;
@@ -76,6 +77,13 @@ class DvFelTrack {
   /// 字样（dovi_split 虚拟轨固定叫 "Dolby Vision enhancement layer"）。
   final String title;
 
+  /// 是否当前播放轨（= `current-tracks/video` 指向的 BL）。
+  ///
+  /// 【不能用 selected 判 BL】mpv 会把 EL 与 BL **连带自动选中**
+  /// （selected=true）——旧判据 `!selected` 把真 EL 排除（三端「未合成」
+  /// 真因）。「非当前轨」才是 EL 与多版本轨的正确区分。
+  final bool isCurrent;
+
   /// 真实视频轨（非封面/图片轨）。
   bool get isRealVideo => !image && !albumart;
 }
@@ -93,12 +101,13 @@ class DvFelGuard {
   ///   双轨 P7（demux_mkv 给分组 EL 标 dependent_track=true）；
   /// ② **双轨 P7 启发**——分组被 mpv 保守放弃的场景（BL 候选多于一条 /
   ///   轨道配置记录缺失，`demux_mkv.c` `if (bl_track) return;`）：真实
-  ///   视频轨中 `dolby-vision-profile == 7` 且**非选中轨**者即 EL
-  ///   （BL 是 selected/default）；
+  ///   视频轨中 `dolby-vision-profile == 7` 且**非当前播放轨**者即 EL；
   /// ③ **title 启发**——轨级 profile 也读不到时（属性 flaky）：标题含
-  ///   enhancement/el/fel 字样且非选中者即 EL（dovi_split 虚拟轨固定叫
-  ///   "Dolby Vision enhancement layer"）。
+  ///   enhancement/el/fel 字样且非当前播放轨者即 EL（dovi_split 虚拟轨
+  ///   固定叫 "Dolby Vision enhancement layer"）。
   ///
+  /// 【判 BL 用 isCurrent 不用 selected】mpv 会把 EL 与 BL 连带自动
+  /// 选中（三端「未合成」真因）。
   /// 封面/图片轨（image/albumart）一律排除。找不到返回 null。
   static int? findElTrackIndex(List<DvFelTrack> videoTracks) {
     final real = videoTracks.where((t) => t.isRealVideo).toList();
@@ -106,12 +115,18 @@ class DvFelGuard {
       if (t.dependent) return t.index;
     }
     for (final t in real) {
-      if (t.dolbyVisionProfile == 7 && !t.selected) return t.index;
+      if (t.dolbyVisionProfile == 7 && !t.isCurrent) return t.index;
     }
     for (final t in real) {
-      if (!t.selected && _titleLooksLikeEl(t.title)) return t.index;
+      if (!t.isCurrent && _titleLooksLikeEl(t.title)) return t.index;
     }
     return null;
+  }
+
+  /// 布尔属性串解析（兼容 'yes'/'true'——MpvLib/各端字符串格式差异免疫）。
+  static bool parseFlag(String? v) {
+    final t = v?.trim().toLowerCase() ?? '';
+    return t == 'yes' || t == 'true' || t == '1';
   }
 
   /// title 启发判据（不区分大小写）。
