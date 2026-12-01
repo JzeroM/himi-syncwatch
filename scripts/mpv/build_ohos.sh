@@ -197,6 +197,15 @@ log "构建 HarmonyOS libmpv"
 )
 
 LIBMPV="$SRC/libmpv/arm64-build/libmpv.so"
+# 上游 mpv.sh 的 `mv libmpv.so ../../libmpv.so` 移走的是**相对断链**
+# （soversion 三件套：libmpv.so → libmpv.so.2 → libmpv.so.2.5.0，
+# 实体留在 mpv/lib/）——断链时就地取实体。
+if [ ! -f "$LIBMPV" ]; then
+  real=$(find "$SRC/libmpv/arm64-build/mpv/lib" -name 'libmpv.so.*' -type f 2>/dev/null | head -1)
+  [ -n "$real" ] || die "libmpv.so 未产出（arm64-build 与 mpv/lib 均无）"
+  log "libmpv.so 为断链，取实体: $real"
+  LIBMPV="$real"
+fi
 require_file "$LIBMPV"
 cp -f "$LIBMPV" "$OUT/libmpv.so"
 
@@ -205,6 +214,9 @@ machine=$(LC_ALL=C readelf -h "$OUT/libmpv.so" | awk '/Machine:/{print $2}')
 grep_binary "$OUT/libmpv.so" 'ohosvk' || die "libmpv.so 缺少 ohosvk"
 grep_binary "$OUT/libmpv.so" 'ohcodec_yuv_vk16' || die "libmpv.so 缺少 OHCodec Vulkan 16bit 互操作"
 grep_binary "$OUT/libmpv.so" 'DOVI_RPU_BUFFER' || die "libmpv.so 缺少 DoVi RPU side data"
+# 699 P7 FEL：dovi_split 集成（mp_dovi_split_create）是 EL 轨创建开关
+# ——libavcodec 有 BSF ≠ mpv 会用，两侧都要断言（安卓 700 真因同款）。
+grep_binary "$OUT/libmpv.so" 'dovi_split' || die "libmpv.so 缺少 dovi_split 集成（P7 FEL EL 轨永不创建）"
 
 sha256sum "$OUT/libmpv.so" | tee "$OUT/libmpv.so.sha256"
 log "HarmonyOS 内核完成: $OUT/libmpv.so"

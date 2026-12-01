@@ -405,3 +405,17 @@ iOS 走 Erika 不消费 libmpv，**不带** `media_kit_libs_ios_video`，
 | SDK 根 | `~/harmonyos-clt/sdk` | `ohos_pack.sh` 直接退出 |
 
 `OHOS_BASE_SDK_HOME` 与 `DEVECO_SDK_HOME` 需**同时**设置。
+
+**内核构建（`scripts/mpv/build_ohos.sh`）额外工具链**——裸机/无 sudo 时
+`~/.local/bin` 自举（700 实测）：
+
+| 缺失 | 现象 | 无 sudo 解法 |
+|---|---|---|
+| `readelf` | `缺少命令: readelf` | 软链 `~/ohos-sdk/.../llvm/bin/llvm-readelf` |
+| `bzip2` | `tar (child): bzip2：无法 exec` | Python `bz2` 写 shim（tar 只走管道） |
+| `make` | `make: 未找到命令` | `apt-get download make` + `dpkg -x` 拷 `usr/bin/make` |
+| `meson/ninja/cmake` | meson wrap 报缺 | `pip install --user --break-system-packages` |
+| `gperf` | `Subproject gperf is buildable: NO` | `apt-get download gperf` + `dpkg -x` |
+| host `gcc`/`ld` | FFmpeg configure `Host compiler lacks C11` | `gcc/cc/g++` shim → SDK clang（`--rtlib=compiler-rt`）+ `dpkg -x binutils binutils-x86-64-linux-gnu libbinutils binutils-common libsframe1 libctf0 libctf-nobfd0`，库拷 `~/.local/lib` 并 `LD_LIBRARY_PATH` |
+| `python3-venv` | mbedtls `ensurepip is not available` | `python3` wrapper 拦 `-m venv`：`--without-pip` 创建 + PYTHONPATH 注入 ensurepip shim 引导 pip（venv 子进程会 `pop PYTHONPATH` 且禁 user-site，**只有 wrapper 一条路**） |
+| rustup | `curl sh.rustup.rs` 挂 | 已装则跳过——`build_ohos.sh` 现已 PATH 前置再判缺失 |
