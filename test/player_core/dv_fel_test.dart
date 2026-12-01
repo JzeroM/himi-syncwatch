@@ -338,12 +338,17 @@ void main() {
           .readAsStringSync();
       expect(ua, contains('getImageInfo()'));
       expect(ua, contains('Math.min(dw / iw, dh / ih)'));
-      expect(ua, contains('alignment(this.align)'));
+      // ImageInfo = { size: Size }（SDK d.ts 实证；直接 .width/.height 编译错）
+      expect(ua, contains('info.size.width'));
+      // ArkTS Image 无 alignment——对齐走 Stack alignContent + 内容自适应
+      expect(ua, contains('alignContent: this.align'));
+      expect(ua, contains('constraintSize'));
       final view = File(
               'plugins/himi_mpv_ohos/ohos/src/main/ets/components/native/HimiNativePlayerView.ets')
           .readAsStringSync();
-      // logo 对齐安卓 FIT_START（等比 + 左上）
+      // logo 对齐安卓 FIT_START（等比 + 左上）：fill=false 内容自适应模式
       expect(view, contains('align: Alignment.TopStart'));
+      expect(view, contains('fill: false'));
     });
 
     test('P7 判定重放（属性/轨晚到补判）+ 换媒清零', () {

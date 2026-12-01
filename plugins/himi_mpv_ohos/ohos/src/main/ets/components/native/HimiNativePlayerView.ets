@@ -2389,7 +2389,7 @@ export struct HimiNativePlayerView {
             Column() {
               if (this.logoUrl.length > 0) {
                 // 699：UA 白名单网关拦截 → UaImage（带 User-Agent 下载）。
-                UaImage({ url: this.logoUrl, desiredWidth: 480, desiredHeight: 88, fit: ImageFit.Contain, align: Alignment.TopStart })
+                UaImage({ url: this.logoUrl, desiredWidth: 480, desiredHeight: 88, fit: ImageFit.Contain, align: Alignment.TopStart, fill: false })
                   .width(240)
                   .height(44)
                   .margin({ bottom: 4 });

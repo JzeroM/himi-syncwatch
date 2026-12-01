@@ -25,8 +25,12 @@ export struct UaImage {
   fit: ImageFit = ImageFit.Cover;
   /** 圆角（容器 + 图片同裁）。 */
   radius: number = 0;
-  /** 图片对齐（默认居中；logo 场景用 TopStart 对齐安卓 FIT_START）。 */
+  /** 图片对齐（默认居中；logo 场景用 TopStart 对齐安卓 FIT_START）。
+   *  仅 fill=false 时生效（ArkTS Image 无 alignment 属性，对齐走 Stack）。 */
   align: Alignment = Alignment.Center;
+  /** true: 撑满容器（封面，objectFit 决定映射）；
+   *  false: 内容等比自适应 + align 对齐（logo，对齐安卓 FIT_START 语义）。 */
+  fill: boolean = true;
 
   @State pixelMap: PixelMap | undefined = undefined;
   private loadedUrl: string = '';
@@ -86,8 +90,9 @@ export struct UaImage {
         let dh = this.desiredHeight;
         try {
           const info = await src.getImageInfo();
-          const iw = info.width > 0 ? info.width : dw;
-          const ih = info.height > 0 ? info.height : dh;
+          // ImageInfo = { size: Size, density, stride }（SDK d.ts 实证）。
+          const iw = info.size.width > 0 ? info.size.width : dw;
+          const ih = info.size.height > 0 ? info.size.height : dh;
           const k = Math.min(dw / iw, dh / ih);
           dw = Math.max(1, Math.round(iw * k));
           dh = Math.max(1, Math.round(ih * k));
@@ -112,14 +117,22 @@ export struct UaImage {
   }
 
   build() {
-    Stack() {
+    Stack({ alignContent: this.align }) {
       if (this.pixelMap !== undefined) {
-        Image(this.pixelMap)
-          .width('100%')
-          .height('100%')
-          .objectFit(this.fit)
-          .alignment(this.align)
-          .borderRadius(this.radius);
+        if (this.fill) {
+          Image(this.pixelMap)
+            .width('100%')
+            .height('100%')
+            .objectFit(this.fit)
+            .borderRadius(this.radius);
+        } else {
+          // 内容等比自适应（constraintSize 限框）+ Stack 对齐——
+          // 安卓 FIT_START（等比 + 左上）的 ArkTS 等价实现。
+          Image(this.pixelMap)
+            .constraintSize({ maxWidth: '100%', maxHeight: '100%' })
+            .objectFit(this.fit)
+            .borderRadius(this.radius);
+        }
       }
     }
     .width('100%')
