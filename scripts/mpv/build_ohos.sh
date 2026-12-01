@@ -116,11 +116,13 @@ apply_dovi_split_patch() {
 apply_dovi_split_patch
 
 log "准备 Rust OHOS 工具链"
+# PATH 前置：rustup/cargo-c 常装在 ~/.cargo/bin，先入 PATH 再判缺失
+# （顺序反了会误判未装 → 走 curl 下载，离线/被墙时无谓失败）。
+export PATH="$HOME/.cargo/bin:$PATH"
 if ! command -v rustup >/dev/null 2>&1; then
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
     sh -s -- -y --no-modify-path
 fi
-export PATH="$HOME/.cargo/bin:$PATH"
 rustup target add aarch64-unknown-linux-ohos
 if ! command -v cargo-cinstall >/dev/null 2>&1; then
   cargo install cargo-c --features=vendored-openssl
