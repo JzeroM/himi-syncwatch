@@ -31,6 +31,52 @@ void main() {
     });
   });
 
+  group('①B 三源 P7 判定（699 修「资源是 P7 却显示非 P7」）', () {
+    test('mpv 实测权威：读到 7 → P7；读到 5/8 → 非 P7（Emby 声明也不信）', () {
+      final a = DvFelGuard.judgeP7(
+          mpvProfileStr: '7', embyProfile: 0, elTrackPresent: false);
+      expect(a.isP7, isTrue);
+      expect(a.source, DvFelP7Source.mpv);
+      final b = DvFelGuard.judgeP7(
+          mpvProfileStr: '5', embyProfile: 7, elTrackPresent: false);
+      expect(b.isP7, isFalse, reason: 'mpv 实测 5 是 P5，Emby 声明 7 不采信');
+    });
+
+    test('EL 轨实测兜底：mpv 读不到 + 有 dependent 轨 → P7（检出增强层）', () {
+      final r = DvFelGuard.judgeP7(
+          mpvProfileStr: null, embyProfile: 0, elTrackPresent: true);
+      expect(r.isP7, isTrue);
+      expect(r.source, DvFelP7Source.elTrack);
+    });
+
+    test('Emby 元数据兜底：mpv 读不到 + 无 EL 轨 + Emby 声明 7 → P7', () {
+      final r = DvFelGuard.judgeP7(
+          mpvProfileStr: '', embyProfile: 7, elTrackPresent: false);
+      expect(r.isP7, isTrue);
+      expect(r.source, DvFelP7Source.emby);
+    });
+
+    test('三源皆无 → 非 P7', () {
+      final r = DvFelGuard.judgeP7(
+          mpvProfileStr: '0', embyProfile: 0, elTrackPresent: false);
+      expect(r.isP7, isFalse);
+    });
+
+    test('来源标注：非 P7 不标注；兜底命中带后缀', () {
+      expect(DvFelGuard.statusLabel(DvFelState.notP7), '— 非 P7');
+      expect(DvFelGuard.statusLabel(DvFelState.on), '✓ 已合成（P7 FEL）');
+      expect(DvFelGuard.statusLabel(DvFelState.on, DvFelP7Source.emby),
+          '✓ 已合成（P7 FEL）· Emby 元数据');
+      expect(DvFelGuard.statusLabel(DvFelState.on, DvFelP7Source.elTrack),
+          '✓ 已合成（P7 FEL）· 检出增强层');
+      // Emby 声明 P7 但流里无增强层（转码剥掉/旧内核）
+      expect(
+          DvFelGuard.statusLabel(
+              DvFelState.engineUnsupported, DvFelP7Source.emby),
+          '✗ 未合成（无增强层或引擎不支持）· Emby 元数据');
+    });
+  });
+
   group('② 生效状态判定', () {
     test('P7 + 开 + gpu-next + 有 EL → ✓ 已合成', () {
       expect(
@@ -135,6 +181,15 @@ void main() {
       final sh = File('scripts/mpv/build_windows.sh').readAsStringSync();
       expect(sh, contains('retag('));
       expect(sh, contains('libplacebo.cmake'));
+    });
+
+    test('P7 判定重放（属性/轨晚到补判）+ 换媒清零', () {
+      final screen =
+          File('lib/screens/player/player_screen.dart').readAsStringSync();
+      expect(screen, contains('_armDvFelRetry()'));
+      expect(screen, contains('_dvFelRetryCount >= 15'));
+      // 换媒重启重放
+      expect(screen, contains('_dvFelRetryCount = 0;'));
     });
 
     test('vulkan.pc 版本声明过 mpv 0.42 关卡（>= 1.4.309）', () {

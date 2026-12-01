@@ -20,11 +20,30 @@ enum DvFelState {
   on('✓ 已合成（P7 FEL）'),
   off('✗ 开关关'),
   voUnsupported('✗ 未合成（vo 非 gpu-next）'),
-  engineUnsupported('✗ 未合成（引擎不支持）'),
+  engineUnsupported('✗ 未合成（无增强层或引擎不支持）'),
   notP7('— 非 P7');
 
   const DvFelState(this.label);
   final String label;
+}
+
+/// P7 判定来源（兜底命中时标注——排查「资源是 P7 却显示非 P7」）。
+///
+/// 【为什么要兜底】697 真机教训：部分平台 `dolby-vision-profile` 恒读
+/// 不到（鸿蒙 0）；转码/代理流会剥掉 RPU。Emby 元数据与 EL 轨存在性
+/// 是两条独立判据。
+enum DvFelP7Source {
+  /// mpv `dolby-vision-profile` 实测（权威，不标注）。
+  mpv(''),
+
+  /// EL dependent 轨实测（dovi_split 产物——流里真有增强层）。
+  elTrack('· 检出增强层'),
+
+  /// Emby 元数据声明（mpv 读不到时的兜底）。
+  emby('· Emby 元数据');
+
+  const DvFelP7Source(this.suffix);
+  final String suffix;
 }
 
 /// track-list 标量投影（避开 NODE 属性——鸿蒙 MpvLib 不支持 NODE）。
@@ -54,6 +73,39 @@ class DvFelGuard {
       if (t.dependent) return t.index;
     }
     return null;
+  }
+
+  /// 三源 P7 判定（699）：mpv 实测 > EL 轨实测 > Emby 元数据声明。
+  ///
+  /// - mpv profile 读到有效值（>0）→ 以它为准（5/8 就是非 P7，即使
+  ///   Emby 声明 7 也不信——声明可能错）；
+  /// - 读不到（0/空）→ EL 轨存在即交织 P7（dovi_split 产物，最本质）；
+  /// - 再兜 Emby 声明。
+  static ({bool isP7, DvFelP7Source source}) judgeP7({
+    required String? mpvProfileStr,
+    required int embyProfile,
+    required bool elTrackPresent,
+  }) {
+    final mpvProfile = int.tryParse(mpvProfileStr?.trim() ?? '') ?? 0;
+    if (mpvProfile > 0) {
+      return (isP7: mpvProfile == 7, source: DvFelP7Source.mpv);
+    }
+    if (elTrackPresent) {
+      return (isP7: true, source: DvFelP7Source.elTrack);
+    }
+    if (embyProfile == 7) {
+      return (isP7: true, source: DvFelP7Source.emby);
+    }
+    return (isP7: false, source: DvFelP7Source.mpv);
+  }
+
+  /// 状态串 + 来源标注（非 P7 不标注）。
+  static String statusLabel(
+    DvFelState state, [
+    DvFelP7Source source = DvFelP7Source.mpv,
+  ]) {
+    if (state == DvFelState.notP7) return state.label;
+    return '${state.label}${source.suffix}';
   }
 
   /// 生效判定（下发后的显示状态）。

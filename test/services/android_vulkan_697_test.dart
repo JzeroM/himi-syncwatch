@@ -52,7 +52,10 @@ void main() {
 
     test('1.3 构建后验证 Vulkan 符号', () {
       expect(buildScript, contains("grep_binary"));
-      expect(buildScript, contains("'pl_gpu_create_vk'"));
+      // 699：libplacebo 7.387 API 迁移（pl_gpu_create_vk 已删 →
+      // pl_vulkan_create），断言跟新符号。
+      expect(buildScript, contains("'pl_vulkan_create'"));
+      expect(buildScript, isNot(contains("'pl_gpu_create_vk'")));
       // libplacebo 是静态库，符号在 libmpv.so 里
       expect(buildScript, contains('libmpv 缺少 Vulkan 后端'));
     });
@@ -64,9 +67,10 @@ void main() {
       // vkGetInstanceProcAddr 等 13 个符号，不链接会留下未定义符号 →
       // System.loadLibrary 用 RTLD_NOW 解析失败 → 白屏
       expect(buildScript, contains(r'Libs: -L${libdir} -lvulkan'));
-      // 版本必须 >= 1.3.238（mpv 的 meson 要求），否则报
-      // "Found 1.3 but need: '>= 1.3.238'"
-      expect(buildScript, contains('Version: 1.3.238'));
+      // 699：版本必须 >= 1.4.309（mpv 0.42 的 meson 关卡，
+      // dependency('vulkan', version: '>= 1.4.309')——版本串不达标时
+      // mpv 侧 vulkan 上下文被静默禁用）。
+      expect(buildScript, contains('Version: 1.4.309'));
       // 必须建符号链接（PKG_CONFIG_SYSROOT_DIR 依赖它们解析路径）
       expect(buildScript, contains(r'ln -s . "$PREFIX_DIR/usr"'));
       expect(buildScript, contains(r'ln -s . "$PREFIX_DIR/local"'));

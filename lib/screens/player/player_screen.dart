@@ -4633,6 +4633,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 699：DV P7 FEL 增强层合成状态（调试面板行）。
   String _dvFelStatus = '— 非 P7';
 
+  /// 699：P7 判定重放（属性/轨晚到时补判）。
+  Timer? _dvFelRetryTimer;
+  int _dvFelRetryCount = 0;
+
   /// 698：应用 SDR→HDR 增强（① 直出 mpv 属性 + ② 上映射着色器）。
   /// 调用时机同 [_applyAnime4K]（初始化 / 尺寸就绪 / 设置变更）。
   /// 699：杜比视界 P7 FEL 增强层合成——开关下发（EL dependent 轨选中/取消）
@@ -4641,49 +4645,80 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 机制见 [DvFelGuard]：mpv 0.42 `dovi_split` 拆出虚拟 EL dependent 轨，
   /// 开关 = `track-list/N/selected`。字段名均走标量子属性（鸿蒙 MpvLib 不
   /// 支持 NODE）。
+  ///
+  /// 【三源 P7 判定（699 修「资源是 P7 却显示非 P7」）】mpv
+  /// `dolby-vision-profile` 在部分平台/转码流读不到（697 教训）→
+  /// EL dependent 轨存在性（最本质）与 Emby 元数据两级兜底。
+  /// 【签名重放】属性/轨起播后才就绪——未定型（判非 P7）前每 2s 重判。
   Future<void> _applyDvFel() async {
     final settings = ref.read(settingsProvider);
-    String status;
+    // 轨扫描（EL dependent 轨 = dovi_split 产物；也是开关下发目标）。
+    final tracks = <DvFelTrack>[];
+    for (var n = 0; n < DvFelGuard.maxScanTracks; n++) {
+      final type = await _readMpvProperty('track-list/$n/type');
+      if (type == null || type.isEmpty) break;
+      if (type != 'video') continue;
+      final dep = await _readMpvProperty('track-list/$n/dependent');
+      final sel = await _readMpvProperty('track-list/$n/selected');
+      tracks.add(DvFelTrack(
+        index: n,
+        dependent: dep == 'yes',
+        selected: sel == 'yes',
+      ));
+    }
+    final elIndex = DvFelGuard.findElTrackIndex(tracks);
+    // 三源判定：mpv 实测 > EL 轨实测 > Emby 元数据（697 兜底同款）。
     final profileStr =
         await _readMpvProperty('current-tracks/video/dolby-vision-profile');
-    final isP7 = int.tryParse(profileStr?.trim() ?? '') == 7;
-    if (!isP7) {
-      status = DvFelState.notP7.label;
+    final mpv = _player;
+    final judged = DvFelGuard.judgeP7(
+      mpvProfileStr: profileStr,
+      embyProfile: mpv is MpvPlayerAdapter ? mpv.embyDoviProfile : 0,
+      elTrackPresent: elIndex != null,
+    );
+    final String status;
+    if (!judged.isP7) {
+      status = DvFelGuard.statusLabel(DvFelState.notP7);
+    } else if (elIndex == null) {
+      // Emby 声明 P7 但流里无增强层（转码剥掉 / 旧内核不拆）。
+      status = DvFelGuard.statusLabel(
+          DvFelState.engineUnsupported, judged.source);
     } else {
-      final tracks = <DvFelTrack>[];
-      for (var n = 0; n < DvFelGuard.maxScanTracks; n++) {
-        final type = await _readMpvProperty('track-list/$n/type');
-        if (type == null || type.isEmpty) break;
-        if (type != 'video') continue;
-        final dep = await _readMpvProperty('track-list/$n/dependent');
-        final sel = await _readMpvProperty('track-list/$n/selected');
-        tracks.add(DvFelTrack(
-          index: n,
-          dependent: dep == 'yes',
-          selected: sel == 'yes',
-        ));
-      }
-      final elIndex = DvFelGuard.findElTrackIndex(tracks);
-      if (elIndex == null) {
-        status = DvFelState.engineUnsupported.label;
-      } else {
-        // 开关下发（幂等；bool 属性收 yes/no）。
-        await _setMpvProperty(
-            'track-list/$elIndex/selected', settings.dvFel ? 'yes' : 'no');
-        final vo = await _readMpvProperty('current-vo') ?? '';
-        status = DvFelGuard.resolve(
+      // 开关下发（幂等；bool 属性收 yes/no）。
+      await _setMpvProperty(
+          'track-list/$elIndex/selected', settings.dvFel ? 'yes' : 'no');
+      final vo = await _readMpvProperty('current-vo') ?? '';
+      status = DvFelGuard.statusLabel(
+        DvFelGuard.resolve(
           enabled: settings.dvFel,
           isP7: true,
           gpuNext: vo.contains('gpu-next'),
           elTrackIndex: elIndex,
-        ).label;
-      }
+        ),
+        judged.source,
+      );
     }
     if (_dvFelStatus != status) {
       _dvFelStatus = status;
       if (mounted && !_disposed) _syncNativePanelData();
     }
-    LogService().log('DV-FEL', 'status=$status (dvFel=${settings.dvFel})');
+    LogService().log('DV-FEL',
+        'status=$status (dvFel=${settings.dvFel}, profile=${profileStr ?? '-'})');
+    _armDvFelRetry();
+  }
+
+  /// 699：P7 判定重放（属性/轨起播后才就绪）——判非 P7 时每 2s 重判，
+  /// 定型（判上 P7）或超限（约 30s）即停；换媒由 [_loadStream] 清零重启。
+  void _armDvFelRetry() {
+    if (_dvFelStatus != DvFelState.notP7.label) return;
+    if (_dvFelRetryCount >= 15) return;
+    _dvFelRetryTimer?.cancel();
+    _dvFelRetryTimer = Timer(const Duration(seconds: 2), () {
+      _dvFelRetryTimer = null;
+      if (!mounted || _disposed) return;
+      _dvFelRetryCount++;
+      unawaited(_applyDvFel());
+    });
   }
 
   Future<void> _applySdrToHdr() async {
@@ -5213,6 +5248,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 699：换媒/手动加载清 EOF 快败链（重载恢复链**不**重置——
     // 由 _streamReload.inFlight 区分：恢复重载走 beginFlight 后才进来）。
     if (!_streamReload.inFlight) _eofPolicy.reset();
+    // 699：换媒重启 P7 判定重放。
+    _dvFelRetryCount = 0;
+    _dvFelRetryTimer?.cancel();
+    _dvFelRetryTimer = null;
     if (!mounted) return false;
     _beginSkipPromptSuppression();
     // 会话级 EGL 守卫基准（v1.2.14）：本次流加载前的检测器状态快照。
@@ -9645,6 +9684,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _danmakuRetryTimer?.cancel();
     // 699：EOF 防抖定时器清理（防泄漏）
     _eofDebounceTimer?.cancel();
+    _dvFelRetryTimer?.cancel();
     // 同线路重载清理（v1.1.245）：取消 pending 定时器防泄漏
     _streamReload.cancelPending();
     _cancelStallWatchdog();
