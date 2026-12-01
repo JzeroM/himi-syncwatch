@@ -26,8 +26,10 @@ export struct UaImage {
   /** 圆角（容器 + 图片同裁）。 */
   radius: number = 0;
   /** 图片对齐（默认居中；logo 场景用 TopStart 对齐安卓 FIT_START）。
-   *  仅 fill=false 时生效（ArkTS Image 无 alignment 属性，对齐走 Stack）。 */
-  align: Alignment = Alignment.Center;
+   *  仅 fill=false 时生效（ArkTS Image 无 alignment 属性，对齐走 Stack）。
+   *  【命名】不得叫 `align`——撞 CustomComponent 基类保留属性（编译错
+   *  not assignable to the same property in base type 'CustomComponent'）。 */
+  imageAlign: Alignment = Alignment.Center;
   /** true: 撑满容器（封面，objectFit 决定映射）；
    *  false: 内容等比自适应 + align 对齐（logo，对齐安卓 FIT_START 语义）。 */
   fill: boolean = true;
@@ -117,7 +119,7 @@ export struct UaImage {
   }
 
   build() {
-    Stack({ alignContent: this.align }) {
+    Stack({ alignContent: this.imageAlign }) {
       if (this.pixelMap !== undefined) {
         if (this.fill) {
           Image(this.pixelMap)
