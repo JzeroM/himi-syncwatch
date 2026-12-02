@@ -779,6 +779,14 @@ void main() {
       matching: find.byType(ListTile),
     );
     final slider = find.descendant(of: row, matching: find.byType(Slider));
+    // 【700】scrollUntilVisible 末尾的 ensureVisible 用 explicit 对齐把
+    // 目标贴到列表顶部——顶部有玻璃罩吞拖动命中；且行增减会改变懒构建
+    // 量化落点。显式把目标行对中再拖，消除对内容高度的脆弱依赖。
+    await Scrollable.ensureVisible(
+      tester.element(row),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
     await tester.drag(slider, const Offset(200, 0));
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).mdkBufferMinMs, greaterThan(3000));

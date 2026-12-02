@@ -97,6 +97,9 @@ DOVI_SPLIT_PATCH="$SCRIPT_DIR/patches/ohos-ffmpeg-dovi-split.patch"
 # - dovi-el-split 总闸（关=EL 不 dispatch 不配对，真省双流）
 # - demux_mkv hvcE 挂载版本门控放开（EL extradata 进 dovi_split BSF）
 EL_GUARD_PATCH="$SCRIPT_DIR/patches/ohos-mpv-el-guard.patch"
+# 【700 音频直通】ao_ohaudio E-AC-3 直通（API 19+）：spdif 格式喂法
+# 双模式（1=IEC61937 原样 / 2=裸帧剥离，默认 2）。与 EL 链路无关，恒打。
+PASSTHROUGH_PATCH="$SCRIPT_DIR/patches/ohos-mpv-ohaudio-passthrough.patch"
 # 通用幂等三段式：完整应用→跳过；干净→应用；半应用残留→还原再应用
 # （checkout_ref 会重置 tracked 文件但留下 untracked 新文件——半应用态
 # 会让 git apply 与 reverse check 双失败）。
@@ -130,10 +133,16 @@ apply_kernel_patch() {
 # 后再开。默认 = 只播基础层（Kazumi 同款稳定行为）：FFmpeg 无 dovi_split
 # → EL 虚拟轨不创建 → 不建 EL 解码器 → 天然不冻结。
 # 显式重启：OHOS_ENABLE_DV_EL=1 bash scripts/mpv/build_ohos.sh
+# 【700 音频直通】ao_ohaudio E-AC-3 直通补丁（**恒打**，与 EL 开关无关
+# ——注意调用必须在 OHOS_ENABLE_DV_EL 门之外，勿再挪进 if 块）。
+apply_kernel_patch "$SRC/libmpv/mpv" "$PASSTHROUGH_PATCH" \
+  audio/out/ao_ohaudio.c
+
 OHOS_ENABLE_DV_EL="${OHOS_ENABLE_DV_EL:-0}"
 if [ "$OHOS_ENABLE_DV_EL" = "1" ]; then
   log "启用 DV P7 EL 链路（OHOS_ENABLE_DV_EL=1）"
-  # 【699 P7 FEL】鸿蒙 FFmpeg（feat-ohos-n8.0，n8.0 基线）缺 dovi_split BSF
+  # 【700 音频直通】ao_ohaudio E-AC-3 直通补丁（恒打，与 EL 开关无关）。
+# 【699 P7 FEL】鸿蒙 FFmpeg（feat-ohos-n8.0，n8.0 基线）缺 dovi_split BSF
   # ——单轨 NALU 交织 P7 的虚拟 EL 轨由它拆出。移植 n9.0.2 的
   # bsf/dovi_split.c 单文件 + AV_PKT_DATA_HEVC_CONF 枚举 + 两行注册。
   apply_kernel_patch "$SRC/libmpv/ffmpeg" "$DOVI_SPLIT_PATCH" \
@@ -215,6 +224,11 @@ log "应用 HarmonyOS 补丁"
 )
 
 log "构建 HarmonyOS libmpv"
+# 700 音频直通兜底：lavcac3enc 需要 ac3/eac3 编码器（默认只留 png,mjpeg）。
+if ! grep -q -- '--enable-encoder=png,mjpeg,ac3,eac3' "$SRC/scripts/ffmpeg.sh"; then
+  sed -i 's/--enable-encoder=png,mjpeg/--enable-encoder=png,mjpeg,ac3,eac3/' \
+    "$SRC/scripts/ffmpeg.sh"
+fi
 (
   cd "$SRC"
   ./build.sh

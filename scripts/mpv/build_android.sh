@@ -81,6 +81,13 @@ if ! grep -q -- '--host-cflags' "$SCRIPTS/scripts/ffmpeg.sh"; then
   sed -i 's/--cxx=$CXX/--cxx=$CXX --host-cflags=-march=x86-64 --host-ldflags=-march=x86-64/' \
     "$SCRIPTS/scripts/ffmpeg.sh"
 fi
+# 700 音频直通兜底：lavcac3enc（PCM→AC3/E-AC3 转码透传）需要 ac3/eac3
+# **编码器**（默认 --disable-encoders 只留 mjpeg,png）。二进制判据：
+# center_mixlev 是 ac3enc 独有 AVOption（解码器没有）。
+if ! grep -q -- '--enable-encoder=mjpeg,png,ac3,eac3' "$SCRIPTS/scripts/ffmpeg.sh"; then
+  sed -i 's/--enable-encoder=mjpeg,png/--enable-encoder=mjpeg,png,ac3,eac3/' \
+    "$SCRIPTS/scripts/ffmpeg.sh"
+fi
 
 if grep -q -- '-D{lua,libcurl}=enabled' "$SCRIPTS/scripts/mpv.sh"; then
   sed -i 's/-D{lua,libcurl}=enabled/-Dlua=enabled/' "$SCRIPTS/scripts/mpv.sh"

@@ -2848,6 +2848,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     unawaited(_applyAnime4K());
     unawaited(_applySdrToHdr());
     unawaited(_applyDvFel());
+    unawaited(_applyAudioPassthrough());
     // 尺寸/媒体信息就绪 → 运行期复核 HDR（自动路由依据）
     _refreshHdrContent();
     _nudgeOverlayRepaint('尺寸变更 ${size.width.toInt()}x${size.height.toInt()}');
@@ -2919,6 +2920,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         unawaited(_applyAnime4K());
         unawaited(_applySdrToHdr());
         unawaited(_applyDvFel());
+        unawaited(_applyAudioPassthrough());
       }
     });
     LogService().log('Diag',
@@ -4836,6 +4838,54 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     });
   }
 
+  /// 已下发的音频直通组合（签名短路）。
+  String? _audioPassthroughSig;
+
+  /// 【700 鸿蒙直通喂法·验证期开关】ao_ohaudio 的 `ohaudio-passthrough-mode`：
+  /// 2 = 裸 E-AC-3 帧（剥 IEC61937 burst 头；Android ENCODING_E_AC3 同款
+  /// 语义，**默认/首选**）；1 = IEC61937 封装原样喂。
+  /// 全 GitHub 无 OH Audio E_AC3 公开用例，两种喂法需真机点灯验证——
+  /// 构建时 `--dart-define=OHOS_PT_MODE=1` 切换（验过即定稿，届时删开关）。
+  static const int kOhosPtFeedMode =
+      int.fromEnvironment('OHOS_PT_MODE', defaultValue: 2);
+
+  /// 音频直通下发（bitstream passthrough）。
+  ///
+  /// 【机制】mpv `audio-spdif`：列出走 IEC61937 直通的编码（不解码直发
+  /// 功放）；`af=lavcac3enc`：多声道 PCM 转 AC3 640k 透传（兜底开关）。
+  /// mpv 自带回落：直通建不出音频输出 → 自动退回 PCM 不哑。
+  /// 【鸿蒙】系统仅 E_AC3 接口（API 19+）：只列 eac3；AC3 内容经
+  /// E-AC3 兼容通路（Kodi 技巧，ao 侧处理）。
+  /// 【iOS】Erika 引擎无 mpv 通路 → 静默跳过。
+  Future<void> _applyAudioPassthrough() async {
+    final settings = ref.read(settingsProvider);
+    final on = settings.audioPassthrough;
+    final fallback = on && settings.audioPassthroughFallback;
+    final ohos = MpvSessionPlatform.isOhos;
+    final sig = '$on/$fallback/$ohos';
+    if (_audioPassthroughSig == sig) return;
+    // iOS（Erika）无 mpv → 标记后跳过（不算未完成）。
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      _audioPassthroughSig = sig;
+      return;
+    }
+    _audioPassthroughSig = sig;
+    // 直通编码清单：鸿蒙限 eac3（系统唯一压缩接口）；其余端全格式。
+    final spdif = on ? (ohos ? 'ac3,eac3' : 'ac3,eac3,dts,dts-hd,truehd') : '';
+    await _setMpvProperty('audio-spdif', spdif);
+    // 兜底：多声道 PCM（≥3 声道）转码透传。鸿蒙转 eac3（系统接口）。
+    final af = fallback
+        ? (ohos ? 'lavcac3enc=encoder=eac3' : 'lavcac3enc')
+        : '';
+    await _setMpvProperty('af', af);
+    // 【700 鸿蒙】喂法开关（ao init 时读取；换媒/重进生效）。
+    if (ohos) {
+      await _setMpvProperty('ohaudio-passthrough-mode', '$kOhosPtFeedMode');
+    }
+    LogService().log('Audio',
+        '直通: on=$on 兜底=$fallback spdif=${spdif.isEmpty ? '(关)' : spdif} af=${af.isEmpty ? '(无)' : af}${ohos ? ' 喂法=$kOhosPtFeedMode' : ''}');
+  }
+
   /// 699 卡顿归因：开始缓冲时记录「码率 vs 网速」（网络不足明示）。
   Future<void> _logStallAttribution() async {
     final rateBps = await _readVideoStreamRate();
@@ -5345,6 +5395,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     unawaited(_applyAnime4K());
     unawaited(_applySdrToHdr());
     unawaited(_applyDvFel());
+    unawaited(_applyAudioPassthrough());
     final renderer = AppSettings.effectiveAudioRenderer(
         ref.read(settingsProvider).audioRenderer);
     if (renderer != 'auto') {
@@ -5379,6 +5430,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _dvFelRetryCount = 0;
     _dvFelResolved = false;
     _dvFelAppliedSwitch = null;
+    _audioPassthroughSig = null;
     _dvFelRetryTimer?.cancel();
     _dvFelRetryTimer = null;
     if (!mounted) return false;
@@ -6149,6 +6201,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       unawaited(_applyAnime4K());
       unawaited(_applySdrToHdr());
       unawaited(_applyDvFel());
+      unawaited(_applyAudioPassthrough());
       // 695：媒体徽章 + 详情条目刷新（内部 5s 节流；仅非房间）。
       unawaited(_refreshMediaInfo());
       // 冻结兜底（v1.1.69 F-h；v1.2.14 修条件漏洞）：直写档（故障直写 /

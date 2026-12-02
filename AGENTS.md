@@ -93,6 +93,20 @@ el-guard）虽已验证可编译，但 EL 双路解码整体在鸿蒙不稳，�
 （mpv-ohos / mpv）解决 EL 后一键 `OHOS_ENABLE_DV_EL=1` 重启或换
 上游方案。安卓/Windows EL 照常（实测正常，不动）。
 
+**音频直通（700，三端）**：设置「音频直通」主开关 +「PCM 转 AC3 兜底」
+子开关（默认全关；子开关置灰依赖主开关）。下发在
+`player_screen._applyAudioPassthrough`：`audio-spdif=<编码清单>`（鸿蒙
+`ac3,eac3`——AC3 裸帧走 E-AC-3 兼容通路即 Kodi 技巧）+ 兜底
+`af=lavcac3enc`（鸿蒙 `encoder=eac3`）。鸿蒙内核补丁
+`ohos-mpv-ohaudio-passthrough.patch`（ao_ohaudio E-AC-3 直通，API 19+）：
+IEC61937 burst 解析 + 16 位还原剥出裸帧（`ohaudio-passthrough-mode`：
+2=裸帧默认 / 1=封装原样；**验证期双喂法**，`--dart-define=OHOS_PT_MODE=1`
+切；验过即定稿）。安卓 AudioTrack IEC61937 / Windows WASAPI 原生吃
+封装流，零内核改动。坑两条：①补丁 apply 调用**必须放 OHOS_ENABLE_DV_EL
+门之外**（曾误入门内 → 补丁从未应用、产物无直通代码，钉子只查变量定义
+没查调用点就会瞎）；②C 补丁的前置声明要放**调用点之前**（放在定义前
+没用，-Werror=implicit-function-declaration 直接挂）。
+
 ### 安卓启用 Vulkan 的三个必踩坑
 
 697 真机回归：启用 libplacebo Vulkan 后 app **启动即白屏**。链路是：

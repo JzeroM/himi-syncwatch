@@ -100,6 +100,21 @@ class AppSettings {
   /// 基础层，手动开启才合成增强层。开关 = 选中/取消 EL dependent 轨。
   final bool dvFel;
 
+  /// 音频直通（bitstream passthrough）：AC3/E-AC3/DTS/TrueHD 不本地解码，
+  /// IEC61937 封装直发功放/回音壁。
+  ///
+  /// 【默认关】部分盒子 IEC61937 AudioTrack 创建会失败（mpv 有回落但
+  /// 保守起见默认关）；需外接功放/回音壁且系统输出设 RAW/直通才有意义。
+  /// 鸿蒙仅支持 E-AC3（Dolby Digital+/Atmos，API 19+）。
+  final bool audioPassthrough;
+
+  /// PCM 转 AC3 兜底（子开关，仅 [audioPassthrough] 开时有效）：
+  /// 多声道 PCM（AAC 5.1/FLAC 等）转 AC3 640k 透传——老功放兜底。
+  ///
+  /// 【默认关】转码有 CPU 开销 + 略损音质；现代无损功放不需要。
+  /// 鸿蒙侧转 E-AC3（系统仅 E_AC3 接口）。
+  final bool audioPassthroughFallback;
+
   // ── MDK 引擎专属（网络流缓冲，下次起播生效）──
   /// setBufferRange 的 min（ms，默认 3000）：网络流抗抖动垫。
   final int mdkBufferMinMs;
@@ -509,6 +524,8 @@ class AppSettings {
     this.sdrToHdrTargetNits = 1000,
     this.dynamicBrightness = false,
     this.dvFel = false,
+    this.audioPassthrough = false,
+    this.audioPassthroughFallback = false,
     this.mdkBufferMinMs = mdkBufferMinMsDefault,
     this.mdkBufferMaxMs = mdkBufferMaxMsDefault,
     this.mdkDemuxCacheRanges = demuxCacheRangesDefault,
@@ -654,6 +671,8 @@ class AppSettings {
     int? sdrToHdrTargetNits,
     bool? dynamicBrightness,
     bool? dvFel,
+    bool? audioPassthrough,
+    bool? audioPassthroughFallback,
     int? mdkBufferMinMs,
     int? mdkBufferMaxMs,
     int? mdkDemuxCacheRanges,
@@ -744,6 +763,9 @@ class AppSettings {
       sdrToHdrTargetNits: sdrToHdrTargetNits ?? this.sdrToHdrTargetNits,
       dynamicBrightness: dynamicBrightness ?? this.dynamicBrightness,
       dvFel: dvFel ?? this.dvFel,
+      audioPassthrough: audioPassthrough ?? this.audioPassthrough,
+      audioPassthroughFallback:
+          audioPassthroughFallback ?? this.audioPassthroughFallback,
       mdkBufferMinMs: mdkBufferMinMs ?? this.mdkBufferMinMs,
       mdkBufferMaxMs: mdkBufferMaxMs ?? this.mdkBufferMaxMs,
       mdkDemuxCacheRanges: mdkDemuxCacheRanges ?? this.mdkDemuxCacheRanges,
@@ -864,6 +886,8 @@ class AppSettings {
         'sdrToHdrTargetNits': sdrToHdrTargetNits,
         'dynamicBrightness': dynamicBrightness,
         'dvFel': dvFel,
+        'audioPassthrough': audioPassthrough,
+        'audioPassthroughFallback': audioPassthroughFallback,
         'mdkBufferMinMs': mdkBufferMinMs,
         'mdkBufferMaxMs': mdkBufferMaxMs,
         'mdkDemuxCacheRanges': mdkDemuxCacheRanges,
@@ -1068,6 +1092,8 @@ class AppSettings {
       dynamicBrightness: json['dynamicBrightness'] == true ||
           json['sdrToHdrUpMapping'] == true,
       dvFel: json['dvFel'] == true,
+      audioPassthrough: json['audioPassthrough'] == true,
+      audioPassthroughFallback: json['audioPassthroughFallback'] == true,
       // 'media_kit' 为已移除引擎（694 引擎收敛死码清理），旧存档容错。
       playerKernel:
           const ['mdk', 'erika', 'mpv'].contains(json['playerKernel'])

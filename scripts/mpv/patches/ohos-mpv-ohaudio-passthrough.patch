@@ -1,0 +1,183 @@
+diff --git a/audio/out/ao_ohaudio.c b/audio/out/ao_ohaudio.c
+index 5010eef..55a5a79 100644
+--- a/audio/out/ao_ohaudio.c
++++ b/audio/out/ao_ohaudio.c
+@@ -41,6 +41,18 @@ struct priv {
+     bool timestamp_valid;
+ 
+     int encoding_type;
++
++    // 【700 音频直通】spdif 格式（ad_spdif 封装流 / lavcac3enc 裸帧流）
++    // → AUDIOSTREAM_ENCODING_TYPE_E_AC3（系统唯一压缩接口，API 19+）。
++    int passthrough_mode;   // 1=IEC61937 封装原样喂；2=裸帧（默认）
++    bool pt_active;         // 本次 init 判定为直通流
++    bool pt_raw_in;         // 输入嗅探：已是裸帧 → 直接透传
++    bool pt_sniffed;        // 嗅探完成
++    int pt_burst;           // 封装 burst 周期（EAC3 24576 / AC3 由 Pd 推）
++    uint8_t pt_in[49152];   // 封装流累积缓冲（2×max burst）
++    int pt_in_len;
++    uint8_t pt_out[24576];  // 剥离出的裸帧暂存（跨回调余量）
++    int pt_out_len, pt_out_pos;
+ };
+ 
+ static void reset_timing(struct priv *p)
+@@ -74,6 +86,9 @@ static void uninit(struct ao* ao)
+     reset_timing(p);
+ }
+ 
++// 【700】前置声明（写回调先于 pt_next_burst 定义使用，勿挪到调用点之后）。
++static bool pt_next_burst(struct ao *ao);
++
+ static OH_AudioData_Callback_Result audio_on_write_callback(
+     OH_AudioRenderer* renderer,
+     void* userData,
+@@ -83,6 +98,46 @@ static OH_AudioData_Callback_Result audio_on_write_callback(
+     struct ao* ao = userData;
+     struct priv* p = ao->priv;
+ 
++    // 【700 音频直通·裸帧喂法】封装流剥 burst 头 + 16 位还原 → 裸帧；
++    // 裸帧余量跨回调携带。IEC61937 原样喂法（mode=1）走下方通用路径。
++    if (p->pt_active && p->passthrough_mode == 2) {
++        uint8_t *out = (uint8_t *)audioData;
++        int left = audioDataSize;
++        int spins = 0;
++        while (left > 0 && spins++ < 64) {
++            if (p->pt_out_pos < p->pt_out_len) {
++                int n = p->pt_out_len - p->pt_out_pos;
++                if (n > left) n = left;
++                memcpy(out, p->pt_out + p->pt_out_pos, n);
++                p->pt_out_pos += n;
++                out += n;
++                left -= n;
++                continue;
++            }
++            if (pt_next_burst(ao))
++                continue;
++            // 需要更多封装数据：一次拉满输入缓冲（sstride=4，字节=样本×4）。
++            int room = (int)sizeof(p->pt_in) - p->pt_in_len;
++            int want = room / (int)ao->sstride;
++            if (want > 6144) want = 6144;
++            if (want <= 0)
++                break;
++            void *plane = p->pt_in + p->pt_in_len;
++            int64_t now2 = mp_time_ns();
++            int got = ao_read_data(ao, &plane, want,
++                                   now2 + MP_TIME_MS_TO_NS(500), NULL, true, true);
++            if (got <= 0)
++                break;
++            p->pt_in_len += got * (int)ao->sstride;
++        }
++        if (left > 0) {
++            // 数据不足：补零（裸帧解码器按 0x0B77 同步字重同步，无害）。
++            memset(out, 0, left);
++        }
++        p->written_frames += audioDataSize / (int)ao->sstride;
++        return AUDIO_DATA_CALLBACK_RESULT_VALID;
++    }
++
+     int samples = audioDataSize / ao->sstride;
+     int64_t now = mp_time_ns();
+     int64_t written = p->written_frames;
+@@ -129,6 +184,56 @@ static OH_AudioData_Callback_Result audio_on_write_callback(
+     return AUDIO_DATA_CALLBACK_RESULT_VALID;
+ }
+ 
++// 【700 音频直通】IEC61937 burst 解析：8 字节前导（Pa Pb Pc Pd 小端
++// 16 位字，Pa=0xF872 Pb=0x4E1F）+ 载荷（16 位字节序已交换）+ 零填充。
++// Pd 语义随 Pc 数据类型：E-AC-3(0x15)=字节数，其余（AC3 等）=比特数。
++// 剥出载荷后逐 16 位字还原（bswap 自逆）即裸帧。burst 周期不定，
++// 靠扫描下一个同步字定位（填充全零，扫描无歧义）。
++static bool pt_next_burst(struct ao *ao)
++{
++    struct priv *p = ao->priv;
++    static const uint8_t sync[4] = {0x72, 0xF8, 0x1F, 0x4E};
++    int n = p->pt_in_len;
++
++    int i = 0;
++    while (i + 8 <= n && memcmp(p->pt_in + i, sync, 4) != 0)
++        i++;
++    if (i > 0) {
++        // 丢弃同步字之前的垃圾；尾部留 3 字节防同步字跨回调被截。
++        int keep = (n - i) < 0 ? 0 : n - i;
++        memmove(p->pt_in, p->pt_in + i, keep);
++        n = keep;
++        p->pt_in_len = n;
++    }
++    if (n < 8)
++        return false;
++    int pc = p->pt_in[4] | (p->pt_in[5] << 8);
++    int pd = p->pt_in[6] | (p->pt_in[7] << 8);
++    int type = pc & 0x7f;
++    int plen = (type == 0x15) ? pd : (pd >> 3);
++    if (plen <= 0 || plen > (int)sizeof(p->pt_out)) {
++        // 前导损坏：跳过一字节重扫（防止锁死在坏头上）。
++        memmove(p->pt_in, p->pt_in + 1, --n);
++        p->pt_in_len = n;
++        return false;
++    }
++    if (n < 8 + plen)
++        return false; // 载荷未到齐，等下次填充
++    // 载荷按 16 位字还原（FFmpeg 封装时逐字 bswap）。
++    for (int k = 0; k + 1 < plen; k += 2) {
++        p->pt_out[k] = p->pt_in[9 + k];
++        p->pt_out[k + 1] = p->pt_in[8 + k];
++    }
++    if (plen & 1)
++        p->pt_out[plen - 1] = p->pt_in[8 + plen - 1];
++    p->pt_out_len = plen;
++    p->pt_out_pos = 0;
++    n -= 8 + plen;
++    memmove(p->pt_in, p->pt_in + 8 + plen, n);
++    p->pt_in_len = n;
++    return true;
++}
++
+ static int init(struct ao* ao)
+ {
+     struct priv* p = ao->priv;
+@@ -149,12 +254,27 @@ static int init(struct ao* ao)
+     OH_AudioStreamBuilder_SetEncodingType(p->builder, p->encoding_type);
+     OH_AudioStreamBuilder_SetRendererInfo(p->builder, AUDIOSTREAM_USAGE_MOVIE);
+ 
++    // 【700 音频直通】spdif 格式走 E-AC-3 直通（保留格式语义，勿归一化
++    // ——归一化会把封装字节当 PCM 重解释）。裸帧/封装由写回调嗅探分流。
++    p->pt_active = af_fmt_is_spdif(ao->format);
++    if (p->pt_active) {
++        p->encoding_type = AUDIOSTREAM_ENCODING_TYPE_E_AC3;
++        // 裸帧喂法声明真实采样率（封装率是 4 倍调制率；Kodi 同款语义）。
++        int declared = ao->samplerate;
++        if (p->passthrough_mode != 1 && ao->format == AF_FORMAT_S_EAC3)
++            declared = ao->samplerate / 4;
++        OH_AudioStreamBuilder_SetSamplingRate(p->builder, declared);
++        OH_AudioStreamBuilder_SetEncodingType(p->builder, p->encoding_type);
++        OH_AudioStreamBuilder_SetSampleFormat(p->builder, AUDIOSTREAM_SAMPLE_S16LE);
++        MP_VERBOSE(ao, "passthrough: mode=%d declared=%d Hz (wrapped %d Hz)\n",
++                   p->passthrough_mode, declared, ao->samplerate);
++    }
+     if (af_fmt_is_int(ao->format)) {
+         if (af_fmt_to_bytes(ao->format) > 2)
+             ao->format = AF_FORMAT_S32;
+         else
+             ao->format = af_fmt_from_planar(ao->format);
+-    } else {
++    } else if (!p->pt_active) {
+         ao->format = AF_FORMAT_FLOAT;
+     }
+ 
+@@ -267,10 +387,16 @@ const struct ao_driver audio_out_ohaudio = {
+     .priv_size = sizeof(struct priv),
+     .priv_defaults = &(const struct priv) {
+         .encoding_type = AUDIOSTREAM_ENCODING_TYPE_RAW,
++        .passthrough_mode = 2,
+     },
+     .options = (const struct m_option[]) {
+         {"encoding_type", OPT_INT(encoding_type),
+             M_RANGE(0, 2)},
++        // 【700 音频直通】spdif 格式（ad_spdif 封装 / lavcac3enc 封装）
++        // 的喂法：1=IEC61937 封装原样喂；2=剥 burst 头喂裸 E-AC-3 帧
++        //（默认；Android ENCODING_E_AC3 同款语义 = 裸帧）。
++        {"passthrough-mode", OPT_INT(passthrough_mode),
++            M_RANGE(1, 2)},
+         {0}
+     },
+     .options_prefix = "ohaudio",

@@ -284,6 +284,59 @@ List<Widget> _mpvChildren(
         onSelected: (v) => notifier.update(mpvRenderer: v),
       ),
     ],
+    // ── 音频直通（bitstream passthrough）────────────────────
+    // 【700】三端可见（iOS 走 Erika 无 mpv 通路，隐藏）；鸿蒙仅支持
+    // E-AC-3（Dolby Digital+/Atmos），Android/Windows 全格式。
+    if (defaultTargetPlatform != TargetPlatform.iOS) ...[
+      const Divider(height: 1),
+      settingsTvWrapRow(
+        tvMode: settings.tvMode,
+        onTap: () {
+          final on = !settings.audioPassthrough;
+          notifier.update(audioPassthrough: on);
+          // 关直通时兜底无意义（PCM 本地解码时转 AC3 白烧 CPU）→ 一并关。
+          if (!on && settings.audioPassthroughFallback) {
+            notifier.update(audioPassthroughFallback: false);
+          }
+        },
+        child: SwitchListTile(
+          title: const Text('音频直通'),
+          subtitle: const Text(
+            'AC3/E-AC-3/DTS/TrueHD 比特流直发功放/回音壁解码（需外接设备'
+            '且系统输出设为 RAW/直通；ARC 只过 AC3/DTS 核心，无损需 eARC）。'
+            '鸿蒙仅支持 E-AC-3（Dolby Digital+/Atmos）',
+          ),
+          value: settings.audioPassthrough,
+          onChanged: (v) {
+            notifier.update(audioPassthrough: v);
+            if (!v && settings.audioPassthroughFallback) {
+              notifier.update(audioPassthroughFallback: false);
+            }
+          },
+        ),
+      ),
+      // 子开关：仅直通开时可用（置灰体现依赖）。
+      settingsTvWrapRow(
+        tvMode: settings.tvMode,
+        onTap: settings.audioPassthrough
+            ? () => notifier.update(
+                audioPassthroughFallback: !settings.audioPassthroughFallback)
+            : () {}, // 置灰态：TV 焦点壳回调留空（视觉置灰由 SwitchListTile 承担）
+        child: SwitchListTile(
+          contentPadding: const EdgeInsetsDirectional.only(start: 56, end: 16),
+          title: const Text('PCM 转 AC3 兜底'),
+          subtitle: const Text(
+            '多声道 PCM（AAC 5.1/FLAC 等）转码透传，老功放也能出环绕；'
+            '有 CPU 开销与轻微音质损耗，无损功放无需开启',
+          ),
+          value: settings.audioPassthroughFallback,
+          // 依赖主开关：直通关时置灰不可点。
+          onChanged: settings.audioPassthrough
+              ? (v) => notifier.update(audioPassthroughFallback: v)
+              : null,
+        ),
+      ),
+    ],
     // 685：Windows **不再展示**「使用 Qt 播放器窗口」开关——
     // Qt 窗口是 Windows 上唯一完整的播放器（进度条/播放控制/音量/
     // 选集/音轨/字幕）。关掉只剩「有视频没控件」的裸窗口，没有合理
@@ -529,7 +582,7 @@ List<Widget> _mdkChildren(
         value: settings.audioRenderer,
         onSelected: (v) => notifier.update(audioRenderer: v),
       ),
-      const Divider(height: 1),
+
       settingOptionTile(
         context: context,
         tvMode: settings.tvMode,
