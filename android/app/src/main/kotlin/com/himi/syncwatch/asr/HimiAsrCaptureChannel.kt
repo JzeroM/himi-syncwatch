@@ -249,7 +249,7 @@ class HimiAsrCaptureService : Service() {
 }
 
 /**
- * 700：ASR 模型解包（随包分发）：APK `assets/models/*` → 应用支持目录
+ * 700：ASR 模型解包（随包分发）：APK `assets/models/` 全部文件
  * （写 `.ok` 标记幂等；缺文件 = 构建前没跑 `scripts/fetch_asr_models.py`）。
  */
 class HimiAsrModelsChannel(private val context: Context) : MethodChannel.MethodCallHandler {

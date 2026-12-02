@@ -15,6 +15,11 @@ ReazonSpeech k2 v2 ja-en（sherpa-onnx int8 导出，Apache-2.0）：
 """
 import argparse
 import sys
+
+# Windows 控制台默认 cp1252：中文/箭头直接 UnicodeEncodeError（实测挂过）。
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -59,7 +64,7 @@ def fetch(name: str, min_bytes: int, dest: Path, force: bool) -> bool:
                 print(f"  [warn] {name} 太小（{len(data)}B < {min_bytes}B），换源")
                 continue
             out.write_bytes(data)
-            print(f"  [ok] {name} → {out}（{len(data) / 1e6:.1f}MB）")
+            print(f"  [ok] {name} -> {out}（{len(data) / 1e6:.1f}MB）")
             return True
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             print(f"  [warn] {url} 失败: {e}")
