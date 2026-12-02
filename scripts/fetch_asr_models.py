@@ -21,10 +21,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# 实际尺寸（CI 下载实证）：encoder 70.9MB / decoder 1.3MB / joiner 1.0MB
+# ——decoder 的 1.3MB 是 int8 版（simul 文档 5.2MB 为非 int8），下限按
+# 实测的 ~1/3 取，防截断也防误杀。
 FILES = {
-    "encoder-epoch-35-avg-1.int8.onnx": 60_000_000,  # ~70.9MB，下限防截断
-    "decoder-epoch-35-avg-1.int8.onnx": 3_000_000,  # ~5.2MB
-    "joiner-epoch-35-avg-1.int8.onnx": 500_000,  # ~1.0MB
+    "encoder-epoch-35-avg-1.int8.onnx": 20_000_000,
+    "decoder-epoch-35-avg-1.int8.onnx": 400_000,
+    "joiner-epoch-35-avg-1.int8.onnx": 300_000,
     "tokens.txt": 1_000,
 }
 REPO = "csukuangfj/reazonspeech-k2-v2-ja-en"
