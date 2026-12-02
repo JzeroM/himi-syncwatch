@@ -125,17 +125,34 @@ apply_kernel_patch() {
   }
   echo "已应用: $name"
 }
-# 【699 P7 FEL】鸿蒙 FFmpeg（feat-ohos-n8.0，n8.0 基线）缺 dovi_split BSF
-# ——单轨 NALU 交织 P7 的虚拟 EL 轨由它拆出，缺了 EL 轨永不创建（三端
-# 「未检测到增强层」鸿蒙根因）。移植 n9.0.2 的 bsf/dovi_split.c 单文件 +
-# AV_PKT_DATA_HEVC_CONF 枚举 + 两行注册（extern + Makefile OBJS），
-# configure 默认启用该 BSF。
-apply_kernel_patch "$SRC/libmpv/ffmpeg" "$DOVI_SPLIT_PATCH" \
-  libavcodec/bsf/dovi_split.c libavcodec/bitstream_filters.c libavcodec/bsf/Makefile
-# mpv 侧：EL 软解 + dovi-el-split 总闸 + hvcE 门控放开（合一补丁，见上）。
-apply_kernel_patch "$SRC/libmpv/mpv" "$EL_GUARD_PATCH" \
-  demux/demux.c demux/demux.h demux/demux_mkv.c filters/f_decoder_wrapper.c \
-  filters/f_enhancement_pair.c player/loadfile.c player/playloop.c
+# 【700 拍板】鸿蒙 DV P7 EL 链路**默认不启用**——EL 双路解码在鸿蒙
+# ohcodec 上有冻结风险（真机实证），EL 线等上游（mpv-ohos / mpv）解决
+# 后再开。默认 = 只播基础层（Kazumi 同款稳定行为）：FFmpeg 无 dovi_split
+# → EL 虚拟轨不创建 → 不建 EL 解码器 → 天然不冻结。
+# 显式重启：OHOS_ENABLE_DV_EL=1 bash scripts/mpv/build_ohos.sh
+OHOS_ENABLE_DV_EL="${OHOS_ENABLE_DV_EL:-0}"
+if [ "$OHOS_ENABLE_DV_EL" = "1" ]; then
+  log "启用 DV P7 EL 链路（OHOS_ENABLE_DV_EL=1）"
+  # 【699 P7 FEL】鸿蒙 FFmpeg（feat-ohos-n8.0，n8.0 基线）缺 dovi_split BSF
+  # ——单轨 NALU 交织 P7 的虚拟 EL 轨由它拆出。移植 n9.0.2 的
+  # bsf/dovi_split.c 单文件 + AV_PKT_DATA_HEVC_CONF 枚举 + 两行注册。
+  apply_kernel_patch "$SRC/libmpv/ffmpeg" "$DOVI_SPLIT_PATCH" \
+    libavcodec/bsf/dovi_split.c libavcodec/bitstream_filters.c libavcodec/bsf/Makefile
+  # mpv 侧：EL 软解 + dovi-el-split 总闸 + hvcE 门控放开（合一补丁，见上）。
+  apply_kernel_patch "$SRC/libmpv/mpv" "$EL_GUARD_PATCH" \
+    demux/demux.c demux/demux.h demux/demux_mkv.c filters/f_decoder_wrapper.c \
+    filters/f_enhancement_pair.c player/loadfile.c player/playloop.c
+else
+  log "跳过 DV P7 EL 链路（默认；等上游）——只播基础层"
+  # 半应用残留清理（之前开过 EL 又关：untracked dovi_split.c 等要还原，
+  # 否则下次开 EL 时补丁双向失败）。
+  rm -f "$SRC/libmpv/ffmpeg/libavcodec/bsf/dovi_split.c"
+  git -C "$SRC/libmpv/ffmpeg" checkout -- \
+    libavcodec/bitstream_filters.c libavcodec/bsf/Makefile 2>/dev/null || true
+  git -C "$SRC/libmpv/mpv" checkout -- \
+    demux/demux.c demux/demux.h demux/demux_mkv.c filters/f_decoder_wrapper.c \
+    filters/f_enhancement_pair.c player/loadfile.c player/playloop.c 2>/dev/null || true
+fi
 
 log "准备 Rust OHOS 工具链"
 # PATH 前置：rustup/cargo-c 常装在 ~/.cargo/bin，先入 PATH 再判缺失
@@ -221,9 +238,19 @@ machine=$(LC_ALL=C readelf -h "$OUT/libmpv.so" | awk '/Machine:/{print $2}')
 grep_binary "$OUT/libmpv.so" 'ohosvk' || die "libmpv.so 缺少 ohosvk"
 grep_binary "$OUT/libmpv.so" 'ohcodec_yuv_vk16' || die "libmpv.so 缺少 OHCodec Vulkan 16bit 互操作"
 grep_binary "$OUT/libmpv.so" 'DOVI_RPU_BUFFER' || die "libmpv.so 缺少 DoVi RPU side data"
-# 699 P7 FEL：dovi_split 集成（mp_dovi_split_create）是 EL 轨创建开关
-# ——libavcodec 有 BSF ≠ mpv 会用，两侧都要断言（安卓 700 真因同款）。
-grep_binary "$OUT/libmpv.so" 'dovi_split' || die "libmpv.so 缺少 dovi_split 集成（P7 FEL EL 轨永不创建）"
+# 699 P7 FEL：dovi_split 集成断言——仅 EL 链路启用时检查（默认关时
+# libmpv 无 dovi_split 是**预期**：只播基础层，等上游）。
+if [ "$OHOS_ENABLE_DV_EL" = "1" ]; then
+  grep_binary "$OUT/libmpv.so" 'dovi_split' || die "libmpv.so 缺少 dovi_split 集成（P7 FEL EL 轨永不创建）"
+else
+  # 【判据要选对】libmpv.so 恒含 'dovi_split' 字样（mpv fork 源码里
+  # av_bsf_get_by_name("dovi_split") 的查找串，与 BSF 编没编入无关）——
+  # 用 BSF 本体独有的 AVOption 帮助文本判残留（只在 dovi_split.c 编入时
+  # 存在；mpv 侧查不到 BSF 就静默只播基础层，正是默认态想要的）。
+  if grep_binary "$OUT/libmpv.so" 'Base layer with the RPU NAL'; then
+    die "EL 链路未启用但 FFmpeg dovi_split BSF 已编入（补丁残留？先清 build/mpv/ohos 重建）"
+  fi
+fi
 
 sha256sum "$OUT/libmpv.so" | tee "$OUT/libmpv.so.sha256"
 log "HarmonyOS 内核完成: $OUT/libmpv.so"

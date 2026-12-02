@@ -162,12 +162,37 @@ void main() {
   });
 
   group('② 生效状态判定', () {
-    test('P7 + 开 + gpu-next + 有 EL → ✓ 已合成', () {
+    test('P7 + 开 + gpu-next + 有 EL + EL 在解码 → ✓ 已合成', () {
+      // 【700】「已合成」= EL 解码器真跑起来（track-list/N/decoder 非空）
+      // ——合成态取证，不再盲信。
+      expect(
+        DvFelGuard.resolve(
+            enabled: true,
+            isP7: true,
+            gpuNext: true,
+            elTrackIndex: 1,
+            elDecoding: true),
+        DvFelState.on,
+      );
+    });
+
+    test('开 + 有 EL 但 EL 未解码 → ⚠ EL 未在解码（合成未生效）', () {
+      // 【700 诊断去盲区】开关开、EL 轨也在，但解码器没跑（创建失败/
+      // 晚就绪/被降级）——报 elIdle 而非假「已合成」；补扫继续等它起来。
       expect(
         DvFelGuard.resolve(
             enabled: true, isP7: true, gpuNext: true, elTrackIndex: 1),
-        DvFelState.on,
+        DvFelState.elIdle,
       );
+      expect(DvFelState.elIdle.label, contains('EL 未在解码'));
+    });
+
+    test('EL 轨 decoder 字段 = 真合成证据（非空才信）', () {
+      const t = DvFelTrack(
+          index: 1, dependent: true, selected: true, decoder: 'hevc');
+      expect(t.decoder, isNotEmpty);
+      expect(const DvFelTrack(index: 0, dependent: false, selected: true)
+          .decoder, isEmpty);
     });
 
     test('开关关 → ✗ 开关关（默认态）', () {
@@ -280,12 +305,38 @@ void main() {
       expect(screen, isNot(contains('_dvFelP7Determined')));
     });
 
-    test('鸿蒙开关下发 dovi-el-split 总闸（关=真省双流+防冻结）', () {
-      // 【700】安卓/Windows 不动（内核无此选项）；仅鸿蒙下发。
+    test('合成态取证钉住：decoder 读取 + resolved 等 EL 真解码 + 省双流标注', () {
       final screen =
           File('lib/screens/player/player_screen.dart').readAsStringSync();
-      expect(screen, contains("'dovi-el-split', settings.dvFel ? 'yes' : 'no'"));
-      expect(screen, contains('if (MpvSessionPlatform.isOhos)'));
+      // 扫描读 track-list/N/decoder（真合成证据）
+      expect(screen, contains("track-list/\$n/decoder"));
+      expect(screen, contains('elDecoding: elDecoding'));
+      // 开关开：EL 解码器真跑起来才算活干完（elIdle 继续补扫）
+      expect(screen, contains('_dvFelResolved = !settings.dvFel || elDecoding'));
+      // 诊断行每轨带 dec=
+      expect(screen, contains('dec='));
+    });
+
+    test('鸿蒙 EL 撤下等上游（700 拍板）：短路不下发 + 专属文案', () {
+      // 【700 拍板】鸿蒙只播基础层等上游：EL 轨/解码器不建、不下发
+      // vf/selected/dovi-el-split（内核默认不编 dovi_split）。
+      final screen =
+          File('lib/screens/player/player_screen.dart').readAsStringSync();
+      expect(screen, contains('鸿蒙 EL 等上游（现播基础层）'));
+      expect(screen, isNot(contains("'dovi-el-split', settings.dvFel")));
+      // 短路分支不再走到双管下发（ohos 判定在前）
+      final iOhos = screen.indexOf('} else if (MpvSessionPlatform.isOhos) {');
+      final iDual = screen.indexOf("'vf', DvFelGuard.enhancementVf(settings.dvFel)");
+      expect(iOhos, greaterThan(0));
+      expect(iOhos, lessThan(iDual));
+    });
+
+    test('内核开关：EL 补丁默认不打（OHOS_ENABLE_DV_EL=1 才打）', () {
+      final sh = File('scripts/mpv/build_ohos.sh').readAsStringSync();
+      expect(sh, contains('OHOS_ENABLE_DV_EL'));
+      expect(sh, contains('OHOS_ENABLE_DV_EL:-0'));
+      // 默认分支清理半应用残留（开过又关不留毒）
+      expect(sh, contains('跳过 DV P7 EL 链路'));
     });
 
     test('开关双管齐下：vf enhancement-layer + EL 轨 selected 成对下发', () {

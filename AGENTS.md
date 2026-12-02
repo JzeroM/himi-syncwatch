@@ -85,6 +85,14 @@ AMediaCodec 实例）在部分设备挂起解码链 → 整机定格、进度不
 配套陷阱：两个补丁同改 `demux_mkv.c` 时**合成一个补丁**——
 `apply_kernel_patch` 的恢复分支 `git checkout` 会把先应用的也抹掉。
 
+**700 拍板：鸿蒙 EL 链路撤下等上游**。EL 补丁（dovi_split 移植 +
+el-guard）虽已验证可编译，但 EL 双路解码整体在鸿蒙不稳，按拍板默认
+**不启用**：`build_ohos.sh` 里 `OHOS_ENABLE_DV_EL=1` 才打补丁，默认
+只播基础层（Kazumi 同款，天然不冻结）。Dart 侧鸿蒙短路（状态行
+「— 鸿蒙 EL 等上游（现播基础层）」，不下发 vf/selected）。上游
+（mpv-ohos / mpv）解决 EL 后一键 `OHOS_ENABLE_DV_EL=1` 重启或换
+上游方案。安卓/Windows EL 照常（实测正常，不动）。
+
 ### 安卓启用 Vulkan 的三个必踩坑
 
 697 真机回归：启用 libplacebo Vulkan 后 app **启动即白屏**。链路是：

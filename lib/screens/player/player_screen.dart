@@ -4701,6 +4701,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       final title = await _readMpvProperty('track-list/$n/title');
       final idStr = await _readMpvProperty('track-list/$n/id');
       final id = int.tryParse(idStr?.trim() ?? '') ?? -2;
+      // 700 合成态取证：decoder 非空 = 该轨真在解码（EL 轨 = 真合成证据）。
+      final dec = await _readMpvProperty('track-list/$n/decoder');
       tracks.add(DvFelTrack(
         index: n,
         dependent: DvFelGuard.parseFlag(dep),
@@ -4710,6 +4712,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         albumart: DvFelGuard.parseFlag(art),
         title: title ?? '',
         isCurrent: id == curId && curId >= 0,
+        decoder: dec ?? '',
       ));
     }
     final elIndex = DvFelGuard.findElTrackIndex(tracks);
@@ -4726,11 +4729,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       elTrackPresent: elIndex != null,
       anyTrackProfile7: anyTrackProfile7,
     );
-    final String status;
+    String status;
     if (!judged.isP7) {
       // 附三源诊断值（真机一眼定案：mpv:0 轨:无 Emby:0 之类）。
       status = '${DvFelGuard.statusLabel(DvFelState.notP7)}'
           '（${DvFelGuard.diagnose(mpvProfileStr: profileStr, embyProfile: embyProfile, elTrackPresent: elIndex != null)}）';
+    } else if (MpvSessionPlatform.isOhos) {
+      // 【700 拍板】鸿蒙 EL 链路撤下等上游——内核默认不编 dovi_split
+      //（build_ohos.sh OHOS_ENABLE_DV_EL=1 才编），EL 轨/EL 解码器一律
+      // 不建、不下发 vf/selected，只播基础层（天然不冻结）。
+      status = '— 鸿蒙 EL 等上游（现播基础层）';
+      _dvFelResolved = true;
     } else if (elIndex == null) {
       // 声明/实测 P7 但流里无增强层（转码剥掉 / 旧内核不拆 / BSF 缺失）。
       status = DvFelGuard.statusLabel(
@@ -4745,14 +4754,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           'vf', DvFelGuard.enhancementVf(settings.dvFel));
       await _setMpvProperty(
           'track-list/$elIndex/selected', settings.dvFel ? 'yes' : 'no');
-      // 【700 鸿蒙真省双流 + 防冻结】内核侧总闸 dovi-el-split（el-guard
-      // 补丁新增；安卓/Windows 内核无此选项，写了也无害但不下发保纯净）：
-      // 关 = EL 包不 dispatch + 配对滤镜/EL 解码器不建（真零 EL 开销，
-      // 根治 ohcodec 双路挂起冻结）；开 = 恢复合成（EL 强制软解防挂）。
-      if (MpvSessionPlatform.isOhos) {
-        await _setMpvProperty(
-            'dovi-el-split', settings.dvFel ? 'yes' : 'no');
-      }
       var vo = await _readMpvProperty('current-vo') ?? '';
       // 699：vo 读空兜底——Android surface 档/鸿蒙/Win Qt 均为 gpu-next
       //（texture 档为 gpu）。读空不再误报「vo 非 gpu-next」。
@@ -4762,18 +4763,31 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             ? 'gpu-next(兜底)'
             : 'gpu-next(兜底)';
       }
+      // 【700 合成态取证】EL 轨 decoder 非空才算真合成——resolve 的
+      // elDecoding 输入；「✓ 已合成」不再盲信（开而 EL 没解码 → elIdle）。
+      //（本分支 elIndex 已判非空。）
+      final elDecoding = tracks
+          .where((t) => t.index == elIndex)
+          .firstOrNull
+          ?.decoder
+          .isNotEmpty ??
+          false;
       status = DvFelGuard.statusLabel(
         DvFelGuard.resolve(
           enabled: settings.dvFel,
           isP7: true,
           gpuNext: vo.contains('gpu-next'),
           elTrackIndex: elIndex,
+          elDecoding: elDecoding,
         ),
         judged.source,
       );
       // 「活干完」= EL 轨识别 + 双下发完成（这才终止补扫——P7 判定命中
       // 不等于完成，emby 兜底会早于 mpv 轨就绪命中，见 12:59 日志回归）。
-      _dvFelResolved = true;
+      // 【700】开关开还要 EL 解码器真跑起来才算完（elIdle 继续补扫——
+      // 解码器创建晚于轨就绪，起播头几秒 elIdle 是正常的）；开关关 =
+      // 双下发完成即完。
+      _dvFelResolved = !settings.dvFel || elDecoding;
     }
     if (_dvFelStatus != status) {
       _dvFelStatus = status;
@@ -4786,7 +4800,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         .map((t) =>
             '${t.index}{dep=${t.dependent ? 1 : 0} sel=${t.selected ? 1 : 0} '
             'prof=${t.dolbyVisionProfile} img=${t.image ? 1 : 0} '
-            'cur=${t.isCurrent ? 1 : 0} "${t.title}"}')
+            'cur=${t.isCurrent ? 1 : 0} dec=${t.decoder.isEmpty ? 0 : 1} '
+            '"${t.title}"}')
         .join(' ');
     // WARN 捕获：mpv 侧 'dovi_split' BSF not available / Profile 7 splitter
     // 等关键警告是 EL 轨不创建的一锤定音证据（699 安卓真因即此类）——

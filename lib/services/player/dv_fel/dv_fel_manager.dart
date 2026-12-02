@@ -21,6 +21,9 @@ enum DvFelState {
   off('✗ 开关关'),
   voUnsupported('✗ 未合成（vo 非 gpu-next）'),
   engineUnsupported('⚠ 未检测到增强层轨（合成默认开，开关未生效）'),
+  // 【700 诊断去盲区】开关开、EL 轨也在，但 EL 解码器没跑起来——
+  // 「已合成」不再盲信（track-list/N/decoder 非空才算真合成）。
+  elIdle('⚠ EL 未在解码（合成未生效）'),
   notP7('— 非 P7');
 
   const DvFelState(this.label);
@@ -57,6 +60,7 @@ class DvFelTrack {
     this.albumart = false,
     this.title = '',
     this.isCurrent = false,
+    this.decoder = '',
   });
 
   final int index;
@@ -76,6 +80,11 @@ class DvFelTrack {
   /// 轨标题（`track-list/N/title`）——双轨 P7 的 EL 常带 Enhancement/EL
   /// 字样（dovi_split 虚拟轨固定叫 "Dolby Vision enhancement layer"）。
   final String title;
+
+  /// 解码器短名（`track-list/N/decoder`）——非空 = 该轨**真在解码**。
+  /// 【700 合成态取证】EL 轨此字段非空才是真合成（decoder 在解码器创建
+  /// 时写入 sh_stream codec；配对滤镜的 EL 解码器不跑 = 恒空）。
+  final String decoder;
 
   /// 是否当前播放轨（= `current-tracks/video` 指向的 BL）。
   ///
@@ -196,16 +205,22 @@ class DvFelGuard {
   }
 
   /// 生效判定（下发后的显示状态）。
+  ///
+  /// 【700】[elDecoding] = EL 轨 `track-list/N/decoder` 非空（解码器真在
+  /// 跑）——「✓ 已合成」的唯一硬证据；开关开但 EL 没解码 → [DvFelState.elIdle]
+  /// （诊断去盲区：合成态 = 真出帧才算）。
   static DvFelState resolve({
     required bool enabled,
     required bool isP7,
     required bool gpuNext,
     required int? elTrackIndex,
+    bool elDecoding = false,
   }) {
     if (!isP7) return DvFelState.notP7;
     if (elTrackIndex == null) return DvFelState.engineUnsupported;
     if (!enabled) return DvFelState.off;
     if (!gpuNext) return DvFelState.voUnsupported;
+    if (!elDecoding) return DvFelState.elIdle;
     return DvFelState.on;
   }
 }
