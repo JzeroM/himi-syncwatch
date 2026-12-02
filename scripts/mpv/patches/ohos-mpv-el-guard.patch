@@ -1,0 +1,150 @@
+diff --git a/demux/demux.c b/demux/demux.c
+index 20d2739..9db98a9 100644
+--- a/demux/demux.c
++++ b/demux/demux.c
+@@ -100,6 +100,8 @@ const struct m_sub_options demux_conf = {
+         {"cache", OPT_CHOICE(enable_cache,
+             {"no", 0}, {"auto", -1}, {"yes", 1})},
+         {"cache-on-disk", OPT_BOOL(disk_cache)},
++        // 【700】DV P7 EL 拆分总闸（见 demux_opts 注释）。
++        {"dovi-el-split", OPT_BOOL(dovi_el_split)},
+         {"demuxer-readahead-secs", OPT_DOUBLE(min_secs), M_RANGE(0, DBL_MAX)},
+         {"demuxer-hysteresis-secs", OPT_DOUBLE(hyst_secs), M_RANGE(0, DBL_MAX)},
+         {"demuxer-hysteresis-bytes", OPT_BYTE_SIZE(hyst_bytes),
+@@ -138,6 +140,7 @@ const struct m_sub_options demux_conf = {
+     .size = sizeof(struct demux_opts),
+     .defaults = &(const struct demux_opts){
+         .enable_cache = -1, // auto
++        .dovi_el_split = true,
+         .max_bytes = 150 * 1024 * 1024,
+         .max_bytes_bw = 50 * 1024 * 1024,
+         .donate_fw = true,
+diff --git a/demux/demux.h b/demux/demux.h
+index 6fabf64..2e5436c 100644
+--- a/demux/demux.h
++++ b/demux/demux.h
+@@ -89,6 +89,10 @@ struct demux_opts {
+     bool force_retry_eof;
+     char **directory_filter;
+     int autocreate_playlist;
++    // 【700】Dolby Vision P7 EL 拆分总闸（FEL 合成开关的内核侧）：
++    // no = 不 dispatch EL 包 + 不建配对滤镜/EL 解码器（真省双流）。
++    // EL 虚拟轨照常创建（面板检测/诊断不受影响）。
++    bool dovi_el_split;
+ };
+ 
+ #define SEEK_FACTOR   (1 << 1)      // argument is in range [0,1]
+diff --git a/demux/demux_mkv.c b/demux/demux_mkv.c
+index 0b59be5..00510ce 100644
+--- a/demux/demux_mkv.c
++++ b/demux/demux_mkv.c
+@@ -1810,7 +1810,11 @@ static int demux_mkv_open_video(demuxer_t *demuxer, mkv_track_t *track)
+                               track->dovi_config->el_present_flag;
+     }
+ 
+-#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(62, 35, 100)
++/* 【ohos 移植】n8.0 基线无 AV_PKT_DATA_HEVC_CONF（n9 新增枚举）——
++ * build_ohos.sh 的 ohos-ffmpeg-dovi-split.patch 已移植该枚举，
++ * 故放开版本门控让 hvcE 配置记录挂上 codecpar（dovi_split BSF 的
++ * EL extradata 来源）。 */
++#if 1
+     if (track->hvce.len > 0) {
+         void *data = av_memdup(track->hvce.start, track->hvce.len);
+         MP_HANDLE_OOM(data);
+@@ -2971,7 +2975,9 @@ static void mkv_parse_and_add_packet(demuxer_t *demuxer, mkv_track_t *track,
+     if (!track->parse || !track->av_parser || !track->av_parser_codec) {
+         struct demux_packet *el_dp = NULL;
+         struct sh_stream *el_sh = NULL;
+-        if (track->dovi_split) {
++        // 【700】dovi-el-split=no（FEL 开关关）：不 dispatch EL 包——
++        // EL 流零流量零解码（真省双流），且配对滤镜侧同步不建（loadfile）。
++        if (track->dovi_split && demuxer->opts->dovi_el_split) {
+             el_sh = mp_dovi_split_el_stream(track->dovi_split);
+             if (el_sh && demux_stream_is_selected(el_sh))
+                 el_dp = mp_dovi_split_dispatch(track->dovi_split, dp);
+@@ -3121,7 +3127,8 @@ static int handle_block(demuxer_t *demuxer, struct block_info *block_info)
+     struct sh_stream *split_el = track->dovi_split
+                                     ? mp_dovi_split_el_stream(track->dovi_split)
+                                     : NULL;
+-    bool need_for_split = split_el && demux_stream_is_selected(split_el);
++    bool need_for_split = split_el && demuxer->opts->dovi_el_split &&
++                          demux_stream_is_selected(split_el);
+     if (!demux_stream_is_selected(stream) && !need_for_split)
+         return 0;
+ 
+diff --git a/filters/f_decoder_wrapper.c b/filters/f_decoder_wrapper.c
+index 2137b4b..05376cd 100644
+--- a/filters/f_decoder_wrapper.c
++++ b/filters/f_decoder_wrapper.c
+@@ -1385,6 +1385,9 @@ struct mp_decoder_wrapper *mp_decoder_wrapper_create(struct mp_filter *parent,
+             p->stream_info = (struct mp_stream_info){
+                 .dr_vo = sinfo->dr_vo,
+                 .hwdec_devs = sinfo->hwdec_devs,
++                // 【700】EL 强制软解（f_enhancement_pair 挂的 force_swdec
++                // 经此传递到解码线程——原先这个局部副本会把它丢掉）。
++                .force_swdec = sinfo->force_swdec,
+             };
+         }
+ 
+diff --git a/filters/f_enhancement_pair.c b/filters/f_enhancement_pair.c
+index 18cea54..fc2ea6b 100644
+--- a/filters/f_enhancement_pair.c
++++ b/filters/f_enhancement_pair.c
+@@ -212,6 +212,22 @@ struct mp_filter *mp_enhancement_pair_create(struct mp_filter *parent,
+     mp_filter_add_pin(f, MP_PIN_OUT, "out");
+ 
+     struct priv *p = f->priv;
++    // 【700 鸿蒙 P7 冻结根治】EL 解码器**强制软解**——EL 分辨率 = BL/2
++    //（dovi_split el_div[7]=2，4K 源 EL 仅 1080p），软解开销可忽略，BL
++    // 保持硬解。原因：ohcodec 零拷贝双路硬解（BL+EL 两个 AMediaCodec
++    // 实例）在部分设备挂起解码链 → 全局冻结（进度不动/画面定格，开关
++    // 两态全冻——EL 解码器创建与开关无关）。安卓 mediacodec-copy /
++    // Windows d3d11 的第二实例正常，故唯鸿蒙中招。
++    // 做法：把 stream_info 副本（force_swdec）挂到配对 filter 上，EL
++    // 解码子树 find_stream_info 先命中它（BL 解码器在别的子树，不受
++    // 影响）。
++    struct mp_stream_info *parent_info = mp_filter_find_stream_info(f);
++    if (parent_info) {
++        struct mp_stream_info *el_info = talloc_zero(f, struct mp_stream_info);
++        *el_info = *parent_info;
++        el_info->force_swdec = true;
++        f->stream_info = el_info;
++    }
+     p->el_dec = mp_decoder_wrapper_create(f, el_sh);
+     if (!p->el_dec || !mp_decoder_wrapper_reinit(p->el_dec)) {
+         MP_WARN(f, "Failed to set up enhancement-layer decoder; "
+diff --git a/player/loadfile.c b/player/loadfile.c
+index b2e57d9..783fbd4 100644
+--- a/player/loadfile.c
++++ b/player/loadfile.c
+@@ -1596,8 +1596,14 @@ void update_vo_chain_el_pair(struct MPContext *mpctx)
+     if (!mpctx->vo_chain || !mpctx->vo_chain->filter)
+         return;
+     struct track *track = mpctx->current_track[0][STREAM_VIDEO];
+-    mp_output_chain_set_el_stream(mpctx->vo_chain->filter,
+-        track ? sh_stream_dependent_sibling(track->stream) : NULL);
++    struct sh_stream *el_sh =
++        track ? sh_stream_dependent_sibling(track->stream) : NULL;
++    // 【700】dovi-el-split=no（FEL 开关关）：不建 EL 配对滤镜/解码器
++    //（真省双流）。demux 侧同步不 dispatch（demux_mkv），EL 流恒空，
++    // 无回压。EL 虚拟轨保留（面板检测用）。
++    if (el_sh && mpctx->demuxer && !mpctx->demuxer->opts->dovi_el_split)
++        el_sh = NULL;
++    mp_output_chain_set_el_stream(mpctx->vo_chain->filter, el_sh);
+ }
+ 
+ void update_lavfi_complex(struct MPContext *mpctx)
+diff --git a/player/playloop.c b/player/playloop.c
+index d899fba..16b64d0 100644
+--- a/player/playloop.c
++++ b/player/playloop.c
+@@ -1266,6 +1266,9 @@ void run_playloop(struct MPContext *mpctx)
+ 
+     update_demuxer_properties(mpctx);
+ 
++    // 【700】dovi-el-split 运行时切换即时生效（幂等；对齐 master）。
++    update_vo_chain_el_pair(mpctx);
++
+     handle_cursor_autohide(mpctx);
+     handle_vo_events(mpctx);
+     handle_command_updates(mpctx);

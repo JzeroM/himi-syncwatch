@@ -4745,6 +4745,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           'vf', DvFelGuard.enhancementVf(settings.dvFel));
       await _setMpvProperty(
           'track-list/$elIndex/selected', settings.dvFel ? 'yes' : 'no');
+      // 【700 鸿蒙真省双流 + 防冻结】内核侧总闸 dovi-el-split（el-guard
+      // 补丁新增；安卓/Windows 内核无此选项，写了也无害但不下发保纯净）：
+      // 关 = EL 包不 dispatch + 配对滤镜/EL 解码器不建（真零 EL 开销，
+      // 根治 ohcodec 双路挂起冻结）；开 = 恢复合成（EL 强制软解防挂）。
+      if (MpvSessionPlatform.isOhos) {
+        await _setMpvProperty(
+            'dovi-el-split', settings.dvFel ? 'yes' : 'no');
+      }
       var vo = await _readMpvProperty('current-vo') ?? '';
       // 699：vo 读空兜底——Android surface 档/鸿蒙/Win Qt 均为 gpu-next
       //（texture 档为 gpu）。读空不再误报「vo 非 gpu-next」。

@@ -280,6 +280,14 @@ void main() {
       expect(screen, isNot(contains('_dvFelP7Determined')));
     });
 
+    test('鸿蒙开关下发 dovi-el-split 总闸（关=真省双流+防冻结）', () {
+      // 【700】安卓/Windows 不动（内核无此选项）；仅鸿蒙下发。
+      final screen =
+          File('lib/screens/player/player_screen.dart').readAsStringSync();
+      expect(screen, contains("'dovi-el-split', settings.dvFel ? 'yes' : 'no'"));
+      expect(screen, contains('if (MpvSessionPlatform.isOhos)'));
+    });
+
     test('开关双管齐下：vf enhancement-layer + EL 轨 selected 成对下发', () {
       // 一个管「混不混」（vf=format=enhancement-layer），一个管
       // 「干不干活」（track-list/N/selected）。
@@ -392,12 +400,23 @@ void main() {
       // n8.0 缺 AV_PKT_DATA_HEVC_CONF（n9 枚举）——dovi_split.c 引用它，
       // 不移植枚举编译必挂（构建实测）。必须同补丁带过去。
       expect(patch, contains('AV_PKT_DATA_HEVC_CONF'));
-      // mpv 侧配套：demux_mkv 的 hvcE 挂载版本门控（>= 62.35.100）挡住
-      // n8.0（61.x）——补丁放开门控，EL extradata 才进 dovi_split BSF。
-      final gate =
-          File('scripts/mpv/patches/ohos-mpv-hvce-gate.patch').readAsStringSync();
-      expect(gate, contains('#if 1'));
-      expect(gate, contains('track->hvce.len > 0'));
+      // mpv 侧合一补丁 el-guard（原 hvce-gate 已并入——两补丁同改
+      // demux_mkv.c，合并根除 apply 恢复分支静默互抹）：hvcE 门控放开 +
+      // EL 强制软解 + dovi-el-split 总闸。
+      final guard =
+          File('scripts/mpv/patches/ohos-mpv-el-guard.patch').readAsStringSync();
+      expect(guard, contains('#if 1'));
+      expect(guard, contains('track->hvce.len > 0'));
+      // EL 强制软解（ohcodec 双路挂起 = 两态全冻真因；EL 仅 BL/2，软解便宜）
+      expect(guard, contains('force_swdec = true'));
+      expect(guard, contains('.force_swdec = sinfo->force_swdec'));
+      // dovi-el-split 总闸：关=EL 不 dispatch 不配对（真省双流）
+      expect(guard, contains('dovi-el-split'));
+      expect(guard, contains('dovi_el_split'));
+      expect(guard, contains('update_vo_chain_el_pair(mpctx)'));
+      // 旧独立补丁必须不存在（防止 build 脚本引用幽灵文件）
+      expect(File('scripts/mpv/patches/ohos-mpv-hvce-gate.patch').existsSync(),
+          isFalse);
       final sh = File('scripts/mpv/build_ohos.sh').readAsStringSync();
       // 必须在 checkout 后显式应用。幂等三段式（699 实测踩坑）：
       // 完整应用→跳过；干净→应用；半应用残留→清理再应用
@@ -406,9 +425,10 @@ void main() {
       expect(sh, contains('apply --check --reverse'));
       expect(sh, contains('清理补丁半应用残留'));
       expect(sh, contains('ohos-ffmpeg-dovi-split.patch'));
-      expect(sh, contains('ohos-mpv-hvce-gate.patch'));
+      expect(sh, contains('ohos-mpv-el-guard.patch'));
       expect(sh, contains('apply_kernel_patch'));
       expect(sh, contains('git -C "\$tree" apply'));
+      expect(sh, isNot(contains('ohos-mpv-hvce-gate.patch')));
     });
 
     test('libmpv 侧 dovi_split 断言（libavcodec 有 BSF ≠ mpv 会用）', () {

@@ -74,6 +74,17 @@ shinchiro 自带 CA 不受影响）。**别用 `tls-verify=no` 关验证了事**
 在线验证，别被 Dart 侧 `badCertificateCallback => true` 的防御写法误导
 成「自签」错判。
 
+**鸿蒙 P7 进度冻结（700 真因）**：ohcodec 零拷贝**双路**硬解（BL+EL 两个
+AMediaCodec 实例）在部分设备挂起解码链 → 整机定格、进度不动，**开关两态
+全冻**（EL 解码器创建与开关无关——配对滤镜 `update_vo_chain_el_pair`
+只看有没有双层搭档）。安卓 mediacodec-copy / Windows d3d11 第二实例正常
+故唯鸿蒙中招。修法（`ohos-mpv-el-guard.patch`，只动鸿蒙内核）：
+1. EL 解码器强制软解（EL 仅 BL/2 分辨率，软解便宜；BL 照旧硬解）；
+2. `dovi-el-split` 总闸——关 = EL 包不 dispatch + 配对滤镜不建
+   （真省双流），开 = 恢复合成；Dart 仅鸿蒙下发（`MpvSessionPlatform.isOhos`）。
+配套陷阱：两个补丁同改 `demux_mkv.c` 时**合成一个补丁**——
+`apply_kernel_patch` 的恢复分支 `git checkout` 会把先应用的也抹掉。
+
 ### 安卓启用 Vulkan 的三个必踩坑
 
 697 真机回归：启用 libplacebo Vulkan 后 app **启动即白屏**。链路是：

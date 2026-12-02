@@ -89,7 +89,14 @@ checkout_ref "$SRC/libmpv/ffmpeg" "$OHOS_FFMPEG"
 checkout_ref "$SRC/libmpv/libplacebo" "$OHOS_LIBPLACEBO"
 
 DOVI_SPLIT_PATCH="$SCRIPT_DIR/patches/ohos-ffmpeg-dovi-split.patch"
-HVCE_GATE_PATCH="$SCRIPT_DIR/patches/ohos-mpv-hvce-gate.patch"
+# 【700】P7 冻结根治（安卓/Windows 不动，仅鸿蒙）+ hvcE 门控放开（原
+# 独立 hvce-gate 补丁，已并入——两补丁同改 demux_mkv.c，合并根除
+# apply 恢复分支静默互抹的隐患）：
+# - EL 解码器强制软解（ohcodec 双路零拷贝第二实例挂起 = 两态全冻真因；
+#   EL 仅 BL/2 分辨率，软解开销可忽略）
+# - dovi-el-split 总闸（关=EL 不 dispatch 不配对，真省双流）
+# - demux_mkv hvcE 挂载版本门控放开（EL extradata 进 dovi_split BSF）
+EL_GUARD_PATCH="$SCRIPT_DIR/patches/ohos-mpv-el-guard.patch"
 # 通用幂等三段式：完整应用→跳过；干净→应用；半应用残留→还原再应用
 # （checkout_ref 会重置 tracked 文件但留下 untracked 新文件——半应用态
 # 会让 git apply 与 reverse check 双失败）。
@@ -125,10 +132,10 @@ apply_kernel_patch() {
 # configure 默认启用该 BSF。
 apply_kernel_patch "$SRC/libmpv/ffmpeg" "$DOVI_SPLIT_PATCH" \
   libavcodec/bsf/dovi_split.c libavcodec/bitstream_filters.c libavcodec/bsf/Makefile
-# mpv 侧：demux_mkv 的 hvcE 挂载被版本门控（n9 枚举）挡死——上面已移植
-# 枚举，放开门控让 EL extradata 进 dovi_split BSF。
-apply_kernel_patch "$SRC/libmpv/mpv" "$HVCE_GATE_PATCH" \
-  demux/demux_mkv.c
+# mpv 侧：EL 软解 + dovi-el-split 总闸 + hvcE 门控放开（合一补丁，见上）。
+apply_kernel_patch "$SRC/libmpv/mpv" "$EL_GUARD_PATCH" \
+  demux/demux.c demux/demux.h demux/demux_mkv.c filters/f_decoder_wrapper.c \
+  filters/f_enhancement_pair.c player/loadfile.c player/playloop.c
 
 log "准备 Rust OHOS 工具链"
 # PATH 前置：rustup/cargo-c 常装在 ~/.cargo/bin，先入 PATH 再判缺失
