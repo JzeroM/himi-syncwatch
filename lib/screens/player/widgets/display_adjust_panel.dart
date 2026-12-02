@@ -13,6 +13,12 @@ import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 class DisplayAdjustPanel extends StatelessWidget {
   const DisplayAdjustPanel({
     super.key,
+    // 【700】AI 翻译字幕（字幕面板头部行）
+    this.aiTranslateEnabled = false,
+    this.aiCaptionPaletteId = 'ink',
+    this.aiCaptionStatus = '',
+    this.onAiTranslateChanged,
+    this.onAiPaletteChanged,
     // 字幕段
     required this.subtitleScale,
     required this.subtitleMarginY,
@@ -36,6 +42,13 @@ class DisplayAdjustPanel extends StatelessWidget {
     this.glassEnabled = true,
     this.focusNode,
   });
+
+  // 【700】AI 翻译字幕
+  final bool aiTranslateEnabled;
+  final String aiCaptionPaletteId;
+  final String aiCaptionStatus;
+  final ValueChanged<bool>? onAiTranslateChanged;
+  final ValueChanged<String>? onAiPaletteChanged;
 
   // 字幕段参数
   final double subtitleScale;
@@ -82,6 +95,11 @@ class DisplayAdjustPanel extends StatelessWidget {
           )
         else
           SubtitleStylePanel(
+            aiTranslateEnabled: aiTranslateEnabled,
+            paletteId: aiCaptionPaletteId,
+            aiCaptionStatus: aiCaptionStatus,
+            onAiTranslateChanged: onAiTranslateChanged,
+            onPaletteChanged: onAiPaletteChanged,
             scale: subtitleScale,
             marginY: subtitleMarginY,
             delayMs: subtitleDelayMs,

@@ -2134,6 +2134,15 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
   // ── 属性通道 ──────────────────────────────────────────────
 
   @override
+  @override
+  Future<void> mpvCommand(List<String> args) async {
+    try {
+      await _player?.command(args);
+    } catch (e) {
+      LogService().log('Player', 'mpvCommand 失败: $e');
+    }
+  }
+
   void setProperty(String name, String value) {
     if (_disposed) return;
     _propertyCache[name] = value;
@@ -2692,6 +2701,10 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
       danmakuSearchKeyword: _nativeUiExtras.danmakuSearchKeyword,
       anime4kStatus: _nativeUiExtras.anime4kStatus,
       anime4kEnabled: _nativeUiExtras.anime4kEnabled,
+      // 700：AI 翻译字幕三件套同样要经本 builder 拷贝进 state 顶层。
+      aiTranslateEnabled: _nativeUiExtras.aiTranslateEnabled,
+      aiCaptionPaletteId: _nativeUiExtras.aiCaptionPaletteId,
+      aiCaptionStatus: _nativeUiExtras.aiCaptionStatus,
       // 699：状态行必须经本 builder 拷贝进 state 顶层（586 坑：值随
       // extras 下发但序列化读顶层——漏拷贝则面板恒显默认值「— 非 P7」）。
       sdrToHdrStatus: _nativeUiExtras.sdrToHdrStatus,

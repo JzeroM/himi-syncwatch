@@ -480,6 +480,10 @@ class NativePlayerState {
     this.danmakuSearchKeyword = '',
     this.anime4kStatus = '关',
     this.anime4kEnabled = false,
+    // 700：AI 翻译字幕（字幕面板行）。
+    this.aiTranslateEnabled = false,
+    this.aiCaptionPaletteId = 'ink',
+    this.aiCaptionStatus = '',
     this.sdrToHdrStatus = '关',
     this.dynamicBrightnessStatus = '关',
     this.dvFelStatus = '— 非 P7',
@@ -712,6 +716,15 @@ class NativePlayerState {
   final String anime4kStatus;
   final bool anime4kEnabled;
 
+  /// 【700】AI 实时翻译总开关（字幕面板行）。
+  final bool aiTranslateEnabled;
+
+  /// 【700】字幕配色方案 id（AiCaptionPalette.presets）。
+  final String aiCaptionPaletteId;
+
+  /// 【700】AI 字幕状态行（如「字幕轨翻译 · 就绪」/「翻译中…」）。
+  final String aiCaptionStatus;
+
   /// 698/699：SDR→HDR 增强状态行（调试面板两行：直出 / 动态亮度增强）。
   final String sdrToHdrStatus;
   final String dynamicBrightnessStatus;
@@ -903,6 +916,9 @@ class NativePlayerState {
       danmakuSearchKeyword: json['danmakuSearchKeyword'] as String? ?? '',
       anime4kStatus: json['anime4kStatus'] as String? ?? '关',
       anime4kEnabled: json['anime4kEnabled'] == true,
+      aiTranslateEnabled: json['aiTranslateEnabled'] == true,
+      aiCaptionPaletteId: json['aiCaptionPaletteId'] as String? ?? 'ink',
+      aiCaptionStatus: json['aiCaptionStatus'] as String? ?? '',
       sdrToHdrStatus: json['sdrToHdrStatus'] as String? ?? '关',
       dynamicBrightnessStatus:
           json['dynamicBrightnessStatus'] as String? ?? '关',
@@ -1051,6 +1067,9 @@ class NativePlayerState {
         'danmakuSearchKeyword': danmakuSearchKeyword,
         'anime4kStatus': anime4kStatus,
         'anime4kEnabled': anime4kEnabled,
+        'aiTranslateEnabled': aiTranslateEnabled,
+        'aiCaptionPaletteId': aiCaptionPaletteId,
+        'aiCaptionStatus': aiCaptionStatus,
         'sdrToHdrStatus': sdrToHdrStatus,
         'dynamicBrightnessStatus': dynamicBrightnessStatus,
         'dvFelStatus': dvFelStatus,
@@ -1158,6 +1177,9 @@ class NativePlayerState {
     List<NativeVersion>? versions,
     int? currentVersionIndex,
     bool? danmakuEnabled,
+    bool? aiTranslateEnabled,
+    String? aiCaptionPaletteId,
+    String? aiCaptionStatus,
     double? danmakuOpacity,
     int? danmakuTotal,
     int? danmakuBlocked,
@@ -1280,6 +1302,9 @@ class NativePlayerState {
         versions: versions ?? this.versions,
         currentVersionIndex: currentVersionIndex ?? this.currentVersionIndex,
         danmakuEnabled: danmakuEnabled ?? this.danmakuEnabled,
+        aiTranslateEnabled: aiTranslateEnabled ?? this.aiTranslateEnabled,
+        aiCaptionPaletteId: aiCaptionPaletteId ?? this.aiCaptionPaletteId,
+        aiCaptionStatus: aiCaptionStatus ?? this.aiCaptionStatus,
         danmakuOpacity: danmakuOpacity ?? this.danmakuOpacity,
         danmakuTotal: danmakuTotal ?? this.danmakuTotal,
         danmakuBlocked: danmakuBlocked ?? this.danmakuBlocked,
@@ -1695,6 +1720,10 @@ class NativePlayerUiExtras {
     this.danmakuSearchKeyword = '',
     this.anime4kStatus = '关',
     this.anime4kEnabled = false,
+    // 700：AI 翻译字幕（字幕面板行）。
+    this.aiTranslateEnabled = false,
+    this.aiCaptionPaletteId = 'ink',
+    this.aiCaptionStatus = '',
     this.sdrToHdrStatus = '关',
     this.dynamicBrightnessStatus = '关',
     this.dvFelStatus = '— 非 P7',
@@ -1764,6 +1793,15 @@ class NativePlayerUiExtras {
   /// 694：Anime4K 状态行与开关态（调试面板用）。
   final String anime4kStatus;
   final bool anime4kEnabled;
+
+  /// 【700】AI 实时翻译总开关（字幕面板行）。
+  final bool aiTranslateEnabled;
+
+  /// 【700】字幕配色方案 id（AiCaptionPalette.presets）。
+  final String aiCaptionPaletteId;
+
+  /// 【700】AI 字幕状态行（如「字幕轨翻译 · 就绪」/「翻译中…」）。
+  final String aiCaptionStatus;
 
   /// 698/699：SDR→HDR 增强状态行（调试面板两行：直出 / 动态亮度增强）。
   final String sdrToHdrStatus;

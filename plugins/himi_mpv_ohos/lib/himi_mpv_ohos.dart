@@ -20,6 +20,12 @@ export 'himi_mpv_surface_view.dart';
 /// 线程模型：所有方法都是异步的，且不阻塞 UI 线程；原生侧 mpv 自带事件
 /// 线程，属性观察由 mpv 主动推送。
 class HimiMpvPlayer implements MpvSession {
+  @override
+  Future<void> command(List<String> args) async {
+    // 700：mpv 原生命令通道（ASR 听译字幕轨 sub-reload 等）——鸿蒙二期
+    // 接入；一期 no-op 降级。
+  }
+
   HimiMpvPlayer._({
     required int textureId,
     required bool nativeSurface,

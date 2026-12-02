@@ -45,6 +45,10 @@ abstract class MpvSession {
     String lang = 'auto',
   });
   Future<void> setProperty(String name, Object value);
+
+  /// 底层 mpv 原生命令（如 `sub-reload`/`sub-remove`：ASR 听译字幕轨的
+  /// 精细控制）。默认空实现——不支持的平台静默降级。
+  Future<void> command(List<String> args) async {}
   Future<String?> getProperty(String name);
   Future<void> resizeTexture(int width, int height);
   Future<Uint8List?> screenshot();

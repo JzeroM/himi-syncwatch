@@ -448,6 +448,14 @@ class QtPlayerAdapter implements PlayerAdapter {
     );
   }
 
+  /// 700：通用 mpv 命令透传（`sub-reload`/`sub-add` 等；main.cpp
+  /// `mpvCommand` 消息 → MpvWindow::command）。
+  @override
+  Future<void> mpvCommand(List<String> args) async {
+    if (_disposed) return;
+    _pipe.sendCommandRaw(<String, Object?>{'type': 'mpvCommand', 'args': args});
+  }
+
   /// 695：轻量状态 patch（如网速文本）——不走全量 pushNativeState（千级
   /// 弹幕/剧集重建 = 每秒 GUI 卡顿「跑一秒停顿一下」根因）。
   void pushStatePatch(Map<String, Object?> patch) {

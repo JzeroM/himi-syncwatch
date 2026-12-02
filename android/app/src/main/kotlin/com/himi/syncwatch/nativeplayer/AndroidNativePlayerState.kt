@@ -312,6 +312,10 @@ data class AndroidNativePlayerState(
     /** 694：Anime4K 状态行与开关态（调试面板隐藏开关用）。 */
     val anime4kStatus: String = "",
     val anime4kEnabled: Boolean = false,
+    // 700：AI 翻译字幕（字幕面板行）
+    val aiTranslateEnabled: Boolean = false,
+    val aiCaptionPaletteId: String = "ink",
+    val aiCaptionStatus: String = "",
     /** 698/699：SDR→HDR 增强状态行（直出 / 动态亮度增强）。 */
     val sdrToHdrStatus: String = "",
     val dynamicBrightnessStatus: String = "",
@@ -545,6 +549,9 @@ data class AndroidNativePlayerState(
             danmakuSearchKeyword = json.optString("danmakuSearchKeyword", ""),
             anime4kStatus = json.optString("anime4kStatus", ""),
             anime4kEnabled = json.optBoolean("anime4kEnabled", false),
+            aiTranslateEnabled = json.optBoolean("aiTranslateEnabled", false),
+            aiCaptionPaletteId = json.optString("aiCaptionPaletteId", "ink"),
+            aiCaptionStatus = json.optString("aiCaptionStatus", ""),
             sdrToHdrStatus = json.optString("sdrToHdrStatus", ""),
             dynamicBrightnessStatus = json.optString("dynamicBrightnessStatus", ""),
             dvFelStatus = json.optString("dvFelStatus", "— 非 P7"),

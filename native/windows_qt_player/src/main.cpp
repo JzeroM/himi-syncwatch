@@ -11,6 +11,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QGuiApplication>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QKeyEvent>
@@ -697,6 +698,19 @@ int main(int argc, char* argv[]) {
                                  cmd.value(QLatin1String("value")).toString();
                              if (!name.isEmpty()) {
                                  mpv.setProperty(name, value);
+                             }
+                         } else if (type == QLatin1String("mpvCommand")) {
+                             // 700：通用 mpv 命令透传（ASR 听译字幕轨的
+                             // `sub-reload`/`sub-add`/`sub-remove` 精细控制）。
+                             const QJsonArray arr =
+                                 cmd.value(QLatin1String("args")).toArray();
+                             QStringList argv;
+                             argv.reserve(arr.size());
+                             for (const QJsonValue& v : arr) {
+                                 argv.append(v.toString());
+                             }
+                             if (!argv.isEmpty()) {
+                                 mpv.command(argv);
                              }
                          } else if (type == QLatin1String("getProperty")) {
                              // 694：回读校验（Anime4K glsl-shaders 是否真

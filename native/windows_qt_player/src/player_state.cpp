@@ -98,6 +98,12 @@ void PlayerState::patchValue(const QString& key, const QVariant& value) {
         videoFit_ = value.toString();
     } else if (key == QLatin1String("danmakuEnabled")) {
         danmakuEnabled_ = value.toBool();
+    } else if (key == QLatin1String("aiTranslateEnabled")) {
+        aiTranslateEnabled_ = value.toBool();
+    } else if (key == QLatin1String("aiCaptionPaletteId")) {
+        aiCaptionPaletteId_ = value.toString();
+    } else if (key == QLatin1String("aiCaptionStatus")) {
+        aiCaptionStatus_ = value.toString();
     } else if (key == QLatin1String("selectedAudioId")) {
         selectedAudioId_ = value.toInt();
     } else if (key == QLatin1String("selectedSubtitleId")) {
@@ -241,6 +247,12 @@ void PlayerState::applyJson(const QJsonObject& jsonIn, bool remote) {
                     readString(json, "anime4kStatus", anime4kStatus_));
     dirty |= assign(anime4kEnabled_,
                     readBool(json, "anime4kEnabled", anime4kEnabled_));
+    dirty |= assign(aiTranslateEnabled_,
+                    readBool(json, "aiTranslateEnabled", aiTranslateEnabled_));
+    dirty |= assign(aiCaptionPaletteId_,
+                    readString(json, "aiCaptionPaletteId", aiCaptionPaletteId_));
+    dirty |= assign(aiCaptionStatus_,
+                    readString(json, "aiCaptionStatus", aiCaptionStatus_));
 
     // 698/699：SDR→HDR 增强状态行（直出 / 动态亮度增强）。
     dirty |= assign(sdrToHdrStatus_,

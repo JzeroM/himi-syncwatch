@@ -513,6 +513,9 @@ class FakeEmbyService extends EmbyService {
 /// 复刻真实适配器应满足的契约：**释放后 `setProperty` 不得再写入原生播放器**
 /// （mdk/fvp 的 setProperty 是裸 FFI，dispose 后会 use-after-free）。
 class FakePlayerAdapter implements PlayerAdapter {
+
+  @override
+  Future<void> mpvCommand(List<String> args) async {}
   FakePlayerAdapter({this.disposed = false});
 
   /// 释放标志；置 true 后所有属性写入应被守卫吞掉。

@@ -28,6 +28,9 @@ import '../../helpers/test_fakes.dart';
 /// 的假适配器复现该时序，断言卸载后不再发生任何加载续体写入。
 class _HangingPreparePlayerAdapter
     implements PlayerAdapter, AsyncDisposablePlayer {
+  @override
+  Future<void> mpvCommand(List<String> args) async {}
+
   final Completer<void> prepareStarted = Completer<void>();
   final Completer<void> prepareGate = Completer<void>();
 

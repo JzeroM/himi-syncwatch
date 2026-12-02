@@ -547,6 +547,11 @@ class ErikaPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
   // ── 属性通道 ──────────────────────────────────────────────
 
   @override
+  Future<void> mpvCommand(List<String> args) async {
+    // 700：Erika 引擎无 mpv 命令通道（ASR 听译显示等）；no-op 降级。
+  }
+
+  @override
   void setProperty(String name, String value) {
     // 将 player_screen 使用的少量 mdk 字幕属性映射到 Erika 等价 API；
     // 经 100ms 合并下发，避免拖拽滑杆时每次 tick 都发 channel 调用。

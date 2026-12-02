@@ -274,6 +274,10 @@ abstract class PlayerAdapter {
   // ── 属性通道（设置 / 诊断）────────────────────────────────
 
   void setProperty(String name, String value);
+
+  /// 底层 mpv 原生命令（ASR 听译字幕轨的 `sub-reload`/`sub-add` 等精细
+  /// 控制）；默认 no-op（不支持的引擎静默降级）。
+  Future<void> mpvCommand(List<String> args) async {}
   String? getProperty(String name);
 
   /// 设置 HTTP 鉴权头（播放源请求）。
