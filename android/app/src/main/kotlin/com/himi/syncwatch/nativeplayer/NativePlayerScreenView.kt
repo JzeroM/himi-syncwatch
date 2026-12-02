@@ -5085,7 +5085,11 @@ class NativePlayerScreenView(
                 "${lastState.danmakuEnabled}|${lastState.danmakuBinding}|" +
                 "${lastState.danmakuSearching}|${lastState.danmakuSearchError}|" +
                 "${lastState.danmakuSearchKeyword}|" +
-                lastState.danmakuSearchResults.joinToString(",") { it.episodeId.toString() }
+                lastState.danmakuSearchResults.joinToString(",") { it.episodeId.toString() } +
+                // 700：AI 翻译字幕三件套同理——签名漏了就会「点了状态不变、
+                // 重开面板才生效」（694 弹幕字段同款坑）。
+                "|${lastState.aiTranslateEnabled}|${lastState.aiCaptionPaletteId}|" +
+                "${lastState.aiCaptionStatus}"
             if (sig != overlayContentSig) {
                 overlayContentSig = sig
                 renderOverlays()

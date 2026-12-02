@@ -1612,6 +1612,15 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
     unawaited(_player?.setAudioTrack(trackId ?? (index + 1)));
   }
 
+  /// 【700】引擎 sid（mpv track id）→ 上层 Emby 流序号（0-based 数组位置，
+  /// 与 activeSubtitleTracks 同一约定）。[_subtitleTrackIds] 未就绪时按
+  /// 「1-based 序号」兜底（与 setter 的 `index + 1` 兜底互逆）。
+  int? subtitleIndexOfTrackId(int trackId) {
+    final pos = _subtitleTrackIds.indexOf(trackId);
+    if (pos >= 0) return pos;
+    return trackId >= 1 ? trackId - 1 : null;
+  }
+
   @override
   List<int> get activeSubtitleTracks => _activeSubtitleTracks;
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
@@ -332,6 +333,18 @@ class QtPlayerAdapter implements PlayerAdapter {
     });
   }
 
+  /// 700：ASR 听译音频帧（Qt 进程 WASAPI loopback → 管道 `asrPcm`
+  /// base64 s16 → 这里还原 f32；帧切分在 AsrAudioCapture 层）。
+  final StreamController<Float32List> _asrPcmCtrl =
+      StreamController<Float32List>.broadcast();
+  Stream<Float32List> get asrPcmFrames => _asrPcmCtrl.stream;
+
+  /// 开关 Qt 进程的 WASAPI loopback 采集（听译音频源）。
+  void setAsrCapture(bool enabled) {
+    if (_disposed) return;
+    _pipe.sendCommandRaw({'type': 'setAsrCapture', 'enabled': enabled});
+  }
+
   /// 677：并排布局回调（Qt → Dart，`splitLayout` 帧）。
   void Function(Map<String, Object?> layout)? onSplitLayout;
 
@@ -372,6 +385,20 @@ class QtPlayerAdapter implements PlayerAdapter {
         final val = cmd['value'] as String?;
         final pending = rid != null ? _pendingReads.remove(rid) : null;
         if (pending != null && !pending.isCompleted) pending.complete(val);
+        return;
+      case 'asrPcm':
+        // 700：WASAPI loopback 音频帧（base64 s16 LE → f32）。
+        final b64 = cmd['data'] as String?;
+        if (b64 != null && b64.isNotEmpty) {
+          final bytes = base64Decode(b64);
+          final n = bytes.length ~/ 2;
+          final out = Float32List(n);
+          final bd = ByteData.sublistView(bytes);
+          for (var i = 0; i < n; i++) {
+            out[i] = bd.getInt16(i * 2, Endian.little) / 32768.0;
+          }
+          if (n > 0) _asrPcmCtrl.add(out);
+        }
         return;
       case 'togglePlay':
       case 'seekTo':
@@ -667,6 +694,11 @@ class QtPlayerAdapter implements PlayerAdapter {
   final Map<String, Completer<String?>> _pendingReads =
       <String, Completer<String?>>{};
   int _readSeq = 0;
+
+  /// 【700】引擎 sid（mpv track id）→ 上层 Emby 流序号（0-based，与
+  /// Qt `selectTrack` 的「同类型第 index 项」互逆——容器字幕轨 id 按
+  /// 1..N 顺序分配，trackId-1 即序号；弹幕/合成轨由调用方守卫排除）。
+  int? subtitleIndexOfTrackId(int trackId) => trackId >= 1 ? trackId - 1 : null;
 
   Future<String?> readProperty(String name) async {
     if (_disposed) return null;

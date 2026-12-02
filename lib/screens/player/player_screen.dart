@@ -48,6 +48,10 @@ import 'package:himi_syncwatch/services/ai_caption/ai_translator.dart';
 import 'package:himi_syncwatch/services/ai_caption/merged_subtitle_builder.dart';
 import 'package:himi_syncwatch/services/ai_caption/asr/asr_caption_controller.dart';
 import 'package:himi_syncwatch/services/ai_caption/asr/asr_engine.dart';
+import 'package:himi_syncwatch/services/ai_caption/asr/asr_capture_pipeline.dart';
+import 'package:himi_syncwatch/services/ai_caption/asr/asr_model_store.dart';
+import 'package:himi_syncwatch/services/ai_caption/asr/platform_asr_capture.dart';
+import 'package:himi_syncwatch/services/ai_caption/asr/sherpa_onnx_asr_engine.dart';
 import 'package:himi_syncwatch/providers/device_profile_provider.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/media_state_override_provider.dart';
@@ -1382,6 +1386,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   /// 听译字幕轨是否已挂（首载 sub-add 后置真；更新走 sub-reload）。
   bool _aiAsrTrackLive = false;
+
+  /// 听译采集管线（采集帧 → VAD → 分段 → 识别任务）。
+  AsrCapturePipeline? _aiAsrPipeline;
 
   /// 当前激活的本地字幕文件路径（`_activeSubtitleIndex == -1` 时有效，
   /// 延迟偏移重载的原素材）。
@@ -9883,6 +9890,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   @override
   void dispose() {
+    unawaited(_stopAsrListen());
     _aiTranslator?.dispose();
     // 695：注销全局键桥（只清自己注册的，防误清新页面的注册）。
     if (identical(PlayerHotkeyBridge.togglePlayPause, _handleHotkeyTogglePlayPause)) {
@@ -14636,6 +14644,46 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     return (stream.displayLanguage ?? '').contains(lang.label);
   }
 
+  /// 【700 Bug B】路由取引擎真值：mpv `sid=auto` 自动选中的字幕在记账里
+  /// 是空的（用户没点过字幕菜单）→ 路由误判「无字幕」恒走听译。这里问
+  /// 引擎「屏幕上到底有没有字幕」（`getProperty('sid')`），有则把序号
+  /// 回填补账。返回 true = 引擎侧字幕显示中。
+  Future<bool> _syncSubtitleFromEngine() async {
+    if (_activeSubtitleIndex != null || _activeLocalSubtitlePath != null) {
+      return true;
+    }
+    // 本功能合成轨在播时不算（sid 是合并轨/听译轨，不是用户字幕）。
+    if (_aiMergedTrackIndex != null || _aiAsrTrackLive) return true;
+    final p = _player;
+    String? sidRaw;
+    int? pos;
+    if (p is QtPlayerAdapter) {
+      sidRaw = await p.readProperty('sid');
+      final sid = int.tryParse(sidRaw ?? '');
+      if (sid != null && sid > 0) pos = p.subtitleIndexOfTrackId(sid);
+    } else if (p is MpvPlayerAdapter) {
+      sidRaw = await p.readProperty('sid');
+      final sid = int.tryParse(sidRaw ?? '');
+      if (sid != null && sid > 0) pos = p.subtitleIndexOfTrackId(sid);
+    }
+    if (sidRaw == null || sidRaw.isEmpty || sidRaw == 'no') return false;
+    final sid = int.tryParse(sidRaw);
+    if (sid == null || sid <= 0) return false;
+    if (pos != null && pos >= 0 && pos < _embySubtitleStreams.length) {
+      final stream = _embySubtitleStreams[pos];
+      LogService().log(
+          'Player',
+          'AI 字幕: 引擎自动选中字幕轨 sid=$sid → Emby idx=${stream.index}'
+          '（回填补账）');
+      _activeSubtitleIndex = stream.index;
+      return true;
+    }
+    // 映射不到 Emby 序号（本地外挂/未知轨）：屏幕有字幕，取源侧再兜底。
+    LogService().log(
+        'Player', 'AI 字幕: 引擎字幕显示中 sid=$sid（无法映射 Emby 序号）');
+    return true;
+  }
+
   /// 取显示中字幕的源文本（本地文件 / Emby 拉取；同延迟重载取源）。
   Future<String?> _aiFetchCurrentSubtitleText() async {
     try {
@@ -14649,12 +14697,35 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       final service =
           ref.read(embyServiceForProvider(serverId ?? widget.serverId));
       final mediaSourceId = await _resolveSubtitleMediaSourceId();
-      if (mediaSourceId == null) return null;
-      return await service.fetchSubtitleText(
-        itemId,
-        subtitleIndex: idx,
-        mediaSourceId: mediaSourceId,
-      );
+      if (mediaSourceId == null) {
+        // 【700】此分支曾静默返回——真机「无法读取字幕文本」无从下手。
+        LogService().log('Player', 'AI 字幕取源失败: 无法确定 MediaSourceId');
+        return null;
+      }
+      // 【700 Bug D】双序号候选兜底：stream.index（overall，外挂/延迟
+      // 重载同款）→ 字幕流内 0 序（部分内嵌 SUBRIP 轨服务端只认 ordinal）。
+      // 首个非空者胜；每步打日志（真机现场可对账）。
+      final ordinal = _embySubtitleStreams.indexWhere((s) => s.index == idx);
+      final candidates = <int>[
+        idx,
+        if (ordinal >= 0 && ordinal != idx) ordinal,
+      ];
+      for (final subIdx in candidates) {
+        try {
+          final text = await service.fetchSubtitleText(
+            itemId,
+            subtitleIndex: subIdx,
+            mediaSourceId: mediaSourceId,
+          );
+          LogService().log('Player',
+              'AI 字幕取源: idx=$subIdx 字符数=${text.length}（${text.length}字节级）');
+          if (text.trim().isNotEmpty) return text;
+        } catch (e) {
+          LogService().log('Player', 'AI 字幕取源失败(idx=$subIdx): $e');
+        }
+      }
+      LogService().log('Player', 'AI 字幕取源: 全部候选为空 $candidates');
+      return null;
     } catch (e) {
       LogService().log('Player', 'AI 字幕源文本获取失败: $e');
       return null;
@@ -14685,43 +14756,142 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final s = ref.read(aiCaptionProvider);
     _aiCaption = s;
     if (!s.enabled) {
+      unawaited(_stopAsrListen());
       _teardownAiCaption();
       if (mounted && _aiCaptionStatus.isNotEmpty) {
         setState(() => _aiCaptionStatus = '');
       }
       return;
     }
-    final mode = routeAiCaption(AiCaptionRouteInput(
+    // 【700 Bug B】路由取引擎真值：mpv 自动选中的字幕记账为空，
+    // 只看记账会误判「无字幕」恒走听译（真机回归）。
+    final engineSubOn = await _syncSubtitleFromEngine();
+    if (!mounted) return;
+    var mode = routeAiCaption(AiCaptionRouteInput(
       enabled: s.enabled,
-      subtitleVisible:
-          _activeSubtitleIndex != null || _activeLocalSubtitlePath != null,
+      subtitleVisible: _activeSubtitleIndex != null ||
+          _activeLocalSubtitlePath != null ||
+          engineSubOn,
       hasSubtitleTrack:
           _embySubtitleStreams.isNotEmpty || _activeLocalSubtitlePath != null,
       subtitleIsTargetLang: _aiSubtitleIsTargetLang(),
     ));
+    // 【PGS 兜底（用户拍板）】图形字幕无文字可译 → 转听译：用声音出
+    // 译文，面板注明原因（检测复用字幕样式置灰同款判别）。
+    var pgsFallback = false;
+    if (mode == AiCaptionMode.subtitleTranslation && _activeSubtitleIsBitmap) {
+      mode = AiCaptionMode.asrListening;
+      pgsFallback = true;
+    }
+    LogService().log(
+        'Player',
+        'AI 字幕路由: mode=${mode.name} 记账=${_activeSubtitleIndex ?? '-'} '
+        '本地=${_activeLocalSubtitlePath != null} 引擎字幕=$engineSubOn '
+        '目标=${s.effectiveTarget.label} PGS兜底=$pgsFallback');
     switch (mode) {
       case AiCaptionMode.noTranslationNeeded:
+        unawaited(_stopAsrListen());
         _teardownAiCaption();
         if (mounted) setState(() => _aiCaptionStatus = '— 字幕已是目标语言');
       case AiCaptionMode.asrListening:
-        // 链路 B（ASR 听译）：拆合并轨；引擎已接入则起听译显示
-        //（草稿灰/定稿白 +「AI 听译」标注，正常字幕位置）。
+        // 链路 B（ASR 听译）：拆合并轨 → 模型/引擎/采集自装配 →
+        // 草稿灰/定稿白 +「AI 听译」标注，正常字幕位置。
         _teardownAiCaption();
-        if (_aiAsrEngine == null) {
-          if (mounted) setState(() => _aiCaptionStatus = '— AI 听译引擎接入中');
-        } else {
-          final sig = '${s.paletteId}|${s.effectiveTarget.label}|'
-              '${s.activeProfile?.id}';
-          if (_aiAsrController == null || sig != _aiAsrSig) {
-            _aiAsrController = _buildAsrController(s);
-            _aiAsrSig = sig;
-          }
-          if (mounted) setState(() => _aiCaptionStatus = 'AI 听译 · 聆听中');
-        }
+        await _startAsrListen(s, pgsFallback: pgsFallback);
       case AiCaptionMode.subtitleTranslation:
+        unawaited(_stopAsrListen());
         await _runSubtitleTranslation(s, force: force);
     }
     if (mounted) _syncNativePanelData();
+  }
+
+  /// 【链路 B】听译启动：模型随包 → 引擎 → 采集管线；每步失败给明确文案
+  ///（模型未随包 / 授权拒绝 / 平台不支持各不相同）。
+  Future<void> _startAsrListen(AiCaptionSettings s,
+      {bool pgsFallback = false}) async {
+    final why = pgsFallback ? '图形字幕（PGS）无文字不可译，' : '';
+    if (_aiAsrEngine == null) {
+      await _tryInitAsrEngine();
+    }
+    if (_aiAsrEngine == null) {
+      if (mounted) {
+        setState(() => _aiCaptionStatus = '— ${why}AI 听译模型未随包');
+      }
+      return;
+    }
+    // 控制器（配色/目标语言/接口签名变化才重建）。
+    final sig =
+        '${s.paletteId}|${s.effectiveTarget.label}|${s.activeProfile?.id}';
+    if (_aiAsrController == null || sig != _aiAsrSig) {
+      _aiAsrController = _buildAsrController(s);
+      _aiAsrSig = sig;
+    }
+    if (_aiAsrPipeline == null) {
+      final capture = createAsrCapture(qt: MpvSessionPlatform.activeQtAdapter);
+      if (capture == null) {
+        if (mounted) {
+          setState(() => _aiCaptionStatus = '— ${why}听译音频采集不支持此平台');
+        }
+        return;
+      }
+      final controller = _aiAsrController!;
+      final pipeline = AsrCapturePipeline(
+        capture: capture,
+        onJob: (job) => unawaited(controller.onJob(job)),
+      );
+      try {
+        await pipeline.start();
+      } on AsrCaptureException catch (e) {
+        if (mounted) {
+          setState(
+              () => _aiCaptionStatus = '— ${why}听译音频采集失败：${e.message}');
+        }
+        return;
+      }
+      _aiAsrPipeline = pipeline;
+      LogService().log('Player', 'AI 听译: 采集管线已启动（能量 VAD + 分段）');
+    }
+    if (mounted) setState(() => _aiCaptionStatus = '${why}AI 听译 · 聆听中');
+  }
+
+  /// 【链路 B】模型/引擎自装配（随包模型：APK assets 解包 / exe 旁 models/）。
+  Future<void> _tryInitAsrEngine() async {
+    if (_aiAsrEngine != null) return;
+    try {
+      final base = await getApplicationSupportDirectory();
+      final store = await AsrModelStore.resolveReady(
+        base,
+        isAndroid: Platform.isAndroid,
+        isWindows: Platform.isWindows,
+      );
+      if (store == null) {
+        LogService().log('Player',
+            'AI 听译模型未随包（构建前跑 scripts/fetch_asr_models.py）');
+        return;
+      }
+      final engine = await SherpaOnnxAsrEngine.open(
+        encoderPath: store.pathOf(AsrModelStore.encoderFile),
+        decoderPath: store.pathOf(AsrModelStore.decoderFile),
+        joinerPath: store.pathOf(AsrModelStore.joinerFile),
+        tokensPath: store.pathOf(AsrModelStore.tokensFile),
+      );
+      _aiAsrEngine = engine;
+      _aiAsrController = null;
+      _aiAsrSig = null;
+      LogService().log('Player', 'AI 听译引擎就绪: ${store.dir.path}');
+    } catch (e) {
+      LogService().log('Player', 'AI 听译引擎初始化失败: $e');
+    }
+  }
+
+  /// 【链路 B】停听译（切到翻译/关开关/退出）：停采集、清听译字幕。
+  Future<void> _stopAsrListen() async {
+    final pipeline = _aiAsrPipeline;
+    _aiAsrPipeline = null;
+    await pipeline?.stop();
+    _aiAsrController?.clear();
+    _aiAsrController = null;
+    _aiAsrSig = null;
   }
 
   /// 拆除合并轨并恢复原选轨（关翻译/无需翻译/听译时）。
@@ -14803,6 +14973,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       setState(() => _aiCaptionStatus = '字幕轨翻译 · 就绪');
       return;
     }
+    LogService().log('Player', 'AI 字幕翻译: 源 ${text.length} 字符 '
+        '→ ${cues.length} 条 cue，开始批量翻译');
     final translator = _aiTranslatorFor(s);
     setState(() => _aiCaptionStatus = '翻译中… 0/${cues.length}');
     final translations = await translator.translateBatch(
@@ -14832,6 +15004,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (!mounted || gen != _aiCaptionGen) return;
     _aiMergedTrackIndex = track >= 0 ? track : null;
     _aiMergedSig = sig;
+    LogService().log('Player',
+        'AI 字幕装载: 合并轨 track=$track 译文${translations.where((t) => t.trim().isNotEmpty).length}/${cues.length} 条');
     setState(() => _aiCaptionStatus = '字幕轨翻译 · 就绪');
   }
 

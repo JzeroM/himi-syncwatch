@@ -38,6 +38,7 @@ qt_add_executable(himi_qt_player
     src/mpv_window.cpp
     src/pipe_server.cpp
     src/player_state.cpp
+    src/wasapi_loopback.cpp
 )
 
 # ── QML 资源路径的两个坑（657.1 / 658 真机实测）────────────────────

@@ -437,6 +437,15 @@ vo=gpu，传别的值 `VideoOutput.Resize` 永不触发 → 纹理 id 恒 null�
 iOS 走 Erika 不消费 libmpv，**不带** `media_kit_libs_ios_video`，
 `MediaKit.ensureInitialized()` 只在安卓/Windows 调。
 
+### ASR 听译模型不入 git（700）
+
+模型（ReazonSpeech k2 v2 ja-en int8，~76MB，Apache-2.0）随包分发但**不进
+仓库**：构建前跑 `python3 scripts/fetch_asr_models.py`（HuggingFace +
+hf-mirror 镜像兜底），产出 `android/app/src/main/assets/models/`（进 APK
+assets）与 `build/asr_models/`（Windows 打包拷到 exe 旁 `models/`）。忘跑
+脚本不炸构建——听译降级为面板「AI 听译模型未随包」。文件名以
+`AsrModelStore.defaultFiles` 为准（hf-mirror API 在线实证，勿凭印象改）。
+
 ### 鸿蒙本地构建所需工具链
 
 `scripts/build_ohos_local.sh` 会自动探测，但需知道这些位置：

@@ -247,6 +247,32 @@ Dialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,{\\\\an2}你好{\\\\r}
       expect(ps, contains('SetAiCaptionPalette'));
     });
 
+    test('真机回归三连：路由引擎真值 / Android 面板签名 / QML 色值', () {
+      final ps = File('lib/screens/player/player_screen.dart').readAsStringSync();
+      // Bug B：路由取引擎真值（sid 自动选轨回填补账，防「听译引擎接入中」恒显）。
+      expect(ps, contains('_syncSubtitleFromEngine'));
+      expect(ps, contains("readProperty('sid')"));
+      expect(ps, contains('engineSubOn'));
+      // Bug D：双序号候选取源 + 静默分支补日志。
+      expect(ps, contains('候选为空'));
+      expect(ps, contains('无法确定 MediaSourceId'));
+      // PGS 兜底（用户拍板）：图形字幕转听译。
+      expect(ps, contains('_activeSubtitleIsBitmap'));
+      expect(ps, contains('图形字幕'));
+      // Bug A：Android 面板重建签名含 AI 三件套（漏了就点击不刷新）。
+      final kt = File(
+              'android/app/src/main/kotlin/com/himi/syncwatch/nativeplayer/NativePlayerScreenView.kt')
+          .readAsStringSync();
+      expect(kt, contains('lastState.aiTranslateEnabled}|'));
+      expect(kt, contains('lastState.aiCaptionPaletteId'));
+      // Bug C：QML 色值用大写单例 Theme.mutedText（小写 theme 无此属性，
+      // 会报 Unable to assign [undefined] to QColor）。
+      final qml = File('native/windows_qt_player/src/qml/DisplayAdjustPanel.qml')
+          .readAsStringSync();
+      expect(qml, isNot(contains('theme.mutedText')));
+      expect(qml, contains('Theme.mutedText'));
+    });
+
     test('QML / Kotlin 壳：开关行 + 命令 + 配色表与 Dart presets 同值', () {
       final qml = File('native/windows_qt_player/src/qml/DisplayAdjustPanel.qml')
           .readAsStringSync();

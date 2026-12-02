@@ -157,7 +157,7 @@ EUI.ECard {
                 anchors.right: parent.right
                 anchors.rightMargin: Theme.panelPadH
                 text: playerState.aiCaptionStatus
-                color: theme.mutedText
+                color: Theme.mutedText
                 font.pixelSize: Theme.captionSize
             }
         }

@@ -78,3 +78,7 @@ third_party/fvp/android/.cxx/
 third_party/fvp/android/mdk-sdk/
 third_party/fvp/android/mdk-sdk-android.7z
 third_party/fvp/android/fvp-deps.lock
+
+# 700：ASR 听译模型（随包分发但不入 git，构建前跑 scripts/fetch_asr_models.py）
+android/app/src/main/assets/models/
+build/asr_models/

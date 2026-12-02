@@ -301,7 +301,7 @@ void main() {
       expect(read('lib/services/ai_caption/asr/sherpa_onnx_asr_engine.dart'),
           contains('_padSamples'));
       expect(read('lib/services/ai_caption/asr/asr_model_store.dart'),
-          contains('encoder.int8.onnx'));
+          contains('encoder-epoch-35-avg-1.int8.onnx'));
     });
   });
 }
