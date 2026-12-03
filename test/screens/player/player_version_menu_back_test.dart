@@ -27,9 +27,6 @@ import '../../helpers/test_fakes.dart';
 /// - 慢流起播隐藏控件：慢流首开超过 5s 时，进入页时的自动隐藏计时器
 ///   已空转跳过（state != playing），起播成功须重新起算，否则控件常驻。
 class _FakeStreamingPlayerAdapter implements PlayerAdapter {
-
-  @override
-  Future<void> mpvCommand(List<String> args) async {}
   _FakeStreamingPlayerAdapter({this.prepareDelay = Duration.zero});
 
   /// 模拟慢流：prepare（真实设备上等价于 avformat_open_input 拉流）耗时。

@@ -203,19 +203,6 @@ class AndroidNativePlayerHost(
                 view?.render(lastState, System.currentTimeMillis())
             }
 
-            override fun onToggleAiTranslate(enabled: Boolean) {
-                // 700：AI 实时翻译开关（Dart 侧持久化 + 路由重算）。
-                lastState = lastState.copy(aiTranslateEnabled = enabled)
-                commandSink.send(mapOf("type" to "toggleAiTranslate", "enabled" to enabled))
-                view?.render(lastState, System.currentTimeMillis())
-            }
-
-            override fun onSetAiCaptionPalette(paletteId: String) {
-                lastState = lastState.copy(aiCaptionPaletteId = paletteId)
-                commandSink.send(mapOf("type" to "setAiCaptionPalette", "paletteId" to paletteId))
-                view?.render(lastState, System.currentTimeMillis())
-            }
-
             override fun onSearchDanmaku(keyword: String) {
                 lastState = lastState.copy(danmakuSearching = true, danmakuSearchError = "")
                 commandSink.send(mapOf("type" to "searchDanmaku", "keyword" to keyword))

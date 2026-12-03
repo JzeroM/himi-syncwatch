@@ -26,9 +26,6 @@ import '../../helpers/test_fakes.dart';
 /// 用 `PlayerEngineFactory.debugCreateOverride` 注入假适配器，避免在
 /// 单测中实例化真实原生引擎（mdk 需要 libmdk）。
 class _FakeStreamingPlayerAdapter implements PlayerAdapter {
-
-  @override
-  Future<void> mpvCommand(List<String> args) async {}
   final StreamController<
       ({AdapterPlaybackState oldValue, AdapterPlaybackState newValue})>
       stateCtrl = StreamController.broadcast();

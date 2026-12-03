@@ -978,15 +978,6 @@ class HimiMpvAndroidSession implements MpvSession {
   }
 
   @override
-  Future<void> command(List<String> args) async {
-    // 700：mpv 原生命令透传（sub-reload 等；media_kit NativePlayer.command
-    // 是公开 API，与 setProperty 同一动态逃生口模式）。
-    try {
-      await (_player?.platform as dynamic)?.command?.call(args);
-    } catch (_) {}
-  }
-
-  @override
   Future<String?> getProperty(String name) async {
     try {
       final v = await (_player?.platform as dynamic)?.getProperty?.call(name);

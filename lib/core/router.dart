@@ -24,7 +24,6 @@ import 'package:himi_syncwatch/screens/settings/cache_settings_screen.dart';
 import 'package:himi_syncwatch/screens/settings/experimental_settings_screen.dart';
 import 'package:himi_syncwatch/screens/settings/about_settings_screen.dart';
 import 'package:himi_syncwatch/screens/settings/danmaku_config_screen.dart';
-import 'package:himi_syncwatch/screens/settings/ai_caption_settings_screen.dart';
 import 'package:himi_syncwatch/screens/settings/tmdb_settings_screen.dart';
 import 'package:himi_syncwatch/screens/settings/trakt_settings_screen.dart';
 import 'package:himi_syncwatch/screens/settings/trakt_qr_login_screen.dart';
@@ -128,12 +127,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       path: 'intro-outro',
                       pageBuilder: (context, state) =>
                           _settingsFadePage(const IntroOutroSettingsScreen()),
-                    ),
-                    GoRoute(
-                      // 700：AI 翻译字幕（BYOK 接口/目标语言）。
-                      path: 'ai-caption',
-                      pageBuilder: (context, state) =>
-                          _settingsFadePage(const AiCaptionSettingsScreen()),
                     ),
                     GoRoute(
                       path: 'danmaku',

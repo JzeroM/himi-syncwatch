@@ -24,12 +24,6 @@ class PlayerCoreBridge
         himi.ErikaPlayerProvider,
         himi.MediaLoadWaitPlayer,
         himi.ErikaDanmakuPlayer {
-  @override
-  Future<void> mpvCommand(List<String> args) async {
-    // 700：mpv 原生命令通道（ASR 听译字幕轨 sub-reload 等）——经
-    // 内核桥不透传（一期听译显示仅 MPV/Qt 适配器直连）；no-op 降级。
-  }
-
   PlayerCoreBridge(this.core) {
     // 699：默认 User-Agent（媒体中转网关 UA 白名单拦截，见 kEmbyUserAgent）。
     // mdk（avformat/avio.user_agent，sticky）与 Erika（请求头）各自实现。

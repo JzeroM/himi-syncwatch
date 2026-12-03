@@ -177,10 +177,6 @@ class PlayerState : public QObject {
     /// Qt 侧自读——本串是 Dart 管线产物，跨端一致）。
     Q_PROPERTY(QString anime4kStatus READ anime4kStatus NOTIFY changed)
     Q_PROPERTY(bool anime4kEnabled READ anime4kEnabled NOTIFY changed)
-    // 700：AI 翻译字幕（字幕面板行）
-    Q_PROPERTY(bool aiTranslateEnabled READ aiTranslateEnabled NOTIFY changed)
-    Q_PROPERTY(QString aiCaptionPaletteId READ aiCaptionPaletteId NOTIFY changed)
-    Q_PROPERTY(QString aiCaptionStatus READ aiCaptionStatus NOTIFY changed)
 
     // 698/699：SDR→HDR 增强状态行（直出 / 动态亮度增强）。
     Q_PROPERTY(QString sdrToHdrStatus READ sdrToHdrStatus NOTIFY changed)
@@ -366,9 +362,6 @@ public:
 
     QString anime4kStatus() const { return anime4kStatus_; }
     bool anime4kEnabled() const { return anime4kEnabled_; }
-    bool aiTranslateEnabled() const { return aiTranslateEnabled_; }
-    QString aiCaptionPaletteId() const { return aiCaptionPaletteId_; }
-    QString aiCaptionStatus() const { return aiCaptionStatus_; }
 
     QString sdrToHdrStatus() const { return sdrToHdrStatus_; }
     QString dynamicBrightnessStatus() const { return dynamicBrightnessStatus_; }
@@ -554,9 +547,6 @@ private:
     bool showDebug_ = false;
     QString anime4kStatus_;
     bool anime4kEnabled_ = false;
-    bool aiTranslateEnabled_ = false;
-    QString aiCaptionPaletteId_ = QStringLiteral("ink");
-    QString aiCaptionStatus_;
 
     // 698/699：SDR→HDR 增强状态行（直出 / 动态亮度增强）。
     QString sdrToHdrStatus_;

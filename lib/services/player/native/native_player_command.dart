@@ -67,13 +67,6 @@ sealed class NativePlayerCommand {
         return ResetDisplay(scope: map['scope'] as String? ?? '');
       case 'toggleDanmaku':
         return const ToggleDanmaku();
-      case 'toggleAiTranslate':
-        final aiEnabled = map['enabled'];
-        return ToggleAiTranslate(
-            enabled: aiEnabled is bool ? aiEnabled : null);
-      case 'setAiCaptionPalette':
-        return SetAiCaptionPalette(
-            paletteId: map['paletteId'] as String? ?? 'ink');
       case 'searchDanmaku':
         return SearchDanmaku(
           keyword: map['keyword'] as String? ?? '',
@@ -392,36 +385,6 @@ class ToggleAnime4K extends NativePlayerCommand {
   @override
   Map<String, Object?> toMap() =>
       const <String, Object?>{'type': 'toggleAnime4K'};
-}
-
-/// 【700】AI 实时翻译总开关切换（带 `enabled` 则设为指定值，否则取反）。
-class ToggleAiTranslate extends NativePlayerCommand {
-  const ToggleAiTranslate({this.enabled});
-
-  final bool? enabled;
-
-  @override
-  bool get requiresImmediatePush => true;
-
-  @override
-  Map<String, Object?> toMap() => <String, Object?>{
-        'type': 'toggleAiTranslate',
-        if (enabled != null) 'enabled': enabled,
-      };
-}
-
-/// 【700】切换字幕配色方案（AiCaptionPalette.presets id）。
-class SetAiCaptionPalette extends NativePlayerCommand {
-  const SetAiCaptionPalette({required this.paletteId});
-
-  final String paletteId;
-
-  @override
-  bool get requiresImmediatePush => true;
-
-  @override
-  Map<String, Object?> toMap() =>
-      <String, Object?>{'type': 'setAiCaptionPalette', 'paletteId': paletteId};
 }
 
 class UnbindDanmaku extends NativePlayerCommand {

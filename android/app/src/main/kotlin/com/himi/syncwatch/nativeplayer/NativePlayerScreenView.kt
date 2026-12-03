@@ -20,7 +20,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -72,12 +71,6 @@ class NativePlayerScreenView(
         fun onSwitchEngine(engine: String)
         fun onSetDecodeMode(mode: String)
         fun onToggleDanmaku()
-
-        /** 700：AI 实时翻译开关（字幕面板行）。 */
-        fun onToggleAiTranslate(enabled: Boolean)
-
-        /** 700：切换字幕配色方案（AiCaptionPalette.presets id）。 */
-        fun onSetAiCaptionPalette(paletteId: String)
 
         /** 694 M3：弹幕弹窗搜索（空关键词 = Dart 用预填标题）。 */
         fun onSearchDanmaku(keyword: String)
@@ -3509,31 +3502,6 @@ class NativePlayerScreenView(
     private fun buildDisplayContent() {
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         list.addView(sectionTitle("字幕"))
-        // ── 700：AI 翻译字幕（开关行 + 状态行 + 配色 chips）──
-        list.addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(NPTheme.PANEL_PAD_H), dp(NPTheme.PANEL_PAD_V), dp(NPTheme.PANEL_PAD_H), dp(NPTheme.PANEL_PAD_V))
-                isClickable = true
-                setOnClickListener { listener?.onToggleAiTranslate(!lastState.aiTranslateEnabled) }
-                makeFocusable(this)
-                addView(
-                    TextView(context).apply {
-                        text = "AI 实时翻译"
-                        setTextColor(if (lastState.aiTranslateEnabled) 0xFF7EE0A3.toInt() else NPTheme.PANEL_TEXT)
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, NPTheme.PANEL_BODY_SIZE)
-                        typeface = NPTheme.bodyTypeface
-                    },
-                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
-                )
-                addView(danmakuSwitchCapsule(lastState.aiTranslateEnabled))
-            },
-        )
-        if (lastState.aiCaptionStatus.isNotEmpty()) {
-            list.addView(danmakuInfoRow(lastState.aiCaptionStatus))
-        }
-        list.addView(aiPaletteRow())
         if (lastState.subtitleStyleDisabled) {
             // 位图字幕（PGS/VobSub/DVB）无法重设样式（对齐 Flutter
             // `subtitleStyleDisabled` 分支：提示文案替换字幕滑杆段）。
@@ -3573,78 +3541,6 @@ class NativePlayerScreenView(
         list.addView(sectionDivider())
         list.addView(resetRow("danmaku", isDanmakuDefault()))
         panelContainer.addView(scrollWrap(list))
-    }
-
-    /**
-     * 700：字幕配色 chips（7 套五色一体预设，与 Dart `AiCaptionPalette.presets`
-     * 同值；id 持久化勿改名。一致性由 test/services/ai_caption_test.dart 钉）。
-     */
-    private fun aiPaletteRow(): View {
-        class Pal(val id: String, val label: String, val bg: Int, val zh: Int)
-        val palettes = listOf(
-            Pal("ink", "墨色", 0xFF1A1A1E.toInt(), 0xFFFFFFFF.toInt()),
-            Pal("white", "经典白", 0xFF100E1A.toInt(), 0xFFFFFFFF.toInt()),
-            Pal("yellow", "影院黄", 0xFF000000.toInt(), 0xFFFFE066.toInt()),
-            Pal("mint", "薄荷绿", 0xFF0B1F1A.toInt(), 0xFFA7F3D0.toInt()),
-            Pal("sky", "天空蓝", 0xFF0B1726.toInt(), 0xFFBAE6FD.toInt()),
-            Pal("sakura", "樱花粉", 0xFF24101C.toInt(), 0xFFFBCFE8.toInt()),
-            Pal("paper", "白底黑字", 0xFFFFFFFF.toInt(), 0xFF16151C.toInt()),
-        )
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(NPTheme.PANEL_PAD_H), dp(6), dp(NPTheme.PANEL_PAD_H), dp(6))
-        }
-        palettes.forEach { pal ->
-            val selected = lastState.aiCaptionPaletteId == pal.id
-            val chip = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(6), dp(12), dp(6))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(15).toFloat()
-                    setColor(if (selected) 0x337EE0A3.toInt() else 0x14FFFFFF.toInt())
-                    setStroke(dp(if (selected) 2 else 1), if (selected) 0xFF7EE0A3.toInt() else 0x33FFFFFF.toInt())
-                }
-                isClickable = true
-                setOnClickListener { listener?.onSetAiCaptionPalette(pal.id) }
-                makeFocusable(this)
-                addView(FrameLayout(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(20), dp(20))
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(pal.bg)
-                        setStroke(dp(1), 0x4DFFFFFF.toInt())
-                    }
-                    addView(TextView(context).apply {
-                        text = "字"
-                        setTextColor(pal.zh)
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-                        typeface = Typeface.DEFAULT_BOLD
-                        gravity = Gravity.CENTER
-                        layoutParams = FrameLayout.LayoutParams(
-                            FrameLayout.LayoutParams.MATCH_PARENT,
-                            FrameLayout.LayoutParams.MATCH_PARENT,
-                        )
-                    })
-                })
-                addView(TextView(context).apply {
-                    text = pal.label
-                    setTextColor(if (selected) 0xFF7EE0A3.toInt() else 0xB3FFFFFF.toInt())
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, NPTheme.PANEL_CAPTION_SIZE)
-                    typeface = NPTheme.bodyTypeface
-                })
-            }
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            )
-            lp.marginEnd = dp(8)
-            row.addView(chip, lp)
-        }
-        return HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(row)
-        }
     }
 
     /** 字幕段是否处于默认态（恢复默认行的选中态，对齐 Flutter selected 语义）。 */
@@ -5085,11 +4981,7 @@ class NativePlayerScreenView(
                 "${lastState.danmakuEnabled}|${lastState.danmakuBinding}|" +
                 "${lastState.danmakuSearching}|${lastState.danmakuSearchError}|" +
                 "${lastState.danmakuSearchKeyword}|" +
-                lastState.danmakuSearchResults.joinToString(",") { it.episodeId.toString() } +
-                // 700：AI 翻译字幕三件套同理——签名漏了就会「点了状态不变、
-                // 重开面板才生效」（694 弹幕字段同款坑）。
-                "|${lastState.aiTranslateEnabled}|${lastState.aiCaptionPaletteId}|" +
-                "${lastState.aiCaptionStatus}"
+                lastState.danmakuSearchResults.joinToString(",") { it.episodeId.toString() }
             if (sig != overlayContentSig) {
                 overlayContentSig = sig
                 renderOverlays()

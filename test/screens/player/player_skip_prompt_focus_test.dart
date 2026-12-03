@@ -25,9 +25,6 @@ import '../../helpers/test_fakes.dart';
 /// - 全屏 PlayerHotkey 不参与方向键遍历，避免从提示按方向键落到不可见节点；
 /// - 提示自动消失后焦点回落到可见控制条，而不是不可见热键层。
 class _FakePlayerAdapter implements PlayerAdapter {
-
-  @override
-  Future<void> mpvCommand(List<String> args) async {}
   @override
   AdapterPlaybackState state = AdapterPlaybackState.stopped;
 

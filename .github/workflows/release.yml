@@ -182,11 +182,6 @@ jobs:
           restore-keys: |
             android-deps-
 
-      # 700：ASR 听译模型（~76MB，Apache-2.0）随 APK assets 分发；
-      # 文件名/URL 见 scripts/fetch_asr_models.py（hf-mirror 兜底）。
-      - name: 拉取 ASR 听译模型
-        run: python3 scripts/fetch_asr_models.py
-
       - name: Run flutter build apk --release --split-per-abi
         env:
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
@@ -467,10 +462,6 @@ jobs:
       # flutter pub get 生成），不再用模板重建覆盖本地定制
       - run: flutter pub get
       - run: bash scripts/patch_glass_shader.sh
-      # 700：ASR 听译模型随包（打包阶段拷到 exe 旁 models/）。
-      - name: 拉取 ASR 听译模型
-        run: python3 scripts/fetch_asr_models.py
-
       - name: Run flutter build windows --release
         shell: pwsh
         env:
@@ -605,17 +596,6 @@ jobs:
           version: '6.8.3'
           arch: 'win64_msvc2022_64'
           cache: true
-
-      # 700：听译模型拷到产物 exe 旁 models/（Dart SherpaOnnx 在 Flutter
-      # 进程内跑，模型按 AsrModelStore 解析顺序就地读取）。
-      - name: 捆绑 ASR 听译模型（exe 旁 models/）
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $rel = 'build/windows/x64/runner/Release'
-          New-Item -ItemType Directory -Force -Path "$rel/models" | Out-Null
-          Copy-Item 'build/asr_models/*' "$rel/models/" -Force
-          Get-ChildItem "$rel/models" | ForEach-Object { Write-Host "$($_.Name) $([math]::Round($_.Length / 1MB, 1))MB" }
 
       - name: 编译 Qt 播放器
         shell: pwsh

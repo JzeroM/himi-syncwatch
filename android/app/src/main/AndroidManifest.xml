@@ -22,9 +22,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- 700：AI 听译（AudioPlaybackCapture 系统混音采集） -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Android TV：无触摸屏设备（遥控器操控），TV 桌面显示入口 -->
     <uses-feature
@@ -40,11 +37,6 @@
         android:icon="@mipmap/ic_launcher"
         android:banner="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true">
-        <!-- 700：AI 听译音频采集前台服务（mediaProjection 类型，安卓 14+ 强制） -->
-        <service
-            android:name="com.himi.syncwatch.asr.HimiAsrCaptureService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
         <!-- 697：libmpv.so 在启用 Vulkan 后 DT_NEEDED 依赖 libvulkan.so。
              Android 12+ 的 native library 可见性策略要求显式声明才能
              被 dlopen（required=false：无 Vulkan 的设备也能装，运行时

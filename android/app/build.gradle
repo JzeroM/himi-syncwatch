@@ -6,11 +6,6 @@ plugins {
 }
 
 android {
-    // 700：ASR 听译模型（assets/models/*.onnx，~76MB）不压缩——
-    // 存储式打包，解包/加载免解压 CPU。
-    androidResources {
-        noCompress += "onnx"
-    }
     namespace = "com.himi.syncwatch"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion

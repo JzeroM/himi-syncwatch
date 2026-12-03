@@ -843,19 +843,6 @@ ApplicationWindow {
                 "type": "adjustDisplay", "key": key, "value": value
             })
         }
-        onAiToggle: (enabled) => {
-            // 700：AI 实时翻译开关（本地镜像 + 命令；Dart 侧持久化）
-            root.patchState("aiTranslateEnabled", enabled)
-            pipeServer.sendCommand({
-                "type": "toggleAiTranslate", "enabled": enabled
-            })
-        }
-        onAiPalette: (paletteId) => {
-            root.patchState("aiCaptionPaletteId", paletteId)
-            pipeServer.sendCommand({
-                "type": "setAiCaptionPalette", "paletteId": paletteId
-            })
-        }
         onReset: (scope) => {
             // 672 A2：本地一次镜像全部默认值（滑杆齐回默认位）+ 命令
             if (scope !== "danmaku") {

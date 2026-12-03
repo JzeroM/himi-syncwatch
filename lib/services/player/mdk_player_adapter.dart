@@ -275,11 +275,6 @@ class MdkPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
   // ── 属性通道 ──────────────────────────────────────────────
 
   @override
-  Future<void> mpvCommand(List<String> args) async {
-    // 700：MDK 引擎无 mpv 命令通道（ASR 听译显示等）；no-op 降级。
-  }
-
-  @override
   void setProperty(String name, String value) {
     // fvp 的 setProperty 是裸 FFI，无 _pp/disposed 检查；dispose 后
     // _player 字段仍指向已 mdkPlayerAPI_delete 的原生对象 → use-after-free。

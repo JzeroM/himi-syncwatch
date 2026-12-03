@@ -125,27 +125,6 @@ class PlayerSettingsScreen extends ConsumerWidget {
             ),
           ],
         ),
-        SettingsGroupCard(
-          title: '字幕',
-          children: [
-            settingsTvWrapRow(
-              tvMode: settings.tvMode,
-              onTap: () => context.push('/settings/player/ai-caption'),
-              child: ListTile(
-                key: const ValueKey('aiCaptionConfigEntry'),
-                leading: const Icon(Icons.translate),
-                title: const Text('AI 翻译字幕'),
-                subtitle: const Text('翻译接口（含 B 站 Index 免费）、目标语言'),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: Colors.white54,
-                ),
-                onTap: () => context.push('/settings/player/ai-caption'),
-              ),
-            ),
-          ],
-        ),
       ],
     );
   }

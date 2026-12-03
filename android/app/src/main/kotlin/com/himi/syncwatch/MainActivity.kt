@@ -1,8 +1,5 @@
 package com.himi.syncwatch
 
-import android.content.Intent
-import com.himi.syncwatch.asr.HimiAsrCaptureChannel
-import com.himi.syncwatch.asr.HimiAsrModelsChannel
 import com.himi.syncwatch.nativeplayer.AndroidNativePlayerChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -29,8 +26,6 @@ class MainActivity : FlutterActivity() {
     private var appIconChannel: MethodChannel? = null
     private var gallerySaverChannel: MethodChannel? = null
     private var nativePlayerChannel: AndroidNativePlayerChannel? = null
-    private var asrCaptureChannel: HimiAsrCaptureChannel? = null
-    private var asrModelsChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         // 697：插件注册兜底。
@@ -114,24 +109,6 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             this,
         )
-        // 700：AI 听译音频采集（AudioPlaybackCapture 混音 + 授权流）。
-        asrCaptureChannel = HimiAsrCaptureChannel(
-            this,
-            flutterEngine.dartExecutor.binaryMessenger,
-        )
-        // 700：ASR 模型解包（APK assets/models → 应用支持目录）。
-        asrModelsChannel = MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            HimiAsrModelsChannel.CHANNEL,
-        ).apply {
-            setMethodCallHandler(HimiAsrModelsChannel(applicationContext))
-        }
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        // 700：MediaProjection 授权弹窗结果 → 听译采集通道。
-        asrCaptureChannel?.onActivityResult(requestCode, resultCode, data)
-        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -151,9 +128,6 @@ class MainActivity : FlutterActivity() {
         appIconChannel = null
         gallerySaverChannel?.setMethodCallHandler(null)
         gallerySaverChannel = null
-        asrCaptureChannel = null
-        asrModelsChannel?.setMethodCallHandler(null)
-        asrModelsChannel = null
         // 原生播放器：关闭 Dialog 并释放 surface，避免引擎重建后残留
         nativePlayerChannel?.dispose()
         nativePlayerChannel = null

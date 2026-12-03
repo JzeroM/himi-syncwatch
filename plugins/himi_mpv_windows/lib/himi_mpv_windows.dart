@@ -799,14 +799,6 @@ class HimiMpvWindowsSession implements MpvSession, MpvHostWindowSession {
   }
 
   @override
-  Future<void> command(List<String> args) async {
-    // 700：mpv 原生命令透传（sub-reload 等），同 Android 会话模式。
-    try {
-      await (_player?.platform as dynamic)?.command?.call(args);
-    } catch (_) {}
-  }
-
-  @override
   Future<void> setProperty(String name, Object value) async {
     var effective = '$value';
     final override = _optionOverrides[name];

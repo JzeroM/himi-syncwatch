@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/screens/player/widgets/glass_slider_theme.dart';
 import 'package:himi_syncwatch/screens/player/widgets/selector_side_panel.dart';
 import 'package:himi_syncwatch/screens/player/widgets/style_slider_row.dart';
-import 'package:himi_syncwatch/services/ai_caption/ai_caption_settings.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 
 /// 字幕样式调节面板：大小 / 位置 / 延迟三行滑杆 + 「恢复默认」。
@@ -21,11 +20,6 @@ class SubtitleStylePanel extends StatelessWidget {
     required this.onMarginYChanged,
     required this.onDelayChanged,
     required this.onReset,
-    this.aiTranslateEnabled = false,
-    this.onAiTranslateChanged,
-    this.aiCaptionStatus = '',
-    this.paletteId = 'ink',
-    this.onPaletteChanged,
     this.delayEnabled = true,
     this.glassEnabled = true,
     this.focusNode,
@@ -68,18 +62,6 @@ class SubtitleStylePanel extends StatelessWidget {
   final ValueChanged<int> onDelayChanged;
   final VoidCallback onReset;
 
-  /// 【700】AI 实时翻译总开关（字幕面板行；持久化默认关，随时切）。
-  final bool aiTranslateEnabled;
-  final ValueChanged<bool>? onAiTranslateChanged;
-
-  /// 【700】AI 字幕状态行（「字幕轨翻译 · 就绪」/「翻译中… 12/80」）。
-  final String aiCaptionStatus;
-
-  /// 【700】字幕配色方案 id（[AiCaptionPalette.presets]；simul 同款
-  /// 五色一体预设，译文/ASR 字幕用）。
-  final String paletteId;
-  final ValueChanged<String>? onPaletteChanged;
-
   /// TV 打开面板后精确落焦的控件：第一行（大小）滑杆。
   final FocusNode? focusNode;
 
@@ -118,119 +100,6 @@ class SubtitleStylePanel extends StatelessWidget {
       glassEnabled: glassEnabled,
     );
     final children = <Widget>[
-      // 【700】AI 实时翻译总开关（字幕面板行；随时切、持久化默认关）。
-      if (onAiTranslateChanged != null)
-        Semantics(
-          toggled: aiTranslateEnabled,
-          child: InkWell(
-            key: const ValueKey('aiTranslateToggle'),
-            onTap: () => onAiTranslateChanged!(!aiTranslateEnabled),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'AI 实时翻译',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: aiTranslateEnabled
-                            ? const Color(0xFF7EE0A3)
-                            : const Color(0xB3FFFFFF),
-                      ),
-                    ),
-                  ),
-                  Switch(
-                    value: aiTranslateEnabled,
-                    onChanged: onAiTranslateChanged,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      // 【700】AI 字幕状态行（路由结果/翻译进度）。
-      if (onAiTranslateChanged != null && aiCaptionStatus.isNotEmpty)
-        Padding(
-          key: const ValueKey('aiCaptionStatusText'),
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text(
-            aiCaptionStatus,
-            style: const TextStyle(fontSize: 11, color: Color(0x99FFFFFF)),
-          ),
-        ),
-      // 【700】字幕配色（simul 同款五色一体预设；译文/听译字幕用）。
-      if (onPaletteChanged != null) ...[
-        const SizedBox(height: 6),
-        const Text(
-          '字幕配色',
-          style: TextStyle(fontSize: 12, color: Color(0x99FFFFFF)),
-        ),
-        const SizedBox(height: 6),
-        Wrap(
-          key: const ValueKey('aiCaptionPaletteWrap'),
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final pal in AiCaptionPalette.presets)
-              GestureDetector(
-                onTap: () => onPaletteChanged!(pal.id),
-                child: Container(
-                  key: ValueKey('aiPalette_${pal.id}'),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: pal.id == paletteId
-                        ? const Color(0x337EE0A3)
-                        : const Color(0x14FFFFFF),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: pal.id == paletteId
-                          ? const Color(0xFF7EE0A3)
-                          : const Color(0x33FFFFFF),
-                      width: pal.id == paletteId ? 2 : 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          color: Color(pal.bg),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                              color: const Color(0x4DFFFFFF)),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          '字',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Color(pal.zh),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        pal.label,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: pal.id == paletteId
-                              ? const Color(0xFF7EE0A3)
-                              : const Color(0xB3FFFFFF),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
-      ],
       _row(
         label: '大小',
         valueText: formatScale(scale),

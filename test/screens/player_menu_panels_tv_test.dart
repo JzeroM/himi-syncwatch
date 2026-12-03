@@ -17,9 +17,6 @@ import '../helpers/test_fakes.dart';
 /// 仅实现菜单面板用到的成员，其余经 noSuchMethod 转发
 ///（测试环境无法真实构造底层播放器）。
 class _FakePlayer implements PlayerAdapter {
-
-  @override
-  Future<void> mpvCommand(List<String> args) async {}
   final List<int> audioTracks;
 
   _FakePlayer({this.audioTracks = const []});

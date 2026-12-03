@@ -128,7 +128,6 @@ dependencies:
   simple_icons: ^16.23.0
   palette_generator: ^0.3.3+7
   color_thief_dart: ^0.1.0
-  sherpa_onnx: ^2.0.3
 
 dependency_overrides:
   # path_provider_foundation 2.6.0 拉入 objective_c，其 build hook 在非 Apple 平台报 arm64e 错误

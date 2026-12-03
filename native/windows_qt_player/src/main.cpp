@@ -11,7 +11,6 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QGuiApplication>
-#include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QKeyEvent>
@@ -30,7 +29,6 @@
 
 #include "mpv_window.h"
 #include "danmaku_paint_item.h"
-#include "wasapi_loopback.h"
 #include "key_router.h"
 #include "pipe_server.h"
 #include "player_state.h"
@@ -611,9 +609,6 @@ int main(int argc, char* argv[]) {
         });
     });
 
-    // 700：ASR 听译音频采集（WASAPI loopback，随开关起停）。
-    WasapiLoopbackCapture asrCapture;
-
     // ── 控制指令：Flutter → mpv ──
     QObject::connect(&pipe, &PipeServer::commandReceived, &mpv,
                      [&](const QJsonObject& cmd) {
@@ -702,63 +697,6 @@ int main(int argc, char* argv[]) {
                                  cmd.value(QLatin1String("value")).toString();
                              if (!name.isEmpty()) {
                                  mpv.setProperty(name, value);
-                             }
-                         } else if (type == QLatin1String("mpvCommand")) {
-                             // 700：通用 mpv 命令透传（ASR 听译字幕轨的
-                             // `sub-reload`/`sub-add`/`sub-remove` 精细控制）。
-                             const QJsonArray arr =
-                                 cmd.value(QLatin1String("args")).toArray();
-                             QStringList argv;
-                             argv.reserve(arr.size());
-                             for (const QJsonValue& v : arr) {
-                                 argv.append(v.toString());
-                             }
-                             if (!argv.isEmpty()) {
-                                 mpv.command(argv);
-                             }
-                         } else if (type == QLatin1String("setAsrCapture")) {
-                             // 700：ASR 听译音频源（系统混音 loopback →
-                             // asrPcm 帧回传；Dart FrameSlicer 切帧）。
-                             const bool enable =
-                                 cmd.value(QLatin1String("enabled"))
-                                     .toBool(false);
-                             if (enable) {
-                                 asrCapture.start([&pipe](
-                                                      const std::vector<float>&
-                                                          frame) {
-                                     if (frame.empty()) return;
-                                     QByteArray raw(frame.size() * 2,
-                                                    Qt::Uninitialized);
-                                     for (int i = 0;
-                                          i < static_cast<int>(frame.size());
-                                          ++i) {
-                                         const float v =
-                                             qBound(-1.0f, frame[i], 1.0f);
-                                         const qint16 sample =
-                                             static_cast<qint16>(v * 32767.0f);
-                                         raw[i * 2] =
-                                             static_cast<char>(sample & 0xFF);
-                                         raw[i * 2 + 1] = static_cast<char>(
-                                             (sample >> 8) & 0xFF);
-                                     }
-                                     QJsonObject resp;
-                                     resp.insert(QStringLiteral("type"),
-                                                 QStringLiteral("asrPcm"));
-                                     resp.insert(
-                                         QStringLiteral("data"),
-                                         QString::fromLatin1(raw.toBase64()));
-                                     // 采集线程 → 主线程（管道写非线程安全）。
-                                     QMetaObject::invokeMethod(
-                                         &pipe,
-                                         [&pipe, resp]() {
-                                             pipe.sendCommand(resp);
-                                         },
-                                         Qt::QueuedConnection);
-                                 });
-                                 qInfo() << "[asr] WASAPI loopback 采集已开启";
-                             } else {
-                                 asrCapture.stop();
-                                 qInfo() << "[asr] WASAPI loopback 采集已停止";
                              }
                          } else if (type == QLatin1String("getProperty")) {
                              // 694：回读校验（Anime4K glsl-shaders 是否真
