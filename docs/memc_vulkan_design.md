@@ -1,6 +1,6 @@
 # MEMC 补帧技术方案（mpv 内部 · libplacebo Compute）
 
-> 状态：方案定稿（未实施）
+> 状态：方案定稿 v2（未实施）——2026-12-03 修订 12 项优化（pass 合并/双向光流拆账/零运动快速路径/A0 拆两段/CI 前移/选项收敛/补丁面封顶等）
 > 目标端：**安卓手机 / 安卓 TV / 鸿蒙 / Windows**（均为 MPV 引擎）
 > 开发载体：安卓（唯一有 CI 快回路）；鸿蒙/Windows 只做接入与驱动差异纠偏
 > 编写依据：NeoPlayer v1.7.4 的 APK 逆向分析（自定义 `libmpv.so` 的 GPU motion 引擎）+ 我们现有管线
@@ -55,6 +55,10 @@
 | 旁路规则 | `bypass_hdr` / `bypass_pip` / `bypass_speed` / `bypass_high_fps` / `bypass_overheating` |
 | 遥测 | 合成帧/秒、呈现帧/秒、分析分辨率、实时 fps |
 
+> **v2 产品收敛**：上表为参考实现能力面对照，**不全盘照搬**——目标帧率只留
+> `screen / 2x` 两档、伪影抑制收敛为 `auto / strong`（§3.3），与 §1.1
+> 「开关只有开/关」自洽；其余组合不暴露给用户。
+
 参考实现的 pass 链（从其日志与内嵌 GLSL 还原）：
 
 ```
@@ -88,7 +92,7 @@ capture → coarse → refinement → evidence → reconstruction → warp → s
 ```
 vo_gpu_next.c
   ├─ draw_frame()                       ← 唯一的视频呈现入口
-  │    ├─ 新源帧到达：pl_render_image() 到 capture_ring[slot]
+  │    ├─ 新源帧到达：主渲染输出纹理 ring 住（复用当帧 pl_render_image 结果，零额外渲染）
   │    └─ 每个 vsync：
   │         ├─ memc 关闭 / 条件不满足 → 原有路径（直接 render + swap）
   │         └─ memc 开启且有两帧      → 执行 memc pass 链 → 输出合成帧 → swap
@@ -109,9 +113,9 @@ vo_gpu_next.c
 
 ```
 --memc=<auto|yes|no>                       默认 no
---memc-target-fps=<screen|2x|2.5x|3x|4x>   默认 screen
+--memc-target-fps=<screen|2x>              默认 screen（v2 收敛：只留两档）
 --memc-quality=<performance|quality>       默认 performance
---memc-artifact=<off|weakest|weak|medium|strong>  默认 weak
+--memc-artifact=<auto|strong>              默认 auto（v2 收敛：内部自适应 + 强档）
 --memc-anime=<yes|no>                      默认 no
 --memc-analysis-height=<360|480|720>       默认 480
 --memc-stats=<yes|no>                      默认 no（面板遥测用）
@@ -125,14 +129,13 @@ vo_gpu_next.c
 
 | pass | 分辨率 | 输出 | 说明 |
 |---|---|---|---|
-| capture | 源分辨率 | `capture[2]`（RGBA16F，或 R16F 仅亮度） | 只保留最近两帧 |
+| capture | 源分辨率 | `capture[2]`（RGBA16F，或 R16F 仅亮度） | **复用主渲染输出纹理 ring**（零额外拷贝，v2）；只保留最近两帧 |
 | preprocess | 分析分辨率（长边 ≤480） | 2 × luma + 3 级金字塔 | 高斯降采样 |
 | coarse | 分析分辨率 / 4 | `flow_coarse`（RG16F） | 块匹配，16×16 块，搜索半径 R |
 | refinement | 分析分辨率 / 2、/1 | `flow`（RG16F） | 由粗到细，候选集细化 |
 | evidence | 分析分辨率 | `conf` + `occ`（RG16F / R8） | 前后向一致性 + 光度误差 |
 | reconstruction | 分析分辨率 | `flow_smooth` | 3×3 中值 + 可选全局运动补偿 |
-| warp | 源分辨率 | `warp0`, `warp1`（RGBA16F） | 双向 warp |
-| synthesis | 源分辨率 | 输出帧 | alpha 混合 + 遮挡处理 + 场景保护 |
+| synthesis | 源分辨率 | 输出帧 | **含 warp**（v2：合并入合成，直接对源纹理运动偏移采样，省一条全分辨率读写链 + 33MB）+ alpha 混合 + 遮挡处理 + 场景保护 |
 
 > 划分直接对齐参考实现日志里的
 > `coarse-pass / refinement-pass / evidence-pass / reconstruction-pass / warp-pass / synthesis`，
@@ -185,7 +188,7 @@ vec2 m = median9(uv, uFlow);                  // 3x3 中值
 imageStore(uOutFlow, gid, vec4(mix(f, m, 0.6), conf, occ));
 ```
 
-**warp + synthesis（合成）**
+**synthesis（含 warp，单 pass；v2 合并）**
 
 ```glsl
 // 参考实现签名（二进制里提取到的原文）：
@@ -215,7 +218,7 @@ if (w0 + w1 < 1e-4) {
 ### 4.3 时间轴与 alpha
 
 - `alpha = (now - pts0) / (pts1 - pts0)`，`now` 由 VO 的 vsync 时钟给出。
-- 目标帧率 `screen` 时按 vsync 逐次推进；`2x/3x/4x` 时按 `round(srcFps * n)` 生成时刻表。
+- 目标帧率 `screen` 时按 vsync 逐次推进；`2x` 档按 `round(srcFps * 2)` 生成时刻表（v2 收敛档位）。
 - 音画同步：alpha 必须基于 **mpv 的 audio clock**（`mpctx->playback_pts`），不能基于系统时钟，
   否则会累积漂移。参考实现的 `notifySourceFrameAvailable(pts)` + `onVsyncTick(t)` 就是这个模型。
 
@@ -231,6 +234,16 @@ if (w0 + w1 < 1e-4) {
 
 - 分析分辨率下统计 `avg / avgMetric`（参考实现有 `ensureReductionResources`，就是干这个）。
 - 亮度均值突变 + 全局 SAD 偏高 → 标记 `scene=1` → 该区间不插帧。
+
+### 4.5 零运动快速路径（v2 新增）
+
+验收要求「静止画面近乎零合成」，实现机制显式化：
+
+- 每源帧先算**全局 SAD**（分析分辨率降采样图点积级，成本可忽略）；
+- 低于阈值 → **跳过整条光流链**（coarse/refinement/evidence/reconstruction 全免），
+  直接原帧直出（或 alpha 极小偏移采样）；
+- 阈值带迟滞（进入/退出各一档）防边界抖动；遥测计 `quick_path` 帧数。
+- 电视观看中静止/慢镜占比高，这是日常功耗与温控的最大节省项。
 
 ---
 
@@ -263,13 +276,20 @@ if (w0 + w1 < 1e-4) {
 
 | pass | 目标 |
 |---|---|
-| coarse+refine | ≤ 3ms/对 |
+| coarse+refine | ≤ 3ms/对（**双向光流 = ×2**，见下） |
 | evidence+recon | ≤ 1ms |
-| warp+synthesis | ≤ 3ms/合成帧 |
+| synthesis（含 warp） | ≤ 3ms/合成帧 |
 | **合计** | **≤ 7ms/帧** |
 
+> **双向光流成本拆账（v2）**：evidence 的前后向一致性需要 fwd+bwd 两向光流，
+> coarse+refinement 是最贵的分析段，**双向即双份**——原预算没算清这笔账。两种
+> 应对（A0b 计时后定）：① 单向光流 + 光度误差/边界检测近似遮挡（分析成本省半，
+> 遮挡精度略降）；② 保留双向、bwd 由 fwd 反查近似。预算不达标优先砍这里。
+
 超预算的自动降档顺序：`analysis-height 480→360` → `搜索半径减半` → `跳过 ±1 精修` →
-`memc-quality=performance` → 仍超则 `bypass_perf`。
+`memc-quality=performance` → **锁定 A1 轻量形态**（仅 capture+coarse+synthesis，
+无 evidence/精修）继续跑 → 轻量形态仍超则 `bypass_perf` 且本会话不再自动重试。
+**轻量形态是降档终点而非直接放弃**：低端机永远跑轻量模式，比全盘重估体面。
 
 ---
 
@@ -330,6 +350,9 @@ if (w0 + w1 < 1e-4) {
 
 - 视图链路三端都不需要改（MEMC 在 mpv 内部）。
 - Windows 的遥测要在 `debugText()` 里新增一行，格式与另外两端保持一致。
+- **补丁面最小化原则（v2）**：`vo_gpu_next.c` 的改动封顶 **≤50 行**，且只允许
+  「帧捕获」与「呈现时机」两处挂钩；其余一切进新文件。这是内核升级 rebase 的
+  保命条款（mpv 0.42 → 上游升级的维护成本全系于补丁面）。
 
 ### 7.3 构建
 - 补丁文件统一命名 **`scripts/mpv/patches/memc.patch`**（不叫 `-vulkan`：引擎只依赖
@@ -339,6 +362,9 @@ if (w0 + w1 < 1e-4) {
   （现有 `patch_mpv_angle.sh` 就是通过它注入的），再加一个 `patch_mpv_memc.sh`。
 - 构建期断言：`grep_binary libmpv.so 'memc: engine ready'`，防止「编了但没生效」
   （教训参照 697：Vulkan 后端在、SPIR-V 编译器不在，就静默失效）。
+- **shader 离线编译进 CI（v2）**：kernels CI 增加一步——把 `memc_shaders.c` 的每个
+  compute shader 用 shaderc 命令行离线编译成 SPIR-V，编译错误 **CI 即挡**，不等
+  30 分钟内核构建或真机才炸（shader 迭代期反馈前移）。
 - `mpv-kernels.yml` 会因 `scripts/mpv/**` 变更自动触发（Android 三 ABI + Windows 任务）。
 
 ---
@@ -352,7 +378,8 @@ if (w0 + w1 < 1e-4) {
 
 | 阶段 | 内容 | 工期 | 验收标准 |
 |---|---|---|---|
-| **A0 技术验证（spike）** | 在 `vo_gpu_next` 里确认能做到「按 vsync 逐次呈现」、拿到双帧与 audio clock；打日志证明钩子位置正确。**顺带跑性能快速证伪**：光流+warp 空跑计时，1080p 在开发机/一台真机测单帧合成耗时 | 2~3 天（含性能快速证伪） | 24fps 内容能稳定按显示刷新率提交（日志可证），无音画不同步；**单帧耗时明显 >7ms 则立即停下重估**（不等 A1 做完才发现预算不达标）。**鸿蒙侧顺带验证 MEMC compute 能被 glslang 编译**（§11.2） |
+| **A0a 时序验证（spike，1 天）** | 在 `vo_gpu_next` 里确认「按 vsync 逐次呈现」、拿到双帧与 audio clock；**假合成**（alpha=0.5 混两帧）跑通整条钩子链。钩子风险 80% 在时序不在算法（v2 拆分） | 1 天 | 24fps 内容稳定按刷新率提交（日志可证）、假合成画面正确、无音画不同步。**不过即砍方案**——1 天见生死，不等计时 |
+| **A0b 性能证伪（spike，1-2 天）** | 真光流+warp 空跑计时：1080p 在开发机/一台真机测单帧合成耗时；**双向光流成本拆开量**（fwd 单独/bwd 单独），决定 §5.3 的遮挡方案取舍 | 1~2 天 | 单帧耗时 ≤7ms 或**经降档链可达成**；明显不可达 → 按 §5.3 轻量形态兜底重估（不是全盘重估）。顺带消掉鸿蒙 glslang 未知数（按 §11.2 v2 定案优先补 shaderc） |
 | **A1 最小可用** | capture + coarse + warp + synthesis（先不做 evidence/遮挡），只支持 2x、SDR、≤1080p | 4~6 天 | 横向 pan 明显更顺；无卡顿；关闭开关后与现在完全一致 |
 | **A2 质量** | refinement + evidence（前后向一致性/遮挡）+ 中值滤波 + scene map | 4~6 天 | 快速运动不撕裂；场景切换不出现拖影；伪影档可调 |
 | **A3 动画优化** | 边缘保护 + 一拍二/一拍三节奏平滑 | 3~5 天 | 番剧观感接近参考实现 |
@@ -372,10 +399,10 @@ if (w0 + w1 < 1e-4) {
 ### 8.3 排期与并行关系
 
 ```
-周 1-2   A0 ──► A1 ──┬──► A2 ──┬──► A3
-                     └──► B1（安卓工程化，与 A2 并行）
-周 3-4                         ├──► B2（鸿蒙）
-周 5                           └──► B3（Windows）
+周 1     A0a ──► A0b ──► A1 ──┬──► A2 ──┬──► A3（可选）
+                              └──► B1（安卓工程化，与 A2 并行）
+周 3-4                                  ├──► B2（鸿蒙）
+周 5                                    └──► B3（Windows）
 ```
 
 总计（A0~A3 + B1~B3）约 **4~5 周**：轨道 A 约 2.5~3 周，B1 与之并行，
@@ -383,7 +410,7 @@ B2 约 1 周、B3 约 1 周串在其后。
 
 ### 8.4 硬门槛与顺序约束
 
-- **A0 是硬门槛**：若钩子拿不到双帧或 vsync 时序不可控，方案重估（不在本方案范围内）。
+- **A0a 是硬门槛**：若钩子拿不到双帧或 vsync 时序不可控，方案重估（不在本方案范围内）；A0b 允许性能证伪，证伪后按 §5.3 轻量形态收敛而非放弃（v2）。
 - **引擎先稳、再接线**：B2/B3 不做算法改动，只做构建、属性与面板；发现需要改算法，
   一律回到轨道 A，改完再同步。
 - 安卓 CI 是唯一快回路，**shader 调参只在安卓做**；鸿蒙/Windows 只做驱动差异纠偏。
@@ -394,9 +421,9 @@ B2 约 1 周、B3 约 1 周串在其后。
 
 ### 9.1 可自动化的部分（进 `flutter test`）
 - 旁路判定纯函数：`hdr → bypass_hdr`、`speed != 1 → bypass_speed`、`fps >= target → bypass_high_fps` 等。
-- 目标帧率时刻表：2x/2.5x/3x/4x/screen 的采样时刻（含 24→60 非整数倍）。
+- 目标帧率时刻表：`screen`/`2x` 的采样时刻——`screen` 在 60Hz 屏 + 24fps 源仍是 2.5x 非整数，§4.3 的交替帧时长补偿保留并进测试。
 - 设置项往返：`AppSettings` ↔ mpv property 名。
-- 结构断言：`build_android.sh` 含 `memc-vulkan.patch` 与构建期 `grep_binary` 断言；
+- 结构断言：`build_android.sh` 含 `memc.patch`（统一命名，非 `-vulkan`——引擎只依赖 libplacebo 抽象）与构建期 `grep_binary` 断言；
   Dart 侧所有 `memc-*` property 名与 mpv 选项表一致（防字段名写错，参考 697 的教训）。
 - 面板行存在性 + 四端一致性（与 `dv_backend_actual_697_test` 同构）。
 
@@ -465,7 +492,7 @@ B2 约 1 周、B3 约 1 周串在其后。
 | mpv 自编译 | ✅ kernels CI | ✅ 本地脚本 | ✅ shinchiro 交叉构建 |
 | 能打 mpv 补丁 | ✅ | ✅ `patch.sh` | ✅ `PATCH_COMMAND`（已有先例） |
 | libplacebo compute | ✅ Vulkan | ✅ Vulkan | ✅ **D3D11** |
-| SPIR-V 编译器 | ✅ shaderc（697 已补） | ⚠️ **glslang**（实测**无 shaderc**，`GlslangToSpv` 在、`shaderc_compile_into_spv`=0）——需 A0 验证 MEMC compute 能否用 glslang 编译；不成立则改鸿蒙构建补 shaderc | ✅ 由 libplacebo 构建带入 |
+| SPIR-V 编译器 | ✅ shaderc（697 已补） | ⚠️ **glslang**（实测无 shaderc）——**v2 定案：优先照抄 697 安卓经验给鸿蒙构建补 shaderc**，直接消掉未知数；备选「shader 只写 glslang 兼容子集」。A0 阶段的 glslang 验证降为兜底路径 | ✅ 由 libplacebo 构建带入 |
 | 现役 GPU 后端 | `androidvk` | `ohosvk` | `d3d11` |
 | HDR 直出 | ✅ | ✅ | ✅ |
 
@@ -491,12 +518,12 @@ B2 约 1 周、B3 约 1 周串在其后。
 
 ---
 
-## 12. 待确认事项（实施前需拍板）
+## 12. 拍板记录（v2 已定案）
 
-1. 目标帧率默认值：`屏幕刷新率` 还是 `2x`？（建议屏幕刷新率）
-2. TV 低内存设备是否默认关闭（建议：`ActivityManager.isLowRamDevice` 自动关）
-3. 面板遥测刷新频率（建议沿用 2s，合成耗时用 500ms 窗口均值）
-4. A3 动画优化是否必要（视 A2 观感决定）
+1. 目标帧率默认值：**屏幕刷新率**；档位收敛为 `screen | 2x` 两档。
+2. TV 低内存设备：**`ActivityManager.isLowRamDevice` 自动关**（不暴露给用户）。
+3. 面板遥测刷新 **2s**，合成耗时用 **500ms 窗口均值**。
+4. A3 动画优化：**留作 A2 验收后的可选项**（观感不达标才做，不进基线工期）。
 
 ---
 
