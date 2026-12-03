@@ -19,7 +19,8 @@ import 'emby_service.dart';
 ///
 /// 平台差异约定：
 /// - 飞牛**无**收藏 API → [setFavorite]/[getFavoriteItems] 空实现；
-/// - 飞牛**无**筛选端点 → [getFilterOptions] 返回空（面板隐藏分组）；
+/// - 筛选：Emby 三组多选（`/Items/Filters`）；飞牛官方八维单选
+///   （[MediaFilterOptions.groups]，数据驱动，`tag/list` 等实数据）；
 /// - 取流鉴权头不同（Emby `X-Emby-Token` / 飞牛 `Authorization`+Cookie），
 ///   统一经 [streamHeaders] 暴露，播放器一次性下发；
 /// - 飞牛 `play/record` 以**秒**计（服务端语义），毫秒入参由实现换算。
@@ -27,6 +28,10 @@ abstract class MediaServerService {
   // ── 浏览 ─────────────────────────────────────────────────────
 
   /// 条目列表（电影/剧集/单集；筛选、排序、分页）。
+  ///
+  /// [filterTags]：飞牛 tags 多维筛选（官方八维单选，值形态已按实测编码，
+  /// 见 [CategoryFilter.fnosFilterTags]）；Emby 忽略此参数（走
+  /// [filters]/[genres]/[years]/[officialRatings]）。
   Future<List<MediaItem>> getItems({
     String? parentId,
     String? includeItemTypes,
@@ -41,6 +46,7 @@ abstract class MediaServerService {
     String? genres,
     String? years,
     String? officialRatings,
+    Map<String, Object?>? filterTags,
   });
 
   /// 剧集的季列表。
@@ -99,7 +105,7 @@ abstract class MediaServerService {
     String? officialRatings,
   });
 
-  /// 筛选面板可选项（类型/年份/分级）。
+  /// 筛选面板可选项（Emby：类型/年份/分级；飞牛：官方八维 [MediaFilterOptions.groups]）。
   Future<MediaFilterOptions> getFilterOptions({
     String? parentId,
     String? includeItemTypes,
@@ -155,8 +161,11 @@ abstract class MediaServerService {
 
   /// 解析可播放地址 + 请求头（**异步**：飞牛的 `media/range/{media_guid}` 需
   /// 先经 `play_info`/`stream/list` 把 item guid 解析成 media guid）。
+  ///
+  /// [forceRefresh]：强制重新解析（飞牛云盘直链是预签名、约 3.5h 过期——
+  /// 播放错误重载时置 true，绕过缓存拿新链，实现长播自愈）。Emby 无副作用。
   Future<MediaServerPlayTarget> resolvePlayTarget(String itemId,
-      {String? mediaSourceId, int? subtitleStreamIndex});
+      {String? mediaSourceId, int? subtitleStreamIndex, bool forceRefresh = false});
 
   /// 取流请求头（一次性下发给播放器；含各平台鉴权差异）。
   Map<String, String> get streamHeaders;

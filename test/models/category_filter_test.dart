@@ -84,4 +84,47 @@ void main() {
       expect(o.hasGenres, isFalse);
     });
   });
+
+  group('飞牛八维单选（fnosFilterTags 官方值形态，2026-12 实测）', () {
+    test('genres 整数标量、其余字符串标量（数组必炸，官方只收单标量）', () {
+      const f = CategoryFilter(fnSelections: {
+        MediaFilterGroup.idGenres: '3',
+        'resolution': '4k',
+        'color_range': 'SDR',
+        'locate': 'JP',
+        'decade': '2010s',
+        'recognition_status': '2',
+        'watched': '0',
+      });
+      expect(f.fnosFilterTags, {
+        'genres': 3,
+        'resolution': '4k',
+        'color_range': 'SDR',
+        'locate': 'JP',
+        'decade': '2010s',
+        'recognition_status': '2',
+        'watched': '0',
+      });
+    });
+
+    test('genres 非数字 → 0 兜底；空选 → 空 map', () {
+      const bad = CategoryFilter(fnSelections: {MediaFilterGroup.idGenres: 'x'});
+      expect(bad.fnosFilterTags, {'genres': 0});
+      expect(CategoryFilter.empty.fnosFilterTags, isEmpty);
+    });
+
+    test('每维单选：同键覆盖（Map 单值语义）、计入 isEmpty/相等性', () {
+      const a = CategoryFilter(fnSelections: {'watched': '1'});
+      const b = CategoryFilter(fnSelections: {'watched': '1'});
+      const c = CategoryFilter(fnSelections: {'watched': '0'});
+      expect(a.isEmpty, isFalse);
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+      expect(a, isNot(c));
+      final updated =
+          a.copyWith(fnSelections: {'watched': '0', 'resolution': '4k'});
+      expect(updated.fnSelections, {'watched': '0', 'resolution': '4k'});
+      expect(a.fnSelections, {'watched': '1'}, reason: 'copyWith 不改原对象');
+    });
+  });
 }

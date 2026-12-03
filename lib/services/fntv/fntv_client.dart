@@ -167,6 +167,13 @@ class FnTvClient {
     return data is Map<String, dynamic> ? data : <String, dynamic>{};
   }
 
+  /// ISO3166 国家码 → 本地化名（`tag/iso3166?lan=zh-CN` 实测 `[{key, value}]`）。
+  Future<List<dynamic>> tagIso3166({String lan = 'zh-CN'}) async {
+    final data =
+        await call('get', '/v/api/v1/tag/iso3166', query: {'lan': lan});
+    return data is List ? data : const [];
+  }
+
   /// 海报图 URL（真机验证规则：{base}/v/api/v1/sys/img{posterPath}?w=400）。
   String imageUrl(String posterPath, {int width = 400}) {
     if (posterPath.startsWith('http')) return posterPath;
@@ -356,6 +363,12 @@ class FnTvClient {
     final http.Response resp;
     if (m == 'get') {
       resp = await _client.get(uri, headers: headers).timeout(timeout ?? this.timeout);
+    } else if (m == 'put') {
+      resp = await _client
+          .put(uri,
+              headers: headers,
+              body: bodyStr == null ? null : utf8.encode(bodyStr))
+          .timeout(timeout ?? this.timeout);
     } else if (m == 'delete') {
       resp = await _client
           .delete(uri,

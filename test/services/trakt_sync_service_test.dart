@@ -87,6 +87,7 @@ class _FakeEmbyService extends EmbyService {
     String? genres,
     String? years,
     String? officialRatings,
+    Map<String, Object?>? filterTags,
   }) async {
     if (fail) throw StateError('offline');
     requests.add(_ItemsRequest(

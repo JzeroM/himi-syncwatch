@@ -103,6 +103,13 @@ String? embyImageUrlFor(
   final uri = Uri.tryParse(url);
   if (uri == null || !uri.hasScheme) return url;
   final query = Map<String, String>.from(uri.queryParameters);
+  // 飞牛影视图片端点（`/v/api/v1/sys/img{path}?w=`）：按目标宽重写 `w` 参数
+  // 即可让服务端按显示尺寸出图（否则 mapItem 恒 ?w=400，大屏/首页库卡发糊）。
+  // 飞牛不认 Emby 的 maxWidth/quality，只认 w。
+  if (uri.path.contains('/v/api/v1/sys/img')) {
+    query['w'] = '$targetWidth';
+    return uri.replace(queryParameters: query).toString();
+  }
   final isEmbyImage =
       uri.path.contains('/Items/') && uri.path.contains('/Images/');
   final hasSize = query.containsKey('maxWidth') || query.containsKey('maxHeight');

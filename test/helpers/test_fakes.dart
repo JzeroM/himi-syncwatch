@@ -267,6 +267,9 @@ class FakeEmbyService extends EmbyService {
   String? lastGetItemsYears;
   String? lastGetItemsOfficialRatings;
 
+  /// 最近一次 getItems 收到的飞牛 tags 筛选（八维单选下传断言用）。
+  Map<String, Object?>? lastGetItemsFilterTags;
+
   /// 最近一次 getFavoriteItems 收到的参数（收藏页筛选/排序下传断言用）。
   String? lastFavoriteIncludeItemTypes;
   String? lastFavoriteSortBy;
@@ -417,6 +420,7 @@ class FakeEmbyService extends EmbyService {
     String? genres,
     String? years,
     String? officialRatings,
+    Map<String, Object?>? filterTags,
   }) async {
     lastGetItemsFields = fields;
     lastGetItemsSortBy = sortBy;
@@ -425,6 +429,7 @@ class FakeEmbyService extends EmbyService {
     lastGetItemsGenres = genres;
     lastGetItemsYears = years;
     lastGetItemsOfficialRatings = officialRatings;
+    lastGetItemsFilterTags = filterTags;
     return (parentId != null && itemsByParent.containsKey(parentId))
         ? itemsByParent[parentId]!
         : items;

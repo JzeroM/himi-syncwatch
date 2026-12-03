@@ -5,11 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/models/category_filter.dart';
+import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/category/category_screen.dart';
-import 'package:himi_syncwatch/services/poster_palette.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 
@@ -20,11 +20,15 @@ Future<void> _pumpScreen(
   FakeEmbyService? emby,
   AppSettings settings = const AppSettings(),
   String collectionType = 'movies',
+  EmbyServerConfig? config,
 }) async {
   final container = ProviderContainer(
     overrides: [
       settingsProvider.overrideWith((ref) => FakeSettingsNotifier(settings)),
       embyServiceProvider.overrideWith((ref) => emby ?? FakeEmbyService()),
+      if (config != null)
+        embyConfigProvider.overrideWith(
+            (ref) => EmbyConfigNotifier()..setConfig(config)),
     ],
   );
   addTearDown(container.dispose);
@@ -374,6 +378,57 @@ void main() {
 
       expect(find.text('筛选无匹配项'), findsOneWidget);
       expect(find.text('暂无内容'), findsNothing);
+    });
+  });
+
+  group('飞牛影视（拍板 700：去 tab + 官方八维筛选）', () {
+    EmbyServerConfig fnosConfig() => EmbyServerConfig(
+          id: 'cfg1',
+          serverType: ServerTypes.fnos,
+          serverUrl: 'http://nas:8005',
+          serverName: '飞牛',
+          serverId: 's1',
+          username: 'u',
+        );
+
+    testWidgets('库页隐藏「全部/电影/剧集」tab（库是啥显示啥）', (tester) async {
+      final emby = FakeEmbyService(
+        items: [MediaItem(id: 'm1', name: '片', type: 'Movie', posterUrl: '')],
+      );
+      // 'all' 库在 Emby 下显示三 tab（对照见「类型范围变更」用例）
+      await _pumpScreen(tester,
+          emby: emby, collectionType: 'all', config: fnosConfig());
+      expect(find.text('全部'), findsNothing, reason: '飞牛去掉类型 tab');
+      expect(find.text('电影'), findsNothing);
+      expect(find.text('剧集'), findsNothing);
+      expect(find.text('片'), findsOneWidget, reason: '列表正常渲染');
+    });
+
+    testWidgets('八维筛选确认后 filterTags 下传服务端（genres int 标量）',
+        (tester) async {
+      final emby = FakeEmbyService(
+        items: [MediaItem(id: 'm1', name: '片', type: 'Movie', posterUrl: '')],
+        filterOptions: const MediaFilterOptions(
+          groups: [
+            MediaFilterGroup(
+              id: MediaFilterGroup.idGenres,
+              label: '类型',
+              options: [MediaFilterChoice(value: '3', label: '动画')],
+            ),
+          ],
+        ),
+      );
+      await _pumpScreen(tester,
+          emby: emby, collectionType: 'all', config: fnosConfig());
+
+      await tester.tap(find.byKey(const Key('categoryFilterButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('filterChoice_genres_3')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('filterConfirmButton')));
+      await tester.pumpAndSettle();
+
+      expect(emby.lastGetItemsFilterTags, {'genres': 3});
     });
   });
 }

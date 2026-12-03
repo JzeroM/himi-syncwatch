@@ -5,6 +5,7 @@ import 'package:himi_syncwatch/widgets/stagger_reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/models/category_filter.dart';
+import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
@@ -115,6 +116,11 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   bool get _showFilterChips =>
       widget.collectionType != 'movies' && widget.collectionType != 'tvshows';
 
+  /// 飞牛影视（拍板 700）：去掉「全部/电影/剧集」tab——库是啥显示啥，
+  /// 隐藏 type 约束由适配器按库分类下发；Emby 保持原 tab 行为。
+  bool get _isFnos => ref
+      .watch(embyConfigProvider.select((c) => c?.serverType == ServerTypes.fnos));
+
   @override
   void initState() {
     super.initState();
@@ -164,6 +170,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
         genres: _mediaFilter.genresParam,
         years: _mediaFilter.yearsParam,
         officialRatings: _mediaFilter.ratingsParam,
+        filterTags: _mediaFilter.fnosFilterTags,
       );
 
       setState(() {
@@ -199,6 +206,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
         genres: _mediaFilter.genresParam,
         years: _mediaFilter.yearsParam,
         officialRatings: _mediaFilter.ratingsParam,
+        filterTags: _mediaFilter.fnosFilterTags,
       );
 
       if (moreItems.isNotEmpty) {
@@ -350,7 +358,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
           children: [
             // extendBodyBehindAppBar：内容从屏顶开始，先给 AppBar 留位
             SizedBox(height: GlassConfig.topInsetOf(context)),
-            if (_showFilterChips) _buildFilterChips(),
+            if (!_isFnos && _showFilterChips) _buildFilterChips(),
             Expanded(child: _buildBody()),
           ],
         ),

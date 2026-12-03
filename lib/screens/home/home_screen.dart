@@ -884,6 +884,15 @@ class _LibraryBar extends StatelessWidget {
                                   MediaQuery.devicePixelRatioOf(context);
                               final targetW = embyImageSlotWidth(
                                   EmbyImageSlot.card, 160, dpr);
+                              // 飞牛库封面是 `posters[]` 多张条目海报拼贴
+                              // （官方四宫格）；只取 posters[0] 会显示成某部
+                              // 片子的海报（「错图」）。多张即拼贴呈现。
+                              if (lib.posterUrls.length >= 2) {
+                                return _LibraryCoverGrid(
+                                  urls: lib.posterUrls,
+                                  dpr: dpr,
+                                );
+                              }
                               return EmbyImage(
                                 url: embyImageUrlForSlot(
                                         lib.posterUrl,
@@ -919,6 +928,59 @@ class _LibraryBar extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// 媒体库封面四宫格（飞牛 `posters[]` 条目海报拼贴）：2 张一行、3–4 张 2×2。
+class _LibraryCoverGrid extends StatelessWidget {
+  const _LibraryCoverGrid({required this.urls, required this.dpr});
+
+  final List<String> urls;
+  final double dpr;
+
+  Widget _cell(String? url) {
+    if (url == null || url.isEmpty) {
+      return const ColoredBox(color: Color(0xFF1A1A1A));
+    }
+    return EmbyImage(
+      url: embyImageUrlForSlot(url, EmbyImageSlot.card, 80, dpr) ?? url,
+      fit: BoxFit.cover,
+      cacheWidth: embyImageSlotWidth(EmbyImageSlot.card, 80, dpr),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cells = urls.length >= 4 ? urls.sublist(0, 4) : List<String>.of(urls);
+    if (cells.length == 2) {
+      return Row(children: [
+        Expanded(child: _cell(cells[0])),
+        const SizedBox(width: 2),
+        Expanded(child: _cell(cells[1])),
+      ]);
+    }
+    // 3–4 张：2×2（不足 4 用第一张补位，保证对称）。
+    final a = cells.isNotEmpty ? cells[0] : null;
+    final b = cells.length > 1 ? cells[1] : null;
+    final c = cells.length > 2 ? cells[2] : null;
+    final d = cells.length > 3 ? cells[3] : a;
+    return Column(children: [
+      Expanded(
+        child: Row(children: [
+          Expanded(child: _cell(a)),
+          const SizedBox(width: 2),
+          Expanded(child: _cell(b)),
+        ]),
+      ),
+      const SizedBox(height: 2),
+      Expanded(
+        child: Row(children: [
+          Expanded(child: _cell(c)),
+          const SizedBox(width: 2),
+          Expanded(child: _cell(d)),
+        ]),
+      ),
+    ]);
   }
 }
 

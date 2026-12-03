@@ -92,6 +92,8 @@ class MediaDetailsSection extends StatelessWidget {
         item.externalUrls.isNotEmpty ||
         item.providerIds.isNotEmpty ||
         item.studios.isNotEmpty ||
+        item.productionCountries.isNotEmpty ||
+        (item.originalTitle != null && item.originalTitle!.isNotEmpty) ||
         selectedSource?.path != null ||
         m.path != null ||
         m.mediaSources.any((s) => s.path != null) ||
@@ -215,6 +217,28 @@ class MediaDetailsSection extends StatelessWidget {
             runSpacing: 8,
             children: [
               for (final s in item.studios) _GlassChip(label: s),
+            ],
+          ),
+          const SizedBox(height: 20),
+        ],
+        // 飞牛：原名 / 地区（Emby 无这两项时为空，不渲染）。
+        if (item.originalTitle != null &&
+            item.originalTitle!.isNotEmpty &&
+            item.originalTitle != item.name) ...[
+          const _SectionTitle('原名'),
+          Text(
+            item.originalTitle!,
+            style: TextStyle(fontSize: 13, color: HimiText.primary(context)),
+          ),
+          const SizedBox(height: 20),
+        ],
+        if (item.productionCountries.isNotEmpty) ...[
+          const _SectionTitle('地区'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final c in item.productionCountries) _GlassChip(label: c),
             ],
           ),
           const SizedBox(height: 20),

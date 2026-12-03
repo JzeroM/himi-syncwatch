@@ -20,11 +20,13 @@ void main() {
   );
 
   /// 打开筛选面板。传 [optionsFuture] 时走"先弹后填"路径（options 传 null）。
+  /// [panelOptions] 覆盖默认 Emby 可选项（飞牛八维组模式用）。
   Future<void> pumpHost(
     WidgetTester tester, {
     bool tvMode = false,
     CategoryFilter current = CategoryFilter.empty,
     Future<MediaFilterOptions>? optionsFuture,
+    MediaFilterOptions? panelOptions,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -36,7 +38,9 @@ void main() {
                 onPressed: () => showMediaFilterPanel(
                   context,
                   current: current,
-                  options: optionsFuture == null ? options : null,
+                  options: optionsFuture == null
+                      ? (panelOptions ?? options)
+                      : null,
                   optionsFuture: optionsFuture,
                   tvMode: tvMode,
                 ),
@@ -233,6 +237,103 @@ void main() {
       expect(find.text('类型'), findsOneWidget);
       expect(find.text('年份'), findsOneWidget);
       expect(find.text('官方分级'), findsOneWidget);
+    });
+  });
+
+  group('飞牛八维组模式（每维单选，官方 tags 只收单标量）', () {
+    const fnOptions = MediaFilterOptions(
+      groups: [
+        MediaFilterGroup(
+          id: MediaFilterGroup.idGenres,
+          label: '类型',
+          options: [
+            MediaFilterChoice(value: '3', label: '动画'),
+            MediaFilterChoice(value: '7', label: '剧情'),
+          ],
+        ),
+        MediaFilterGroup(
+          id: 'watched',
+          label: '是否已观看',
+          options: [
+            MediaFilterChoice(value: '0', label: '未观看'),
+            MediaFilterChoice(value: '1', label: '已观看'),
+          ],
+        ),
+      ],
+    );
+
+    FilterChip chip(WidgetTester tester, String key) =>
+        tester.widget<FilterChip>(find.byKey(Key(key)));
+
+    testWidgets('组渲染 + 单选高亮、再点已选清除', (tester) async {
+      await pumpHost(tester, panelOptions: fnOptions);
+      expect(find.byKey(const Key('filterGroup_genres')), findsOneWidget);
+      expect(find.byKey(const Key('filterGroup_watched')), findsOneWidget);
+      expect(find.text('播放状态'), findsNothing,
+          reason: '组模式由「是否已观看」组承担（Emby 播放状态对飞牛无效）');
+
+      await tester.tap(find.byKey(const Key('filterChoice_genres_3')));
+      await tester.pump();
+      expect(chip(tester, 'filterChoice_genres_3').selected, isTrue);
+      expect(chip(tester, 'filterChoice_genres_7').selected, isFalse,
+          reason: '每维单选互斥');
+
+      // 再点已选项 = 清除该维
+      await tester.tap(find.byKey(const Key('filterChoice_genres_3')));
+      await tester.pump();
+      expect(chip(tester, 'filterChoice_genres_3').selected, isFalse);
+    });
+
+    testWidgets('同维切换覆盖旧值；确认返回 fnSelections', (tester) async {
+      Future<CategoryFilter?>? resultFuture;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: ElevatedButton(
+                  key: const Key('openFilter'),
+                  onPressed: () => resultFuture = showMediaFilterPanel(
+                    context,
+                    current: CategoryFilter.empty,
+                    options: fnOptions,
+                  ),
+                  child: const Text('打开筛选'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('openFilter')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('filterChoice_genres_3')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('filterChoice_genres_7')));
+      await tester.pump();
+      expect(chip(tester, 'filterChoice_genres_3').selected, isFalse,
+          reason: '同维单选：新值覆盖旧值');
+      await tester.tap(find.byKey(const Key('filterChoice_watched_0')));
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('filterConfirmButton')));
+      await tester.pumpAndSettle();
+      final result = await resultFuture;
+      expect(result, isNotNull);
+      expect(result!.fnSelections, {'genres': '7', 'watched': '0'});
+    });
+
+    testWidgets('恢复默认清空八维选择', (tester) async {
+      await pumpHost(tester, panelOptions: fnOptions);
+      await tester.tap(find.byKey(const Key('filterChoice_watched_1')));
+      await tester.pump();
+      expect(chip(tester, 'filterChoice_watched_1').selected, isTrue);
+
+      await tester.tap(find.byKey(const Key('filterResetButton')));
+      await tester.pump();
+      expect(chip(tester, 'filterChoice_watched_1').selected, isFalse,
+          reason: '恢复默认清空全部维度');
     });
   });
 }

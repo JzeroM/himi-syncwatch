@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart';
+import 'package:himi_syncwatch/models/category_filter.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/services/fntv/fntv_auth.dart';
 import 'package:himi_syncwatch/services/fntv/fntv_client.dart';
@@ -438,6 +439,441 @@ void main() {
       expect(body['parent_guid'], 'dir-guid');
       expect(body.containsKey('ancestor_guid'), isFalse);
       client.dispose();
+    });
+  });
+
+  group('⑧ 播放双路径 / 长播自愈 / 季映射 / 封面拼贴 / 详情字段', () {
+    FnTvMediaServerService svcWith(MockClient mock) => FnTvMediaServerService(
+          baseUrl: 'http://nas:8005',
+          username: 'u',
+          token: 'tok',
+          client: FnTvClient(
+            baseUrl: 'http://nas:8005',
+            username: 'u',
+            token: 'tok',
+            client: mock,
+          ),
+        );
+
+    test('resolvePlayTarget：云盘直链（cloud_storage_info + direct_link）', () async {
+      final svc = svcWith(MockClient((req) async {
+        final path = req.url.path;
+        if (path.endsWith('/play/info')) {
+          return Response(
+              jsonEncode({
+                'code': 0,
+                'msg': '',
+                'data': {
+                  'media_guid': 'mg1',
+                  'item': {'duration': 7200}
+                }
+              }),
+              200);
+        }
+        if (path.endsWith('/stream')) {
+          return Response(
+              jsonEncode({
+                'code': 0,
+                'msg': '',
+                'data': {
+                  'cloud_storage_info': {'cloud_storage_type': 9001},
+                  'direct_link_qualities': [
+                    {
+                      'url':
+                          'https://cdn.example.com/a.mkv?X-Amz-Date=20301231T000000Z&X-Amz-Expires=3600'
+                    }
+                  ],
+                  'header': {
+                    'Cookie': ['a=b'],
+                    'User-Agent': ['UA1']
+                  },
+                }
+              }),
+              200);
+        }
+        return Response('{"code":0,"msg":"","data":null}', 200);
+      }));
+      final t = await svc.resolvePlayTarget('item1');
+      expect(t.url, startsWith('https://cdn.example.com/a.mkv'));
+      expect(t.headers['Cookie'], 'a=b');
+      expect(t.headers['User-Agent'], 'UA1');
+      // 云盘直链不带 Authorization（签名在 URL query）。
+      expect(t.headers.containsKey('Authorization'), isFalse);
+      expect(t.runTimeMs, 7200 * 1000);
+    });
+
+    test('resolvePlayTarget：NAS 本地（无 cloud/direct → media/range + Authorization）',
+        () async {
+      final svc = svcWith(MockClient((req) async {
+        final path = req.url.path;
+        if (path.endsWith('/play/info')) {
+          return Response(
+              jsonEncode({
+                'code': 0,
+                'msg': '',
+                'data': {
+                  'media_guid': 'mg2',
+                  'item': {'runtime': 90}
+                }
+              }),
+              200);
+        }
+        if (path.endsWith('/stream')) {
+          return Response(
+              jsonEncode({
+                'code': 0,
+                'msg': '',
+                'data': {
+                  'cloud_storage_info': null,
+                  'direct_link_qualities': [],
+                }
+              }),
+              200);
+        }
+        return Response('{"code":0,"msg":"","data":null}', 200);
+      }));
+      final t = await svc.resolvePlayTarget('item2');
+      expect(t.url, contains('/v/api/v1/media/range/mg2'));
+      expect(t.headers['Authorization'], 'tok');
+      expect(t.headers['Cookie'], 'mode=relay');
+      expect(t.runTimeMs, 90 * 60 * 1000);
+    });
+
+    test('forceRefresh 绕过取流缓存重签直链', () async {
+      var streamCalls = 0;
+      final svc = svcWith(MockClient((req) async {
+        final path = req.url.path;
+        if (path.endsWith('/play/info')) {
+          return Response(
+              jsonEncode({
+                'code': 0,
+                'data': {'media_guid': 'mg3'}
+              }),
+              200);
+        }
+        if (path.endsWith('/stream')) {
+          streamCalls++;
+          return Response(
+              jsonEncode({
+                'code': 0,
+                'data': {
+                  'cloud_storage_info': {'cloud_storage_type': 9001},
+                  'direct_link_qualities': [
+                    {'url': 'https://cdn/x.mkv?v=$streamCalls'}
+                  ],
+                }
+              }),
+              200);
+        }
+        return Response('{"code":0,"data":null}', 200);
+      }));
+      final s1 = await svc.resolvePlayTarget('i');
+      final s2 = await svc.resolvePlayTarget('i'); // 命中缓存
+      final s3 = await svc.resolvePlayTarget('i', forceRefresh: true);
+      expect(s1.url, endsWith('v=1'));
+      expect(s2.url, endsWith('v=1')); // 缓存
+      expect(s3.url, endsWith('v=2')); // 强制重签
+      expect(streamCalls, 2);
+    });
+
+    test('parseDirectLinkExpiry 解析 AWS 预签名过期时刻', () {
+      final exp = FnTvMediaServerService.parseDirectLinkExpiry({
+        'direct_link_qualities': [
+          {
+            'url':
+                'https://x/y?X-Amz-Date=20261203T134619Z&X-Amz-Expires=3600'
+          }
+        ]
+      });
+      expect(exp, isNotNull);
+      // 13:46:19 + 3600s = 14:46:19 UTC
+      expect(DateTime.fromMillisecondsSinceEpoch(exp!, isUtc: true),
+          DateTime.utc(2026, 12, 3, 14, 46, 19));
+      // 非云盘 / 无直链 → null（不过期）
+      expect(FnTvMediaServerService.parseDirectLinkExpiry({}), isNull);
+    });
+
+    test('季条目 indexNumber=season_number（剧集横卡行空白根因）', () {
+      final svc = svcWith(MockClient((_) async => Response('{}', 200)));
+      final season = svc.mapItem({
+        'guid': 's1',
+        'type': 'Season',
+        'season_number': 2,
+        'episode_number': 36, // 该季集数，非季号
+        'title': '第二季',
+      });
+      expect(season.indexNumber, 2); // 不能是 36
+      expect(season.parentIndexNumber, isNull);
+      final ep = svc.mapItem({
+        'guid': 'e1',
+        'type': 'Episode',
+        'season_number': 2,
+        'episode_number': 5,
+      });
+      expect(ep.indexNumber, 5);
+      expect(ep.parentIndexNumber, 2); // 与季 season_number 对齐
+    });
+
+    test('详情字段映射（分级/原名/地区/颜色范围）', () {
+      final svc = svcWith(MockClient((_) async => Response('{}', 200)));
+      final item = svc.mapItem(
+        {'guid': 'm1', 'type': 'Movie', 'title': '魔法禁书目录', 'genres': [3]},
+        detail: {
+          'content_ratings': 'KR-12',
+          'original_title': '劇場版 とある魔術の禁書目録',
+          'production_countries': ['JP'],
+          'genres': [3],
+        },
+      );
+      expect(item.officialRating, 'KR-12');
+      expect(item.originalTitle, '劇場版 とある魔術の禁書目録');
+      expect(item.productionCountries, contains('JP'));
+      final streams = svc.mapStreams({
+        'video_streams': [
+          {
+            'codec_name': 'h264',
+            'color_range_type': 'DolbyVision',
+            'width': 1920,
+            'height': 1080,
+          }
+        ]
+      });
+      expect(streams.first.videoRangeType, 'DOVI');
+    });
+
+    test('getLibraries：posters[] 全量 → posterUrls（库封面拼贴）', () async {
+      final svc = svcWith(MockClient((req) async {
+        final path = req.url.path;
+        if (path.endsWith('/mediadb/list')) {
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'msg': '',
+                'data': [
+                  {
+                    'guid': 'lib1',
+                    'title': '动画电影',
+                    'category': 'Movie',
+                    'poster': '',
+                    'posters': ['/p0.webp', '/p1.webp', '/p2.webp', '/p3.webp'],
+                  }
+                ]
+              })),
+              200);
+        }
+        // tag/genres 预热
+        return Response('{"code":0,"msg":"","data":[]}', 200);
+      }));
+      final libs = await svc.getLibraries();
+      expect(libs.single.posterUrls.length, 4);
+      expect(libs.single.posterUrl, contains('/p0.webp'));
+      expect(libs.single.posterUrls.first, contains('/p0.webp'));
+    });
+
+    test('setFavorite 走 PUT（此前误走 POST）', () async {
+      String? method;
+      final client = FnTvClient(
+        baseUrl: 'http://nas:8005',
+        username: 'u',
+        token: 't',
+        client: MockClient((req) async {
+          if (req.url.path.endsWith('/item/favorite')) {
+            method = req.method;
+          }
+          return Response('{"code":0,"msg":"","data":null}', 200);
+        }),
+      );
+      await client.setFavorite('g1');
+      expect(method, 'PUT');
+      client.dispose();
+    });
+
+    test('getItems：includeItemTypes 为空 → 隐藏 type 按库分类（不再 [''] 全灭）',
+        () async {
+      String? listBody;
+      final svc = svcWith(MockClient((req) async {
+        final path = req.url.path;
+        if (path.endsWith('/mediadb/list')) {
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': [
+                  {'guid': 'lib1', 'title': '库', 'category': 'Movie'}
+                ]
+              })),
+              200);
+        }
+        if (path.endsWith('/tag/genres')) {
+          return Response('{"code":0,"data":[]}', 200);
+        }
+        if (path.endsWith('/item/list')) {
+          listBody = utf8.decode(req.bodyBytes);
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': {
+                  'total': 1,
+                  'list': [
+                    {'guid': 'it1', 'title': '影片', 'type': 'Movie'}
+                  ]
+                }
+              })),
+              200);
+        }
+        return Response('{"code":0,"data":null}', 200);
+      }));
+      final items =
+          await svc.getItems(parentId: 'lib1', includeItemTypes: null);
+      expect(items.length, 1);
+      final body = jsonDecode(listBody!) as Map<String, dynamic>;
+      // 拍板语义：want 空 → 隐藏 type 按库分类（Movie 库→电影），
+      // 绝不出现旧 bug 的 `tags.type:['']`（''.split 产物，全灭根因）。
+      expect(((body['tags'] as Map)['type'] as List), ['Movie', 'Video']);
+    });
+  });
+
+  group('⑨ 全部页面改造（隐藏 type / 八维筛选 / 官方排序）', () {
+    FnTvMediaServerService svcWith(MockClient mock) => FnTvMediaServerService(
+          baseUrl: 'http://nas:8005',
+          username: 'u',
+          token: 'tok',
+          client: FnTvClient(
+            baseUrl: 'http://nas:8005',
+            username: 'u',
+            token: 'tok',
+            client: mock,
+          ),
+        );
+
+    /// 带库列表/标签端点的 mock：记录 item/list 请求体到 [captured]。
+    MockClient mockServer(List<Map<String, Object?>> libs, void Function(String body) captured) =>
+        MockClient((req) async {
+          final path = req.url.path;
+          if (path.endsWith('/mediadb/list')) {
+            return Response.bytes(
+                utf8.encode(jsonEncode({'code': 0, 'data': libs})), 200);
+          }
+          if (path.endsWith('/item/list')) {
+            captured(utf8.decode(req.bodyBytes));
+            return Response.bytes(
+                utf8.encode(
+                    jsonEncode({'code': 0, 'data': {'total': 0, 'list': []}})),
+                200);
+          }
+          return Response('{"code":0,"data":[]}', 200);
+        });
+
+    test('隐藏 type 按库分类（Movie→[Movie,Video]、TV→[TV]），filterTags 并入 tags',
+        () async {
+      String? body;
+      final svc = svcWith(mockServer([
+        {'guid': 'libM', 'title': '电影', 'category': 'Movie'},
+        {'guid': 'libT', 'title': '剧', 'category': 'TV'},
+      ], (b) => body = b));
+
+      await svc.getItems(parentId: 'libM');
+      var tags = ((jsonDecode(body!) as Map)['tags'] as Map);
+      expect(tags['type'], ['Movie', 'Video'],
+          reason: '电影库隐藏条件：电影是啥显示啥');
+
+      await svc.getItems(
+          parentId: 'libT',
+          filterTags: {'genres': 3, 'resolution': '4k', 'watched': '0'});
+      tags = ((jsonDecode(body!) as Map)['tags'] as Map);
+      expect(tags['type'], ['TV'], reason: '剧集库隐藏条件');
+      expect(tags['genres'], 3, reason: 'genres 整数标量（官方实测）');
+      expect(tags['resolution'], '4k');
+      expect(tags['watched'], '0');
+    });
+
+    test('官方排序映射：ProductionYear→release_date、SortName→sort_title、'
+        'CommunityRating→vote_average', () async {
+      String? body;
+      final svc = svcWith(mockServer([
+        {'guid': 'libM', 'title': '电影', 'category': 'Movie'},
+      ], (b) => body = b));
+
+      Future<String> columnOf(String? sortBy) async {
+        await svc.getItems(parentId: 'libM', sortBy: sortBy);
+        return ((jsonDecode(body!) as Map)['sort_column'] as String);
+      }
+
+      expect(await columnOf('ProductionYear'), 'release_date');
+      expect(await columnOf('SortName'), 'sort_title');
+      expect(await columnOf('CommunityRating'), 'vote_average');
+      expect(await columnOf('DateLastContentAdded'), 'create_time');
+    });
+
+    test('getFilterOptions：官方八维组（tag/list 实数据 + 值域标签映射）',
+        () async {
+      final svc = svcWith(MockClient((req) async {
+        final path = req.url.path;
+        if (path.endsWith('/tag/genres')) {
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': [
+                  {'id': 3, 'value': '动画'},
+                  {'id': 7, 'value': '剧情'},
+                ]
+              })),
+              200);
+        }
+        if (path.endsWith('/tag/iso3166')) {
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': [
+                  {'key': 'JP', 'value': '日本'},
+                  {'key': 'US', 'value': '美国'},
+                ]
+              })),
+              200);
+        }
+        if (path.endsWith('/tag/list')) {
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': {
+                  'genres': [3, 7],
+                  'resolutions': ['4k', '1080p'],
+                  'color_range': ['DolbyVision', 'SDR'],
+                  'audio_type': ['DTS', 'Others'],
+                  'locate': ['JP', 'US'],
+                  'decades': ['Recent', '2010s', 'Others'],
+                  'recognition_status': [1, 2, 3],
+                }
+              })),
+              200);
+        }
+        return Response('{"code":0,"data":null}', 200);
+      }));
+      final o = await svc.getFilterOptions(parentId: 'libM');
+      expect(o.hasGroups, isTrue);
+      expect(o.groups.map((g) => g.id).toList(), [
+        MediaFilterGroup.idGenres,
+        'resolution',
+        'color_range',
+        'audio_type',
+        'locate',
+        'decade',
+        'recognition_status',
+        'watched',
+      ]);
+      Map<String, String> labels(String id) => {
+            for (final c in o.groups.firstWhere((g) => g.id == id).options)
+              c.value: c.label
+          };
+      expect(labels(MediaFilterGroup.idGenres), {'3': '动画', '7': '剧情'});
+      expect(labels('resolution'), {'4k': '4K', '1080p': '1080p'});
+      expect(labels('color_range'), {'DolbyVision': '杜比视界', 'SDR': 'SDR'});
+      expect(labels('audio_type'), {'DTS': 'DTS', 'Others': '其他'});
+      expect(labels('locate'), {'JP': '日本', 'US': '美国'});
+      expect(labels('decade'),
+          {'Recent': '今年', '2010s': '2010年代', 'Others': '其他'});
+      expect(labels('recognition_status'),
+          {'1': '未匹配', '2': '已匹配', '3': '读取NFO'});
+      expect(labels('watched'), {'0': '未观看', '1': '已观看'});
     });
   });
 }

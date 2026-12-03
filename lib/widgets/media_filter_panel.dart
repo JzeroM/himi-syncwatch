@@ -90,6 +90,19 @@ class _FilterPanelBodyState extends State<_FilterPanelBody> {
 
   void _reset() => setState(() => _draft = CategoryFilter.empty);
 
+  /// 飞牛八维单选：同维再点已选项 = 清除（官方服务端只收单标量）。
+  void _setFnSelection(String groupId, String? value) {
+    setState(() {
+      final next = {..._draft.fnSelections};
+      if (value == null) {
+        next.remove(groupId);
+      } else {
+        next[groupId] = value;
+      }
+      _draft = _draft.copyWith(fnSelections: next);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final cached = widget.options;
@@ -115,6 +128,10 @@ class _FilterPanelBodyState extends State<_FilterPanelBody> {
     bool loading = false,
   }) {
     final textTheme = Theme.of(context).textTheme;
+    // 飞牛组模式（官方八维，每维单选）：Emby 的播放状态/多选组不适用
+    // （watched 已是八维之一；Emby 参数对飞牛无效）。
+    final groups = options?.groups ?? const <MediaFilterGroup>[];
+    final groupMode = groups.isNotEmpty;
 
     final body = ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -136,10 +153,11 @@ class _FilterPanelBodyState extends State<_FilterPanelBody> {
           ],
         ),
         const SizedBox(height: 8),
-        _WatchStatusRow(
-          value: _draft.watchStatus,
-          onChanged: (v) => setState(() => _draft = _draft.copyWith(watchStatus: v)),
-        ),
+        if (!groupMode)
+          _WatchStatusRow(
+            value: _draft.watchStatus,
+            onChanged: (v) => setState(() => _draft = _draft.copyWith(watchStatus: v)),
+          ),
         // 弱网兜底：可选项仍在加载时给一行细进度提示（预取通常已就绪，罕见）。
         if (loading) ...[
           const SizedBox(height: 12),
@@ -154,6 +172,14 @@ class _FilterPanelBodyState extends State<_FilterPanelBody> {
               const SizedBox(width: 8),
               Text('加载筛选项…', style: textTheme.bodySmall),
             ],
+          ),
+        ],
+        for (final g in groups) ...[
+          const SizedBox(height: 8),
+          _SinglePickRow(
+            group: g,
+            selectedValue: _draft.fnSelections[g.id],
+            onChanged: (v) => _setFnSelection(g.id, v),
           ),
         ],
         if (options != null && options.hasGenres) ...[
@@ -290,6 +316,54 @@ class _WatchStatusRow extends StatelessWidget {
           onChanged: (v) {
             if (v != null) onChanged(v);
           },
+        ),
+      ],
+    );
+  }
+}
+
+/// 飞牛八维单选行（官方语义：每维至多选一个值，再点已选项清除）。
+/// 选项横向换行排布；组 id 即 tags 键名（见 [MediaFilterGroup]）。
+class _SinglePickRow extends StatelessWidget {
+  const _SinglePickRow({
+    required this.group,
+    required this.selectedValue,
+    required this.onChanged,
+  });
+
+  final MediaFilterGroup group;
+  final String? selectedValue;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: Key('filterGroup_${group.id}'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          group.label,
+          style: Theme.of(context)
+              .textTheme
+              .bodyMedium
+              ?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final c in group.options)
+              FilterChip(
+                key: Key('filterChoice_${group.id}_${c.value}'),
+                label: Text(c.label),
+                selected: c.value == selectedValue,
+                onSelected: (sel) =>
+                    onChanged(sel ? c.value : null), // 再点已选 = 清除
+                selectedColor: Theme.of(context).colorScheme.primaryContainer,
+                checkmarkColor: Theme.of(context).colorScheme.primary,
+              ),
+          ],
         ),
       ],
     );

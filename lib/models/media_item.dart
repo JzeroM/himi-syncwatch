@@ -467,6 +467,12 @@ class MediaItem {
   /// 工作室（Emby `Studios[].Name`）。
   final List<String> studios;
 
+  /// 原始标题（飞牛 `original_title`；详情页展示原名）。
+  final String? originalTitle;
+
+  /// 制片国家/地区（飞牛 `production_countries`，已映射本地化中文名）。
+  final List<String> productionCountries;
+
   /// 文件路径（Emby `Path`；详情页媒体信息展示）。
   final String? path;
 
@@ -515,6 +521,8 @@ class MediaItem {
     this.externalUrls = const [],
     this.providerIds = const {},
     this.studios = const [],
+    this.originalTitle,
+    this.productionCountries = const [],
     this.path,
     this.dateCreated,
     this.dateLastContentAdded,

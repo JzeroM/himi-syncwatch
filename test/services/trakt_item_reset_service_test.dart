@@ -81,6 +81,7 @@ class _FakeEmbyService extends EmbyService {
     String? genres,
     String? years,
     String? officialRatings,
+    Map<String, Object?>? filterTags,
   }) async {
     Iterable<MediaItem> source = items;
     if (anyProviderIds != null && anyProviderIds.isNotEmpty) {

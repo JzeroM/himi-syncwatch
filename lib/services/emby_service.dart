@@ -299,6 +299,7 @@ class EmbyService implements MediaServerService {
   /// 条目列表查询。筛选四参数全部可选：null/空不注入查询串（向后兼容）。
   /// [genres]/[officialRatings] 为管道符 `|` 分隔、[years] 为逗号分隔
   /// （Emby 约定，多选为「或」语义）。
+  /// [filterTags] 飞牛 tags 筛选——Emby 无此语义，忽略。
   Future<List<MediaItem>> getItems({
     String? parentId,
     String? includeItemTypes,
@@ -313,6 +314,7 @@ class EmbyService implements MediaServerService {
     String? genres,
     String? years,
     String? officialRatings,
+    Map<String, Object?>? filterTags,
   }) async {
     final providerIds = anyProviderIds
         ?.map((e) => e.trim())
@@ -1234,7 +1236,8 @@ class EmbyService implements MediaServerService {
   /// 700：适配层取流解析（Emby 同步拼 URL + 令牌头；媒体源 id 原样回填）。
   @override
   Future<MediaServerPlayTarget> resolvePlayTarget(String itemId,
-      {String? mediaSourceId, int? subtitleStreamIndex}) async {
+      {String? mediaSourceId, int? subtitleStreamIndex,
+      bool forceRefresh = false}) async {
     return MediaServerPlayTarget(
       url: getStreamUrl(itemId,
           mediaSourceId: mediaSourceId,
@@ -1408,10 +1411,15 @@ class LibraryFolder {
   final String collectionType;
   final String posterUrl;
 
+  /// 库封面拼贴图列表（飞牛 `mediadb/list` 的 `posters[]` 是库里多部片子
+  /// 的海报拼贴，官方以「四宫格」呈现）。空/单元素时 UI 回退单图 [posterUrl]。
+  final List<String> posterUrls;
+
   const LibraryFolder({
     required this.id,
     required this.name,
     required this.collectionType,
     required this.posterUrl,
+    this.posterUrls = const [],
   });
 }

@@ -1267,6 +1267,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   bool _strmDirectActive = false;
   bool _strmProxyRetried = false;
 
+  /// 飞牛云盘直链自愈（方案 C）：流错误触发的「错误→重载」时置 true，
+  /// 让下一次 `resolvePlayTarget` 绕过取流缓存、重新 `POST /stream` 换新链
+  /// （直链预签名 ≈3.5h 过期，过期后 Range 请求 403 → 靠此恢复）。
+  bool _playTargetForceRefresh = false;
+
   /// 698 N62：playing 静默检测（位置不动超时 → 重载）。
   int _silentWatchPosMs = -1;
   DateTime? _silentSince;
@@ -5454,10 +5459,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
       // 700：适配层取流解析（Emby 同步拼 URL；飞牛需 play_info 解析
       // media_guid）→ URL + 鉴权头一次性拿到，后续各注入点复用。
+      // 飞牛云盘直链过期自愈：流错误重载时 _playTargetForceRefresh=true →
+      // 强制重签直链（Emby 忽略该参数）。
+      final forcePlayTargetRefresh = _playTargetForceRefresh;
+      _playTargetForceRefresh = false;
       final playTarget = await embyService.resolvePlayTarget(
         targetItemId,
         mediaSourceId: effectiveMediaSourceId,
         subtitleStreamIndex: subtitleStreamIndex,
+        forceRefresh: forcePlayTargetRefresh,
       );
       final proxyUrl = playTarget.url;
       final streamHeaders = playTarget.headers;
@@ -7929,6 +7939,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 仅用当前位置 seek 复播当前流；观众同样处理（重载后由心跳纠偏）。
   void _maybeStreamReload(String reason) {
     if (!mounted || !_streamReload.canSchedule) return;
+    // 流错误/卡死触发的重载：请求重载时强制重解析取流地址（飞牛云盘直链
+    // 过期 403 后需换新链，Emby 无副作用）。正常换集/切档不走此路径。
+    _playTargetForceRefresh = true;
     _streamReload.schedule(() {
       LogService().log('Player', '$reason → 调度同线路重载', sync: true);
       unawaited(_reloadSameLine());
