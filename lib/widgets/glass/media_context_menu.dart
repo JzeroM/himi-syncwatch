@@ -118,7 +118,7 @@ Future<void> _setWatched(
   String? serverId,
 }) async {
   final ok = await ref
-      .read(embyServiceForProvider(serverId))
+      .read(mediaServerForProvider(serverId))
       .setWatched(item.id, watched);
   if (ok) {
     ref.read(mediaStateOverrideProvider.notifier).setWatched(item.id, watched);
@@ -143,7 +143,7 @@ Future<void> _setFavorite(
   String? serverId,
 }) async {
   final ok = await ref
-      .read(embyServiceForProvider(serverId))
+      .read(mediaServerForProvider(serverId))
       .setFavorite(item.id, favorite);
   if (ok) {
     ref
@@ -188,7 +188,7 @@ Future<void> _removeFromResume(
     sourceSucceeded = result.sourceSucceeded;
   } else {
     sourceSucceeded = await ref
-        .read(embyServiceForProvider(serverId))
+        .read(mediaServerForProvider(serverId))
         .removeFromResume(item.id);
   }
   if (sourceSucceeded) {

@@ -1,3 +1,4 @@
+import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'emby_user_agent.dart';
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -67,9 +68,13 @@ class EmbyAuthService {
     bool autoFailover = true,
     bool strmDirectPlay = false,
     String? userAgent,
+    String serverType = ServerTypes.emby,
+    String? password,
   }) async {
     final data = {
       'id': id,                // 新增：保存 id 字段，防止重启后全勾选
+      'serverType': serverType,
+      if (password != null && password.isNotEmpty) 'password': password,
       'serverId': serverId,
       'serverUrl': serverUrl,
       'serverName': serverName,

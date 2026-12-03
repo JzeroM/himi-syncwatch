@@ -195,7 +195,7 @@ void main() {
       expect(env.auth.savedSessions, hasLength(1));
       expect(env.auth.savedSessions.first['serverId'], 'srv_new');
       expect(find.textContaining('已还原'), findsOneWidget);
-      expect(find.textContaining('Emby 服务器'), findsOneWidget);
+      expect(find.textContaining('资源'), findsOneWidget);
     });
 
     testWidgets('还原：确认框展示备份时间与服务器数', (tester) async {
@@ -206,7 +206,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('将用备份内容完全替换现有配置'), findsOneWidget);
-      expect(find.textContaining('Emby 服务器（1 个）'), findsOneWidget);
+      expect(find.textContaining('资源（1 个）'), findsOneWidget);
       expect(find.textContaining('备份时间：'), findsOneWidget);
       expect(find.textContaining('himi-backup.json'), findsOneWidget);
     });

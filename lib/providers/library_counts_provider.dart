@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/models/library_counts.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
-import 'package:himi_syncwatch/services/emby_service.dart';
+import "package:himi_syncwatch/services/media_server_service.dart";
 
 /// 资源统计加载状态：loading 期间 counts 为 null。
 class LibraryCountsState {
@@ -19,7 +19,7 @@ final libraryCountsProvider = StateNotifierProvider.family<
     LibraryCountsNotifier, LibraryCountsState, String>((ref, serverId) {
   return LibraryCountsNotifier(
     serverId: serverId,
-    serviceFactory: ref.watch(embyServiceFactoryProvider),
+    serviceFactory: ref.watch(mediaServerFactoryProvider),
     serverList: ref.watch(embyServerListProvider),
   );
 });
@@ -27,14 +27,14 @@ final libraryCountsProvider = StateNotifierProvider.family<
 class LibraryCountsNotifier extends StateNotifier<LibraryCountsState> {
   LibraryCountsNotifier({
     required this.serverId,
-    required EmbyService Function(EmbyServerConfig) serviceFactory,
+    required MediaServerService Function(EmbyServerConfig) serviceFactory,
     required List<EmbyServerConfig> serverList,
   })  : _serviceFactory = serviceFactory,
         _serverList = serverList,
         super(const LibraryCountsState());
 
   final String serverId;
-  final EmbyService Function(EmbyServerConfig) _serviceFactory;
+  final MediaServerService Function(EmbyServerConfig) _serviceFactory;
   final List<EmbyServerConfig> _serverList;
   int _seq = 0;
   bool _loaded = false;

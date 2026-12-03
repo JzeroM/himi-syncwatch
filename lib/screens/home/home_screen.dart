@@ -20,6 +20,7 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/tmdb_provider.dart';
 import 'package:himi_syncwatch/screens/home/tmdb_home_view.dart';
 import 'package:himi_syncwatch/services/emby_service.dart';
+import 'package:himi_syncwatch/services/media_server_service.dart';
 import 'package:himi_syncwatch/services/poster_palette.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
@@ -224,7 +225,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   static String _errorText(Object e) =>
       e is EmbyException ? e.message : '加载失败，请检查网络或服务器';
 
-  Future<void> _loadMedia([EmbyService? serviceOverride]) async {
+  Future<void> _loadMedia([MediaServerService? serviceOverride]) async {
     final seq = ++_loadSeq;
     setState(() {
       _isLoading = true;
@@ -244,12 +245,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// 单次加载；首次失败自动短退避重试一次，二次仍失败则抛出交给
   /// [_loadMedia] 展示错误态（v1.2.19：失败不再静默成空白）。
   Future<void> _loadOnce(
-    EmbyService? serviceOverride,
+    MediaServerService? serviceOverride,
     int seq, {
     int attempt = 0,
   }) async {
-    final EmbyService embyService =
-        serviceOverride ?? ref.read(embyServiceProvider);
+    final MediaServerService embyService =
+        serviceOverride ?? ref.read(mediaServerProvider);
     try {
       // 库列表与计数并发发起；计数到齐后单独填充统计面板，不阻塞首屏
       final libsFuture = embyService.getLibraries();
@@ -310,7 +311,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Future<void> _refreshResume() async {
     final seq = _loadSeq;
     try {
-      final items = await ref.read(embyServiceProvider).getResumeItems();
+      final items = await ref.read(mediaServerProvider).getResumeItems();
       if (!mounted || seq != _loadSeq) return;
       setState(() => _resumeItems = items);
     } catch (_) {}
@@ -368,7 +369,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (ref.read(settingsProvider).isTmdbHome) return;
       // 显式用新配置构建服务：listen 回调先于 embyServiceProvider 失效执行，
       // 此刻 ref.read(embyServiceProvider) 拿到的仍是旧实例（切换竞态根因）
-      _loadMedia(ref.read(embyServiceFactoryProvider)(next));
+      _loadMedia(ref.read(mediaServerFactoryProvider)(next));
     });
     // 从 TMDB 首页切回服务器首页时才加载 Emby 媒体（启动时已按模式跳过）。
     ref.listen<bool>(
@@ -763,7 +764,7 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '请到「Emby」标签添加 Emby 服务器',
+            '请到「资源」标签添加服务器',
             style: TextStyle(fontSize: 14, color: Colors.grey[500]),
           ),
         ],

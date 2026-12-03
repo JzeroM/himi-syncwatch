@@ -9,6 +9,7 @@ import 'package:himi_syncwatch/models/emby_playback_settings.dart';
 import 'package:himi_syncwatch/models/library_counts.dart';
 import 'package:himi_syncwatch/models/media_counts.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
+import 'package:himi_syncwatch/services/media_server_service.dart';
 
 /// Emby 只读请求的可辨识失败（非 401 的网络/超时/服务端错误）。
 ///
@@ -37,7 +38,7 @@ class _ProviderScanCache {
   bool get expired => DateTime.now().isAfter(expiresAt);
 }
 
-class EmbyService {
+class EmbyService implements MediaServerService {
   late Dio _dio;
   String? _serverUrl;
   String? _mediaUrl;
@@ -1229,6 +1230,33 @@ class EmbyService {
     }
     return streamBase;
   }
+
+  /// 700：适配层取流解析（Emby 同步拼 URL + 令牌头；媒体源 id 原样回填）。
+  @override
+  Future<MediaServerPlayTarget> resolvePlayTarget(String itemId,
+      {String? mediaSourceId, int? subtitleStreamIndex}) async {
+    return MediaServerPlayTarget(
+      url: getStreamUrl(itemId,
+          mediaSourceId: mediaSourceId,
+          subtitleStreamIndex: subtitleStreamIndex),
+      headers: streamHeaders,
+      mediaSourceId: mediaSourceId,
+    );
+  }
+
+  /// 700：取流请求头（Emby = `X-Emby-Token`；与历史 setHttpHeaders 口径一致）。
+  @override
+  Map<String, String> get streamHeaders => {
+        if (_accessToken != null && _accessToken!.isNotEmpty)
+          'X-Emby-Token': _accessToken!,
+      };
+
+  /// 700：图片请求头（Emby 图片走同源令牌；与 [streamHeaders] 同口径）。
+  @override
+  Map<String, String> imageHeaders(String url) => {
+        if (_accessToken != null && _accessToken!.isNotEmpty)
+          'X-Emby-Token': _accessToken!,
+      };
 
   /// 获取单个字幕轨道的直接下载 URL（用于原生字幕加载）。
   ///

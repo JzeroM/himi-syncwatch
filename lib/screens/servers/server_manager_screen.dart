@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
+import 'package:himi_syncwatch/services/fntv/fntv_client.dart';
+import 'package:himi_syncwatch/services/lan_config/fntv_setup_service.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/server_avatar_provider.dart';
 import 'package:himi_syncwatch/providers/server_stats_provider.dart';
@@ -40,7 +42,7 @@ List<EmbyServerConfig> _dedupServers(List<EmbyServerConfig> servers) {
   return result;
 }
 
-/// Emby 服务器管理页（网格/列表双视图 + 拖拽排序 + 真延迟/计数）。
+/// 资源（媒体服务器）管理页（网格/列表双视图 + 拖拽排序 + 真延迟/计数）。
 class ServerManagerScreen extends ConsumerStatefulWidget {
   const ServerManagerScreen({super.key});
 
@@ -66,6 +68,9 @@ class ServerManagerScreen extends ConsumerStatefulWidget {
 
 class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
   bool _showAddServerForm = false;
+
+  /// 【700】待添加服务器类型（选择类型抽屉 → 表单；默认 emby）。
+  String _pendingServerType = ServerTypes.emby;
 
   /// 编辑目标（非空 = 内联展开编辑表单，复用添加表单）。
   EmbyServerConfig? _editingServer;
@@ -311,7 +316,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
         backgroundColor: Colors.transparent,
         extendBodyBehindAppBar: true,
         appBar: AppBar(
-          title: const Text('Emby 服务器'),
+          title: const Text('资源'),
           backgroundColor: Colors.transparent,
           elevation: 0,
           flexibleSpace: const GlassBackdrop(),
@@ -357,11 +362,15 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                 tooltip: _showAddServerForm ? '取消添加' : '添加服务器',
                 onPressed: () {
                   final next = !_showAddServerForm;
+                  if (next) {
+                    // 【700】先选服务器类型（Emby / 飞牛影视），再开表单。
+                    _showServerTypeSheet();
+                    return;
+                  }
                   setState(() {
-                    _showAddServerForm = next;
-                    if (next) _editingServer = null;
+                    _showAddServerForm = false;
                   });
-                  _setFormVisible(next);
+                  _setFormVisible(false);
                   _syncBackIntercept();
                 },
               ),
@@ -379,8 +388,13 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                   padding: EdgeInsets.only(
                       bottom: GlassConfig.bottomReserveOf(context)),
                   child: _AddServerForm(
-                    key: ValueKey('serverForm_${editing?.id ?? 'add'}'),
+                    // add 模式 key 带类型后缀：换类型必须重建表单 state
+                    //（端口默认值等随类型走）；编辑模式 key 按服务器 id。
+                    key: editing != null
+                        ? ValueKey('serverForm_${editing.id}')
+                        : ValueKey('serverForm_add_$_pendingServerType'),
                     editServer: editing,
+                    serverType: _pendingServerType,
                     onCancel: _closeServerForm,
                     onSuccess: () {
                       if (!mounted) return;
@@ -410,6 +424,128 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                             onlineTvIds),
               ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// 【700】选择服务器类型底部抽屉（Emby / 飞牛影视 FnNas）。
+  void _showServerTypeSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SafeArea(
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFF1C1F26),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text('选择服务器类型',
+                        style: TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold)),
+                  ),
+                  IconButton(
+                    key: const ValueKey('serverTypeSheetClose'),
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              _serverTypeCard(
+                key: const ValueKey('serverTypeEmby'),
+                icon: Icons.video_library,
+                color: Colors.greenAccent,
+                title: 'Emby',
+                subtitle: '功能丰富，可自部署的媒体服务器',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _openAddForm(ServerTypes.emby);
+                },
+              ),
+              _serverTypeCard(
+                key: const ValueKey('serverTypeFnos'),
+                icon: Icons.video_library_outlined,
+                color: Colors.lightBlue,
+                title: '飞牛影视 FnNas',
+                subtitle: '飞牛 NAS 自带影视管理',
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _openAddForm(ServerTypes.fnos);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 选定类型后开添加表单。
+  void _openAddForm(String type) {
+    setState(() {
+      _pendingServerType = type;
+      _showAddServerForm = true;
+      _editingServer = null;
+    });
+    _setFormVisible(true);
+    _syncBackIntercept();
+  }
+
+  Widget _serverTypeCard({
+    required Key key,
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          key: key,
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: color.withValues(alpha: 0.18),
+                  child: Icon(icon, color: color),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      Text(subtitle,
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.white.withValues(alpha: 0.6))),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: Colors.white54),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -1098,12 +1234,21 @@ class _AddServerForm extends ConsumerStatefulWidget {
   /// 非空 = 编辑模式：预填该服务器字段，保存走编辑逻辑（保留线路）。
   final EmbyServerConfig? editServer;
 
+  /// 【700】新建时的服务器类型（[ServerTypes]）；编辑模式以
+  /// [editServer].serverType 为准。
+  final String serverType;
+
   const _AddServerForm({
     super.key,
     required this.onSuccess,
     this.onCancel,
     this.editServer,
+    this.serverType = ServerTypes.emby,
   });
+
+  /// 实际生效类型（编辑 = 服务器自身类型）。
+  String get effectiveType =>
+      editServer?.serverType ?? serverType;
 
   @override
   ConsumerState<_AddServerForm> createState() => _AddServerFormState();
@@ -1149,7 +1294,9 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
     } else {
       _hostController = TextEditingController();
       _pathController = TextEditingController();
-      _portController = TextEditingController(text: '8096');
+      // 【700】端口默认随类型：飞牛影视 8005 / Emby 8096。
+      _portController = TextEditingController(
+          text: widget.effectiveType == ServerTypes.fnos ? '8005' : '8096');
       _useHttps = false;
     }
     _lastHostText = _hostController.text;
@@ -1227,16 +1374,27 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
         final name = _nameController.text.trim().isNotEmpty
             ? _nameController.text.trim()
             : _remarkController.text.trim();
-        await ref.read(embySetupServiceProvider).addAndActivate(
-              serverUrl: url,
-              username: _usernameController.text,
-              password: _passwordController.text,
-              serverName: name.isEmpty ? null : name,
-              userAgent: _uaController.text.trim(),
-              onServerInfo: (srvName) {
-                if (mounted) setState(() => _serverName = srvName);
-              },
-            );
+        if (widget.effectiveType == ServerTypes.fnos) {
+          // 【700】飞牛影视：FnTv login 换 token（同构 Emby 流程）。
+          await ref.read(fnTvSetupServiceProvider).addAndActivate(
+                serverUrl: url,
+                username: _usernameController.text,
+                password: _passwordController.text,
+                serverName: name.isEmpty ? null : name,
+                userAgent: _uaController.text.trim(),
+              );
+        } else {
+          await ref.read(embySetupServiceProvider).addAndActivate(
+                serverUrl: url,
+                username: _usernameController.text,
+                password: _passwordController.text,
+                serverName: name.isEmpty ? null : name,
+                userAgent: _uaController.text.trim(),
+                onServerInfo: (srvName) {
+                  if (mounted) setState(() => _serverName = srvName);
+                },
+              );
+        }
       }
 
       widget.onSuccess();
@@ -1263,31 +1421,59 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
 
     EmbyServerConfig newConfig;
     if (password.isNotEmpty) {
-      final authResult = await EmbyService().authenticate(
-        serverUrl: url,
-        username: username,
-        password: password,
-        deviceId: server.id,
-        userAgent: _uaController.text.trim(),
-      );
-      final newServerId = authResult['ServerId'] ?? server.serverId;
-      newConfig = server.copyWith(
-        serverUrl: url,
-        serverName: name,
-        username: username,
-        accessToken: authResult['AccessToken'],
-        userId: authResult['User']['Id'],
-        serverId: newServerId,
-        userAgent: _uaController.text.trim(),
-        clearUserAgent: _uaController.text.trim().isEmpty,
-      );
-
+      if (server.serverType == ServerTypes.fnos) {
+        // 【700】fnOS 编辑换密：FnTv login 重新换 token（同构添加流程）。
+        final probe = FnTvClient(
+          baseUrl: url,
+          username: username,
+          password: password,
+        );
+        String newToken;
+        try {
+          newToken = await probe.login();
+        } finally {
+          probe.dispose();
+        }
+        newConfig = server.copyWith(
+          serverUrl: url,
+          serverName: name,
+          username: username,
+          password: password,
+          accessToken: newToken,
+          userId: username,
+          userAgent: _uaController.text.trim(),
+          clearUserAgent: _uaController.text.trim().isEmpty,
+        );
+      } else {
+        final authResult = await EmbyService().authenticate(
+          serverUrl: url,
+          username: username,
+          password: password,
+          deviceId: server.id,
+          userAgent: _uaController.text.trim(),
+        );
+        final newServerId = authResult['ServerId'] ?? server.serverId;
+        newConfig = server.copyWith(
+          serverUrl: url,
+          serverName: name,
+          username: username,
+          password: password,
+          accessToken: authResult['AccessToken'],
+          userId: authResult['User']['Id'],
+          serverId: newServerId,
+          userAgent: _uaController.text.trim(),
+          clearUserAgent: _uaController.text.trim().isEmpty,
+        );
+      }
+      if (server.serverType != ServerTypes.fnos) {
+      final newServerId = newConfig.serverId;
       final existingServers = ref.read(embyServerListProvider);
       for (final other in existingServers) {
         if (other.id != server.id && other.serverId == newServerId) {
           await authService.deleteSession(other.serverId);
           ref.read(embyServerListProvider.notifier).removeServer(other.id);
         }
+      }
       }
     } else {
       newConfig = server.copyWith(
@@ -1320,6 +1506,11 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
       autoFailover: newConfig.autoFailover,
       strmDirectPlay: newConfig.strmDirectPlay,
       userAgent: newConfig.userAgent,
+      // 【700】编辑保留服务器类型与 fnOS 重登密码（换密码时覆盖）。
+      serverType: newConfig.serverType,
+      password: password.isNotEmpty
+          ? password
+          : newConfig.password,
     );
   }
 
@@ -1358,6 +1549,21 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
                         tooltip: '关闭',
                         onPressed: widget.onCancel,
                       ),
+                  ],
+                ),
+              ),
+            if (widget.effectiveType == ServerTypes.fnos)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  key: const ValueKey('fnTvTypeBadge'),
+                  children: const [
+                    Icon(Icons.video_library, size: 18, color: Colors.lightBlue),
+                    SizedBox(width: 6),
+                    Text('飞牛影视 FnNas',
+                        style: TextStyle(
+                            color: Colors.lightBlue,
+                            fontWeight: FontWeight.w600)),
                   ],
                 ),
               ),

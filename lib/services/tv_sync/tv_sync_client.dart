@@ -58,7 +58,13 @@ class TvSyncClient {
     try {
       final resp = await _dio.post(
         '$baseUrl/api/sync',
-        data: {'servers': servers.map((s) => s.toJson()).toList()},
+        data: {
+          'servers': servers
+              // 【700】密码不出本机：fnOS 自动重登密码只存本地 secure
+              // storage，TV 侧凭 token 播放（失效时重新添加即可）。
+              .map((s) => s.toJson()..remove('password'))
+              .toList()
+        },
         options: Options(
           headers: {'X-Himi-Token': token},
           sendTimeout: const Duration(seconds: 15),

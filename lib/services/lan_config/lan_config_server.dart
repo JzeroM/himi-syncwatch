@@ -146,7 +146,7 @@ class LanConfigServer {
         return;
       }
       if (req.method == 'POST' && path == '/api/emby') {
-        await _handleAction(req, onEmby, success: 'Emby 服务器已连接并激活');
+        await _handleAction(req, onEmby, success: '资源已连接并激活');
         return;
       }
       final danmaku = onDanmaku;

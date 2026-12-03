@@ -588,6 +588,8 @@ class TraktProvider extends StateNotifier<TraktAppState> {
     final handles = <TraktServerHandle>[];
     for (final config in configs.values) {
       if (!config.isAuthenticated) continue;
+      // 【700】Trakt 匹配走 Emby ProviderIds——fnOS 无此概念，跳过。
+      if (config.serverType != ServerTypes.emby) continue;
       if (!settings.isTraktServerEnabled(config.id)) continue;
       handles.add(TraktServerHandle(
         configId: config.id,

@@ -66,7 +66,7 @@ String buildLanConfigHtml({
 <p class="tip">请确保手机与电视/电脑连接同一 WiFi，配置成功后本页会显示结果。</p>
 
 <section id="emby">
-  <h2>配置 Emby 服务器</h2>
+  <h2>配置资源</h2>
   <label>服务器地址</label>
   <input id="emby_url" type="url" placeholder="https://emby.example.com:8096 或 https://[2408:...]:8096" autocomplete="url">
   <label>备注名称（可选）</label>

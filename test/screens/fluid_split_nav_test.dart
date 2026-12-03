@@ -255,7 +255,7 @@ void main() {
       await tester.pump();
       final bar = tester.getRect(find.byType(FluidGlassNavBar));
       final navH = FluidGlassNavBar.navHeight;
-      for (final label in ['首页', '收藏', 'Emby', '声网']) {
+      for (final label in ['首页', '收藏', '资源', '声网']) {
         final hit = find.ancestor(
           of: find.text(label),
           matching: find.byType(GestureDetector),

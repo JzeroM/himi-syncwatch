@@ -178,16 +178,16 @@ void main() {
 
     expect(find.text('首页'), findsOneWidget);
     expect(find.text('收藏'), findsOneWidget);
-    expect(find.text('Emby'), findsOneWidget);
+    expect(find.text('资源'), findsOneWidget);
     expect(find.text('声网'), findsOneWidget);
     expect(find.text('设置'), findsOneWidget);
     expect(_shellIndex(tester), 0);
   });
 
-  testWidgets('点击标签切换到 Emby 服务器页', (tester) async {
+  testWidgets('点击标签切换到资源页', (tester) async {
     await _pumpApp(tester);
 
-    await tester.tap(find.text('Emby'));
+    await tester.tap(find.text('资源'));
     await tester.pumpAndSettle();
 
     expect(_shellIndex(tester), 2);
@@ -412,14 +412,14 @@ void main() {
   });
 
   testWidgets('非首页标签滚动到底同样隐藏导航栏', (tester) async {
-    // 用「Emby」标签（列表内容足够长可滚动）验证非首页也生效
+    // 用「资源」标签（列表内容足够长可滚动）验证非首页也生效
     final serverList =
         List.generate(20, (i) => _serverConfig('s$i', name: '服务器$i'));
     await _pumpApp(tester, serverList: serverList);
 
     await tester.tap(find.descendant(
       of: find.byType(ShellNavBar),
-      matching: find.text('Emby'),
+      matching: find.text('资源'),
     ));
     await tester.pumpAndSettle();
     expect(_shellIndex(tester), 2);

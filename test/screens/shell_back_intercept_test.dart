@@ -125,8 +125,11 @@ void main() {
       ],
     );
 
-    // 点 + 展开添加表单
+    // 点 + → 类型抽屉选 Emby → 展开添加表单
     await tester.tap(find.byIcon(Icons.add));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey('serverTypeEmby')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('连接并登录'), findsOneWidget, reason: '表单已展开');
@@ -163,6 +166,9 @@ void main() {
 
     // 展开表单 → 返回关闭
     await tester.tap(find.byIcon(Icons.add));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey('serverTypeEmby')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.binding.handlePopRoute();

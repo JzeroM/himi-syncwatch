@@ -113,7 +113,7 @@ class TvSyncController {
         barrierDismissible: true,
         builder: (ctx) => AlertDialog(
           title: const Text('设备配对请求'),
-          content: Text('「$phoneName」（$ip）请求连接本设备并同步服务器配置。\n\n同意后该手机可向本机推送 Emby 服务器。'),
+          content: Text('「$phoneName」（$ip）请求连接本设备并同步服务器配置。\n\n同意后该手机可向本机推送资源。'),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),

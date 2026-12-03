@@ -299,7 +299,7 @@ class BackupService {
         }));
       }
       if (restoredConfigs.isNotEmpty) {
-        restored.add('Emby 服务器（${restoredConfigs.length} 个）');
+        restored.add('资源（${restoredConfigs.length} 个）');
       }
 
       final selected = data['selectedServerId'] as String? ?? '';

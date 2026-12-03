@@ -157,12 +157,12 @@ LibraryFolder _lib(String id, String name) => LibraryFolder(
     );
 
 void main() {
-  testWidgets('无服务器时显示引导到 Emby 服务器标签的空态', (tester) async {
+  testWidgets('无服务器时显示引导到资源标签的空态', (tester) async {
     await _pumpScreen(tester);
 
     expect(find.text('暂无服务器'), findsOneWidget);
     expect(
-      find.text('请到「Emby」标签添加 Emby 服务器'),
+      find.text('请到「资源」标签添加服务器'),
       findsOneWidget,
     );
   });

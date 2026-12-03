@@ -3,6 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/services/emby_user_agent.dart';
+import 'package:himi_syncwatch/services/fntv/fntv_auth.dart';
+
+/// 【700】飞牛影视图片端点识别（`/v/api/v1/sys/img`）。
+bool _isFnOsImage(String url) => url.contains('/v/api/v1/sys/img');
+
+/// 【700】Authx 签名路径：含查询串（`?w=` 缩放参数参与签名）。
+String _fnOsSignPath(String url) {
+  final u = Uri.tryParse(url);
+  if (u == null) return '';
+  return u.path + (u.hasQuery ? '?${u.query}' : '');
+}
 
 class EmbyImage extends ConsumerWidget {
   final String? url;
@@ -49,7 +60,14 @@ class EmbyImage extends ConsumerWidget {
     final token = accessToken ?? config?.accessToken;
 
     final headers = <String, String>{
-      if (token != null) 'X-Emby-Token': token,
+      // 【700】飞牛影视图片端点（/v/api/v1/sys/img）需 Authx 签名 + token，
+      // 按 URL 形态识别（跨服务器聚合条目同样生效）；Emby 走 X-Emby-Token。
+      if (_isFnOsImage(url!)) ...{
+        'Authx': genFnAuthx(_fnOsSignPath(url!)),
+        if (token != null && token.isNotEmpty) 'Authorization': token,
+      } else if (token != null) ...{
+        'X-Emby-Token': token,
+      },
       // 699：UA 白名单网关拦截（见 kEmbyUserAgent）；跨服务器条目按来源
       // 服务器的自定义 UA。
       'User-Agent': resolveEmbyUserAgent(userAgent ?? config?.userAgent),

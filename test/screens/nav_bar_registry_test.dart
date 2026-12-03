@@ -204,7 +204,7 @@ void main() {
         [0, 1],
         [2, 3]
       ]);
-      expect(ShellNavBar.tabLabels.sublist(0, 4), ['首页', '收藏', 'Emby', '声网'],
+      expect(ShellNavBar.tabLabels.sublist(0, 4), ['首页', '收藏', '资源', '声网'],
           reason: '瓣叶四钮 = ShellNavBar.tab 组 0..3');
     });
   });

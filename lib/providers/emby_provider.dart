@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/services/emby_auth_service.dart';
 import 'package:himi_syncwatch/services/emby_service.dart';
+import 'package:himi_syncwatch/services/fntv/fntv_media_server_service.dart';
 import 'package:himi_syncwatch/services/global_search_service.dart';
+import 'package:himi_syncwatch/services/media_server_service.dart';
 import 'package:himi_syncwatch/services/resume_hide_service.dart';
 
 final embyAuthServiceProvider = Provider<EmbyAuthService>((ref) {
@@ -81,6 +83,27 @@ final embyServiceFactoryProvider =
   };
 });
 
+/// 700：媒体服务器适配工厂（按 [EmbyServerConfig.serverType] 分发）。
+///
+/// Emby → 复用 [embyServiceFactoryProvider]（fake 注入兼容）；飞牛影视 →
+/// [FnTvMediaServerService]。跨服务器聚合（全局搜索/续播隐藏/库计数）用。
+final mediaServerFactoryProvider =
+    Provider<MediaServerService Function(EmbyServerConfig server)>((ref) {
+  final embyFactory = ref.watch(embyServiceFactoryProvider);
+  return (server) {
+    if (server.serverType == ServerTypes.fnos) {
+      return FnTvMediaServerService(
+        baseUrl: server.effectiveUrl,
+        username: server.username,
+        password: server.password ?? '',
+        token: server.accessToken ?? '',
+        userAgent: server.userAgent,
+      );
+    }
+    return embyFactory(server);
+  };
+});
+
 /// 按本地配置 id 解析服务器配置。
 /// [serverId] 为 null/空或与当前激活相同 → 当前激活；未命中列表 → 回退当前激活。
 final embyConfigForProvider =
@@ -116,10 +139,53 @@ final embyServiceForProvider = Provider.family<EmbyService, String?>(
   },
 );
 
+/// 700：媒体服务器适配层分发（UI 统一入口）。
+///
+/// 按 [EmbyServerConfig.serverType] 路由：Emby → [EmbyService]（复用
+/// [embyServiceForProvider] 实例管理），飞牛影视 → [FnTvMediaServerService]
+/// （按配置独立构建 + token 刷新回写 secure storage）。上层 UI 只依赖
+/// [MediaServerService] 接口，新增服务器类型只改这里。
+final mediaServerForProvider =
+    Provider.family<MediaServerService, String?>((ref, serverId) {
+  final config = ref.watch(embyConfigForProvider(serverId));
+  if (config == null || !config.isAuthenticated) {
+    return ref.watch(embyServiceForProvider(serverId));
+  }
+  if (config.serverType == ServerTypes.fnos) {
+    return FnTvMediaServerService(
+      baseUrl: config.effectiveUrl,
+      username: config.username,
+      password: config.password ?? '',
+      token: config.accessToken ?? '',
+      userAgent: config.userAgent,
+      onTokenRefresh: (t) {
+        // 401 自动重登拿到的新 token 回写 secure storage（会话级持久）。
+        ref.read(embyAuthServiceProvider).saveSession(
+              serverId: config.serverId,
+              serverUrl: config.serverUrl,
+              serverName: config.serverName,
+              userId: config.userId ?? config.username,
+              username: config.username,
+              accessToken: t,
+              id: config.id,
+              serverType: config.serverType,
+              password: config.password,
+              userAgent: config.userAgent,
+            );
+      },
+    );
+  }
+  return ref.watch(embyServiceForProvider(serverId));
+});
+
+/// [mediaServerForProvider] 的激活服务器单例别名（首页等无 serverId 场景）。
+final mediaServerProvider =
+    Provider<MediaServerService>((ref) => ref.watch(mediaServerForProvider(null)));
+
 /// 全局聚合搜索服务：并发搜索全部已认证服务器。
 final globalSearchProvider = Provider<GlobalSearchService>((ref) {
   return GlobalSearchService(
-    serviceFactory: ref.watch(embyServiceFactoryProvider),
+    serviceFactory: ref.watch(mediaServerFactoryProvider),
   );
 });
 
@@ -133,7 +199,7 @@ final embyServiceProvider = Provider<EmbyService>((ref) {
 
 final resumeHideServiceProvider = Provider<ResumeHideService>((ref) {
   return ResumeHideService(
-    serviceFactory: ref.watch(embyServiceFactoryProvider),
+    serviceFactory: ref.watch(mediaServerFactoryProvider),
   );
 });
 

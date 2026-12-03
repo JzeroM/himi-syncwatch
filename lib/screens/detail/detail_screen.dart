@@ -292,7 +292,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     }
 
     try {
-      final embyService = ref.read(embyServiceForProvider(widget.serverId));
+      final embyService = ref.read(mediaServerForProvider(widget.serverId));
       final item = await embyService.getItemDetails(widget.itemId);
 
       if (item != null) {
@@ -400,7 +400,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     final next = !_isFavorite;
     setState(() => _isFavorite = next);
     final ok = await ref
-        .read(embyServiceForProvider(widget.serverId))
+        .read(mediaServerForProvider(widget.serverId))
         .setFavorite(item.id, next);
     if (!mounted) return;
     if (!ok) {
@@ -424,7 +424,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
       }
     });
     final ok = await ref
-        .read(embyServiceForProvider(widget.serverId))
+        .read(mediaServerForProvider(widget.serverId))
         .setFavorite(episodeId, next);
     if (!mounted) return false;
     if (!ok) {
@@ -464,7 +464,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
       }
     });
     final ok = await ref
-        .read(embyServiceForProvider(widget.serverId))
+        .read(mediaServerForProvider(widget.serverId))
         .setWatched(item.id, next);
     if (!mounted) return;
     if (!ok) {
@@ -515,7 +515,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
       }
     });
     final ok = await ref
-        .read(embyServiceForProvider(widget.serverId))
+        .read(mediaServerForProvider(widget.serverId))
         .setWatched(episodeId, next);
     if (!mounted) return false;
     if (!ok) {
@@ -682,7 +682,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   }
 
   Future<void> _clearPlaybackPosition(String itemId) async {
-    final svc = ref.read(embyServiceForProvider(widget.serverId));
+    final svc = ref.read(mediaServerForProvider(widget.serverId));
     try {
       final ok = await svc
           .clearPlaybackPosition(itemId)
@@ -718,7 +718,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     }
     unawaited(
       ref
-          .read(embyServiceForProvider(widget.serverId))
+          .read(mediaServerForProvider(widget.serverId))
           .setWatched(targetId, false),
     );
   }

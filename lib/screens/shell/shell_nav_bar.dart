@@ -54,7 +54,7 @@ class _ShellNavBarState extends ConsumerState<ShellNavBar>
   static const double navHeight = 54;
   static const double blobHeight = 45;
 
-  static const List<String> tabLabels = ['首页', '收藏', 'Emby', '声网', '设置'];
+  static const List<String> tabLabels = ['首页', '收藏', '资源', '声网', '设置'];
   static const List<IconData> tabIcons = [
     Icons.home_outlined,
     Icons.favorite_border,

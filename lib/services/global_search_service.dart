@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
-import 'package:himi_syncwatch/services/emby_service.dart';
+import "package:himi_syncwatch/services/media_server_service.dart";
 
 /// 聚合搜索结果：条目 + 来源服务器。
 class GlobalSearchResult {
@@ -16,7 +16,7 @@ class GlobalSearchResult {
 ///
 /// 单台服务器失败返回空结果，不阻塞整体；未认证服务器自动跳过。
 class GlobalSearchService {
-  final EmbyService Function(EmbyServerConfig server) serviceFactory;
+  final MediaServerService Function(EmbyServerConfig server) serviceFactory;
 
   GlobalSearchService({required this.serviceFactory});
 

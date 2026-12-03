@@ -187,7 +187,7 @@ class _CacheSettingsScreenState extends ConsumerState<CacheSettingsScreen> {
       context: context,
       title: '还原配置？',
       message: '将用备份内容完全替换现有配置：\n'
-          '· Emby 服务器（${validation.serverCount} 个）\n'
+          '· 资源（${validation.serverCount} 个）\n'
           '· 声网、TMDB、弹幕、Trakt 登录\n\n'
           '现有服务器列表会被清空（只保留备份里的）。\n'
           '${when == null ? '' : '备份时间：${_formatTime(when)}\n'}'

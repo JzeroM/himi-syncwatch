@@ -114,7 +114,7 @@ void main() {
     expect(find.byKey(const ValueKey('shellNavBarPadding')), findsNothing);
     expect(find.byKey(const ValueKey('drawerToggle')), findsOneWidget);
     // 686：收起态只显示图标，不显示文字
-    expect(find.text('Emby'), findsNothing);
+    expect(find.text('资源'), findsNothing);
     expect(contentWidth(tester), 1280 - 72);
 
     // 687：把手常态是 32×4 圆角短横线（悬停/展开才变 36×36 圆钮）
@@ -135,7 +135,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('首页'), findsWidgets);
-    expect(find.text('Emby'), findsOneWidget);
+    expect(find.text('资源'), findsOneWidget);
     expect(find.text('声网'), findsOneWidget);
     expect(find.text('设置'), findsOneWidget);
     expect(contentWidth(tester), 1080);
@@ -147,7 +147,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('drawerToggle')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Emby'), findsNothing);
+    expect(find.text('资源'), findsNothing);
     expect(contentWidth(tester), 1280 - 72);
   });
 
@@ -166,14 +166,14 @@ void main() {
 
     // 已切到设置分支，抽屉仍展开（手动收回）
     expect(find.byKey(const ValueKey('settingsPage')), findsOneWidget);
-    expect(find.text('Emby'), findsOneWidget);
+    expect(find.text('资源'), findsOneWidget);
     expect(contentWidth(tester), 1080);
 
     // 手动点把手收回
     await tester.tap(find.byKey(const ValueKey('drawerToggle')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Emby'), findsNothing);
+    expect(find.text('资源'), findsNothing);
     expect(find.byKey(const ValueKey('settingsPage')), findsOneWidget);
   });
 
@@ -241,8 +241,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const ValueKey('settingsSubPageList')), findsOneWidget);
 
-    // 抽屉里切到 Emby（源分支设置的子页应被弹回首页）
-    await tester.tap(find.text('Emby'));
+    // 抽屉里切到资源（源分支设置的子页应被弹回首页）
+    await tester.tap(find.text('资源'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(ServerManagerScreen), findsOneWidget);

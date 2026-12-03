@@ -24,6 +24,8 @@ class _RecordingAuthService extends FakeEmbyAuthService {
     bool autoFailover = true,
     bool strmDirectPlay = false,
     String? userAgent,
+    String serverType = ServerTypes.emby,
+    String? password,
   }) async {
     savedSessions.add({
       'serverId': serverId,

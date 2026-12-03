@@ -1,6 +1,6 @@
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
-import 'package:himi_syncwatch/services/emby_service.dart';
+import 'package:himi_syncwatch/services/media_server_service.dart';
 
 class ResumeHideResult {
   final bool sourceSucceeded;
@@ -13,7 +13,7 @@ class ResumeHideResult {
 }
 
 class ResumeHideService {
-  final EmbyService Function(EmbyServerConfig server) serviceFactory;
+  final MediaServerService Function(EmbyServerConfig server) serviceFactory;
 
   const ResumeHideService({required this.serviceFactory});
 

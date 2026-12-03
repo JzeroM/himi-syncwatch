@@ -69,7 +69,7 @@ class _FavoritesAllScreenState extends ConsumerState<FavoritesAllScreen> {
 
   void _prefetchFilterOptions() {
     if (_filterOptions != null || _filterOptionsFuture != null) return;
-    final future = ref.read(embyServiceProvider).getFilterOptions(
+    final future = ref.read(mediaServerProvider).getFilterOptions(
           includeItemTypes: _embyType,
         );
     _filterOptionsFuture = future;
@@ -82,7 +82,7 @@ class _FavoritesAllScreenState extends ConsumerState<FavoritesAllScreen> {
   }
 
   Future<MediaFilterOptions> _fetchFilterOptions() async {
-    final options = await ref.read(embyServiceProvider).getFilterOptions(
+    final options = await ref.read(mediaServerProvider).getFilterOptions(
           includeItemTypes: _embyType,
         );
     if (mounted) setState(() => _filterOptions = options);
@@ -107,7 +107,7 @@ class _FavoritesAllScreenState extends ConsumerState<FavoritesAllScreen> {
       _error = null;
     });
     try {
-      final items = await ref.read(embyServiceProvider).getFavoriteItems(
+      final items = await ref.read(mediaServerProvider).getFavoriteItems(
             includeItemTypes: embyType,
             sortBy: _sortOption.sortBy,
             sortOrder: _sortOption.sortOrder,

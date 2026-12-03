@@ -182,6 +182,15 @@ Future<void> _pressLongOk(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// 【700】点「+」→ 选择服务器类型抽屉 → 打开对应添加表单。
+Future<void> openAddForm(WidgetTester tester, {String type = 'emby'}) async {
+  await tester.tap(find.byTooltip('添加服务器'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(ValueKey(
+      type == 'fnos' ? 'serverTypeFnos' : 'serverTypeEmby')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   group('shouldShowSyncToTvIcon 可见性规则', () {
     test('仅当手机/桌面 + 开关开启 + 已配对 + 在线时显示', () {
@@ -254,7 +263,7 @@ void main() {
   testWidgets('空列表显示引导提示', (tester) async {
     await _pumpScreen(tester);
 
-    expect(find.text('Emby 服务器'), findsOneWidget);
+    expect(find.text('资源'), findsOneWidget);
     expect(find.text('暂无服务器\n点击右上角 + 添加'), findsOneWidget);
   });
 
@@ -725,8 +734,7 @@ void main() {
   testWidgets('点击 + 展开添加服务器表单', (tester) async {
     await _pumpScreen(tester);
 
-    await tester.tap(find.byTooltip('添加服务器'));
-    await tester.pumpAndSettle();
+    await openAddForm(tester);
 
     expect(find.text('连接并登录'), findsOneWidget);
     expect(find.text('服务器地址'), findsOneWidget);
@@ -734,8 +742,7 @@ void main() {
 
   testWidgets('粘贴完整 IPv6 URL → 自动拆分 host/port/path/HTTPS', (tester) async {
     await _pumpScreen(tester);
-    await tester.tap(find.byTooltip('添加服务器'));
-    await tester.pumpAndSettle();
+    await openAddForm(tester);
 
     await tester.enterText(
       find.byKey(const Key('serverHostField')),
@@ -756,8 +763,7 @@ void main() {
 
   testWidgets('粘贴无端口完整 URL → 清空默认端口', (tester) async {
     await _pumpScreen(tester);
-    await tester.tap(find.byTooltip('添加服务器'));
-    await tester.pumpAndSettle();
+    await openAddForm(tester);
 
     await tester.enterText(
       find.byKey(const Key('serverHostField')),
@@ -776,8 +782,7 @@ void main() {
   testWidgets('粘贴完整 IPv6 URL 后保存，使用拆分后的 URL', (tester) async {
     final setup = _CapturingEmbySetup();
     await _pumpScreen(tester, setup: setup);
-    await tester.tap(find.byTooltip('添加服务器'));
-    await tester.pumpAndSettle();
+    await openAddForm(tester);
 
     await tester.enterText(
       find.byKey(const Key('serverHostField')),
@@ -796,8 +801,7 @@ void main() {
   testWidgets('保存兜底：host 字段保留完整 URL 时仍正确拆分', (tester) async {
     final setup = _CapturingEmbySetup();
     await _pumpScreen(tester, setup: setup);
-    await tester.tap(find.byTooltip('添加服务器'));
-    await tester.pumpAndSettle();
+    await openAddForm(tester);
 
     // 直接改 controller（模拟自动拆分未触发），验证保存时兜底解析。
     tester
@@ -1093,8 +1097,7 @@ void main() {
           reason: '表单收起后导航恢复');
 
       // 添加表单同样收起
-      await tester.tap(find.byTooltip('添加服务器'));
-      await tester.pumpAndSettle();
+      await openAddForm(tester);
       expect(find.text('连接并登录'), findsOneWidget);
       container.read(shellBranchEpochProvider.notifier).bump(2);
       await tester.pumpAndSettle();
@@ -1188,7 +1191,7 @@ void main() {
       // 实际上初始 embyConfigProvider 为空，点第一张卡应切换到 srv_a
       expect(container.read(embyConfigProvider)?.id, 'srv_a');
       expect(auth.selectedServerId, 'srv_a');
-      expect(find.text('Emby 服务器'), findsOneWidget,
+      expect(find.text('资源'), findsOneWidget,
           reason: 'TV 模式点击卡片不应跳首页，留在服务器管理页');
       expect(find.text('首页替身'), findsNothing);
       await _settleSnackbars(tester);
@@ -1214,7 +1217,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(container.read(embyConfigProvider)?.id, 'srv_b');
-      expect(find.text('Emby 服务器'), findsOneWidget, reason: 'TV 点击第二张卡也不应跳首页');
+      expect(find.text('资源'), findsOneWidget, reason: 'TV 点击第二张卡也不应跳首页');
       await _settleSnackbars(tester);
     });
   });
@@ -2205,14 +2208,13 @@ void main() {
         servers: [_server(id: 'srv_b', name: '备用服务器', serverId: 's2')],
       );
 
-      await tester.tap(find.byTooltip('添加服务器'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('serverForm_add')), findsOneWidget);
+      await openAddForm(tester);
+      expect(find.byKey(const ValueKey('serverForm_add_emby')), findsOneWidget);
 
       expect(find.byKey(const Key('serverFormClose')), findsOneWidget);
       await tester.tap(find.byKey(const Key('serverFormClose')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('serverForm_add')), findsNothing);
+      expect(find.byKey(const ValueKey('serverForm_add_emby')), findsNothing);
       await _settleSnackbars(tester);
       debugDefaultTargetPlatformOverride = null;
     });
@@ -2236,12 +2238,49 @@ void main() {
     });
   });
 
+  group('700：选择服务器类型（Emby / 飞牛影视）', () {
+    testWidgets('点 + 弹类型抽屉：两卡文案 + 选 Emby 开表单（端口 8096）',
+        (tester) async {
+      await _pumpScreen(tester);
+      await tester.tap(find.byTooltip('添加服务器'));
+      await tester.pumpAndSettle();
+      // 抽屉两卡（图 1 同款文案）
+      expect(find.text('选择服务器类型'), findsOneWidget);
+      expect(find.text('Emby'), findsOneWidget);
+      expect(find.text('功能丰富，可自部署的媒体服务器'), findsOneWidget);
+      expect(find.text('飞牛影视 FnNas'), findsOneWidget);
+      expect(find.text('飞牛 NAS 自带影视管理'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('serverTypeEmby')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('serverForm_add_emby')), findsOneWidget);
+      expect(find.byKey(const ValueKey('fnTvTypeBadge')), findsNothing);
+      expect(find.text('8096'), findsOneWidget);
+      await _settleSnackbars(tester);
+    });
+
+    testWidgets('选飞牛影视：FnNas 徽标 + 端口默认 8005 + 类型 key 重建',
+        (tester) async {
+      await _pumpScreen(tester);
+      await openAddForm(tester, type: 'fnos');
+      expect(find.byKey(const ValueKey('serverForm_add_fnos')), findsOneWidget);
+      expect(find.byKey(const ValueKey('fnTvTypeBadge')), findsOneWidget);
+      expect(find.text('飞牛影视 FnNas'), findsWidgets); // 徽标 + 抽屉残留无
+      expect(find.text('8005'), findsOneWidget);
+      // 关掉再选 Emby：端口回落 8096（类型后缀 key 触发表单重建）。
+      await tester.tap(find.byTooltip('取消添加'));
+      await tester.pumpAndSettle();
+      await openAddForm(tester, type: 'emby');
+      expect(find.text('8096'), findsOneWidget);
+      expect(find.byKey(const ValueKey('fnTvTypeBadge')), findsNothing);
+      await _settleSnackbars(tester);
+    });
+  });
+
   group('695：密码框小眼睛（显示/隐藏）', () {
     testWidgets('配置表单：默认打码 → 点眼睛显明文 → 再点恢复（文本不丢）', (tester) async {
       await _pumpScreen(tester);
 
-      await tester.tap(find.byIcon(Icons.add));
-      await tester.pumpAndSettle();
+      await openAddForm(tester);
 
       final field = find.byKey(const Key('serverPasswordField'));
       expect(field, findsOneWidget);

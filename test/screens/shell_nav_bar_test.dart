@@ -125,7 +125,7 @@ void main() {
     final labelCenters = [
       centerY(find.text('首页')),
       centerY(find.text('收藏')),
-      centerY(find.text('Emby')),
+      centerY(find.text('资源')),
       centerY(find.text('声网')),
       centerY(find.text('设置')),
     ];

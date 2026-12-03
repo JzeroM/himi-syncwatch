@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/models/media_counts.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
-import 'package:himi_syncwatch/services/emby_service.dart';
+import "package:himi_syncwatch/services/media_server_service.dart";
 
 /// 单台服务器的统计数据（延迟 + 媒体计数，均可能为 null = 未取到）。
 class ServerStats {
@@ -19,11 +19,12 @@ class ServerStats {
 /// 每台服务器独立兜底（失败只丢该项数据，不阻塞其他服务器）；
 /// 重复 loadAll 用序号丢弃过期结果。
 class ServerStatsNotifier extends StateNotifier<Map<String, ServerStats>> {
-  ServerStatsNotifier({required EmbyService Function(EmbyServerConfig) serviceFactory})
+  ServerStatsNotifier(
+      {required MediaServerService Function(EmbyServerConfig) serviceFactory})
       : _serviceFactory = serviceFactory,
         super(const {});
 
-  final EmbyService Function(EmbyServerConfig) _serviceFactory;
+  final MediaServerService Function(EmbyServerConfig) _serviceFactory;
   int _seq = 0;
 
   Future<void> loadAll(List<EmbyServerConfig> servers) async {
@@ -62,6 +63,6 @@ class ServerStatsNotifier extends StateNotifier<Map<String, ServerStats>> {
 final serverStatsProvider = StateNotifierProvider<
     ServerStatsNotifier, Map<String, ServerStats>>((ref) {
   return ServerStatsNotifier(
-    serviceFactory: ref.watch(embyServiceFactoryProvider),
+    serviceFactory: ref.watch(mediaServerFactoryProvider),
   );
 });

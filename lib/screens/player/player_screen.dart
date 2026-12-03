@@ -52,6 +52,8 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/track_provider.dart';
 import 'package:himi_syncwatch/providers/trakt_provider.dart';
 import 'package:himi_syncwatch/services/emby_service.dart';
+import 'package:himi_syncwatch/services/media_auth_headers.dart';
+import 'package:himi_syncwatch/services/media_server_service.dart';
 import 'package:himi_syncwatch/services/track_migration.dart';
 import 'package:himi_syncwatch/services/server_route_service.dart';
 import 'package:uuid/uuid.dart';
@@ -1224,7 +1226,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   // ---- Emby 播放会话上报（续播/自动已观看）----
   /// 本次播放会话 id（切集重生成）。
   String _playSessionId = const Uuid().v4();
-  EmbyService? _reportService;
+  MediaServerService? _reportService;
   String? _reportItemId;
   String? _reportServerConfigId;
   String? _reportMediaSourceId;
@@ -2676,7 +2678,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     try {
       // 来源服务器（集可能来自其他服务器）
       final epServerId = ep.serverId ?? widget.serverId;
-      final embyService = ref.read(embyServiceForProvider(epServerId));
+      final embyService = ref.read(mediaServerForProvider(epServerId));
       final config = ref.read(embyConfigForProvider(epServerId));
 
       // 第一步：先获取 Emby 详情（获取 DV 信息，用于解码器选择）
@@ -5446,15 +5448,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     unawaited(_restoreSubtitleStyleForContent());
     try {
       if (!mounted) return false;
-      final embyService = ref.read(embyServiceForProvider(effectiveServerId));
+      final embyService = ref.read(mediaServerForProvider(effectiveServerId));
       final config = ref.read(embyConfigForProvider(effectiveServerId));
       final token = config?.accessToken ?? '';
 
-      final proxyUrl = embyService.getStreamUrl(
+      // 700：适配层取流解析（Emby 同步拼 URL；飞牛需 play_info 解析
+      // media_guid）→ URL + 鉴权头一次性拿到，后续各注入点复用。
+      final playTarget = await embyService.resolvePlayTarget(
         targetItemId,
         mediaSourceId: effectiveMediaSourceId,
         subtitleStreamIndex: subtitleStreamIndex,
       );
+      final proxyUrl = playTarget.url;
+      final streamHeaders = playTarget.headers;
 
       // 播放会话上报上下文（切集重生成 sessionId、重置 start 标记）
       _reportService = embyService;
@@ -5515,14 +5521,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
       // 设置媒体并准备播放（native 调用前必须 mounted）
       if (!mounted) return false;
-      if (token.isNotEmpty) {
-        _player.setHttpHeaders({'X-Emby-Token': token});
+      if (streamHeaders.isNotEmpty) {
+        _player.setHttpHeaders(streamHeaders);
       }
       // 698 N62：STRM 直链补 UA/referer（网盘 CDN 拒非浏览器 UA 的 403
       // 根治）——直链与代理链都带（代理忽略无害）。
       if (strmEnabled && streamUrl != proxyUrl) {
         _player.setHttpHeaders({
-          if (token.isNotEmpty) 'X-Emby-Token': token,
+          ...streamHeaders,
           'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
                   '(KHTML, like Gecko) Chrome/120.0 Safari/537.36',
@@ -5601,7 +5607,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           hlg: mpv?.isHlgContent ?? false,
           dv: mpv?.isDvContent ?? false,
           headers: {
-            if (token.isNotEmpty) 'X-Emby-Token': token,
+            ...streamHeaders,
             // 699：UA 白名单网关拦截（每服务器自定义 UA）。
             'User-Agent': resolveEmbyUserAgent(
                 ref.read(embyConfigForProvider(serverId))?.userAgent),
@@ -5612,21 +5618,23 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           resolveEpisode: (i) async {
             if (i < 0 || i >= _episodes.length) return null;
             final item = _episodes[i];
+            final t = await embyService.resolvePlayTarget(item.id);
             return QtMediaTarget(
-              url: embyService.getStreamUrl(item.id),
-              headers: token.isNotEmpty ? {'X-Emby-Token': token} : const {},
+              url: t.url,
+              headers: t.headers,
               title: item.name,
             );
           },
           resolveVersion: (i) async {
             if (i < 0 || i >= _currentMediaSources.length) return null;
             final src = _currentMediaSources[i];
+            final t = await embyService.resolvePlayTarget(
+              targetItemId,
+              mediaSourceId: src.id,
+            );
             return QtMediaTarget(
-              url: embyService.getStreamUrl(
-                targetItemId,
-                mediaSourceId: src.id,
-              ),
-              headers: token.isNotEmpty ? {'X-Emby-Token': token} : const {},
+              url: t.url,
+              headers: t.headers,
               title: _currentEpisodeTitle,
             );
           },
@@ -5834,7 +5842,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
       // 设置媒体并准备播放
       if (token.isNotEmpty) {
-        _player.setHttpHeaders({'X-Emby-Token': token});
+        _player.setHttpHeaders(mediaAuthHeaders(playUrl, token));
       }
 
       // 656：Windows 独立 Qt 播放器窗口（带完整控件）。
@@ -5848,7 +5856,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           hdr: mpv?.isHdrContent ?? false,
           hlg: mpv?.isHlgContent ?? false,
           dv: mpv?.isDvContent ?? false,
-          headers: token.isNotEmpty ? {'X-Emby-Token': token} : const {},
+          headers: mediaAuthHeaders(playUrl, token),
           startMs: (position * 1000).round(),
         );
         if (tookOver) {
@@ -8721,7 +8729,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   /// 显式标记当前条目已观看，并刷新本地续播/列表状态。
   Future<void> _markWatched({
-    EmbyService? service,
+    MediaServerService? service,
     String? itemId,
   }) async {
     if (!_shouldReportPlayback) return;
@@ -11382,7 +11390,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
       if (_currentPlayUrl.isNotEmpty) {
         if (_currentToken.isNotEmpty) {
-          _player.setHttpHeaders({'X-Emby-Token': _currentToken});
+          _player
+              .setHttpHeaders(mediaAuthHeaders(_currentPlayUrl, _currentToken));
         }
         _player.media = _currentPlayUrl;
         // 694 C：切换重载 20s 超时（坏源/断网不再永久转圈）——超时抛
@@ -11417,7 +11426,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           await _recreateEngineForLoad(previous, ErikaOutputMode.auto);
           if (_currentPlayUrl.isNotEmpty) {
             if (_currentToken.isNotEmpty) {
-              _player.setHttpHeaders({'X-Emby-Token': _currentToken});
+              _player.setHttpHeaders(
+                  mediaAuthHeaders(_currentPlayUrl, _currentToken));
             }
             _player.media = _currentPlayUrl;
             await _player.prepare(startMs: positionMs);
@@ -14141,7 +14151,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final (itemId, serverId) = _currentSubtitleContent;
     try {
       final service =
-          ref.read(embyServiceForProvider(serverId ?? widget.serverId));
+          ref.read(mediaServerForProvider(serverId ?? widget.serverId));
       final info = await service.getPlaybackInfo(itemId: itemId);
       if (!mounted) return null;
       for (final source in info.sources) {
@@ -14174,7 +14184,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // 外挂字幕：用 fvp setMedia 加载外部文件，不重载流
       final (itemId, serverId) = _currentSubtitleContent;
       final embyService =
-          ref.read(embyServiceForProvider(serverId ?? widget.serverId));
+          ref.read(mediaServerForProvider(serverId ?? widget.serverId));
       final config =
           ref.read(embyConfigForProvider(serverId ?? widget.serverId));
       final mediaSourceId = await _resolveSubtitleMediaSourceId();
@@ -14190,7 +14200,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       );
       final token = config?.accessToken ?? '';
       if (token.isNotEmpty) {
-        _player.setHttpHeaders({'X-Emby-Token': token});
+        _player.setHttpHeaders(mediaAuthHeaders(subtitleUrl, token));
       }
       try {
         // 617：外挂字幕走 `sub-add ... select`，mpv 会把它**追加到容器末尾**
@@ -14515,7 +14525,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       } else {
         final (itemId, serverId) = _currentSubtitleContent;
         final service =
-            ref.read(embyServiceForProvider(serverId ?? widget.serverId));
+            ref.read(mediaServerForProvider(serverId ?? widget.serverId));
         final mediaSourceId = await _resolveSubtitleMediaSourceId();
         if (mediaSourceId == null) {
           LogService().log('Player', '字幕延迟重载失败: 无法确定 MediaSourceId');

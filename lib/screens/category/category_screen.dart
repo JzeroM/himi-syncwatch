@@ -150,7 +150,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     });
 
     try {
-      final embyService = ref.read(embyServiceProvider);
+      final embyService = ref.read(mediaServerProvider);
       final items = await embyService.getItems(
         parentId: widget.libraryId,
         limit: _pageSize,
@@ -185,7 +185,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     setState(() => _isLoadingMore = true);
 
     try {
-      final embyService = ref.read(embyServiceProvider);
+      final embyService = ref.read(mediaServerProvider);
       final moreItems = await embyService.getItems(
         parentId: widget.libraryId,
         limit: _pageSize,
@@ -227,7 +227,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   /// 失败/未完成不影响主列表，面板侧仍可走 optionsFuture 先弹后填。
   void _prefetchFilterOptions() {
     if (_filterOptions != null || _filterOptionsFuture != null) return;
-    final future = ref.read(embyServiceProvider).getFilterOptions(
+    final future = ref.read(mediaServerProvider).getFilterOptions(
           parentId: widget.libraryId,
           includeItemTypes: _filterOption.embyValue,
         );
@@ -284,7 +284,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
 
   /// 拉取可选项并写回缓存（供 _openFilterPanel 在无缓存且无预取时兜底）。
   Future<MediaFilterOptions> _fetchFilterOptions() async {
-    final options = await ref.read(embyServiceProvider).getFilterOptions(
+    final options = await ref.read(mediaServerProvider).getFilterOptions(
           parentId: widget.libraryId,
           includeItemTypes: _filterOption.embyValue,
         );

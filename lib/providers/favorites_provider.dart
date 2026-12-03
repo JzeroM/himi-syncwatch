@@ -79,7 +79,7 @@ final favoriteItemsProvider =
     FutureProvider.autoDispose<FavoriteGroups>((ref) async {
   ref.watch(favoritesRevisionProvider);
   final config = ref.watch(embyConfigProvider);
-  final items = await ref.watch(embyServiceProvider).getFavoriteItems();
+  final items = await ref.watch(mediaServerProvider).getFavoriteItems();
   return FavoriteGroups.fromItems(items, server: config);
 });
 

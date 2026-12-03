@@ -38,7 +38,7 @@ final playbackSettingsProvider =
   if (config == null || !config.isAuthenticated) {
     return PlaybackSettingsSnapshot.empty;
   }
-  final service = ref.watch(embyServiceForProvider(serverId));
+  final service = ref.watch(mediaServerForProvider(serverId));
   final libs = await service.getLibraryPlaybackSettings();
   final global = await service.getGlobalPlaybackSettings();
   return PlaybackSettingsSnapshot(byLibraryId: libs, fallback: global);
@@ -64,7 +64,7 @@ final itemPlaybackSettingsProvider =
   String? libId =
       snapshot.byLibraryId.containsKey(key.parentId) ? key.parentId : null;
   if (libId == null) {
-    final service = ref.watch(embyServiceForProvider(key.serverId));
+    final service = ref.watch(mediaServerForProvider(key.serverId));
     final ancestors = await service.getAncestorIds(key.id);
     for (final a in ancestors) {
       if (snapshot.byLibraryId.containsKey(a)) {

@@ -1,0 +1,409 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'fntv_auth.dart';
+
+/// 700：飞牛影视（fnOS FnNas）API 客户端。
+///
+/// 端点面（经 fnmedia/fntv-electron、AniBox、nexus-media 交叉核对，
+/// 路径 `/v/api/v1`）：
+/// 登录 `login`、媒体库 `mediadb/list`、条目 `item/list`（POST）、
+/// 季/集 `season|episode/list`、详情 `item/{guid}`、搜索 `search/list?q=`、
+/// 海报 `sys/img{path}`、取流 `stream`/`stream/list`、
+/// range 直链 `media/range/{guid}`、字幕 `subtitle/dl/{guid}`、
+/// 已看 `item/watched`、播放记录 `play/record`、续播清单 `play/list`。
+///
+/// **响应信封**：所有 JSON 端点返回 `{code, msg, data}`，`code == 0` 成功
+/// （本类自动解包出 `data`）；签名失效（`invalid sign`）自动换 nonce 重签
+/// 一次；令牌失效（HTTP 401/403 或 code 语义）自动重登并重放。
+///
+/// 鉴权：`Authx` 签名头（[genFnAuthx]）+ `Authorization: <token>`。
+class FnTvClient {
+  FnTvClient({
+    required this.baseUrl,
+    required this.username,
+    this.password = '',
+    this.token = '',
+    this.onTokenRefresh,
+    http.Client? client,
+    this.timeout = const Duration(seconds: 30),
+  }) : _client = client ?? http.Client();
+
+  /// API 基地址（如 `http://192.168.1.100:8005`，可含路径前缀）。
+  final String baseUrl;
+  final String username;
+  final String password;
+  String token;
+  final void Function(String token)? onTokenRefresh;
+  final http.Client _client;
+  final Duration timeout;
+
+  bool _reloginAttempted = false;
+
+  String get _base => baseUrl.replaceAll(RegExp(r'/+$'), '');
+
+  /// 账号密码登录，成功后返回 token（并触发 [onTokenRefresh]）。
+  Future<String> login() async {
+    final data = await call('post', '/v/api/v1/login', data: {
+      'app_name': 'trimemedia-web',
+      'username': username,
+      'password': password,
+    });
+    final t = (data as Map?)?['token'];
+    if (t is! String || t.isEmpty) {
+      throw const FnTvException('登录成功但未返回 token');
+    }
+    token = t;
+    _reloginAttempted = false;
+    onTokenRefresh?.call(t);
+    return t;
+  }
+
+  /// 令牌有效性校验（`user/info`）；401/403 会触发自动重登。
+  Future<bool> validateToken() async {
+    try {
+      await call('get', '/v/api/v1/user/info');
+      return true;
+    } on FnTvException {
+      return false;
+    }
+  }
+
+  // ── 媒体库/浏览 ──────────────────────────────────────────────
+
+  /// 媒体库列表（`mediadb/list`）。
+  Future<List<dynamic>> mediadbList() async {
+    final data = await call('get', '/v/api/v1/mediadb/list');
+    return data is List ? data : const [];
+  }
+
+  /// 条目列表（POST；parentGuid 空 = 库根/全库顶层）。
+  ///
+  /// 真机语义（fnOS 0.4.x）：`page` 1 起始；两者都不传时服务端默认
+  /// `page_size=500` 静默截断大库，全量拉取务必显式分页。
+  /// 返回 `{total, list}`（[FnTvItemList]）。
+  Future<FnTvItemList> itemList({
+    String parentGuid = '',
+    String ancestorGuid = '',
+    int excludeFolder = 0,
+    String sortColumn = 'sort_title',
+    String sortType = 'ASC',
+    int? page,
+    int? pageSize,
+  }) async {
+    final data = await call('post', '/v/api/v1/item/list', data: {
+      'parent_guid': parentGuid,
+      'exclude_folder': excludeFolder,
+      'sort_column': sortColumn,
+      'sort_type': sortType,
+      if (ancestorGuid.isNotEmpty) 'ancestor_guid': ancestorGuid,
+      if (page != null) 'page': page,
+      if (pageSize != null) 'page_size': pageSize,
+    });
+    return FnTvItemList.fromData(data);
+  }
+
+  /// 剧集所属季列表。
+  Future<List<dynamic>> seasonList(String tvGuid) async {
+    final data = await call('get', '/v/api/v1/season/list/$tvGuid');
+    return data is List ? data : const [];
+  }
+
+  /// 某季的分集列表。
+  Future<List<dynamic>> episodeList(String parentGuid) async {
+    final data = await call('get', '/v/api/v1/episode/list/$parentGuid');
+    return data is List ? data : const [];
+  }
+
+  /// 条目详情（比列表多 logos/backdrops/original_title 等字段）。
+  Future<Map<String, dynamic>> itemDetail(String guid) async {
+    final data = await call('get', '/v/api/v1/item/$guid');
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
+  }
+
+  /// 全库搜索（`search/list?q=`；返回条目列表）。
+  Future<List<dynamic>> search(String keyword) async {
+    final q = Uri.encodeQueryComponent(keyword);
+    final data = await call('get', '/v/api/v1/search/list?q=$q');
+    return data is List ? data : const [];
+  }
+
+  /// 海报图 URL（真机验证规则：{base}/v/api/v1/sys/img{posterPath}?w=400）。
+  String imageUrl(String posterPath, {int width = 400}) {
+    if (posterPath.startsWith('http')) return posterPath;
+    final p = posterPath.startsWith('/') ? posterPath : '/$posterPath';
+    return '$_base/v/api/v1/sys/img$p?w=$width';
+  }
+
+  /// 图片请求头（Authx 对**含查询串**的完整路径签名 + token）。
+  Map<String, String> imageHeaders(String posterPath, {int width = 400}) {
+    final p = posterPath.startsWith('/') ? posterPath : '/$posterPath';
+    return {
+      'Authx': genFnAuthx('/v/api/v1/sys/img$p?w=$width'),
+      if (token.isNotEmpty) 'Authorization': token,
+    };
+  }
+
+  // ── 播放 ────────────────────────────────────────────────────
+
+  /// 播放信息（含断点 `ts`、默认流 `media_guid`、`video_guid`/`audio_guid`
+  /// 服务端记忆轨与条目元数据）。
+  Future<Map<String, dynamic>> playInfo(String itemGuid) async {
+    final data = await call('post', '/v/api/v1/play/info', data: {
+      'item_guid': itemGuid,
+    });
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
+  }
+
+  /// 流列表（files / video_streams / audio_streams / subtitle_streams）。
+  ///
+  /// 真机：服务端对未缓存的 4K 大文件可能预扫描 25s+，调用方可放宽超时。
+  Future<Map<String, dynamic>> streamList(String itemGuid,
+      {Duration? timeout}) async {
+    final data = await call('get', '/v/api/v1/stream/list/$itemGuid',
+        timeout: timeout);
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
+  }
+
+  /// 取流（换链：`header.User-Agent` 声明播放端 UA、`ip` 伪 IP、`level: 1`；
+  /// 返回 qualities / direct_link_qualities / 所需请求头）。
+  Future<Map<String, dynamic>> stream(String mediaGuid,
+      {String? userAgent}) async {
+    final out = await call('post', '/v/api/v1/stream', data: {
+      'header': {'User-Agent': [userAgent ?? 'HIMI/1.0 (mpv)']},
+      'level': 1,
+      'media_guid': mediaGuid,
+      'ip': fnStringToUuid(username),
+    });
+    return out is Map<String, dynamic> ? out : <String, dynamic>{};
+  }
+
+  /// range 直链地址（mpv 可直接播；鉴权走 [videoUrlHeaders] 头）。
+  String videoUrl(String mediaGuid) {
+    return '$_base/v/api/v1/media/range/$mediaGuid';
+  }
+
+  /// range 直链的请求头（与 fnmedia 本地代理转发口径一致：`Authorization`
+  /// + Cookie 即可，**不带** Authx——mpv 对同一流复用头，Authx 时间戳会在
+  /// 长播放中过期）。
+  Map<String, String> videoUrlHeaders(String mediaGuid) => {
+        if (token.isNotEmpty) 'Authorization': token,
+        'Cookie': 'mode=relay',
+      };
+
+  /// 字幕文件字节（SRT/ASS 原样）。
+  Future<List<int>> downloadSubtitle(String subtitleGuid) async {
+    final data =
+        await call('get', '/v/api/v1/subtitle/dl/$subtitleGuid', raw: true);
+    return data is List<int> ? data : const [];
+  }
+
+  // ── 进度/已看 ───────────────────────────────────────────────
+
+  Future<bool> setWatched(String itemGuid) async {
+    await call('post', '/v/api/v1/item/watched', data: {
+      'item_guid': itemGuid,
+    });
+    return true;
+  }
+
+  /// 回传播放进度（`ts`/`duration` 单位**秒**，与服务端播放器语义一致）。
+  Future<bool> playRecord({
+    required String itemGuid,
+    required String mediaGuid,
+    String videoGuid = '',
+    String audioGuid = '',
+    String subtitleGuid = '',
+    String playLink = '',
+    int positionMs = 0,
+    int durationMs = 0,
+  }) async {
+    await call('post', '/v/api/v1/play/record', data: {
+      'item_guid': itemGuid,
+      'media_guid': mediaGuid,
+      'video_guid': videoGuid,
+      'audio_guid': audioGuid,
+      'subtitle_guid': subtitleGuid,
+      'play_link': playLink,
+      'ts': positionMs ~/ 1000,
+      'duration': durationMs ~/ 1000,
+    });
+    return true;
+  }
+
+  /// 续播清单（`play/list`：服务端记录的最近播放/进度条目）。
+  Future<List<dynamic>> playList() async {
+    final data = await call('get', '/v/api/v1/play/list');
+    return data is List ? data : const [];
+  }
+
+  // ── 通用调用（Authx 签名 + token + 信封解包 + 失败重试）────────
+
+  /// 执行 API 请求并**解包信封**（`{code, msg, data}` → `data`）。
+  ///
+  /// [path] 以 `/v/api/v1` 开头（签名用，须与实际请求一致）；[data] 为
+  /// POST 业务体（nonce 自动追加）；[raw] 返回字节（字幕下载用）。
+  Future<Object?> call(
+    String method,
+    String path, {
+    Map<String, Object?>? data,
+    bool raw = false,
+    Duration? timeout,
+  }) async {
+    var bodyData = data;
+    Object? result;
+    for (var signAttempt = 0; signAttempt < 2; signAttempt++) {
+      String? bodyStr;
+      if (method.toLowerCase() == 'post' ||
+          method.toLowerCase() == 'put') {
+        // invalid sign 重试：换新 nonce 重签（与业务体无关的防重放字段）。
+        bodyStr = fnSignedBody(bodyData ?? {});
+      }
+      result = await _doCall(method, path, bodyStr,
+          raw: raw, timeout: timeout);
+      if (result is! _FnInvalidSign) break;
+    }
+    if (result is _FnInvalidSign) {
+      throw const FnTvException('签名校验失败（invalid sign）');
+    }
+    return result;
+  }
+
+  Future<Object?> _doCall(String method, String path, String? bodyStr,
+      {bool raw = false, Duration? timeout}) async {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Cookie': 'mode=relay',
+      'Authx': genFnAuthx(path, bodyStr: bodyStr),
+      if (token.isNotEmpty) 'Authorization': token,
+    };
+    final uri = Uri.parse(_base + path);
+    final resp = method.toLowerCase() == 'get'
+        ? await _client.get(uri, headers: headers).timeout(timeout ?? this.timeout)
+        : await _client
+            .post(uri,
+                headers: headers,
+                body: bodyStr == null ? null : utf8.encode(bodyStr))
+            .timeout(timeout ?? this.timeout);
+
+    if ((resp.statusCode == 401 || resp.statusCode == 403) &&
+        password.isNotEmpty &&
+        !_reloginAttempted) {
+      // 令牌疑似失效：重新登录一次并重放本请求。
+      _reloginAttempted = true;
+      await login();
+      final out = await _doCall(method, path, bodyStr, raw: raw, timeout: timeout);
+      _reloginAttempted = false;
+      return out;
+    }
+    if (resp.statusCode >= 400) {
+      throw FnTvException('请求失败（HTTP ${resp.statusCode}）：$path',
+          code: resp.statusCode);
+    }
+    if (raw) {
+      // 非 JSON 响应直接回字节（字幕下载）；JSON 错误信封仍需判读。
+      final ct = resp.headers['content-type'] ?? '';
+      if (ct.contains('application/json')) {
+        final env = _tryDecode(resp.bodyBytes);
+        if (env is Map && env['code'] != null && env['code'] != 0) {
+          throw FnTvException('${env['msg'] ?? '服务端错误'}：$path',
+              code: env['code'] is int ? env['code'] as int : null);
+        }
+      }
+      return resp.bodyBytes;
+    }
+    if (resp.body.isEmpty) return null;
+    final decoded = _tryDecode(resp.bodyBytes);
+    if (decoded == null) {
+      throw FnTvException('响应不是合法 JSON：$path');
+    }
+    // 信封解包：{code, msg, data}（code==0 成功）；非信封原样返回。
+    if (decoded is Map && decoded['code'] != null) {
+      final code = decoded['code'];
+      final msg = (decoded['msg'] ?? '').toString();
+      if (code == 0) return decoded['data'];
+      if (code == _codeInvalidSign && msg == 'invalid sign') {
+        return const _FnInvalidSign();
+      }
+      if (_isAuthError(code, msg) &&
+          password.isNotEmpty &&
+          !_reloginAttempted) {
+        // 信封级令牌失效：同样走一次重登重放（与 HTTP 401 同语义）。
+        _reloginAttempted = true;
+        try {
+          await login();
+          return await _doCall(method, path, bodyStr,
+              raw: raw, timeout: timeout);
+        } finally {
+          _reloginAttempted = false;
+        }
+      }
+      throw FnTvException(msg.isEmpty ? '服务端错误（code $code）' : msg,
+          code: code is int ? code : null);
+    }
+    return decoded;
+  }
+
+  static const int _codeInvalidSign = -1; // 网关层签名错误码（msg=='invalid sign'）
+
+  /// 令牌失效语义（code/msg 双通道判读）。
+  static bool _isAuthError(Object? code, String msg) {
+    if (code == 401 || code == 403) return true;
+    final m = msg.toLowerCase();
+    return m.contains('token') ||
+        m.contains('auth') ||
+        msg.contains('登录') ||
+        msg.contains('令牌');
+  }
+
+  static Object? _tryDecode(List<int> bytes) {
+    try {
+      return jsonDecode(utf8.decode(bytes));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void dispose() {
+    _client.close();
+  }
+}
+
+/// invalid sign 重试信号（内部）。
+class _FnInvalidSign {
+  const _FnInvalidSign();
+}
+
+/// `item/list` 响应（`{total, list}`）。
+class FnTvItemList {
+  const FnTvItemList({this.total = 0, this.items = const []});
+
+  final int total;
+  final List<dynamic> items;
+
+  factory FnTvItemList.fromData(Object? data) {
+    if (data is List) {
+      return FnTvItemList(total: data.length, items: data);
+    }
+    if (data is Map) {
+      final list = data['list'];
+      return FnTvItemList(
+        total: (data['total'] as num?)?.toInt() ?? 0,
+        items: list is List ? list : const [],
+      );
+    }
+    return const FnTvItemList();
+  }
+}
+
+/// 飞牛 API 错误（面板文案来源）。
+class FnTvException implements Exception {
+  const FnTvException(this.message, {this.code});
+
+  final String message;
+  final int? code;
+
+  @override
+  String toString() => 'FnTvException: $message';
+}

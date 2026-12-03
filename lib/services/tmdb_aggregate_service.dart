@@ -114,8 +114,11 @@ class TmdbAggregateService {
     List<EmbyServerConfig> servers,
     String? activeServerId,
   ) {
-    final authenticated =
-        servers.where((s) => s.isAuthenticated).toList(growable: false);
+    // 【700】TMDB↔服务器匹配走 Emby ProviderIds——fnOS 无此概念，跳过。
+    final authenticated = servers
+        .where((s) =>
+            s.isAuthenticated && s.serverType == ServerTypes.emby)
+        .toList(growable: false);
     if (activeServerId == null || activeServerId.isEmpty) return authenticated;
     final active = authenticated.where((s) => s.id == activeServerId).toList();
     if (active.isEmpty) return authenticated;

@@ -1,3 +1,4 @@
+import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'dart:typed_data';
 
 import 'package:himi_syncwatch/models/agora_config_model.dart';
@@ -132,6 +133,8 @@ class FakeEmbyAuthService extends EmbyAuthService {
     bool autoFailover = true,
     bool strmDirectPlay = false,
     String? userAgent,
+    String serverType = ServerTypes.emby,
+    String? password,
   }) async {
     lastSavedSessionRoutes = routes;
     lastSavedActiveRouteUrl = activeRouteUrl;
@@ -139,6 +142,8 @@ class FakeEmbyAuthService extends EmbyAuthService {
     // 697：备份还原测试需要断言「实际写入的会话内容」。
     savedSessions.add(<String, dynamic>{
       'id': id,
+      'serverType': serverType,
+      if (password != null && password.isNotEmpty) 'password': password,
       'serverId': serverId,
       'serverUrl': serverUrl,
       'serverName': serverName,

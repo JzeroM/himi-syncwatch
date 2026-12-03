@@ -202,7 +202,7 @@ void main() {
       expect(sideDrawer, contains("const List<IconData> kShellNavIcons"));
       expect(sideDrawer,
           contains("const List<IconData> kShellNavSelectedIcons"));
-      expect(sideDrawer, contains("'首页', '收藏', 'Emby', '声网', '设置'"));
+      expect(sideDrawer, contains("'首页', '收藏', '资源', '声网', '设置'"));
     });
 
     test('D3 桌面断点仍 1000', () {

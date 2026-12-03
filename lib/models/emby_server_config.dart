@@ -1,7 +1,28 @@
 import 'server_route.dart';
 
+/// 服务器类型常量（[EmbyServerConfig.serverType]）。
+class ServerTypes {
+  ServerTypes._();
+
+  /// Emby 媒体服务器（默认；旧数据无字段按此回落）。
+  static const String emby = 'emby';
+
+  /// 飞牛影视（飞牛 NAS fnOS 自带影视管理，FnNas）。
+  static const String fnos = 'fnos';
+
+  static const List<String> values = [emby, fnos];
+
+  static bool isValid(String? v) => v == emby || v == fnos;
+}
+
 class EmbyServerConfig {
   final String id;
+
+  /// 服务器类型（[ServerTypes]）；旧数据无此字段 → [ServerTypes.emby]。
+  final String serverType;
+
+  /// 登录密码（飞牛影视自动重登用，存 secure storage；Emby 不存）。
+  final String? password;
   final String serverUrl;
   final String serverName;
   final String serverId;
@@ -30,6 +51,8 @@ class EmbyServerConfig {
 
   EmbyServerConfig({
     required this.id,
+    this.serverType = ServerTypes.emby,
+    this.password,
     required this.serverUrl,
     required this.serverName,
     required this.serverId,
@@ -44,6 +67,9 @@ class EmbyServerConfig {
   });
 
   EmbyServerConfig copyWith({
+    String? serverType,
+    String? password,
+    bool clearPassword = false,
     String? serverUrl,
     String? serverName,
     String? serverId,
@@ -60,6 +86,8 @@ class EmbyServerConfig {
   }) {
     return EmbyServerConfig(
       id: id,
+      serverType: serverType ?? this.serverType,
+      password: clearPassword ? null : (password ?? this.password),
       serverUrl: serverUrl ?? this.serverUrl,
       serverName: serverName ?? this.serverName,
       serverId: serverId ?? this.serverId,
@@ -77,6 +105,8 @@ class EmbyServerConfig {
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'serverType': serverType,
+        'password': password,
         'serverUrl': serverUrl,
         'serverName': serverName,
         'serverId': serverId,
@@ -93,6 +123,10 @@ class EmbyServerConfig {
   factory EmbyServerConfig.fromJson(Map<String, dynamic> json) {
     return EmbyServerConfig(
       id: json['id'] ?? '',
+      serverType: ServerTypes.isValid(json['serverType'] as String?)
+          ? json['serverType'] as String
+          : ServerTypes.emby,
+      password: json['password'] as String?,
       serverUrl: json['serverUrl'] ?? '',
       serverName: json['serverName'] ?? '',
       serverId: json['serverId'] ?? '',
