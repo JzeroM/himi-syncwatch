@@ -70,6 +70,14 @@ class FnTvSetupService {
     String token;
     try {
       token = await client.login();
+      // 【D·实测】新库刮削后媒体不进搜索索引（0 命中根因）→ 连接成功后
+      // 静默重建一次（幂等维护，网页 UI 亦有此按钮；rebuild 后 385 部电影
+      // 立即可搜）。失败不影响添加流程。
+      try {
+        await client.searchRebuild();
+      } on FnTvException {
+        // 忽略：旧版服务器无此端点
+      }
     } finally {
       client.dispose();
     }

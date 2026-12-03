@@ -72,6 +72,16 @@ String fnSignedBody(Map<String, Object?> data, {String? nonce}) {
   return fnDumpsCompact(payload);
 }
 
+/// 【700·实测】GET 查询参数的签名 data：`k=v&k=v` **原文**（UTF-8）拼接串
+/// ——不是空、不是 JSON、不是 URL 编码（synctv `authx_data(path,
+/// canonical_query)` 与真机验证口径；值用解码后的原文）。
+///
+/// [genFnAuthx] 的 [bodyStr] 传本函数返回值；签名路径不含查询串。
+String fnQuerySignData(Map<String, String>? query) {
+  if (query == null || query.isEmpty) return '';
+  return query.entries.map((e) => '${e.key}=${e.value}').join('&');
+}
+
 /// 账号名 → UUID 形式伪 IP 标识（sha1 前 16 字节 hex，8-4-4-4-12）。
 String fnStringToUuid(String? text) {
   if (text == null || text.isEmpty) {

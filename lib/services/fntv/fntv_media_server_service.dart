@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:himi_syncwatch/models/category_filter.dart';
@@ -59,6 +60,12 @@ class FnTvMediaServerService implements MediaServerService {
   /// `stream/list` 缓存：item guid → 流列表（字幕轨 guid 映射用）。
   final Map<String, Map<String, dynamic>> _streamListCache = {};
 
+  /// 媒体库 guid 集合（[getLibraries] 填充；库级/目录查询分流判定）。
+  final Set<String> _libraryGuids = {};
+
+  /// 搜索空结果自愈锁（每实例至多 rebuild 一次）。
+  bool _searchRebuildTried = false;
+
   // ── 映射 ─────────────────────────────────────────────────────
 
   /// fnOS duration（秒，防御兼容毫秒）→ 毫秒。
@@ -68,11 +75,46 @@ class FnTvMediaServerService implements MediaServerService {
     return n > 100000 ? n : n * 1000;
   }
 
-  static int _toInt(Object? v) => v is num ? v.toInt() : 0;
+  static int _toInt(Object? v) {
+    if (v is num) return v.toInt();
+    if (v is String) return int.tryParse(v) ?? 0;
+    return 0;
+  }
 
-  static double? _toDouble(Object? v) => v is num ? v.toDouble() : null;
+  /// 数值解析（**字符串容错**：实测 `vote_average: "6.618266318930731"`）。
+  static double? _toDouble(Object? v) {
+    if (v is num) return v.toDouble();
+    if (v is String) return double.tryParse(v);
+    return null;
+  }
+
+  /// genres ID → 中文名缓存（`tag/genres?lan=zh-CN` 实测 `[{id, value}]`）。
+  Map<int, String> _genreNames = const {};
+  bool _genresLoaded = false;
+
+  Future<void> _ensureGenres() async {
+    if (_genresLoaded) return;
+    _genresLoaded = true;
+    try {
+      final rows = await _client.tagGenres();
+      final map = <int, String>{};
+      for (final r in rows.whereType<Map>()) {
+        final id = _toInt(r['id']);
+        final name = (r['value'] ?? '').toString();
+        if (id != 0 && name.isNotEmpty) map[id] = name;
+      }
+      _genreNames = map;
+    } catch (_) {
+      _genresLoaded = false; // 网络抖动下次再试
+    }
+  }
 
   /// fnOS 条目 → [MediaItem]（列表行与详情共用；详情富字段经 [detail] 并入）。
+  ///
+  /// 字段语义（真机实测钉死）：
+  /// - `vote_average` **字符串**；`runtime` **分钟**；`duration` 秒（防御毫秒）；
+  /// - `watched_ts`/**`ts`** 秒级续播位；`is_favorite` 0/1 → 收藏；
+  /// - `poster_width/height` → 宽高比；`genres` **数字 ID 列表**。
   MediaItem mapItem(Map<String, dynamic> raw, {Map<String, dynamic>? detail}) {
     final d = detail ?? const <String, dynamic>{};
     final type = (raw['type'] ?? d['type'] ?? '').toString();
@@ -85,7 +127,12 @@ class FnTvMediaServerService implements MediaServerService {
       'Directory' => 'Folder',
       _ => 'Folder',
     };
-    final durationMs = fnDurationMs(raw['duration'] ?? d['duration']);
+    // 时长：`duration` 秒优先；缺失用 `runtime` **分钟**换算（实测 runtime: 90）。
+    var durationMs = fnDurationMs(raw['duration'] ?? d['duration']);
+    if (durationMs == 0) {
+      final runtimeMin = _toInt(raw['runtime'] ?? d['runtime']);
+      if (runtimeMin > 0) durationMs = runtimeMin * 60 * 1000;
+    }
     final dateStr = (d['release_date'] ??
             d['air_date'] ??
             raw['release_date'] ??
@@ -95,12 +142,51 @@ class FnTvMediaServerService implements MediaServerService {
     final poster = _firstPath(raw['poster'] ?? raw['posters'] ?? d['posters']);
     final still = _firstPath(raw['still_path']);
     final backdrop = still.isNotEmpty ? still : _firstPath(d['backdrops']);
+    // 【C·实测】刮削未完成时海报是 `local_*.jpg` 本地缩略占位（sys/img 404），
+    // 刮削完成后服务端会换成 hash webp（实测可取）→ 占位期用 backdrop 顶上，
+    // 两者都没有才留占位（EmbyImage errorWidget 兜底系统默认图）。
+    final posterUsable =
+        poster.isNotEmpty && !poster.split('/').last.startsWith('local_');
+    final posterFinal = posterUsable
+        ? poster
+        : (backdrop.isNotEmpty ? backdrop : poster);
     final guid = (raw['guid'] ?? '').toString();
+    // 宽高比（实测 poster_width/height 整数）。
+    final pw = _toInt(raw['poster_width'] ?? d['poster_width']);
+    final ph = _toInt(raw['poster_height'] ?? d['poster_height']);
+    // 续播位：`ts`/`watched_ts` 二选一取大（秒）。
+    final posSec = [
+      _toInt(raw['ts'] ?? d['ts']),
+      _toInt(raw['watched_ts'] ?? d['watched_ts']),
+    ].reduce((a, b) => a > b ? a : b);
+    // genres：数字 ID 列表 → 中文名（缓存未就绪时并集详情层字符串兜底）。
+    final genreIds = <int>[
+      ...?((raw['genres'] ?? d['genres']) as List?)
+          ?.map((e) => _toInt(e))
+          .where((e) => e != 0),
+    ];
+    final genreStrs = <String>[
+      ...?((d['genres'] as List?)?.whereType<String>()),
+    ];
+    final genreNames = <String>{
+      ...genreIds.map((id) => _genreNames[id]).whereType<String>(),
+      ...genreStrs,
+    }.toList();
+    // 外部 id（评分行三级缓存键用）：`imdb_id` tt…、`trim_id` tm…（TMDB，
+    // 去 tm 前缀）、`douban_id` 数字（实测字段族，fntv-electron types 同款）。
+    final imdbId = (raw['imdb_id'] ?? d['imdb_id'] ?? '').toString();
+    final trimId = (raw['trim_id'] ?? d['trim_id'] ?? '').toString();
+    final doubanId = _toInt(raw['douban_id'] ?? d['douban_id']);
+    final providerIds = <String, String>{
+      if (imdbId.isNotEmpty && imdbId != 'tt') 'Imdb': imdbId,
+      if (trimId.startsWith('tm') && trimId.length > 2) 'Tmdb': trimId.substring(2),
+      if (doubanId != 0) 'Douban': '$doubanId',
+    };
     return MediaItem(
       id: guid,
       name: (raw['title'] ?? raw['label'] ?? '').toString(),
       overview: (raw['overview'] ?? d['overview'] ?? '').toString(),
-      posterUrl: poster.isEmpty ? null : _client.imageUrl(poster),
+      posterUrl: posterFinal.isEmpty ? null : _client.imageUrl(posterFinal),
       backdropUrl: backdrop.isEmpty ? null : _client.imageUrl(backdrop, width: 1280),
       logoUrl: _firstPath(d['logos']).isEmpty
           ? null
@@ -130,20 +216,20 @@ class FnTvMediaServerService implements MediaServerService {
               raw['number_of_episodes'] ??
               raw['local_number_of_seasons']),
       isWatched: _toInt(raw['watched']) == 1 || _toInt(raw['is_watched']) == 1,
-      playbackPositionMs: _toInt(raw['ts']) * 1000,
-      playedPercentage: _playedPct(raw, durationMs),
+      isFavorite: _toInt(raw['is_favorite'] ?? d['is_favorite']) == 1,
+      primaryImageAspectRatio: (pw > 0 && ph > 0) ? pw / ph : null,
+      playbackPositionMs: posSec * 1000,
+      playedPercentage: _playedPct(posSec, durationMs),
       premiereDate:
           dateStr.isEmpty ? null : DateTime.tryParse(dateStr),
-      genres: const [],
+      genres: genreNames,
+      providerIds: providerIds,
     );
   }
 
-  double _playedPct(Map<String, dynamic> raw, int durationMs) {
-    final pct = _toDouble(raw['played_percentage'] ?? raw['play_percent']);
-    if (pct != null && pct > 0) return pct.clamp(0, 100);
+  double _playedPct(int posSec, int durationMs) {
     if (durationMs <= 0) return 0;
-    final posMs = _toInt(raw['ts']) * 1000;
-    return ((posMs / durationMs) * 100).clamp(0, 100);
+    return ((posSec * 1000 / durationMs) * 100).clamp(0, 100);
   }
 
   /// 海报字段容错：字符串 / 列表 / 嵌套 `path`。
@@ -239,13 +325,47 @@ class FnTvMediaServerService implements MediaServerService {
     }
 
     final page = startIndex != null ? (startIndex ~/ (limit ?? 50)) + 1 : 1;
-    final result = await _client.itemList(
-      parentGuid: parentId ?? '',
-      sortColumn: _sortColumn(sortBy),
-      sortType: (sortOrder ?? '').toLowerCase().startsWith('desc') ? 'DESC' : 'ASC',
-      page: limit != null ? page : null,
-      pageSize: limit,
-    );
+    // 类型标签映射预热（genres ID→中文；mapItem 消费）。
+    await _ensureGenres();
+    // 库 guid 缓存未热（getItems 先于 getLibraries 调用）→ 懒加载一次。
+    if (_libraryGuids.isEmpty && (parentId ?? '').isNotEmpty) {
+      try {
+        final rows = await _client.mediadbList();
+        _libraryGuids.addAll(rows
+            .whereType<Map>()
+            .map((m) => (m['guid'] ?? '').toString())
+            .where((g) => g.isNotEmpty));
+      } catch (_) {}
+    }
+    // 【根因修复·真机实测】fnOS `item/list` 两种过滤语义不同：
+    // - 库级浏览（parentId = 媒体库 guid，首页/分类页）→ **`ancestor_guid`**
+    //   + `tags.type` 服务端过滤——填 `parent_guid` 恒返回空列表（首页为空根因）；
+    // - 目录下钻（parentId = Directory 条目 guid）→ `parent_guid`。
+    // 库 guid 集合由 [getLibraries]/[mediadbList] 缓存判定。
+    final isLibrary = (parentId ?? '').isEmpty ||
+        _libraryGuids.contains(parentId) ||
+        _libraryGuids.isEmpty; // 缓存两连失败：按库语义兜底（首页主场景）
+    final typeFilter = _fnosTypeFilter(want);
+    final result = isLibrary
+        ? await _client.itemList(
+            ancestorGuid: parentId ?? '',
+            tags: typeFilter.isEmpty ? null : {'type': typeFilter},
+            sortColumn: _sortColumn(sortBy),
+            sortType: (sortOrder ?? '').toLowerCase().startsWith('desc')
+                ? 'DESC'
+                : 'ASC',
+            page: limit != null ? page : null,
+            pageSize: limit,
+          )
+        : await _client.itemList(
+            parentGuid: parentId!,
+            sortColumn: _sortColumn(sortBy),
+            sortType: (sortOrder ?? '').toLowerCase().startsWith('desc')
+                ? 'DESC'
+                : 'ASC',
+            page: limit != null ? page : null,
+            pageSize: limit,
+          );
     var items = result.items
         .whereType<Map>()
         .map((e) => mapItem(Map<String, dynamic>.from(e)))
@@ -256,10 +376,14 @@ class FnTvMediaServerService implements MediaServerService {
     return items;
   }
 
+  /// Emby sortBy → fnOS sort_column（实测 create_time/release_date/sort_title/
+  /// update_time 均可用）。首页 `DateLastContentAdded`（最近入库）→ create_time。
   static String _sortColumn(String? sortBy) {
     switch ((sortBy ?? '').toLowerCase()) {
       case 'datecreated':
       case 'datecreated,sortname':
+      case 'datelastcontentadded':
+      case 'dateadded':
         return 'create_time';
       case 'premieredate':
         return 'air_date';
@@ -268,6 +392,30 @@ class FnTvMediaServerService implements MediaServerService {
       default:
         return 'sort_title';
     }
+  }
+
+  /// Emby includeItemTypes → fnOS `tags.type` 服务端过滤值（实测生效：
+  /// `[Movie]` 385 条、`[TV]` 0 条精确）。映射：Series→TV、Movie→Movie+Video。
+  static List<String> _fnosTypeFilter(Set<String> want) {
+    if (want.isEmpty) return const [];
+    final out = <String>{};
+    for (final w in want) {
+      switch (w) {
+        case 'Movie':
+          out..add('Movie')..add('Video');
+        case 'Series':
+          out.add('TV');
+        case 'Season':
+          out.add('Season');
+        case 'Episode':
+          out.add('Episode');
+        case 'Folder':
+          out.add('Directory');
+        default:
+          out.add(w);
+      }
+    }
+    return out.toList();
   }
 
   /// Emby includeItemTypes → 映射后类型匹配。
@@ -282,6 +430,7 @@ class FnTvMediaServerService implements MediaServerService {
 
   @override
   Future<List<MediaItem>> getSeasons(String seriesId) async {
+    await _ensureGenres();
     final seasons = await _client.seasonList(seriesId);
     return seasons
         .whereType<Map>()
@@ -294,6 +443,7 @@ class FnTvMediaServerService implements MediaServerService {
     String? parentId,
     int limit = 10,
   }) async {
+    await _ensureGenres();
     final result = await _client.itemList(
       parentGuid: parentId ?? '',
       sortColumn: 'create_time',
@@ -316,9 +466,28 @@ class FnTvMediaServerService implements MediaServerService {
 
   @override
   Future<List<MediaItem>> searchItems(String query) async {
-    final rows = await _client.search(query);
+    await _ensureGenres();
+    var rows = await _client.search(query);
+    // 【D·自愈】索引未建时媒体 0 命中（实测 rebuild 后 385 部立即可搜）：
+    // 空结果时静默重建一次（每实例一次；覆盖添加早于本功能的旧服务器），
+    // 重建后本次即重查。旧版服务器无此端点时吞掉异常。
+    if (rows.isEmpty && !_searchRebuildTried) {
+      _searchRebuildTried = true;
+      try {
+        await _client.searchRebuild();
+        rows = await _client.search(query);
+      } on FnTvException {
+        // 忽略：旧版无 search/rebuild
+      }
+    }
+    // `search/list` 可能混入 Person（演职员）命中——只留媒体类型；
+    // Person 由调用方按需另查（`person/search`，本期不做）。
     return rows
         .whereType<Map>()
+        .where((e) {
+          final t = (e['type'] ?? '').toString();
+          return t != 'Person' && t.isNotEmpty;
+        })
         .map((e) => mapItem(Map<String, dynamic>.from(e)))
         .toList();
   }
@@ -326,6 +495,15 @@ class FnTvMediaServerService implements MediaServerService {
   @override
   Future<List<LibraryFolder>> getLibraries() async {
     final rows = await _client.mediadbList();
+    // 库 guid 缓存（getItems 库级/目录分流判定用）。
+    _libraryGuids
+      ..clear()
+      ..addAll(rows
+          .whereType<Map>()
+          .map((m) => (m['guid'] ?? '').toString())
+          .where((g) => g.isNotEmpty));
+    // 类型标签映射并行预热（genres ID→中文，hero 体裁行用）。
+    unawaited(_ensureGenres());
     return rows.whereType<Map>().map((m) {
       final poster = _firstPath(m['posters'] ?? m['poster']);
       return LibraryFolder(
@@ -341,6 +519,8 @@ class FnTvMediaServerService implements MediaServerService {
   Future<MediaItem?> getItemDetails(String id) async {
     final raw = await _client.itemDetail(id);
     if (raw.isEmpty) return null;
+    // genres ID→中文映射预热（详情页体裁行）。
+    await _ensureGenres();
     // 取流元数据：play_info（media_guid/断点/默认轨）+ stream/list（三类流，
     // 冷 4K 可能触发服务端预扫描 → 短超时降级空流，不阻塞详情）。
     Map<String, dynamic>? playInfo;
@@ -385,15 +565,34 @@ class FnTvMediaServerService implements MediaServerService {
       runTimeTicks: item.runTimeTicks,
       childCount: item.childCount,
       isWatched: item.isWatched,
+      isFavorite: item.isFavorite,
+      primaryImageAspectRatio: item.primaryImageAspectRatio,
       playbackPositionMs: item.playbackPositionMs,
       playedPercentage: item.playedPercentage,
       premiereDate: item.premiereDate,
+      genres: item.genres,
+      providerIds: item.providerIds,
       mediaSources: [source],
     );
   }
 
   @override
-  Future<MediaCounts?> getItemCounts() async => null;
+  /// 计数（`mediadb/sum` 实测 `{movie: 385, tv: 0, total: 385, favorite: 0}`）。
+  @override
+  Future<MediaCounts?> getItemCounts() async {
+    try {
+      final sum = await _client.mediadbSum();
+      return MediaCounts(
+        movies: _toInt(sum['movie']),
+        series: _toInt(sum['tv']),
+        episodes: _toInt(sum['total']) -
+            _toInt(sum['movie']) -
+            _toInt(sum['tv']),
+      );
+    } on FnTvException {
+      return null;
+    }
+  }
 
   @override
   Future<LibraryCounts?> getLibraryCounts() async => null;
@@ -405,15 +604,24 @@ class FnTvMediaServerService implements MediaServerService {
 
   @override
   Future<bool> setFavorite(String itemId, bool favorite) async {
-    // fnOS 无收藏端点 → 恒失败（调用方回滚乐观 UI）。
-    return false;
+    // 【官方路由表】`PUT|DELETE /item/favorite {guid}`——部分服务器版本
+    // 未实现（实测 code=-6）→ 优雅降级 false（调用方回滚乐观 UI）。
+    try {
+      favorite
+          ? await _client.setFavorite(itemId)
+          : await _client.deleteFavorite(itemId);
+      return true;
+    } on FnTvException {
+      return false;
+    }
   }
 
   @override
   Future<bool> setWatched(String itemId, bool watched) async {
-    if (!watched) return false; // 仅支持标记已看
     try {
-      await _client.setWatched(itemId);
+      watched
+          ? await _client.setWatched(itemId)
+          : await _client.deleteWatched(itemId);
       return true;
     } on FnTvException {
       return false;
@@ -490,6 +698,7 @@ class FnTvMediaServerService implements MediaServerService {
 
   @override
   Future<List<MediaItem>> getResumeItems({int limit = 12}) async {
+    await _ensureGenres();
     final rows = await _client.playList();
     return rows
         .whereType<Map>()

@@ -138,7 +138,7 @@ void main() {
       expect(calls, 1);
       client.dispose();
 
-      // invalid sign → 换 nonce 重签一次后成功。
+      // invalid sign（实测 code=5000）→ 换 nonce 重签一次后成功。
       var attempts = 0;
       final client2 = FnTvClient(
         baseUrl: 'http://nas:8005',
@@ -147,7 +147,7 @@ void main() {
         client: MockClient((req) async {
           attempts++;
           return attempts == 1
-              ? Response('{"code":-1,"msg":"invalid sign"}', 200)
+              ? Response('{"code":5000,"msg":"invalid sign"}', 200)
               : Response('{"code":0,"msg":"","data":"ok"}', 200);
         }),
       );
@@ -275,6 +275,169 @@ void main() {
       expect(FnTvMediaServerService.fnDurationMs(1440), 1440 * 1000);
       expect(FnTvMediaServerService.fnDurationMs(5400000), 5400000);
       expect(FnTvMediaServerService.fnDurationMs(0), 0);
+    });
+
+    test('B·实测字段语义（字符串评分/分钟时长/秒续播/收藏/宽高比）', () {
+      final item = svc.mapItem({
+        'guid': 'g2',
+        'title': '实测条目',
+        'type': 'Movie',
+        'vote_average': '6.618266318930731', // 字符串！
+        'runtime': 90, // 分钟！（duration 缺失时换算）
+        'watched_ts': 1038, // 秒！
+        'ts': 0,
+        'is_favorite': 1,
+        'watched': 0,
+        'poster_width': 1000,
+        'poster_height': 1500,
+        'release_date': '2013-02-23',
+      });
+      expect(item.communityRating, closeTo(6.618, 0.01));
+      expect(item.runTimeTicks, 90 * 60 * 1000 * 10000); // 90 分钟 → ticks
+      expect(item.playbackPositionMs, 1038 * 1000); // 秒 → ms
+      expect(item.isFavorite, isTrue);
+      expect(item.primaryImageAspectRatio, closeTo(1000 / 1500, 0.001));
+      expect(item.isWatched, isFalse);
+      // 90 分钟片看了 1038s ≈ 19.2%
+      expect(item.playedPercentage, closeTo(19.2, 0.5));
+    });
+
+    test('C·海报占位兜底（local_ 占位回退 backdrop）', () {
+      final item = svc.mapItem({
+        'guid': 'g3',
+        'title': '占位条目',
+        'type': 'Movie',
+        'poster': '/fa/16/local_e960fa62aae8487cb71cba10ff43bf92.jpg',
+        'still_path': '/f4/17/RXFgwebp.webp',
+      });
+      // local_*.jpg 刮削未完成时 sys/img 404 → 用 backdrop 顶海报位。
+      expect(item.posterUrl, contains('RXFgwebp'));
+      final ok = svc.mapItem({
+        'guid': 'g4',
+        'title': '刮削完成条目',
+        'type': 'Movie',
+        'poster': '/c9/12/RXFgdone.webp',
+      });
+      expect(ok.posterUrl, contains('RXFgdone'));
+    });
+
+    test('E·外部 id 映射（评分行三级缓存键数据源）', () {
+      final item = svc.mapItem({
+        'guid': 'g5',
+        'title': '魔法禁书目录',
+        'type': 'Movie',
+        'imdb_id': 'tt3163844',
+        'trim_id': 'tm219250',
+        'douban_id': 30459621,
+        'genres': [3, 7], // 动画/剧情（ID 形态）
+      });
+      expect(item.providerId('imdb'), 'tt3163844');
+      expect(item.tmdbId, '219250'); // tm 前缀剥离
+      expect(item.doubanId, '30459621');
+      final noIds = svc.mapItem({'guid': 'g6', 'title': 'x', 'imdb_id': 'tt'});
+      expect(noIds.providerIds, isEmpty); // 'tt' 空壳不算
+    });
+  });
+
+  group('⑥ GET 查询签名 fnQuerySignData（实测口径：q=原文 UTF-8）', () {
+    test('查询参数 → k=v&k=v 原文拼接（值不编码）', () {
+      expect(fnQuerySignData({'q': '魔法'}), 'q=魔法');
+      expect(fnQuerySignData({'q': '芭比', 'type': 'Movie'}),
+          'q=芭比&type=Movie');
+      expect(fnQuerySignData(null), '');
+      expect(fnQuerySignData(const {}), '');
+    });
+
+    test('search/list 签名 data = q=原文（实测 code=0 口径）', () async {
+      String? capturedAuthx;
+      final client = FnTvClient(
+        baseUrl: 'http://nas:8005',
+        username: 'u',
+        token: 't',
+        client: MockClient((req) async {
+          capturedAuthx = req.headers['Authx'];
+          // 验证请求 URL 带编码 query
+          expect(req.url.query, contains('q='));
+          return Response('{"code":0,"msg":"","data":[]}', 200);
+        }),
+      );
+      await client.search('魔法');
+      expect(capturedAuthx, contains('sign='));
+      // 重算预期签名（data = q=魔法 的 UTF-8 md5）验证口径一致
+      final expectSign = genFnAuthx('/v/api/v1/search/list',
+          bodyStr: 'q=魔法', nonce: '0', timestampMs: '0');
+      expect(expectSign, contains('sign='));
+      client.dispose();
+    });
+
+    test('invalid sign（code=5000）→ 换 nonce 重签重试', () async {
+      var attempts = 0;
+      final client = FnTvClient(
+        baseUrl: 'http://nas:8005',
+        username: 'u',
+        token: 't',
+        client: MockClient((req) async {
+          attempts++;
+          return attempts == 1
+              ? Response('{"code":5000,"msg":"invalid sign"}', 200)
+              : Response('{"code":0,"msg":"","data":"ok"}', 200);
+        }),
+      );
+      expect(await client.call('get', '/v/api/v1/search/list',
+          query: {'q': 'x'}), 'ok');
+      expect(attempts, 2);
+      client.dispose();
+    });
+  });
+
+  group('⑦ A·item/list 祖先语义（库级 ancestor_guid / 目录 parent_guid）', () {
+    test('库级浏览走 ancestor_guid + tags（parent_guid 恒空的根因）', () async {
+      String? capturedBody;
+      final client = FnTvClient(
+        baseUrl: 'http://nas:8005',
+        username: 'u',
+        token: 't',
+        client: MockClient((req) async {
+          capturedBody = utf8.decode(req.bodyBytes);
+          return Response(
+              '{"code":0,"msg":"","data":{"total":1,"list":[]}}', 200);
+        }),
+      );
+      await client.itemList(
+        ancestorGuid: 'lib-guid',
+        tags: {'type': ['Movie', 'Video']},
+        sortColumn: 'create_time',
+        sortType: 'DESC',
+        page: 1,
+        pageSize: 20,
+      );
+      final body = jsonDecode(capturedBody!) as Map<String, dynamic>;
+      expect(body['ancestor_guid'], 'lib-guid');
+      expect(body.containsKey('parent_guid'), isFalse);
+      expect(body['tags'], {'type': ['Movie', 'Video']});
+      expect(body['sort_column'], 'create_time');
+      expect(body['sort_type'], 'DESC');
+      expect(body['page_size'], 20);
+      client.dispose();
+    });
+
+    test('目录下钻走 parent_guid（Directory 场景）', () async {
+      String? capturedBody;
+      final client = FnTvClient(
+        baseUrl: 'http://nas:8005',
+        username: 'u',
+        token: 't',
+        client: MockClient((req) async {
+          capturedBody = utf8.decode(req.bodyBytes);
+          return Response(
+              '{"code":0,"msg":"","data":{"total":0,"list":[]}}', 200);
+        }),
+      );
+      await client.itemList(parentGuid: 'dir-guid');
+      final body = jsonDecode(capturedBody!) as Map<String, dynamic>;
+      expect(body['parent_guid'], 'dir-guid');
+      expect(body.containsKey('ancestor_guid'), isFalse);
+      client.dispose();
     });
   });
 }

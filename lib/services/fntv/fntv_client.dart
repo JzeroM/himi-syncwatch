@@ -78,7 +78,8 @@ class FnTvClient {
     return data is List ? data : const [];
   }
 
-  /// 条目列表（POST；parentGuid 空 = 库根/全库顶层）。
+  /// 条目列表（POST；库级浏览走 [ancestorGuid] + [tags]，目录下钻走
+  /// [parentGuid]——fnOS 两者语义不同：库 guid 填 parent_guid 恒返回空）。
   ///
   /// 真机语义（fnOS 0.4.x）：`page` 1 起始；两者都不传时服务端默认
   /// `page_size=500` 静默截断大库，全量拉取务必显式分页。
@@ -86,6 +87,7 @@ class FnTvClient {
   Future<FnTvItemList> itemList({
     String parentGuid = '',
     String ancestorGuid = '',
+    Map<String, Object?>? tags,
     int excludeFolder = 0,
     String sortColumn = 'sort_title',
     String sortType = 'ASC',
@@ -93,11 +95,12 @@ class FnTvClient {
     int? pageSize,
   }) async {
     final data = await call('post', '/v/api/v1/item/list', data: {
-      'parent_guid': parentGuid,
+      if (parentGuid.isNotEmpty) 'parent_guid': parentGuid,
+      if (ancestorGuid.isNotEmpty) 'ancestor_guid': ancestorGuid,
+      if (tags != null && tags.isNotEmpty) 'tags': tags,
       'exclude_folder': excludeFolder,
       'sort_column': sortColumn,
       'sort_type': sortType,
-      if (ancestorGuid.isNotEmpty) 'ancestor_guid': ancestorGuid,
       if (page != null) 'page': page,
       if (pageSize != null) 'page_size': pageSize,
     });
@@ -123,10 +126,45 @@ class FnTvClient {
   }
 
   /// 全库搜索（`search/list?q=`；返回条目列表）。
+  ///
+  /// 【签名口径·实测】GET 带查询串时，签名 data = `q=原文` 的 UTF-8 字节
+  /// （不是空、不是 URL 编码、不是 JSON）——与 synctv `authx_data(path,
+  /// canonical_query)` 同款；查询串按 k=v&k=v 序拼接。
   Future<List<dynamic>> search(String keyword) async {
-    final q = Uri.encodeQueryComponent(keyword);
-    final data = await call('get', '/v/api/v1/search/list?q=$q');
+    final data = await call('get', '/v/api/v1/search/list',
+        query: {'q': keyword});
     return data is List ? data : const [];
+  }
+
+  /// 重建搜索索引（新库刮削后媒体不进搜索索引的根因；幂等维护）。
+  Future<bool> searchRebuild() async {
+    await call('post', '/v/api/v1/search/rebuild', data: {});
+    return true;
+  }
+
+  /// 搜索索引健康（`{rebuilding: bool}`）。
+  Future<Map<String, dynamic>> searchIndexStatus() async {
+    final data = await call('get', '/v/api/v1/search/indexStatus');
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
+  }
+
+  /// 各媒体库计数（`{libGuid: n, movie: n, tv: n, total: n, favorite: n}`）。
+  Future<Map<String, dynamic>> mediadbSum() async {
+    final data = await call('get', '/v/api/v1/mediadb/sum');
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
+  }
+
+  /// 类型标签映射（`[{id, value}]`，genres 数字 ID → 中文名）。
+  Future<List<dynamic>> tagGenres() async {
+    final data = await call('get', '/v/api/v1/tag/genres', query: {'lan': 'zh-CN'});
+    return data is List ? data : const [];
+  }
+
+  /// 筛选标签面（genres IDs / resolutions / color_range / audio_type…）。
+  Future<Map<String, dynamic>> tagList({String ancestorGuid = ''}) async {
+    final data = await call('get', '/v/api/v1/tag/list',
+        query: {if (ancestorGuid.isNotEmpty) 'ancestor_guid': ancestorGuid});
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
   }
 
   /// 海报图 URL（真机验证规则：{base}/v/api/v1/sys/img{posterPath}?w=400）。
@@ -208,6 +246,33 @@ class FnTvClient {
     return true;
   }
 
+  /// 取消已看（官方路由表 `delWatched: DELETE /item/watched`）。
+  Future<bool> deleteWatched(String itemGuid) async {
+    await call('delete', '/v/api/v1/item/watched', data: {
+      'item_guid': itemGuid,
+    });
+    return true;
+  }
+
+  /// 收藏（官方路由表 `favorite: PUT /item/favorite`）。
+  ///
+  /// 注意：部分服务器版本未实现（实测 code=-6）→ 抛 [FnTvException]，
+  /// 由上层优雅降级（回滚乐观 UI）。
+  Future<bool> setFavorite(String itemGuid) async {
+    await call('put', '/v/api/v1/item/favorite', data: {
+      'guid': itemGuid,
+    });
+    return true;
+  }
+
+  /// 取消收藏（官方路由表 `delFavorite: DELETE /item/favorite`）。
+  Future<bool> deleteFavorite(String itemGuid) async {
+    await call('delete', '/v/api/v1/item/favorite', data: {
+      'guid': itemGuid,
+    });
+    return true;
+  }
+
   /// 回传播放进度（`ts`/`duration` 单位**秒**，与服务端播放器语义一致）。
   Future<bool> playRecord({
     required String itemGuid,
@@ -242,26 +307,30 @@ class FnTvClient {
 
   /// 执行 API 请求并**解包信封**（`{code, msg, data}` → `data`）。
   ///
-  /// [path] 以 `/v/api/v1` 开头（签名用，须与实际请求一致）；[data] 为
-  /// POST 业务体（nonce 自动追加）；[raw] 返回字节（字幕下载用）。
+  /// [path] 以 `/v/api/v1` 开头（签名路径 = 不含查询串的 pathname）；
+  /// [query] GET 查询参数——**参与签名**：data = `k=v&k=v` 原文（UTF-8）
+  /// 拼接串的 md5（synctv/官方实测口径）；[data] 为 POST 业务体（nonce
+  /// 自动追加）；[raw] 返回字节（字幕下载用）。
   Future<Object?> call(
     String method,
     String path, {
     Map<String, Object?>? data,
+    Map<String, String>? query,
     bool raw = false,
     Duration? timeout,
   }) async {
     var bodyData = data;
     Object? result;
-    for (var signAttempt = 0; signAttempt < 2; signAttempt++) {
+    for (var signAttempt = 0; signAttempt < 3; signAttempt++) {
       String? bodyStr;
       if (method.toLowerCase() == 'post' ||
-          method.toLowerCase() == 'put') {
+          method.toLowerCase() == 'put' ||
+          method.toLowerCase() == 'delete') {
         // invalid sign 重试：换新 nonce 重签（与业务体无关的防重放字段）。
         bodyStr = fnSignedBody(bodyData ?? {});
       }
       result = await _doCall(method, path, bodyStr,
-          raw: raw, timeout: timeout);
+          query: query, raw: raw, timeout: timeout);
       if (result is! _FnInvalidSign) break;
     }
     if (result is _FnInvalidSign) {
@@ -271,21 +340,35 @@ class FnTvClient {
   }
 
   Future<Object?> _doCall(String method, String path, String? bodyStr,
-      {bool raw = false, Duration? timeout}) async {
+      {Map<String, String>? query, bool raw = false, Duration? timeout}) async {
+    // 签名：path（不含查询串）+ 查询串原文拼接（GET）/ 业务体（POST/PUT/DELETE）。
+    final signData = bodyStr ?? fnQuerySignData(query);
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Cookie': 'mode=relay',
-      'Authx': genFnAuthx(path, bodyStr: bodyStr),
+      'Authx': genFnAuthx(path, bodyStr: signData),
       if (token.isNotEmpty) 'Authorization': token,
     };
-    final uri = Uri.parse(_base + path);
-    final resp = method.toLowerCase() == 'get'
-        ? await _client.get(uri, headers: headers).timeout(timeout ?? this.timeout)
-        : await _client
-            .post(uri,
-                headers: headers,
-                body: bodyStr == null ? null : utf8.encode(bodyStr))
-            .timeout(timeout ?? this.timeout);
+    final uri = query == null || query.isEmpty
+        ? Uri.parse(_base + path)
+        : Uri.parse(_base + path).replace(queryParameters: query);
+    final m = method.toLowerCase();
+    final http.Response resp;
+    if (m == 'get') {
+      resp = await _client.get(uri, headers: headers).timeout(timeout ?? this.timeout);
+    } else if (m == 'delete') {
+      resp = await _client
+          .delete(uri,
+              headers: headers,
+              body: bodyStr == null ? null : utf8.encode(bodyStr))
+          .timeout(timeout ?? this.timeout);
+    } else {
+      resp = await _client
+          .post(uri,
+              headers: headers,
+              body: bodyStr == null ? null : utf8.encode(bodyStr))
+          .timeout(timeout ?? this.timeout);
+    }
 
     if ((resp.statusCode == 401 || resp.statusCode == 403) &&
         password.isNotEmpty &&
@@ -293,7 +376,8 @@ class FnTvClient {
       // 令牌疑似失效：重新登录一次并重放本请求。
       _reloginAttempted = true;
       await login();
-      final out = await _doCall(method, path, bodyStr, raw: raw, timeout: timeout);
+      final out = await _doCall(method, path, bodyStr,
+          query: query, raw: raw, timeout: timeout);
       _reloginAttempted = false;
       return out;
     }
@@ -334,7 +418,7 @@ class FnTvClient {
         try {
           await login();
           return await _doCall(method, path, bodyStr,
-              raw: raw, timeout: timeout);
+              query: query, raw: raw, timeout: timeout);
         } finally {
           _reloginAttempted = false;
         }
@@ -345,7 +429,7 @@ class FnTvClient {
     return decoded;
   }
 
-  static const int _codeInvalidSign = -1; // 网关层签名错误码（msg=='invalid sign'）
+  static const int _codeInvalidSign = 5000; // 网关层签名错误码（msg=='invalid sign'，fntv-electron request.ts 实锤）
 
   /// 令牌失效语义（code/msg 双通道判读）。
   static bool _isAuthError(Object? code, String msg) {
