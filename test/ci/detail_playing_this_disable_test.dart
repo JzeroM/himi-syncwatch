@@ -23,7 +23,8 @@ void main() {
   test('glassButton 支持禁用态（onPressed 可空 + 灰化 0.35）', () {
     expect(src, contains('Future<void> Function()? onPressed'),
         reason: 'onPressed 可空，null 即禁用');
-    expect(src, contains('alpha: 0.35'),
+    // 精确钉按钮禁用灰化（旧 pin `alpha: 0.35` 实际误配到已退役的压暗罩字面）。
+    expect(src, contains('alpha: disabled ? 0.35 : 1.0'),
         reason: '禁用态图标/文字灰化');
     expect(src, contains('final disabled = onPressed == null;'));
   });

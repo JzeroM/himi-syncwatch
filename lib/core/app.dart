@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/core/page_transitions.dart';
-import 'package:himi_syncwatch/widgets/poster_backdrop.dart';
+import 'package:himi_syncwatch/widgets/artwork_ambient_background.dart';
 import 'package:himi_syncwatch/core/router.dart';
 import 'package:himi_syncwatch/core/scroll_behavior.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
@@ -64,9 +64,9 @@ class HimiSyncApp extends ConsumerWidget {
                       child: GlassBackgroundSource(
                         child: KeyedSubtree(
                           key: posterBackdropKey,
-                          child: PosterBackdrop(
-                            base: Theme.of(context).scaffoldBackgroundColor,
-                          ),
+                          // 700（背景方案换代）：沉浸式氛围背景——全站唯一
+                          // 背景层（轮播/详情色源驱动，所有页面透出）。
+                          child: const ArtworkAmbientBackground(),
                         ),
                       ),
                     ),

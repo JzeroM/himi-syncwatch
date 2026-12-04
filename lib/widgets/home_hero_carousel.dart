@@ -3,11 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:himi_syncwatch/services/media_auth_headers.dart';
-import 'package:himi_syncwatch/services/poster_palette.dart';
-import 'package:himi_syncwatch/widgets/poster_backdrop.dart';
-import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/models/hero_rating.dart';
+import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/services/hero_ratings_service.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
@@ -115,14 +112,7 @@ class HomeHeroCarousel extends StatefulWidget {
     this.onUserInteract,
     this.imageBuilder = embyHeroImageBuilder,
     this.ratingsService,
-    this.ambientToken,
-    this.ambientUserAgent,
   });
-
-  /// 700：氛围图/取色预热鉴权 token（飞牛图片鉴权在请求头；不传 = 预热
-  /// 走匿名，仅损失预热——实际加载路径由 PosterBackdrop 带对鉴权）。
-  final String? ambientToken;
-  final String? ambientUserAgent;
 
   final List<HomeHeroItem> items;
   final PageController controller;
@@ -275,18 +265,8 @@ class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
   void _advance() {
     if (!mounted || widget.items.length < 2) return;
     final next = (_index + 1) % widget.items.length;
-    // 698 N51：预热下一张背景海报图（降采样解码缓存）+ heroTone 首色
-    // ——切换瞬间缓存命中，背景与轮播同步（消除「下方背景是上一张」）。
-    final nextUrl = HomeHeroCarousel.heroImageUrl(widget.items[next]);
-    if (nextUrl != null && nextUrl.isNotEmpty) {
-      // 699：预热带自定义 UA（700：并带鉴权 token——飞牛图片鉴权在请求头，
-      // 无 token 预热必失败）。
-      precacheAmbientPoster(nextUrl,
-          userAgent: widget.ambientUserAgent, token: widget.ambientToken);
-      PosterPalette.extract(
-          nextUrl,
-          headers: mediaAuthHeaders(nextUrl, widget.ambientToken ?? ''));
-    }
+    // 700（背景方案换代）：背景改沉浸式氛围（取色 128px 轻量 + id 缓存），
+    // 旧「预热背景海报 + heroTone 首色」链路退役。
     widget.controller.animateToPage(
       next,
       duration: const Duration(milliseconds: 420),

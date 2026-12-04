@@ -25,7 +25,7 @@ import 'package:himi_syncwatch/screens/tmdb/tmdb_grid_screen.dart';
 import 'package:himi_syncwatch/services/emby_service.dart';
 import 'package:himi_syncwatch/services/global_search_service.dart';
 import 'package:himi_syncwatch/services/poster_palette.dart';
-import 'package:himi_syncwatch/widgets/poster_backdrop.dart';
+import 'package:himi_syncwatch/widgets/artwork_ambient_background.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../helpers/cache_fakes.dart';
@@ -94,9 +94,8 @@ Future<GoRouter> _pumpApp(
                     Positioned.fill(
                       child: KeyedSubtree(
                         key: const ValueKey('shellBackground'),
-                        child: PosterBackdrop(
-                          base: Theme.of(context).scaffoldBackgroundColor,
-                        ),
+                        // 700（背景方案换代）：沉浸式氛围背景（无色源 = 纯底）。
+                        child: const ArtworkAmbientBackground(),
                       ),
                     ),
                     child ?? const SizedBox.shrink(),
@@ -508,8 +507,8 @@ void main() {
     ) async {
       await _pumpApp(tester);
 
-      // N50：shellBackground = PosterBackdrop（无海报 URL 回退纯平色，
-      // 无模糊层无暗角聚光）。
+      // 700（背景方案换代）：无色源 → 渐变三色同为纯底 #0B0B0D（视觉纯平），
+      // 只有 Linear 渐变（无暗角聚光）。
       final layers = tester
           .widgetList<DecoratedBox>(find.descendant(
             of: find.byKey(const ValueKey('shellBackground')),
@@ -519,8 +518,11 @@ void main() {
       expect(layers, isNotEmpty, reason: '回退态渲染');
 
       final base = layers.first.decoration! as BoxDecoration;
-      expect(base.color, isNotNull, reason: 'N50 回退平色底');
-      expect(base.gradient, isNull, reason: '无渐变（极简）');
+      expect(base.gradient, isA<LinearGradient>(), reason: '纵向渐变容器（无径向暗角）');
+      final g = base.gradient! as LinearGradient;
+      expect(g.colors.toSet(), {kAmbientBase},
+          reason: '无色源 → 三色同为纯底 #0B0B0D（视觉平色）');
+      expect(g.stops, const [0.0, 0.45, 1.0], reason: '规格 stop（45% 融进底色）');
     });
 
   testWidgets('主题色写入后壳层背景保持中性平色（N41 主题色退出背景）',
@@ -531,7 +533,7 @@ void main() {
     );
 
     Color shellBaseColor() {
-      // N46：回退态首层 = 平色基底（无海报 URL）。
+      // 700：回退态首层 = 渐变首色（无色源 = 纯底）。
       final layer = tester.widget<DecoratedBox>(
         find
             .descendant(
@@ -540,21 +542,23 @@ void main() {
             )
             .first,
       );
-      return (layer.decoration! as BoxDecoration).color!;
+      return ((layer.decoration! as BoxDecoration).gradient! as LinearGradient)
+          .colors
+          .first;
     }
 
-    // N41/N46：主题色退出背景——回退平色不含主题色。
+    // N41/N46：主题色退出背景——回退纯底不含主题色。
     expect(shellBaseColor(), isNot(const Color(0xFF22D3EE)),
         reason: '无强主题色染');
 
     // 切到设置页，壳层背景仍存在
     await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();
-    expect(shellBaseColor(), isNotNull);
+    expect(shellBaseColor(), kAmbientBase);
     expect(find.byType(SettingsScreen), findsOneWidget);
   });
 
-  testWidgets('TV 模式背景保持平色（N48 拍板）：无海报色场',
+  testWidgets('TV 模式无色源时保持纯底（700 拍板换代：TV 有氛围渐变）',
       (tester) async {
     await _pumpApp(tester, settings: const AppSettings(tvMode: true));
 
@@ -566,12 +570,9 @@ void main() {
         .toList();
     expect(layers, isNotEmpty, reason: '全局背景层在');
     final base = layers.first.decoration! as BoxDecoration;
-    expect(base.color, isNotNull, reason: 'TV 平色基底');
-    final linear = layers
-        .map((l) => (l.decoration! as BoxDecoration).gradient)
-        .whereType<LinearGradient>()
-        .length;
-    expect(linear, 0, reason: 'N48 拍板：TV 无海报色场（保持平色）');
+    final g = base.gradient! as LinearGradient;
+    expect(g.colors.toSet(), {kAmbientBase},
+        reason: 'TV 无色源 → 纯底（背景方案换代：有色源时 TV 同样氛围渐变）');
   });
 
   testWidgets('N47 背景全局统一：push 独立路由下色场仍在（与首页同款）',
@@ -584,8 +585,8 @@ void main() {
 
     expect(find.byKey(const ValueKey('shellBackground')), findsOneWidget,
         reason: 'N47 全局背景层覆盖 push 路由');
-    expect(find.byType(PosterBackdrop), findsOneWidget,
-        reason: 'N50 同款 PosterBackdrop（色场/回退语义全路由一致）');
+    expect(find.byType(ArtworkAmbientBackground), findsOneWidget,
+        reason: '700 同款沉浸式氛围背景（色场/回退语义全路由一致）');
   });
 
   testWidgets('detail 路由解析 server 参数注入 DetailScreen', (tester) async {

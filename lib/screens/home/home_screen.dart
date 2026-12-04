@@ -20,9 +20,7 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/tmdb_provider.dart';
 import 'package:himi_syncwatch/screens/home/tmdb_home_view.dart';
 import 'package:himi_syncwatch/services/emby_service.dart';
-import 'package:himi_syncwatch/services/media_auth_headers.dart';
 import 'package:himi_syncwatch/services/media_server_service.dart';
-import 'package:himi_syncwatch/services/poster_palette.dart';
 import 'package:himi_syncwatch/services/server_error_text.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
@@ -87,9 +85,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// 首页轮播候选（每次加载随机抽取，最多 6 条）。
   List<HomeHeroItem> _heroItems = [];
   int _heroIndex = 0;
-
-  /// 698 N43：hero 色提取去重（同图不重复 extract）。
-  String? _lastToneUrl;
   final PageController _heroController = PageController();
 
   /// 启动静默检查更新定时器（首屏渲染后触发，dispose 时取消）。
@@ -446,28 +441,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final showHero = homeCarouselEnabled && _heroItems.isNotEmpty;
     final heroIndex =
         _heroItems.isEmpty ? 0 : _heroIndex.clamp(0, _heroItems.length - 1);
-    // 698 N43：hero 主海报首色 → 全页面背景色调（extract 有缓存，幂等）。
+    // 700（背景方案换代）：全局氛围色源 = 轮播当前项（背景图优先、竖图
+    // 兜底；返回首页自动重写——详情页写过色源也无缝接回）。
     if (_heroItems.isNotEmpty) {
-      final toneUrl = _heroItems[heroIndex].imageUrl ?? '';
-      // 698 N59 漂移检测：详情页写过别的色源 → 返回首页时自动重写轮播 URL
-      //（背景无缝回到首页海报光场）。
-      final drifted =
-          ref.read(heroPosterUrlProvider) != toneUrl && toneUrl.isNotEmpty;
-      if (toneUrl.isNotEmpty && (toneUrl != _lastToneUrl || drifted)) {
-        _lastToneUrl = toneUrl;
-        // 698 N44：海报 URL 全局共享（全屏氛围洗图源，同源零分割）。
+      final hero = _heroItems[heroIndex];
+      final payload = hero.payload;
+      final id = payload is MediaItem ? payload.id : hero.title;
+      final url = HomeHeroCarousel.heroImageUrl(hero);
+      final current = ref.read(ambientArtworkProvider);
+      if (current?.id != id) {
         // build 中不可同步写 provider——挂到帧末执行。
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
-            ref.read(heroPosterUrlProvider.notifier).state = toneUrl;
-          }
-        });
-        PosterPalette.extract(toneUrl,
-                headers: mediaAuthHeaders(
-                    toneUrl, ref.read(embyConfigProvider)?.accessToken ?? ''))
-            .then((c) {
-          if (mounted && c != null) {
-            ref.read(heroToneProvider.notifier).state = c;
+            ref.read(ambientArtworkProvider.notifier).state = (id: id, url: url);
           }
         });
       }
@@ -636,14 +622,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required List<MediaItem> resumeVisible,
   }) {
     if (showHero && index == 0) {
-      final cfg = ref.watch(embyConfigProvider);
       return HomeHeroCarousel(
         items: _heroItems,
         controller: _heroController,
         height: heroHeight,
         ratingsService: ref.watch(heroRatingsServiceProvider),
-        ambientToken: cfg?.accessToken,
-        ambientUserAgent: cfg?.userAgent,
         onPageChanged: (i) =>
             setState(() => _heroIndex = i),
         onTap: (item) {

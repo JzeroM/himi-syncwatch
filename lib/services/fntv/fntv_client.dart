@@ -282,11 +282,13 @@ class FnTvClient {
 
   /// 收藏（官方路由表 `favorite: PUT /item/favorite`）。
   ///
-  /// 注意：部分服务器版本未实现（实测 code=-6）→ 抛 [FnTvException]，
-  /// 由上层优雅降级（回滚乐观 UI）。
+  /// 【700·实测】body 键名是 **`item_guid`**（发 `guid` 服务端回
+  /// `code=-6 Not Found`——「收藏操作失败」的根因；DELETE 两种都收，
+  /// 统一 `item_guid`）。端到端实测：PUT `{item_guid}` → 详情
+  /// `is_favorite=1` → `favorite/list` 可回读。
   Future<bool> setFavorite(String itemGuid) async {
     await call('put', '/v/api/v1/item/favorite', data: {
-      'guid': itemGuid,
+      'item_guid': itemGuid,
     });
     return true;
   }
@@ -294,7 +296,7 @@ class FnTvClient {
   /// 取消收藏（官方路由表 `delFavorite: DELETE /item/favorite`）。
   Future<bool> deleteFavorite(String itemGuid) async {
     await call('delete', '/v/api/v1/item/favorite', data: {
-      'guid': itemGuid,
+      'item_guid': itemGuid,
     });
     return true;
   }
@@ -321,6 +323,19 @@ class FnTvClient {
       'duration': durationMs ~/ 1000,
     });
     return true;
+  }
+
+  /// 收藏列表（`POST /favorite/list` 实测 `{total, list}`——行字段与
+  /// item/list 同族；`sort_column`/`sort_type`/分页可传，700）。
+  Future<FnTvItemList> favoriteList({
+    String sortColumn = 'sort_title',
+    String sortType = 'ASC',
+  }) async {
+    final data = await call('post', '/v/api/v1/favorite/list', data: {
+      'sort_column': sortColumn,
+      'sort_type': sortType,
+    });
+    return FnTvItemList.fromData(data);
   }
 
   /// 续播清单（`play/list`：服务端记录的最近播放/进度条目）。

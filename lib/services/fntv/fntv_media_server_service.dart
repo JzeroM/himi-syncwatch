@@ -989,8 +989,36 @@ class FnTvMediaServerService implements MediaServerService {
     String? genres,
     String? years,
     String? officialRatings,
-  }) async =>
-      const [];
+  }) async {
+    // 【700·实测】`POST /favorite/list` 可用（旧注释「无收藏 API」过时）：
+    // `{total, list}` 行字段与 item/list 同族 → mapItem 直映射；排序
+    // 服务端做（_sortColumn 映射）；类型过滤客户端做（接口仅藏条目本义）。
+    _registerProxy();
+    await _ensureGenres();
+    try {
+      final result = await _client.favoriteList(
+        sortColumn: _sortColumn(sortBy),
+        sortType: (sortOrder ?? '').toLowerCase().startsWith('desc')
+            ? 'DESC'
+            : 'ASC',
+      );
+      var items = result.items
+          .whereType<Map>()
+          .map((e) => mapItem(Map<String, dynamic>.from(e)))
+          .toList();
+      final want = (includeItemTypes ?? '')
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toSet();
+      if (want.isNotEmpty) {
+        items = items.where((it) => _typeMatches(it.type, want)).toList();
+      }
+      return items;
+    } on FnTvException {
+      return const [];
+    }
+  }
 
   @override
   Future<MediaFilterOptions> getFilterOptions({

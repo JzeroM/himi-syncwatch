@@ -612,6 +612,42 @@ class PosterPalette {
     return completer.future;
   }
 
+  /// 700：沉浸式氛围背景取色源——`dominant → muted → null`（调用方兜底
+  /// `#0B0B0D`）。图缩到 **128px** 再跑 palette_generator（性能）；
+  /// 解析失败/加载失败一律回 null（绝不抛错）。
+  ///
+  /// 测试注入：[debugImageLoader]（图源）与 [debugExtractAmbientSource]
+  ///（palette 步骤——真 PaletteGenerator 异步在 fake-async 测试环境不推进）。
+  static Future<Color?> Function(ui.Image image)? debugExtractAmbientSource;
+
+  static Future<Color?> extractAmbientSource(String url,
+      {Map<String, String>? headers}) async {
+    try {
+      final source =
+          await (debugImageLoader ?? _loadImage)(url, headers: headers);
+      if (source == null) return null;
+      final small = await _downscale(source, 128);
+      try {
+        if (debugExtractAmbientSource != null) {
+          return await debugExtractAmbientSource!(small);
+        }
+        final bytes =
+            await small.toByteData(format: ui.ImageByteFormat.rawRgba);
+        if (bytes == null) return null;
+        final encoded =
+            EncodedImage(bytes, width: small.width, height: small.height);
+        final palette =
+            await PaletteGenerator.fromByteData(encoded, maximumColorCount: 8);
+        final swatch = palette.dominantColor ?? palette.mutedColor;
+        return swatch?.color;
+      } finally {
+        small.dispose();
+      }
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<ui.Image> _downscale(ui.Image source, int size) async {
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);

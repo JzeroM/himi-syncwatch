@@ -89,7 +89,6 @@ Future<ProviderContainer> _pumpDetailInRouter(
           .overrideWith((ref) => FakeSettingsNotifier(AppSettings(tvMode: tv))),
       embyServiceProvider
           .overrideWith((ref) => emby ?? FakeEmbyService(item: item)),
-      posterTrioProvider(_posterUrl).overrideWith((ref) async => null),
       ...extraOverrides,
     ],
   );
@@ -174,23 +173,19 @@ class _SeqItemFakeService extends FakeEmbyService {
 }
 
 void main() {
-  testWidgets('非 TV：正文铺虚化氛围底图 + 压暗罩，顶部海报保持清晰', (tester) async {
+  testWidgets('非 TV：背景交全局沉浸式氛围层（无页面内背景图层），顶部海报清晰',
+      (tester) async {
     await _pumpDetail(tester);
 
-    // 698 N70：blur 氛围层删（黑块根治）——超大光域云雾光场接管。
-    expect(find.byKey(const Key('detailAmbientImage')), findsNothing,
-        reason: 'N70 blur 层删（云雾光场接管）');
+    // 700（背景方案换代）：详情背景 = 全局氛围渐变（该片背景图色源），
+    // 页面内不再铺背景图层/压暗罩。
+    expect(find.byKey(const Key('detailAmbientImage')), findsNothing);
     expect(find.byKey(const Key('detailAmbientScrim')), findsNothing);
-
-    // 页面背景不再使用纯色渐变（改为底色打底）
-    final container = tester
-        .widget<AnimatedContainer>(find.byKey(const Key('detailBackground')));
-    final decoration = container.decoration! as BoxDecoration;
-    expect(decoration.gradient, isNull, reason: '方案 A：正文改用虚化底图，不再叠加纯色渐变');
-
-    // 顶部海报仍是清晰原图（SliverAppBar 内），未被 TV 整页方案替换
-    expect(find.byKey(const Key('detailBackdrop')), findsNothing);
+    expect(find.byKey(const Key('detailBackdrop')), findsNothing,
+        reason: '整页大图退役（全局氛围层承担背景）');
     expect(find.byKey(const Key('detailBackdropScrim')), findsNothing);
+
+    // 顶部海报仍是清晰原图（SliverAppBar 内）
     expect(
       find.descendant(
         of: find.byType(FlexibleSpaceBar),
@@ -217,20 +212,16 @@ void main() {
 
   // ---- TV 详情页：海报整页背景 + 操作行合排 ----
 
-  group('TV 海报背景与操作行合排', () {
-    testWidgets('TV：透明渐变，整页海报背景 + 压暗罩', (tester) async {
+  group('TV 详情页背景与操作行合排', () {
+    testWidgets('TV：背景同样交全局氛围层（整页大图退役）', (tester) async {
       await _pumpDetail(tester, tv: true);
 
-      final container = tester
-          .widget<AnimatedContainer>(find.byKey(const Key('detailBackground')));
-      final decoration = container.decoration! as BoxDecoration;
-      expect(decoration.gradient, isNull, reason: 'TV 背景由海报 Stack 承担，不再用页面渐变');
+      // 700（背景方案换代）：TV 与非 TV 统一——全局沉浸式氛围渐变承担
+      // 背景，页面内无整页大图/压暗罩。
+      expect(find.byKey(const Key('detailBackdrop')), findsNothing);
+      expect(find.byKey(const Key('detailBackdropScrim')), findsNothing);
 
-      // 整页海报图层 + 上浅下深压暗罩存在
-      expect(find.byKey(const Key('detailBackdrop')), findsOneWidget);
-      expect(find.byKey(const Key('detailBackdropScrim')), findsOneWidget);
-
-      // SliverAppBar flexibleSpace 不再重复铺海报（与整页背景连成一张图）
+      // SliverAppBar flexibleSpace 不重复铺海报
       expect(
         find.descendant(
           of: find.byType(FlexibleSpaceBar),
@@ -358,7 +349,6 @@ void main() {
           used = cfg;
           return FakeEmbyService(item: _item);
         }),
-        posterTrioProvider(_posterUrl).overrideWith((ref) async => null),
       ],
     );
     addTearDown(container.dispose);
@@ -1749,7 +1739,6 @@ void main() {
             .overrideWith((ref) => FakeSettingsNotifier(const AppSettings())),
         embyServiceProvider.overrideWith((ref) => FakeEmbyService(
             item: series, itemsByParent: episodesByParent, seasons: seasons)),
-        posterTrioProvider(_posterUrl).overrideWith((ref) async => null),
       ]);
       addTearDown(container.dispose);
       final router = GoRouter(
@@ -2834,51 +2823,6 @@ void main() {
         findsOneWidget,
         reason: '播放跳转应携带编码后的 logo URL',
       );
-    });
-  });
-
-  group('hdImageUrlFor（TV 整页背景按需取图）', () {
-    const backdrop =
-        'https://e.test/Items/1/Images/Backdrop?maxHeight=400&tag=abc';
-
-    test('大屏目标宽被夹到上限 1280，并追加 quality', () {
-      final url = DetailScreen.hdImageUrlFor(backdrop, 1920)!;
-      expect(url, contains('maxWidth=1280'));
-      expect(url, isNot(contains('maxHeight=400')));
-      expect(url, contains('quality=85'));
-    });
-
-    test('小目标宽被抬到下限 720', () {
-      final url = DetailScreen.hdImageUrlFor(backdrop, 200)!;
-      expect(url, contains('maxWidth=720'));
-    });
-
-    test('已带 quality 参数不重复追加', () {
-      final url = DetailScreen.hdImageUrlFor(
-          'https://e.test/Items/1/Images/Backdrop?maxHeight=400&quality=70',
-          1000)!;
-      expect('quality='.allMatches(url).length, 1);
-      expect(url, contains('maxWidth=1000'));
-    });
-
-    test('空 URL 返回 null', () {
-      expect(DetailScreen.hdImageUrlFor(null, 1000), isNull);
-      expect(DetailScreen.hdImageUrlFor('', 1000), isNull);
-    });
-
-    test('飞牛 /sys/img：按目标宽重写 w，上限 1920（修 700「详情大图糊」）',
-        () {
-      const fn =
-          'https://n.test/v/api/v1/sys/img/aa/bb.webp?w=1280';
-      final u1 = DetailScreen.hdImageUrlFor(fn, 1920)!;
-      expect(u1, contains('w=1920'));
-      expect(u1, isNot(contains('w=1280')));
-      // 超源宽只插值放大：封顶 1920
-      final u2 = DetailScreen.hdImageUrlFor(fn, 3840)!;
-      expect(u2, contains('w=1920'));
-      // 下限 720
-      final u3 = DetailScreen.hdImageUrlFor(fn, 100)!;
-      expect(u3, contains('w=720'));
     });
   });
 

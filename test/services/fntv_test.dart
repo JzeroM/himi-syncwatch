@@ -1233,4 +1233,79 @@ void main() {
       expect(await svc.renewDirectLink('mg-local'), isNull);
     });
   });
+
+  group('⑫ 飞牛收藏（700：body 键名 item_guid + favorite/list）', () {
+    test('setFavorite/deleteFavorite body 键名是 item_guid（发 guid 服务端 -6）',
+        () async {
+      String? method;
+      String? body;
+      final client = FnTvClient(
+        baseUrl: 'http://nas:8005',
+        username: 'u',
+        token: 't',
+        client: MockClient((req) async {
+          if (req.url.path.endsWith('/item/favorite')) {
+            method = req.method;
+            body = utf8.decode(req.bodyBytes);
+          }
+          return Response('{"code":0,"data":null}', 200);
+        }),
+      );
+      await client.setFavorite('g1');
+      expect(method, 'PUT');
+      expect((jsonDecode(body!) as Map)['item_guid'], 'g1',
+          reason: '实测：发 guid → code=-6 Not Found（收藏失败根因）');
+      await client.deleteFavorite('g1');
+      expect(method, 'DELETE');
+      expect((jsonDecode(body!) as Map)['item_guid'], 'g1');
+    });
+
+    test('getFavoriteItems：favorite/list 映射 + 类型过滤 + 排序映射',
+        () async {
+      String? listBody;
+      final svc = FnTvMediaServerService(
+        baseUrl: 'http://nas:8005',
+        username: 'u',
+        token: 'tok',
+        client: FnTvClient(
+          baseUrl: 'http://nas:8005',
+          username: 'u',
+          token: 'tok',
+          client: MockClient((req) async {
+            final p = req.url.path;
+            if (p.endsWith('/favorite/list')) {
+              listBody = utf8.decode(req.bodyBytes);
+              return Response.bytes(
+                  utf8.encode(jsonEncode({
+                    'code': 0,
+                    'data': {
+                      'total': 2,
+                      'list': [
+                        {'guid': 'f1', 'title': '收藏电影', 'type': 'Movie'},
+                        {'guid': 'f2', 'title': '收藏剧', 'type': 'TV'},
+                      ],
+                    }
+                  })),
+                  200);
+            }
+            return Response('{"code":0,"data":[]}', 200);
+          }),
+        ),
+      );
+      final all = await svc.getFavoriteItems();
+      expect(all.length, 2);
+      expect(all.first.name, '收藏电影');
+
+      final movies = await svc.getFavoriteItems(includeItemTypes: 'Movie');
+      expect(movies.length, 1, reason: '类型过滤客户端做');
+      expect(movies.single.name, '收藏电影');
+
+      final body = jsonDecode(listBody!) as Map;
+      expect(body['sort_column'], 'sort_title', reason: '无 sortBy → 默认名称序');
+      await svc.getFavoriteItems(sortBy: 'DateLastContentAdded', sortOrder: 'Descending');
+      final body2 = jsonDecode(listBody!) as Map;
+      expect(body2['sort_column'], 'create_time');
+      expect(body2['sort_type'], 'DESC');
+    });
+  });
 }

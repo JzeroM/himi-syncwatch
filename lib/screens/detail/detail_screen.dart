@@ -76,28 +76,6 @@ class DetailScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<DetailScreen> createState() => _DetailScreenState();
 
-  /// TV 整页背景图 URL：服务端默认把图缩到 400 高（`maxHeight=400`），全屏
-  /// 铺开会糊。按实际显示需要请求，目标宽度夹在 [720, 1280]（TV 整页背景叠有
-  /// 暗罩，1280 足够；避免拉 1920 大图导致弱设备下载/解码慢），并追加
-  /// `quality=85` 压缩。空 URL 返回 null。
-  ///
-  /// 飞牛（`/v/api/v1/sys/img`）：`maxHeight` 替换无效，按目标宽重写 `w`，
-  /// 上限 1920（服务端超源宽只插值放大，更大更糊；700 真机「详情大图糊」）。
-  @visibleForTesting
-  static String? hdImageUrlFor(String? url, int targetWidth) {
-    if (url == null || url.isEmpty) return null;
-    if (url.contains('/v/api/v1/sys/img')) {
-      final uri = Uri.tryParse(url);
-      if (uri == null) return url;
-      final q = Map<String, String>.from(uri.queryParameters);
-      q['w'] = '${targetWidth.clamp(720, 1920)}';
-      return uri.replace(queryParameters: q).toString();
-    }
-    final w = targetWidth.clamp(720, 1280);
-    var out = url.replaceAll('maxHeight=400', 'maxWidth=$w');
-    if (!out.contains('quality=')) out += '&quality=85';
-    return out;
-  }
 
   /// 集横卡默认锁定目标（按服务器阈值）：
   /// 1. 有「可续播」的集（未看完且有进度）→ 取 `(季, 集)` 最大者（当前集）；
@@ -1639,32 +1617,26 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     );
   }
 
-  String? _lastBgUrl;
-
-
-
   @override
   Widget build(BuildContext context) {
-    // 698 N59：详情海报写入全局色源——首页同款光场渲染器（多色调色板 +
-    // 网格光场 + 5 光域）接管下面部分背景；退出后 home 漂移检测自动恢复。
-    final heroUrl = _item?.backdropUrl ?? _item?.posterUrl;
-    if (heroUrl != null && heroUrl.isNotEmpty && heroUrl != _lastBgUrl) {
-      _lastBgUrl = heroUrl;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          ref.read(heroPosterUrlProvider.notifier).state = heroUrl;
-        }
-      });
+    // 700（背景方案换代）：详情色源 = **该片背景图**（backdrop 优先、竖图
+    // 兜底）写入全局氛围背景（首页/详情/全站同层渐变）；返回首页由
+    // home 自动重写回轮播色源。
+    final heroItem = _item;
+    if (heroItem != null) {
+      final art = ref.read(ambientArtworkProvider);
+      if (art?.id != heroItem.id) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            ref.read(ambientArtworkProvider.notifier).state = (
+              id: heroItem.id,
+              url: heroItem.backdropUrl ?? heroItem.posterUrl,
+            );
+          }
+        });
+      }
     }
-    final base = Theme.of(context).scaffoldBackgroundColor;
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
-    // TV 整页背景目标宽度：按显示宽×dpr，夹在 [720,1920]（Emby URL 侧由
-    // hdImageUrlFor 内部钳 1280 不变；飞牛 /sys/img 用满 1920 源宽，700 修糊）。
-    final bgTargetW = (MediaQuery.sizeOf(context).width *
-            MediaQuery.devicePixelRatioOf(context))
-        .round()
-        .clamp(720, 1920)
-        .toInt();
 
     final content = _isLoading
         ? const Center(child: CircularProgressIndicator())
@@ -1694,73 +1666,25 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
       // 698 N47：透明透出全局背景层（详情 hero 海报氛围是内容层设计，
       // 由 detailBackground 保留）。
       backgroundColor: Colors.transparent,
-      body: AnimatedContainer(
-        key: const Key('detailBackground'),
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeOut,
-        // 非 TV：底色打底，正文叠虚化氛围底图（方案 A）；
-        // TV：透明底，海报由下方 Stack 做整页固定背景。
-        // 698 N59：非 TV 底色透明——透出全局光场（详情海报色源，
-        // 首页同款取色方案/渲染器）；TV 整页固定海报背景保持。
-        decoration: BoxDecoration(color: tvMode ? null : Colors.transparent),
-        child: tvMode
-            ? Stack(
-                fit: StackFit.expand,
-                children: [
-                  // 图片加载失败兜底底色
-                  ColoredBox(color: base),
-                  if (_item != null) ...[
-                    // 整页海报（backdrop 优先），滚动内容叠其上；按目标宽
-                    // 请求并同尺寸解码（避免拉大图再解大图的浪费）
-                    Positioned.fill(
-                      child: EmbyImage(
-                        key: const Key('detailBackdrop'),
-                        url: DetailScreen.hdImageUrlFor(
-                            _item!.backdropUrl ?? _item!.posterUrl, bgTargetW),
-                        fit: BoxFit.cover,
-                        cacheWidth: bgTargetW,
-                        errorWidget: const SizedBox.shrink(),
-                      ),
-                    ),
-                    // 压暗罩：上浅下深，保证标题与列表可读
-                    DecoratedBox(
-                      key: const Key('detailBackdropScrim'),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.black.withValues(alpha: 0.35),
-                            Colors.black.withValues(alpha: 0.45),
-                            Colors.black.withValues(alpha: 0.85),
-                          ],
-                          stops: const [0.0, 0.4, 0.85],
-                        ),
-                      ),
-                    ),
-                  ],
-                  content,
-                ],
-              )
-            : Stack(
-                fit: StackFit.expand,
-                children: [
-                  //（698 N70：blur 氛围层删——黑块根治；云雾光场接管。）
-                  content,
-                  // 687：Hero 落点——主列表海报飞过来后在这里「落地」，
-                  // 随即被 backdrop/氛围底覆盖。尺寸 0 保证不参与布局、
-                  // 不遮挡任何内容，只承接共享元素动画的终点。
-                  if (_item != null)
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      child: Hero(
-                        tag: 'poster_${_item!.id}',
-                        child: const SizedBox(width: 0, height: 0),
-                      ),
-                    ),
-                ],
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // 700（背景方案换代）：详情背景 = 全局沉浸式氛围渐变（该片背景图
+          // 色源，TV/非 TV 统一）；本 Stack 仅承载内容与 Hero 落点。
+          content,
+          // 687：Hero 落点——主列表海报飞过来后在这里「落地」，
+          // 随即被氛围底覆盖。尺寸 0 保证不参与布局、
+          // 不遮挡任何内容，只承接共享元素动画的终点。
+          if (_item != null)
+            Positioned(
+              left: 0,
+              top: 0,
+              child: Hero(
+                tag: 'poster_${_item!.id}',
+                child: const SizedBox(width: 0, height: 0),
               ),
+            ),
+        ],
       ),
       // 播放/建房按钮已统一进内容流（_buildActionRow），仅一起看房间
       // （roomMode）手机端保留胶囊底栏的「加入资源」入口。

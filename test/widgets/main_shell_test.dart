@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:himi_syncwatch/widgets/poster_backdrop.dart';
+import 'package:himi_syncwatch/widgets/artwork_ambient_background.dart';
 import 'package:himi_syncwatch/core/router.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
@@ -69,9 +69,7 @@ Future<void> pumpApp(
                   Positioned.fill(
                     child: KeyedSubtree(
                       key: const ValueKey('shellBackground'),
-                      child: PosterBackdrop(
-                        base: Theme.of(context).scaffoldBackgroundColor,
-                      ),
+                      child: const ArtworkAmbientBackground(),
                     ),
                   ),
                   child ?? const SizedBox.shrink(),
