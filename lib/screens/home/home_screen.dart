@@ -20,8 +20,10 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/tmdb_provider.dart';
 import 'package:himi_syncwatch/screens/home/tmdb_home_view.dart';
 import 'package:himi_syncwatch/services/emby_service.dart';
+import 'package:himi_syncwatch/services/media_auth_headers.dart';
 import 'package:himi_syncwatch/services/media_server_service.dart';
 import 'package:himi_syncwatch/services/poster_palette.dart';
+import 'package:himi_syncwatch/services/server_error_text.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/home_hero_carousel.dart';
@@ -221,9 +223,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
-  /// 面向用户的错误文案：Emby 只读失败给出具体原因，其余给通用兜底。
-  static String _errorText(Object e) =>
-      e is EmbyException ? e.message : '加载失败，请检查网络或服务器';
+  /// 面向用户的错误文案：按异常类型分级（飞牛公网入口/网络层给明确提示）。
+  static String _errorText(Object e) => serverErrorText(e);
 
   Future<void> _loadMedia([MediaServerService? serviceOverride]) async {
     final seq = ++_loadSeq;
@@ -336,6 +337,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ];
       _isLoading = false;
     });
+    _enrichHeroBackdrops();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
           _heroController.hasClients &&
@@ -343,6 +345,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         _heroController.jumpToPage(0);
       }
     });
+  }
+
+  /// 轮播横图补齐（700）：飞牛列表行无 `backdrops` 键 → hero 回退竖海报
+  /// （?w=400 放大满屏发糊）。对缺横图的 hero 项异步拉**轻详情**（飞牛只取
+  /// 详情 JSON，不走 play_info/stream/list）补 backdrop，就绪后原位替换
+  /// 刷新；失败静默保留竖图（不阻塞首屏、不弹错）。
+  void _enrichHeroBackdrops() {
+    final service = ref.read(mediaServerProvider);
+    for (final h in _heroItems) {
+      if (h.backdropUrl != null && h.backdropUrl!.isNotEmpty) continue;
+      final payload = h.payload;
+      if (payload is! MediaItem) continue;
+      final targetId = payload.id;
+      unawaited(service.getItemDetails(targetId, light: true).then((d) {
+        if (!mounted || d == null) return;
+        final bd = d.backdropUrl;
+        if (bd == null || bd.isEmpty) return;
+        final idx = _heroItems.indexWhere((x) {
+          final p = x.payload;
+          return p is MediaItem && p.id == targetId;
+        });
+        if (idx < 0) return;
+        setState(() {
+          _heroItems = [..._heroItems]..[idx] = HomeHeroItem.fromMediaItem(d,
+              payload: payload);
+        });
+      }).catchError((_) {}));
+    }
   }
 
   static List<HomeHeroItem> _pickHeroItems(List<_CategoryData> categories) {
@@ -429,7 +459,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ref.read(heroPosterUrlProvider.notifier).state = toneUrl;
           }
         });
-        PosterPalette.extract(toneUrl).then((c) {
+        PosterPalette.extract(toneUrl,
+                headers: mediaAuthHeaders(
+                    toneUrl, ref.read(embyConfigProvider)?.accessToken ?? ''))
+            .then((c) {
           if (mounted && c != null) {
             ref.read(heroToneProvider.notifier).state = c;
           }
@@ -600,11 +633,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required List<MediaItem> resumeVisible,
   }) {
     if (showHero && index == 0) {
+      final cfg = ref.watch(embyConfigProvider);
       return HomeHeroCarousel(
         items: _heroItems,
         controller: _heroController,
         height: heroHeight,
         ratingsService: ref.watch(heroRatingsServiceProvider),
+        ambientToken: cfg?.accessToken,
+        ambientUserAgent: cfg?.userAgent,
         onPageChanged: (i) =>
             setState(() => _heroIndex = i),
         onTap: (item) {

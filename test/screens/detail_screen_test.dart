@@ -166,7 +166,7 @@ class _SeqItemFakeService extends FakeEmbyService {
   int calls = 0;
 
   @override
-  Future<MediaItem?> getItemDetails(String id) async {
+  Future<MediaItem?> getItemDetails(String id, {bool light = false}) async {
     final r = calls < sequence.length ? sequence[calls] : sequence.last;
     calls++;
     return r;
@@ -2864,6 +2864,42 @@ void main() {
     test('空 URL 返回 null', () {
       expect(DetailScreen.hdImageUrlFor(null, 1000), isNull);
       expect(DetailScreen.hdImageUrlFor('', 1000), isNull);
+    });
+
+    test('飞牛 /sys/img：按目标宽重写 w，上限 1920（修 700「详情大图糊」）',
+        () {
+      const fn =
+          'https://n.test/v/api/v1/sys/img/aa/bb.webp?w=1280';
+      final u1 = DetailScreen.hdImageUrlFor(fn, 1920)!;
+      expect(u1, contains('w=1920'));
+      expect(u1, isNot(contains('w=1280')));
+      // 超源宽只插值放大：封顶 1920
+      final u2 = DetailScreen.hdImageUrlFor(fn, 3840)!;
+      expect(u2, contains('w=1920'));
+      // 下限 720
+      final u3 = DetailScreen.hdImageUrlFor(fn, 100)!;
+      expect(u3, contains('w=720'));
+    });
+  });
+
+  group('详情演职员（700 飞牛 person/list）', () {
+    testWidgets('people 非空渲染横滚卡片（头像/姓名/角色）', (tester) async {
+      final item = MediaItem(
+        id: 'm1',
+        name: '测试影片',
+        type: 'Movie',
+        posterUrl: _posterUrl,
+        people: const [
+          MediaPerson(name: '锦织博', job: 'Director', order: 1),
+          MediaPerson(
+              name: '阿部敦', role: 'Kamijou Touma (voice)', order: 2),
+        ],
+      );
+      await _pumpDetail(tester, item: item, emby: FakeEmbyService(item: item));
+      expect(find.text('演职员'), findsOneWidget);
+      expect(find.text('锦织博'), findsOneWidget);
+      expect(find.text('阿部敦'), findsOneWidget);
+      expect(find.text('Kamijou Touma (voice)'), findsOneWidget);
     });
   });
 

@@ -68,7 +68,10 @@ abstract class MediaServerService {
   Future<List<LibraryFolder>> getLibraries();
 
   /// 条目详情（海报/评分/版本/流信息）。
-  Future<MediaItem?> getItemDetails(String id);
+  ///
+  /// [light]：只要图文元数据（首页 hero 补横图等），跳过流解析/演职员等
+  /// 重往返——Emby 单 GET 无差别；飞牛可省 play_info/stream/list/person。
+  Future<MediaItem?> getItemDetails(String id, {bool light = false});
 
   /// 电影/剧集/单集总数统计（失败返回 null，不阻塞调用方）。
   Future<MediaCounts?> getItemCounts();

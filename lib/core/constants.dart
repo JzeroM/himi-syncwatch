@@ -30,6 +30,10 @@ class AppConstants {
   static const String actionRoomDestroyed = 'roomDestroyed';
   static const String actionAddResource = 'addResource';
 
+  /// 700：观众取流失效（链接过期/不可达）→ 请求房主重签新链并回 syncPlay。
+  /// 旧版本对端收到未知 action 一律忽略（观众回退原地重载，协议兼容）。
+  static const String actionRequestPlayLink = 'requestPlayLink';
+
   // 时钟校准（NTP-lite 往返握手）
   static const String actionTimePing = 'timePing';
   static const String actionTimePong = 'timePong';

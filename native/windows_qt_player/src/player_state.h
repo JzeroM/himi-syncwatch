@@ -9,6 +9,14 @@
 #include <QString>
 #include <QVariantList>
 
+/// 700：QML 图片请求鉴权 token（[UaNetworkAccessManager] 注入请求头用）。
+/// 飞牛图片鉴权在**请求头**（Authorization+Cookie），裸请求只回 JSON 信封
+/// → 选集面板封面不显示；Emby 图多带 api_key 但也补 X-Emby-Token 兜底。
+/// 由 Flutter 状态帧 `imageToken` 刷新（PlayerState::applyJson）。
+namespace QtImageAuth {
+extern QString token;
+}
+
 /// 656：Flutter 推送的播放器状态（只取 UI 需要的字段）。
 ///
 /// 【协议来源】`lib/services/player/native/native_player_state.dart` 的

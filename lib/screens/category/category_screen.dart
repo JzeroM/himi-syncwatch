@@ -9,6 +9,7 @@ import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
+import 'package:himi_syncwatch/services/server_error_text.dart';
 import 'package:himi_syncwatch/utils/poster_grid.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
@@ -181,7 +182,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       });
     } catch (e) {
       setState(() {
-        _error = e.toString();
+        _error = serverErrorText(e);
         _isLoading = false;
       });
     }

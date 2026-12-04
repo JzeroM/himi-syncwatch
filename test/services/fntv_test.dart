@@ -8,6 +8,8 @@ import 'package:himi_syncwatch/services/fntv/fntv_auth.dart';
 import 'package:himi_syncwatch/services/fntv/fntv_client.dart';
 import 'package:himi_syncwatch/services/fntv/fntv_media_server_service.dart';
 import 'package:himi_syncwatch/services/media_auth_headers.dart';
+import 'package:himi_syncwatch/services/server_error_text.dart';
+import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:http/testing.dart';
 
 void main() {
@@ -874,6 +876,257 @@ void main() {
       expect(labels('recognition_status'),
           {'1': '未匹配', '2': '已匹配', '3': '读取NFO'});
       expect(labels('watched'), {'0': '未观看', '1': '已观看'});
+    });
+  });
+
+  group('⑩ 技术债+体验（UA/错误分级/演职员/多版本/轻详情/图宽封顶）', () {
+    FnTvMediaServerService svcWith(MockClient mock, {String? ua}) =>
+        FnTvMediaServerService(
+          baseUrl: 'http://nas:8005',
+          username: 'u',
+          token: 'tok',
+          userAgent: ua,
+          client: FnTvClient(
+            baseUrl: 'http://nas:8005',
+            username: 'u',
+            token: 'tok',
+            userAgent: ua,
+            client: mock,
+          ),
+        );
+
+    test('① API 请求统一带生效 UA（默认 kEmbyUserAgent/自定义优先）', () async {
+      String? seenUa;
+      final c1 = FnTvClient(
+        baseUrl: 'http://nas:8005',
+        username: 'u',
+        client: MockClient((req) async {
+          seenUa = req.headers['User-Agent'];
+          return Response('{"code":0,"data":null}', 200);
+        }),
+      );
+      await c1.call('get', '/v/api/v1/user/info');
+      expect(seenUa, 'HIMI/1.0 (mpv)', reason: '空自定义 → 默认 kEmbyUserAgent');
+      final c2 = FnTvClient(
+        baseUrl: 'http://nas:8005',
+        username: 'u',
+        userAgent: 'MyUA/2.0',
+        client: MockClient((req) async {
+          seenUa = req.headers['User-Agent'];
+          return Response('{"code":0,"data":null}', 200);
+        }),
+      );
+      await c2.call('get', '/v/api/v1/user/info');
+      expect(seenUa, 'MyUA/2.0', reason: '每服务器自定义优先');
+    });
+
+    test('② 错误分级：网关 HTML 404 → 入口不可达（gateway）', () async {
+      final client = FnTvClient(
+        baseUrl: 'http://nas:8005',
+        username: 'u',
+        client: MockClient((req) async =>
+            Response('<html><body>404 Not Found</body></html>', 404,
+                headers: {'content-type': 'text/html'})),
+      );
+      try {
+        await client.call('get', '/v/api/v1/user/info');
+        fail('应当抛 FnTvException');
+      } on FnTvException catch (e) {
+        expect(e.kind, FnTvExceptionKind.gateway);
+        expect(e.message, contains('公网入口不可达'));
+      }
+    });
+
+    test('② 错误分级：网络层异常 → 无法连接（network）', () async {
+      final client = FnTvClient(
+        baseUrl: 'http://nas:8005',
+        username: 'u',
+        client: MockClient((req) async => throw ClientException('refused')),
+      );
+      try {
+        await client.call('get', '/v/api/v1/user/info');
+        fail('应当抛 FnTvException');
+      } on FnTvException catch (e) {
+        expect(e.kind, FnTvExceptionKind.network);
+        expect(e.message, contains('无法连接'));
+      }
+    });
+
+    test('serverErrorText：FnTvException 原文透传、未知异常兜底', () {
+      expect(
+          serverErrorText(
+              const FnTvException('x', kind: FnTvExceptionKind.gateway)),
+          'x');
+      expect(serverErrorText(StateError('boom')), '加载失败，请检查网络或服务器');
+    });
+
+    test('④ 演职员映射（POST person/list：排序/角色/职务/头像 URL）', () async {
+      final svc = svcWith(MockClient((req) async {
+        final p = req.url.path;
+        if (p.endsWith('/item/it1')) {
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': {
+                  'guid': 'it1',
+                  'title': '片',
+                  'type': 'Movie',
+                  'posters': '/p.webp',
+                }
+              })),
+              200);
+        }
+        if (p.endsWith('/person/list/it1')) {
+          expect(req.method, 'POST', reason: '官方路由表是 POST（GET 501）');
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': {
+                  'total': 2,
+                  'list': [
+                    {
+                      'name': '阿部敦',
+                      'original_name': '阿部敦',
+                      'role': 'Touma (voice)',
+                      'job': 'Actor',
+                      'order': 2,
+                      'profile_path': '/2b/17/face.webp',
+                    },
+                    {
+                      'name': '锦织博',
+                      'original_name': '錦織博',
+                      'role': '',
+                      'job': 'Director',
+                      'order': 1,
+                      'profile_path': '',
+                    },
+                  ],
+                }
+              })),
+              200);
+        }
+        return Response('{"code":0,"data":null}', 200);
+      }));
+      final item = await svc.getItemDetails('it1');
+      expect(item!.people.length, 2);
+      expect(item.people.first.name, '锦织博', reason: '按 order 排序（导演在前）');
+      expect(item.people.first.role, isNull);
+      expect(item.people.last.role, 'Touma (voice)');
+      expect(item.people.last.profileUrl, contains('/v/api/v1/sys/img/2b/17/face.webp'));
+      expect(item.people.first.profileUrl, isNull);
+    });
+
+    test('⑤ 多版本：files[] 全量映射 mediaSources + 按 media_guid 归属流',
+        () async {
+      final svc = svcWith(MockClient((req) async {
+        final p = req.url.path;
+        if (p.endsWith('/item/it2')) {
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': {
+                  'guid': 'it2',
+                  'title': '正义联盟：战争',
+                  'type': 'Movie',
+                }
+              })),
+              200);
+        }
+        if (p.endsWith('/play/info')) {
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': {'media_guid': 'f1', 'item': {}}
+              })),
+              200);
+        }
+        if (p.endsWith('/stream/list/it2')) {
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': {
+                  'files': [
+                    {
+                      'guid': 'f1',
+                      'file_name':
+                          '正义联盟：战争 (2014) · Bluray · 1080p · AVC · DTS-HD MA 5.1.strm'
+                    },
+                    {
+                      'guid': 'f2',
+                      'file_name':
+                          '正义联盟：战争 (2014) · BluRay · 2160p · H265 · DDP 5.1.mkv'
+                    },
+                  ],
+                  'video_streams': [
+                    {'guid': 'v1', 'media_guid': 'f1', 'codec_name': 'h264'},
+                    {'guid': 'v2', 'media_guid': 'f2', 'codec_name': 'hevc'},
+                  ],
+                  'audio_streams': [
+                    {'guid': 'a1', 'media_guid': 'f1', 'codec_name': 'dts'},
+                  ],
+                  'subtitle_streams': [],
+                }
+              })),
+              200);
+        }
+        return Response('{"code":0,"data":null}', 200);
+      }));
+      final item = await svc.getItemDetails('it2');
+      final sources = item!.mediaSources;
+      expect(sources.length, 2, reason: 'files[] 全量映射（此前只映射 1 个）');
+      expect(sources[0].id, 'f1');
+      expect(sources[0].name, 'Bluray · 1080p · AVC · DTS-HD MA 5.1');
+      expect(sources[1].name, 'BluRay · 2160p · H265 · DDP 5.1');
+      expect(sources[0].mediaStreams.length, 2, reason: 'f1 的 video+audio');
+      expect(sources[1].mediaStreams.length, 1, reason: 'f2 只有自己的 video');
+      expect(sources[1].mediaStreams.first.codec, 'hevc');
+    });
+
+    test('⑤ 版本名清理 fnosVersionName（扩展名/标题段/兜底）', () {
+      expect(
+          FnTvMediaServerService.fnosVersionName('a · b · c.strm', 'fb'),
+          'b · c');
+      expect(FnTvMediaServerService.fnosVersionName('movie.mkv', 'fb'), 'movie');
+      expect(FnTvMediaServerService.fnosVersionName('DTS-HD MA 5.1', 'fb'),
+          'DTS-HD MA 5.1', reason: '无扩展名不动（5.1 不是后缀）');
+      expect(FnTvMediaServerService.fnosVersionName('', '条目名'), '条目名');
+    });
+
+    test('③ 轻详情：light 跳过 play_info/stream/list/person，只取图文',
+        () async {
+      var heavyCalls = 0;
+      final svc = svcWith(MockClient((req) async {
+        final p = req.url.path;
+        if (p.endsWith('/item/it3')) {
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': {
+                  'guid': 'it3',
+                  'title': '片',
+                  'type': 'Movie',
+                  'backdrops': '/bd.webp',
+                }
+              })),
+              200);
+        }
+        // 标签预热（genres/iso3166）是 mapItem 轻依赖，不算重往返。
+        if (p.endsWith('/tag/genres') || p.endsWith('/tag/iso3166')) {
+          return Response('{"code":0,"data":[]}', 200);
+        }
+        heavyCalls++; // play_info / stream/list / person/list
+        return Response('{"code":0,"data":null}', 200);
+      }));
+      final light = await svc.getItemDetails('it3', light: true);
+      expect(light!.backdropUrl, contains('/bd.webp'));
+      expect(heavyCalls, 0, reason: 'light 不走重往返');
+    });
+
+    test('③ 图宽封顶 1920（embyImageUrlFor 飞牛分支，防插值放大）', () {
+      const u = 'https://n.test/v/api/v1/sys/img/aa.webp?w=400';
+      expect(embyImageUrlFor(u, 3000), contains('w=1920'));
+      expect(embyImageUrlFor(u, 800), contains('w=800'));
+      expect(embyImageUrlFor(u, 50), contains('w=200'), reason: '下限 200');
     });
   });
 }

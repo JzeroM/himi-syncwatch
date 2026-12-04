@@ -43,6 +43,11 @@ namespace {
 /// 【为什么】媒体中转/CDN 网关按 UA 关键词白名单拦截热链，Qt 默认
 /// UA 会被回 520 → 封面全不显示。与主工程 kEmbyUserAgent 同值
 ///（test/services/emby_user_agent_test 固化）。
+///
+/// 700：并注入**图片鉴权头**——飞牛 `/v/api/v1/sys/img` 鉴权在请求头
+/// （Authorization+Cookie，实测仅 Authorization 即可），裸请求只回 JSON
+/// 信封 → 选集面板封面全不显示；Emby `/Items/.../Images/` 补
+/// X-Emby-Token 兜底（URL 多带 api_key，缺失时救场）。
 class UaNetworkAccessManager : public QNetworkAccessManager {
 public:
     using QNetworkAccessManager::QNetworkAccessManager;
@@ -53,6 +58,17 @@ protected:
                                  QIODevice* outgoing) override {
         QNetworkRequest r(req);
         r.setRawHeader("User-Agent", "HIMI/1.0 (mpv)");
+        const QString url = req.url().toString();
+        const QByteArray token = QtImageAuth::token.toUtf8();
+        if (!token.isEmpty()) {
+            if (url.contains(QLatin1String("/v/api/v1/"))) {
+                r.setRawHeader("Authorization", token);
+                r.setRawHeader("Cookie", "mode=relay");
+            } else if (url.contains(QLatin1String("/Items/")) &&
+                       url.contains(QLatin1String("/Images/"))) {
+                r.setRawHeader("X-Emby-Token", token);
+            }
+        }
         return QNetworkAccessManager::createRequest(op, r, outgoing);
     }
 };

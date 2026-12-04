@@ -131,9 +131,11 @@ void main() {
       expect(src, contains("'User-Agent': resolveEmbyUserAgent("));
     });
 
-    test('PosterBackdrop 光场取色 provider 带 UA', () {
+    test('PosterBackdrop 光场取色 provider 带 UA + 鉴权头（700）', () {
       final src = read('lib/widgets/poster_backdrop.dart');
-      expect(src, contains('withEmbyUa(null, userAgent: userAgent)'));
+      // UA 经 withEmbyUa 注入；700 起并带 URL 形态鉴权头（飞牛图片鉴权在
+      // 请求头，裸请求回 JSON → 背景色场不生效）。
+      expect(src, contains('withEmbyUa(mediaAuthHeaders(url, token ?? \'\''));
     });
 
     test('PosterPalette 取色下载带 UA', () {

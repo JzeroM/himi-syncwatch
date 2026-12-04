@@ -591,7 +591,7 @@ class EmbyService implements MediaServerService {
     }
   }
 
-  Future<MediaItem?> getItemDetails(String id) async {
+  Future<MediaItem?> getItemDetails(String id, {bool light = false}) async {
     try {
       final response = await _dio.get(
         '/Users/$_userId/Items/$id',

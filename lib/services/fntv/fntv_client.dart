@@ -1,6 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
+
+import 'package:himi_syncwatch/services/emby_user_agent.dart';
 
 import 'fntv_auth.dart';
 
@@ -25,6 +29,7 @@ class FnTvClient {
     required this.username,
     this.password = '',
     this.token = '',
+    this.userAgent,
     this.onTokenRefresh,
     http.Client? client,
     this.timeout = const Duration(seconds: 30),
@@ -35,9 +40,16 @@ class FnTvClient {
   final String username;
   final String password;
   String token;
+
+  /// 每服务器自定义 User-Agent（空 = 默认 `kEmbyUserAgent`）。
+  /// 700：此前 API 请求裸 `Dart/3.x (dart:io)` 默认 UA——遇 UA 白名单
+  /// 网关（699 实测存在）全部被拦，与图片/播放器口径统一注入生效 UA。
+  final String? userAgent;
   final void Function(String token)? onTokenRefresh;
   final http.Client _client;
   final Duration timeout;
+
+  String get _ua => resolveEmbyUserAgent(userAgent);
 
   bool _reloginAttempted = false;
 
@@ -172,6 +184,13 @@ class FnTvClient {
     final data =
         await call('get', '/v/api/v1/tag/iso3166', query: {'lan': lan});
     return data is List ? data : const [];
+  }
+
+  /// 演职员（官方路由表 `POST /person/list/:guid`，实测 `{total, list}`：
+  /// name/original_name/role/job/order/profile_path/…；GET 方法 501）。
+  Future<Map<String, dynamic>> personList(String itemGuid) async {
+    final data = await call('post', '/v/api/v1/person/list/$itemGuid', data: {});
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
   }
 
   /// 海报图 URL（真机验证规则：{base}/v/api/v1/sys/img{posterPath}?w=400）。
@@ -341,7 +360,8 @@ class FnTvClient {
       if (result is! _FnInvalidSign) break;
     }
     if (result is _FnInvalidSign) {
-      throw const FnTvException('签名校验失败（invalid sign）');
+      throw const FnTvException('签名校验失败（invalid sign）',
+          kind: FnTvExceptionKind.sign);
     }
     return result;
   }
@@ -353,6 +373,7 @@ class FnTvClient {
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Cookie': 'mode=relay',
+      'User-Agent': _ua,
       'Authx': genFnAuthx(path, bodyStr: signData),
       if (token.isNotEmpty) 'Authorization': token,
     };
@@ -361,26 +382,39 @@ class FnTvClient {
         : Uri.parse(_base + path).replace(queryParameters: query);
     final m = method.toLowerCase();
     final http.Response resp;
-    if (m == 'get') {
-      resp = await _client.get(uri, headers: headers).timeout(timeout ?? this.timeout);
-    } else if (m == 'put') {
-      resp = await _client
-          .put(uri,
-              headers: headers,
-              body: bodyStr == null ? null : utf8.encode(bodyStr))
-          .timeout(timeout ?? this.timeout);
-    } else if (m == 'delete') {
-      resp = await _client
-          .delete(uri,
-              headers: headers,
-              body: bodyStr == null ? null : utf8.encode(bodyStr))
-          .timeout(timeout ?? this.timeout);
-    } else {
-      resp = await _client
-          .post(uri,
-              headers: headers,
-              body: bodyStr == null ? null : utf8.encode(bodyStr))
-          .timeout(timeout ?? this.timeout);
+    try {
+      if (m == 'get') {
+        resp = await _client.get(uri, headers: headers).timeout(timeout ?? this.timeout);
+      } else if (m == 'put') {
+        resp = await _client
+            .put(uri,
+                headers: headers,
+                body: bodyStr == null ? null : utf8.encode(bodyStr))
+            .timeout(timeout ?? this.timeout);
+      } else if (m == 'delete') {
+        resp = await _client
+            .delete(uri,
+                headers: headers,
+                body: bodyStr == null ? null : utf8.encode(bodyStr))
+            .timeout(timeout ?? this.timeout);
+      } else {
+        resp = await _client
+            .post(uri,
+                headers: headers,
+                body: bodyStr == null ? null : utf8.encode(bodyStr))
+            .timeout(timeout ?? this.timeout);
+      }
+    } on TimeoutException {
+      throw FnTvException('网络连接超时，请检查网络或服务器', kind: FnTvExceptionKind.network);
+    } on SocketException {
+      throw FnTvException('网络无法连接服务器，请检查网络或服务器地址',
+          kind: FnTvExceptionKind.network);
+    } on http.ClientException {
+      throw FnTvException('网络无法连接服务器，请检查网络或服务器地址',
+          kind: FnTvExceptionKind.network);
+    } on HttpException {
+      throw FnTvException('网络无法连接服务器，请检查网络或服务器地址',
+          kind: FnTvExceptionKind.network);
     }
 
     if ((resp.statusCode == 401 || resp.statusCode == 403) &&
@@ -395,8 +429,21 @@ class FnTvClient {
       return out;
     }
     if (resp.statusCode >= 400) {
+      // 【错误分级·700】网关层失败（穿透/反代失效）：openresty 等反代在
+      // 找不到后端路由时回 HTML 404 页（实测连 `/` 都是同一个页）——这不是
+      // 服务端 JSON 信封错误，给明确的入口不可达文案（此前一律「加载失败」
+      // 无法排障）。
+      final ct = resp.headers['content-type'] ?? '';
+      final bodyHead = resp.body.trimLeft();
+      final isGatewayPage = ct.contains('text/html') ||
+          bodyHead.startsWith('<') ||
+          (resp.statusCode == 404 && bodyHead.isEmpty);
+      if (isGatewayPage) {
+        throw FnTvException('服务器公网入口不可达（穿透/反代失效），请检查映射或改用内网地址',
+            code: resp.statusCode, kind: FnTvExceptionKind.gateway);
+      }
       throw FnTvException('请求失败（HTTP ${resp.statusCode}）：$path',
-          code: resp.statusCode);
+          code: resp.statusCode, kind: FnTvExceptionKind.server);
     }
     if (raw) {
       // 非 JSON 响应直接回字节（字幕下载）；JSON 错误信封仍需判读。
@@ -494,12 +541,31 @@ class FnTvItemList {
   }
 }
 
-/// 飞牛 API 错误（面板文案来源）。
+/// 飞牛 API 错误类别（UI 错误分级文案/排障用）。
+enum FnTvExceptionKind {
+  /// 网络层失败（拒绝连接/超时/传输错误）。
+  network,
+
+  /// 网关入口失败（穿透/反代失效，HTML 404 页等）。
+  gateway,
+
+  /// 签名校验失败（invalid sign）。
+  sign,
+
+  /// 令牌失效（需重登）。
+  auth,
+
+  /// 服务端业务错误（JSON 信封 code != 0 / HTTP 4xx-5xx）。
+  server,
+}
+
+/// 飞牛 API 错误（面板文案来源；[message] 面向用户）。
 class FnTvException implements Exception {
-  const FnTvException(this.message, {this.code});
+  const FnTvException(this.message, {this.code, this.kind = FnTvExceptionKind.server});
 
   final String message;
   final int? code;
+  final FnTvExceptionKind kind;
 
   @override
   String toString() => 'FnTvException: $message';

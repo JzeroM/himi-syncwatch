@@ -11,6 +11,7 @@ import 'package:himi_syncwatch/models/hero_rating.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/models/version_preference.dart';
 import 'package:himi_syncwatch/services/playback_rules.dart';
+import 'package:himi_syncwatch/services/server_error_text.dart';
 import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
 import 'package:himi_syncwatch/services/track_migration.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
@@ -79,9 +80,19 @@ class DetailScreen extends ConsumerStatefulWidget {
   /// 铺开会糊。按实际显示需要请求，目标宽度夹在 [720, 1280]（TV 整页背景叠有
   /// 暗罩，1280 足够；避免拉 1920 大图导致弱设备下载/解码慢），并追加
   /// `quality=85` 压缩。空 URL 返回 null。
+  ///
+  /// 飞牛（`/v/api/v1/sys/img`）：`maxHeight` 替换无效，按目标宽重写 `w`，
+  /// 上限 1920（服务端超源宽只插值放大，更大更糊；700 真机「详情大图糊」）。
   @visibleForTesting
   static String? hdImageUrlFor(String? url, int targetWidth) {
     if (url == null || url.isEmpty) return null;
+    if (url.contains('/v/api/v1/sys/img')) {
+      final uri = Uri.tryParse(url);
+      if (uri == null) return url;
+      final q = Map<String, String>.from(uri.queryParameters);
+      q['w'] = '${targetWidth.clamp(720, 1920)}';
+      return uri.replace(queryParameters: q).toString();
+    }
     final w = targetWidth.clamp(720, 1280);
     var out = url.replaceAll('maxHeight=400', 'maxWidth=$w');
     if (!out.contains('quality=')) out += '&quality=85';
@@ -374,7 +385,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     } catch (e) {
       if (silent) return; // 静默刷新失败：保留原内容，不弹错误页
       setState(() {
-        _error = e.toString();
+        _error = serverErrorText(e);
         _isLoading = false;
       });
     }
@@ -1605,11 +1616,12 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     }
     final base = Theme.of(context).scaffoldBackgroundColor;
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
-    // TV 整页背景目标宽度：按显示宽×dpr，夹在 [720,1280]（详见 hdImageUrlFor）
+    // TV 整页背景目标宽度：按显示宽×dpr，夹在 [720,1920]（Emby URL 侧由
+    // hdImageUrlFor 内部钳 1280 不变；飞牛 /sys/img 用满 1920 源宽，700 修糊）。
     final bgTargetW = (MediaQuery.sizeOf(context).width *
             MediaQuery.devicePixelRatioOf(context))
         .round()
-        .clamp(720, 1280)
+        .clamp(720, 1920)
         .toInt();
 
     final content = _isLoading

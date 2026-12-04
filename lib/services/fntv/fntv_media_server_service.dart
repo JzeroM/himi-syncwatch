@@ -7,6 +7,7 @@ import 'package:himi_syncwatch/models/library_counts.dart';
 import 'package:himi_syncwatch/models/media_counts.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/services/emby_service.dart';
+import 'package:himi_syncwatch/services/emby_user_agent.dart';
 import 'package:himi_syncwatch/services/media_server_service.dart';
 
 import 'fntv_auth.dart';
@@ -43,6 +44,7 @@ class FnTvMediaServerService implements MediaServerService {
               username: username,
               password: password,
               token: token,
+              userAgent: userAgent,
               onTokenRefresh: onTokenRefresh,
             );
 
@@ -299,17 +301,29 @@ class FnTvMediaServerService implements MediaServerService {
   }
 
   /// fnOS 流列表 → [MediaStream]（Video/Audio/Subtitle 三类）。
-  List<MediaStream> mapStreams(Map<String, dynamic> streamList) {
+  ///
+  /// [mediaGuid]：多版本归属过滤（流行内 `media_guid` 指向所属文件版本）；
+  /// null = 不过滤（全量）。
+  List<MediaStream> mapStreams(Map<String, dynamic> streamList,
+      {String? mediaGuid}) {
     final out = <MediaStream>[];
     void add(List<dynamic>? rows, String type) {
       if (rows == null) return;
       for (var i = 0; i < rows.length; i++) {
         final r = rows[i];
         if (r is! Map) continue;
+        if (mediaGuid != null &&
+            r['media_guid'] != null &&
+            r['media_guid'].toString() != mediaGuid) {
+          continue;
+        }
         final m = Map<String, dynamic>.from(r);
         out.add(MediaStream(
           type: type,
-          codec: (m['codec'] ?? m['coding'] ?? '').toString(),
+          // 实测行字段是 `codec_name`（fntv-electron types 同款）；
+          // `codec`/`coding` 是历史兼容（700：修 codec 恒空）。
+          codec: (m['codec'] ?? m['coding'] ?? m['codec_name'] ?? '')
+              .toString(),
           title: m['title']?.toString(),
           language: m['language']?.toString(),
           width: _toInt(m['width']) == 0 ? null : _toInt(m['width']),
@@ -644,12 +658,16 @@ class FnTvMediaServerService implements MediaServerService {
   }
 
   @override
-  Future<MediaItem?> getItemDetails(String id) async {
+  Future<MediaItem?> getItemDetails(String id, {bool light = false}) async {
     final raw = await _client.itemDetail(id);
     if (raw.isEmpty) return null;
     // genres ID→中文映射预热（详情页体裁行）+ 国家码→中文（详情页地区行）。
     await _ensureGenres();
     await _ensureCountries();
+    final item = mapItem(raw, detail: raw);
+    // [light]：只要图文（首页 hero 补横图等），跳过 play_info/stream/list/
+    // person（后两者可能触发服务端扫描/多一次往返）。
+    if (light) return item;
     // 取流元数据：play_info（media_guid/断点/默认轨）+ stream/list（三类流，
     // 冷 4K 可能触发服务端预扫描 → 短超时降级空流，不阻塞详情）。
     Map<String, dynamic>? playInfo;
@@ -657,25 +675,50 @@ class FnTvMediaServerService implements MediaServerService {
       playInfo = await _client.playInfo(id);
       if (playInfo.isNotEmpty) _playInfoCache[id] = playInfo;
     } catch (_) {}
-    final item = mapItem(raw, detail: raw);
     final mediaGuid = ((playInfo?['media_guid'] ?? '') as String).isEmpty
         ? id
         : playInfo!['media_guid'] as String;
     List<MediaStream> streams = const [];
+    var files = const <Map<String, dynamic>>[];
     try {
       final sl = await _client.streamList(id,
           timeout: const Duration(seconds: 8));
       if (sl.isNotEmpty) {
         _streamListCache[id] = sl;
         streams = mapStreams(sl);
+        files = [
+          for (final f in (sl['files'] as List? ?? const []))
+            if (f is Map) Map<String, dynamic>.from(f),
+        ];
       }
     } catch (_) {}
-    final source = MediaSource(
-      id: mediaGuid,
-      name: item.name,
-      runTimeTicks: item.runTimeTicks,
-      mediaStreams: streams,
-    );
+    // 【多版本·700】`stream/list.files[]` 即版本（实测同片多压制并存）——
+    // 全量映射 mediaSources；每版本带自己的三类流（行内 media_guid 归属）。
+    // 旧版无 files 时回退单源（media_guid）。
+    final sl = _streamListCache[id] ?? const <String, dynamic>{};
+    final sources = <MediaSource>[
+      if (files.isEmpty)
+        MediaSource(
+          id: mediaGuid,
+          name: item.name,
+          runTimeTicks: item.runTimeTicks,
+          mediaStreams: streams,
+        )
+      else
+        for (final f in files)
+          MediaSource(
+            id: (f['guid'] ?? '').toString(),
+            name: fnosVersionName((f['file_name'] ?? '').toString(), item.name),
+            runTimeTicks: item.runTimeTicks,
+            mediaStreams:
+                mapStreams(sl, mediaGuid: (f['guid'] ?? '').toString()),
+          ),
+    ];
+    // 演职员（官方 `POST person/list/:guid`；失败静默不阻塞详情）。
+    var people = const <MediaPerson>[];
+    try {
+      people = await _fetchPeople(id);
+    } catch (_) {}
     return MediaItem(
       id: item.id,
       name: item.name,
@@ -704,8 +747,56 @@ class FnTvMediaServerService implements MediaServerService {
       officialRating: item.officialRating,
       originalTitle: item.originalTitle,
       productionCountries: item.productionCountries,
-      mediaSources: [source],
+      people: people,
+      mediaSources: sources,
     );
+  }
+
+  /// 演职员（`POST person/list/:guid` → `{total, list}`）。
+  Future<List<MediaPerson>> _fetchPeople(String itemGuid) async {
+    final data = await _client.personList(itemGuid);
+    final rows = (data['list'] as List?) ?? const [];
+    final out = <MediaPerson>[];
+    for (final r in rows.whereType<Map>()) {
+      final name = (r['name'] ?? '').toString().trim();
+      if (name.isEmpty) continue;
+      final profile = _firstPath(r['profile_path']);
+      out.add(MediaPerson(
+        name: name,
+        originalName: (r['original_name'] ?? '').toString().trim().isEmpty
+            ? null
+            : r['original_name'].toString().trim(),
+        role: (r['role'] ?? '').toString().trim().isEmpty
+            ? null
+            : r['role'].toString().trim(),
+        job: (r['job'] ?? '').toString().trim().isEmpty
+            ? null
+            : r['job'].toString().trim(),
+        profileUrl: profile.isEmpty ? null : _client.imageUrl(profile),
+        order: _toInt(r['order']),
+      ));
+    }
+    out.sort((a, b) => a.order.compareTo(b.order));
+    return out;
+  }
+
+  /// 版本显示名（`正义联盟：战争 (2014) · Bluray · 1080p · AVC · DTS-HD MA 5.1.strm`
+  /// → `Bluray · 1080p · AVC · DTS-HD MA 5.1`）：去已知媒体扩展名 + 去
+  /// 「 · 」前的标题段；无「 · 」回退文件名主干，空则回退条目名。
+  static String fnosVersionName(String fileName, String fallback) {
+    var s = fileName.trim();
+    if (s.isEmpty) return fallback;
+    const exts = {
+      '.strm', '.mkv', '.mp4', '.avi', '.ts', '.m2ts', '.mov', '.flv',
+      '.wmv', '.webm', '.iso', '.rmvb', '.m4v',
+    };
+    final dot = s.lastIndexOf('.');
+    if (dot > 0 && exts.contains(s.substring(dot).toLowerCase())) {
+      s = s.substring(0, dot).trim();
+    }
+    final sep = s.indexOf(' · ');
+    if (sep > 0 && sep + 3 < s.length) s = s.substring(sep + 3).trim();
+    return s.isEmpty ? fallback : s;
   }
 
   @override
@@ -1186,6 +1277,8 @@ class FnTvMediaServerService implements MediaServerService {
     return {
       if (t.isNotEmpty) 'Authorization': t,
       'Cookie': 'mode=relay',
+      // 700：UA 与图片/播放器口径统一（每服务器自定义优先）。
+      'User-Agent': resolveEmbyUserAgent(userAgent),
     };
   }
 

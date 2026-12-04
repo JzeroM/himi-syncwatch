@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
+import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -94,6 +95,7 @@ class MediaDetailsSection extends StatelessWidget {
         item.studios.isNotEmpty ||
         item.productionCountries.isNotEmpty ||
         (item.originalTitle != null && item.originalTitle!.isNotEmpty) ||
+        item.people.isNotEmpty ||
         selectedSource?.path != null ||
         m.path != null ||
         m.mediaSources.any((s) => s.path != null) ||
@@ -193,6 +195,68 @@ class MediaDetailsSection extends StatelessWidget {
                       item: sim,
                       width: 88,
                       onTap: () => onOpenSimilar?.call(sim),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
+        if (item.people.isNotEmpty) ...[
+          const _SectionTitle('演职员'),
+          SizedBox(
+            height: 128,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              itemCount: item.people.length,
+              itemBuilder: (context, i) {
+                final p = item.people[i];
+                return Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: SizedBox(
+                    width: 72,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ClipOval(
+                          child: SizedBox(
+                            width: 60,
+                            height: 60,
+                            child: p.profileUrl == null
+                                ? const ColoredBox(
+                                    color: Color(0xFF2A2D34),
+                                    child: Icon(Icons.person,
+                                        color: Colors.white38, size: 28),
+                                  )
+                                : EmbyImage(
+                                    url: p.profileUrl,
+                                    fit: BoxFit.cover,
+                                    cacheWidth: 120,
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          p.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontSize: 11, color: HimiText.primary(context)),
+                        ),
+                        if (p.role != null && p.role!.isNotEmpty)
+                          Text(
+                            p.role!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontSize: 10,
+                                color: HimiText.secondary(context)),
+                          ),
+                      ],
                     ),
                   ),
                 );

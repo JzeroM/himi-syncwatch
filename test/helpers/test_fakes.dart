@@ -377,7 +377,7 @@ class FakeEmbyService extends EmbyService {
   Future<List<MediaItem>> searchItems(String query) async => searchResults;
 
   @override
-  Future<MediaItem?> getItemDetails(String id) async => item;
+  Future<MediaItem?> getItemDetails(String id, {bool light = false}) async => item;
 
   /// 播放会话信息：测试环境不触网（真实实现会 POST 到服务器）。
   @override

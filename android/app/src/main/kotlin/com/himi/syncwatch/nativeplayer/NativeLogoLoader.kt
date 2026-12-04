@@ -61,6 +61,14 @@ object NativeLogoLoader {
     @Volatile
     private var generation: Long = 0L
 
+    /**
+     * 700：图片鉴权 token（随状态帧 `imageToken` 刷新）。
+     * 飞牛 `/v/api/v1/sys/img` 鉴权在**请求头**，裸请求只回 JSON 信封 →
+     * 选集面板封面不显示；Emby `/Items/.../Images/` 补 X-Emby-Token 兜底。
+     */
+    @Volatile
+    var authToken: String = ""
+
     @Volatile
     private var diskDir: File? = null
 
@@ -176,6 +184,19 @@ object NativeLogoLoader {
             // 699：媒体中转网关 UA 白名单拦截（与主工程 kEmbyUserAgent
             // 同值，test/services/emby_user_agent_test 固化）。
             conn.setRequestProperty("User-Agent", "HIMI/1.0 (mpv)")
+            // 700：图片鉴权头按 URL 形态注入（飞牛 Authorization+Cookie /
+            // Emby X-Emby-Token；token 由状态帧 imageToken 刷新）。
+            val token = authToken
+            if (token.isNotEmpty()) {
+                when {
+                    url.contains("/v/api/v1/") -> {
+                        conn.setRequestProperty("Authorization", token)
+                        conn.setRequestProperty("Cookie", "mode=relay")
+                    }
+                    url.contains("/Items/") && url.contains("/Images/") ->
+                        conn.setRequestProperty("X-Emby-Token", token)
+                }
+            }
             conn.connectTimeout = CONNECT_TIMEOUT_MS
             conn.readTimeout = READ_TIMEOUT_MS
             conn.instanceFollowRedirects = true

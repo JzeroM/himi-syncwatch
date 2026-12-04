@@ -399,6 +399,35 @@ class ExternalUrl {
   final String url;
 }
 
+/// 演职员条目（飞牛 `POST person/list/:guid` 实测字段族）。
+class MediaPerson {
+  const MediaPerson({
+    required this.name,
+    this.originalName,
+    this.role,
+    this.job,
+    this.profileUrl,
+    this.order = 0,
+  });
+
+  final String name;
+
+  /// 原始外文名（`original_name`；与 [name] 相同时 UI 不重复展示）。
+  final String? originalName;
+
+  /// 饰演角色（Actor 行的 `role`，如 "Kamijou Touma (voice)"）。
+  final String? role;
+
+  /// 职务（`Actor`/`Director`/…）。
+  final String? job;
+
+  /// 头像图 URL（`profile_path` 经服务图片端点产出；无图 null）。
+  final String? profileUrl;
+
+  /// 服务端排序（`order`，1 起；导演/主演在前）。
+  final int order;
+}
+
 class MediaItem {
   final String id;
   final String name;
@@ -473,6 +502,9 @@ class MediaItem {
   /// 制片国家/地区（飞牛 `production_countries`，已映射本地化中文名）。
   final List<String> productionCountries;
 
+  /// 演职员（飞牛 `POST person/list/:guid`；Emby 暂无 → 恒空）。
+  final List<MediaPerson> people;
+
   /// 文件路径（Emby `Path`；详情页媒体信息展示）。
   final String? path;
 
@@ -523,6 +555,7 @@ class MediaItem {
     this.studios = const [],
     this.originalTitle,
     this.productionCountries = const [],
+    this.people = const [],
     this.path,
     this.dateCreated,
     this.dateLastContentAdded,

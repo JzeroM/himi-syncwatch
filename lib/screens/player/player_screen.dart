@@ -4620,6 +4620,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // `stopPlayback()` 回传的 `paused:true` 会把状态翻成 `paused`
       // → 删空资源后仍判「有内容」→ 占位文字不显示（真机回归）。
       stateJson['playerReady'] = qt.isAlive && qt.hasMedia;
+      // 700：图片鉴权 token（QML 图片拦截器注入请求头；选集面板封面）。
+      stateJson['imageToken'] = MpvSessionPlatform.imageAuthToken;
       qt.pushNativeState(
         stateJson,
         playUrl: _currentPlayUrl,
@@ -5510,6 +5512,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
       _currentPlayUrl = streamUrl;
       _currentToken = token;
+      // 700：原生面板图片鉴权 token（选集封面请求头注入；随状态帧下发）。
+      MpvSessionPlatform.imageAuthToken = token;
       // 698 N72：当前播放资源 id 写入（详情页同资源按钮禁用消费）。
       ref.read(currentPlayingItemIdProvider.notifier).state = targetItemId;
 
@@ -5744,6 +5748,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _streamReload.reset();
       _strmProxyRetried = false;
 
+      // 700：换链自愈成功 → 广播新链（房间观众此前拿到的旧链已失效；
+      // 房主重签后 syncPlay 带新 URL，观众 shouldStartAudiencePlay 换播）。
+      if (forcePlayTargetRefresh && widget.roomCode != null && _isHost) {
+        unawaited(_renewAndBroadcastPlayLink());
+      }
+
       return _videoOutputReady();
     } catch (e) {
       LogService().log('Player', '加载流失败: $e');
@@ -5799,6 +5809,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }) async {
     if (!mounted) return;
 
+    // 700：URL 形态防御——非 http(s) 的 playUrl 一律拒进 native（空串/脏
+    // 数据直接喂 mpv 有崩溃风险，真机「观众播放闪退」防御面之一）。
+    if (!playUrl.startsWith('http://') && !playUrl.startsWith('https://')) {
+      LogService().log('Sync', '忽略非法 playUrl（非 http(s)）: "$playUrl"');
+      return;
+    }
+
     // 同 URL 单飞：丢弃并发重复调用（roomInfo+syncPlay+requestRoomInfo 响应
     // 可能对同一 URL 先后/并发触发），避免并发 media=/prepare/纹理/引擎重建。
     if (playUrl == _inFlightPlayUrl) {
@@ -5814,6 +5831,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 使 roomInfo 的 `playUrl != _currentPlayUrl` 去重立即生效。
     _currentPlayUrl = playUrl;
     _currentToken = token;
+    // 700：原生面板图片鉴权 token（随状态帧下发）。
+    MpvSessionPlatform.imageAuthToken = token;
     _isSyncing = true;
     // 弹幕与媒体并行（对齐 Flutter perf「提前并行拉取弹幕」2e82103）：集索引
     // 就绪即拉取，不等 _isPlayerReady——旧实现等媒体加载完成才拉，慢流下
@@ -6874,6 +6893,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         } else if (action == AppConstants.actionRequestRoomInfo) {
           if (_isHost) {
             _broadcastRoomInfo();
+          }
+        } else if (action == AppConstants.actionRequestPlayLink) {
+          // 700：观众取流失效（链过期/不可达）→ 重签新链并回 syncPlay。
+          if (_isHost) {
+            LogService().log('Room', '观众请求重签播放链', sync: true);
+            unawaited(_renewAndBroadcastPlayLink());
           }
         } else if (action == AppConstants.actionTimePing) {
           // 观众时钟校准探测：房主回显 t1 并附本机发送时刻 t2
@@ -7942,10 +7967,67 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 流错误/卡死触发的重载：请求重载时强制重解析取流地址（飞牛云盘直链
     // 过期 403 后需换新链，Emby 无副作用）。正常换集/切档不走此路径。
     _playTargetForceRefresh = true;
+    // 700：房间观众——同 URL 重载多半再失败（链过期/不可达），先向房主
+    // 请求重签新链（房主回 syncPlay 带新 URL 直接换播）；原地重载保留兜底。
+    if (widget.roomCode != null && !_isHost) {
+      _requestAudiencePlayLink();
+    }
     _streamReload.schedule(() {
       LogService().log('Player', '$reason → 调度同线路重载', sync: true);
       unawaited(_reloadSameLine());
     });
+  }
+
+  /// 700：观众请求房主重签播放链（云盘直链预签名过期/不可达自愈）。
+  /// 15s 节流防风暴；旧房主收到未知 action 忽略（自动回退原地重载）。
+  DateTime? _lastPlayLinkRequestAt;
+
+  void _requestAudiencePlayLink() {
+    final now = DateTime.now();
+    final last = _lastPlayLinkRequestAt;
+    if (last != null &&
+        now.difference(last) < const Duration(seconds: 15)) {
+      return;
+    }
+    _lastPlayLinkRequestAt = now;
+    LogService().log('Sync', '取流失效 → 请求房主重签播放链', sync: true);
+    unawaited(ref
+        .read(rtmServiceProvider)
+        .sendCommand(
+          action: AppConstants.actionRequestPlayLink,
+          position: _reportPosition / 1000.0,
+        )
+        .catchError((_) {}));
+  }
+
+  /// 700：重签当前播放链并广播 syncPlay——观众取流失效求链、房主自身云盘
+  /// 直链过期自愈换链后都走此路径（forceRefresh 绕过取流缓存拿新链）。
+  Future<void> _renewAndBroadcastPlayLink() async {
+    if (!mounted) return;
+    final idx = _currentEpisodeIndex;
+    if (idx < 0 || idx >= _episodes.length) return;
+    final item = _episodes[idx];
+    try {
+      final service =
+          ref.read(mediaServerForProvider(item.serverId ?? widget.serverId));
+      final t = await service.resolvePlayTarget(item.id, forceRefresh: true);
+      if (!mounted) return;
+      _currentPlayUrl = t.url;
+      await ref.read(rtmServiceProvider).sendCommand(
+            action: AppConstants.actionSyncPlay,
+            episodeIndex: idx,
+            itemId: item.id,
+            position: _roomEngine.position / 1000.0,
+            playUrl: t.url,
+            // 房间分发的 token 用服务器令牌（观众 media/range 取流 + 原生
+            // 面板图片鉴权都靠它；云盘直链的 CDN 鉴权在 URL query 里）。
+            token: _currentToken,
+            paused: _roomEngine.state != AdapterPlaybackState.playing,
+          );
+      LogService().log('Sync', '已广播新播放链（${t.url.length}字符）');
+    } catch (e) {
+      LogService().log('Sync', '重签播放链失败: $e');
+    }
   }
 
   /// 同线路重载：捕获当前位置，复用已验证的加载路径 seek 复播。

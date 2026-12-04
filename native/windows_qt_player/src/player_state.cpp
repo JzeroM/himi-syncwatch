@@ -5,6 +5,11 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+/// 700：QML 图片请求鉴权 token（见 player_state.h 声明）。
+namespace QtImageAuth {
+QString token;
+}
+
 namespace {
 
 /// 只在值真的变化时赋值并返回 true（避免无谓的 QML 重绑定）。
@@ -151,6 +156,8 @@ void PlayerState::applyJson(const QJsonObject& jsonIn, bool remote) {
     // ── 媒体 ──
     dirty |= assign(title_, readString(json, "title", title_));
     dirty |= assign(mediaTitle_, readString(json, "mediaTitle", mediaTitle_));
+    // 700：图片鉴权 token（QML 图片拦截器注入请求头；无需 NOTIFY）。
+    QtImageAuth::token = readString(json, "imageToken", QtImageAuth::token);
 
     // ── 顶栏 ──
     dirty |= assign(engineLabel_, readString(json, "engineLabel", engineLabel_));

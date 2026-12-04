@@ -666,7 +666,11 @@ class AndroidNativePlayerHost(
     /** 用 Dart 推送的 JSON 快照刷新视图；解析失败返回 false（不崩溃）。 */
     fun pushState(json: String): Boolean {
         val state = try {
-            AndroidNativePlayerState.fromJson(org.json.JSONObject(json))
+            val o = org.json.JSONObject(json)
+            // 700：图片鉴权 token（选集面板封面请求头注入；飞牛图片鉴权
+            // 在请求头，裸请求只回 JSON 信封 → 封面不显示）。
+            NativeLogoLoader.authToken = o.optString("imageToken", NativeLogoLoader.authToken)
+            AndroidNativePlayerState.fromJson(o)
         } catch (_: Throwable) {
             return false
         }

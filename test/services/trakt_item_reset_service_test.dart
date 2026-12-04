@@ -59,7 +59,7 @@ class _FakeEmbyService extends EmbyService {
   final Map<String, int> positionCalls = {};
 
   @override
-  Future<MediaItem?> getItemDetails(String id) async {
+  Future<MediaItem?> getItemDetails(String id, {bool light = false}) async {
     for (final item in items) {
       if (item.id == id) return item;
     }

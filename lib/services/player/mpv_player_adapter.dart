@@ -2353,8 +2353,11 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
     final controller = NativePlayerController(
       onOpen: (_, __) => MpvSessionPlatform.openNativeUi(),
       onClose: MpvSessionPlatform.closeNativeUi,
-      onPush: (state) =>
-          MpvSessionPlatform.pushNativeState(jsonEncode(state.toJson())),
+      onPush: (state) => MpvSessionPlatform.pushNativeState(jsonEncode({
+            ...state.toJson(),
+            // 700：图片鉴权 token（原生面板图片请求头注入用）。
+            'imageToken': MpvSessionPlatform.imageAuthToken,
+          })),
       onCommand: _handleNativeUiCommand,
       log: (message) => LogService().log('mpv', message),
     );

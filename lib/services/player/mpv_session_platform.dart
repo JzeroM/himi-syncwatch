@@ -113,6 +113,11 @@ class MpvSessionPlatform {
   /// Flutter 产物里 Qt 目录放在 `himi_qt_player\`（与主 exe 同级）。
   static String? qtPlayerExePath;
 
+  /// 700：原生 UI 图片鉴权 token（随状态帧下发 `imageToken`——Qt QML 图片
+  /// 拦截器 / 安卓 NativeLogoLoader 据此注入请求头；飞牛图片鉴权在**请求头**，
+  /// 裸请求只回 JSON 信封 → 选集面板封面不显示）。
+  static String imageAuthToken = '';
+
   /// 656：当前活跃的 Qt 适配器（同一时刻只允许一个播放窗口）。
   static QtPlayerAdapter? activeQtAdapter;
 
