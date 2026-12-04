@@ -20,6 +20,7 @@ import 'package:himi_syncwatch/services/app_icon_service.dart';
 import 'package:himi_syncwatch/services/cache/himi_image_cache_manager.dart';
 import 'package:himi_syncwatch/services/fvp_options.dart';
 import 'package:himi_syncwatch/services/env_service.dart';
+import 'package:himi_syncwatch/services/local_media_proxy.dart';
 import 'package:himi_syncwatch/services/log_service.dart';
 import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
 import 'package:himi_syncwatch/services/room/room_exit_request.dart';
@@ -183,6 +184,11 @@ Future<void> _bootstrap() async {
     exit(smokeCode);
   }
   HimiImageCacheManager.install();
+  // 700：本机媒体代理（图片鉴权转发 / 云盘续签 302，官方 fnproxy 同款）。
+  // 启动期初始化；未启动时改写函数优雅降级（原 URL / 续签不可用）。
+  // 不在业务路径自动启动：HttpServer 构造会挂 idle 定时器，测试 FakeAsync
+  // 域内启动会以「Timer 未清」炸测试。
+  unawaited(LocalMediaProxy.instance.start());
   unawaited(_cleanupInstalledUpdatePackages());
   // 桌面三端：窗口管理（播放器窗口全屏）依赖
   if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {

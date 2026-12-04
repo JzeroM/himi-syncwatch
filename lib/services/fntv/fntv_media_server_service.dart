@@ -8,6 +8,7 @@ import 'package:himi_syncwatch/models/media_counts.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/services/emby_service.dart';
 import 'package:himi_syncwatch/services/emby_user_agent.dart';
+import 'package:himi_syncwatch/services/local_media_proxy.dart';
 import 'package:himi_syncwatch/services/media_server_service.dart';
 
 import 'fntv_auth.dart';
@@ -80,6 +81,36 @@ class FnTvMediaServerService implements MediaServerService {
 
   /// 搜索空结果自愈锁（每实例至多 rebuild 一次）。
   bool _searchRebuildTried = false;
+
+  /// 注册到本机媒体代理（图片鉴权转发 + 云盘续签 302 用）。
+  /// 每次业务调用刷新（token 重登后同步），幂等廉价。
+  void _registerProxy() {
+    final host = Uri.tryParse(baseUrl)?.host ?? '';
+    if (host.isEmpty) return;
+    LocalMediaProxy.instance.registerServer(
+      host,
+      _client.token.isNotEmpty ? _client.token : token,
+      renewDirectLink,
+    );
+  }
+
+  /// 云盘直链（带过期缓存；临近/过期自动重签）——本机代理 `/go` 续签用。
+  /// 本地文件返回 null（直接 media/range，无过期问题）。
+  Future<String?> renewDirectLink(String mediaGuid) async {
+    try {
+      final info = await _streamInfo(mediaGuid);
+      final direct = (info['direct_link_qualities'] as List?) ?? const [];
+      if (info['cloud_storage_info'] == null ||
+          direct.isEmpty ||
+          direct.first is! Map) {
+        return null;
+      }
+      final url = (direct.first['url'] ?? '').toString();
+      return url.isEmpty ? null : url;
+    } catch (_) {
+      return null;
+    }
+  }
 
   // ── 映射 ─────────────────────────────────────────────────────
 
@@ -622,6 +653,7 @@ class FnTvMediaServerService implements MediaServerService {
 
   @override
   Future<List<LibraryFolder>> getLibraries() async {
+    _registerProxy();
     final rows = await _client.mediadbList();
     // 库 guid 缓存（getItems 库级/目录分流判定用）+ category（隐藏 type 映射）。
     _libraryGuids.clear();
@@ -659,6 +691,7 @@ class FnTvMediaServerService implements MediaServerService {
 
   @override
   Future<MediaItem?> getItemDetails(String id, {bool light = false}) async {
+    _registerProxy();
     final raw = await _client.itemDetail(id);
     if (raw.isEmpty) return null;
     // genres ID→中文映射预热（详情页体裁行）+ 国家码→中文（详情页地区行）。
@@ -678,14 +711,12 @@ class FnTvMediaServerService implements MediaServerService {
     final mediaGuid = ((playInfo?['media_guid'] ?? '') as String).isEmpty
         ? id
         : playInfo!['media_guid'] as String;
-    List<MediaStream> streams = const [];
     var files = const <Map<String, dynamic>>[];
     try {
       final sl = await _client.streamList(id,
           timeout: const Duration(seconds: 8));
       if (sl.isNotEmpty) {
         _streamListCache[id] = sl;
-        streams = mapStreams(sl);
         files = [
           for (final f in (sl['files'] as List? ?? const []))
             if (f is Map) Map<String, dynamic>.from(f),
@@ -696,24 +727,8 @@ class FnTvMediaServerService implements MediaServerService {
     // 全量映射 mediaSources；每版本带自己的三类流（行内 media_guid 归属）。
     // 旧版无 files 时回退单源（media_guid）。
     final sl = _streamListCache[id] ?? const <String, dynamic>{};
-    final sources = <MediaSource>[
-      if (files.isEmpty)
-        MediaSource(
-          id: mediaGuid,
-          name: item.name,
-          runTimeTicks: item.runTimeTicks,
-          mediaStreams: streams,
-        )
-      else
-        for (final f in files)
-          MediaSource(
-            id: (f['guid'] ?? '').toString(),
-            name: fnosVersionName((f['file_name'] ?? '').toString(), item.name),
-            runTimeTicks: item.runTimeTicks,
-            mediaStreams:
-                mapStreams(sl, mediaGuid: (f['guid'] ?? '').toString()),
-          ),
-    ];
+    final sources = _sourcesFromFiles(files, sl,
+        runTimeTicks: item.runTimeTicks, fallback: item.name, fallbackId: mediaGuid);
     // 演职员（官方 `POST person/list/:guid`；失败静默不阻塞详情）。
     var people = const <MediaPerson>[];
     try {
@@ -799,26 +814,91 @@ class FnTvMediaServerService implements MediaServerService {
     return s.isEmpty ? fallback : s;
   }
 
+  /// `stream/list.files[]` → [MediaSource] 列表（每版本带归属流）。
+  /// 空 files 回退单源（[fallbackId] + [fallback] 名 + 全量流）。
+  List<MediaSource> _sourcesFromFiles(
+    List<Map<String, dynamic>> files,
+    Map<String, dynamic> sl, {
+    int? runTimeTicks,
+    required String fallback,
+    required String fallbackId,
+  }) {
+    if (files.isEmpty) {
+      return [
+        MediaSource(
+          id: fallbackId,
+          name: fallback,
+          runTimeTicks: runTimeTicks,
+          mediaStreams: mapStreams(sl),
+        ),
+      ];
+    }
+    return [
+      for (final f in files)
+        MediaSource(
+          id: (f['guid'] ?? '').toString(),
+          name: fnosVersionName((f['file_name'] ?? '').toString(), fallback),
+          runTimeTicks: runTimeTicks,
+          mediaStreams: mapStreams(sl, mediaGuid: (f['guid'] ?? '').toString()),
+        ),
+    ];
+  }
+
   @override
+  Future<List<MediaSource>> getItemSources(String id) async {
+    // 【700·③】剧集多版本：`stream/list` 单请求轻量取版本（详情页批量补
+    // `_episodes[*].mediaSources` 用；旧实现集行无 files → 版本 UI 恒空）。
+    _registerProxy();
+    try {
+      var sl = _streamListCache[id];
+      if (sl == null) {
+        sl = await _client.streamList(id);
+        if (sl.isNotEmpty) _streamListCache[id] = sl;
+      }
+      final files = [
+        for (final f in (sl['files'] as List? ?? const []))
+          if (f is Map) Map<String, dynamic>.from(f),
+      ];
+      if (files.isEmpty) return const [];
+      return _sourcesFromFiles(files, sl, fallback: '', fallbackId: '');
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// 计数（`mediadb/sum` 实测 `{movie: 385, tv: 0, total: 385, favorite: 0}`）。
   @override
   Future<MediaCounts?> getItemCounts() async {
     try {
-      final sum = await _client.mediadbSum();
-      return MediaCounts(
-        movies: _toInt(sum['movie']),
-        series: _toInt(sum['tv']),
-        episodes: _toInt(sum['total']) -
-            _toInt(sum['movie']) -
-            _toInt(sum['tv']),
-      );
+      return _countsFromSum(await _client.mediadbSum());
     } on FnTvException {
       return null;
     }
   }
 
   @override
-  Future<LibraryCounts?> getLibraryCounts() async => null;
+  Future<LibraryCounts?> getLibraryCounts() async {
+    // 【U4·700】资源统计面板：服务器页卡片统计走 getLibraryCounts——此前
+    // 恒 null 导致飞牛卡片统计面板不显示。`mediadb/sum` 无「含/不含多版本」
+    // 双口径（fnOS 不区分），两口径同值下发。
+    try {
+      final counts = _countsFromSum(await _client.mediadbSum());
+      return LibraryCounts(withoutVersions: counts, withVersions: counts);
+    } on FnTvException {
+      return null;
+    }
+  }
+
+  MediaCounts _countsFromSum(Map<String, dynamic> sum) {
+    final movie = _toInt(sum['movie']);
+    final tv = _toInt(sum['tv']);
+    final total = _toInt(sum['total']);
+    return MediaCounts(
+      movies: movie,
+      series: tv,
+      episodes: total > movie + tv ? total - movie - tv : 0,
+    );
+  }
 
   @override
   Future<List<String>> getAncestorIds(String itemId) async => const [];
@@ -1146,6 +1226,7 @@ class FnTvMediaServerService implements MediaServerService {
       {String? mediaSourceId,
       int? subtitleStreamIndex,
       bool forceRefresh = false}) async {
+    _registerProxy();
     final pi = await _playInfo(itemId);
     final piMediaGuid = ((pi?['media_guid'] ?? '') as String);
     final mediaGuid = (mediaSourceId != null && mediaSourceId.isNotEmpty)
@@ -1193,6 +1274,10 @@ class FnTvMediaServerService implements MediaServerService {
       }
       return MediaServerPlayTarget(
         url: directUrl,
+        // 700：本机续签 302 地址（过期后 mpv 重连即拿新链）；房间广播仍用
+        // [url]（观众设备各自解析）。代理未启动时为 null → 回退直链。
+        renewUrl: LocalMediaProxy.instance
+            .renewUrl(Uri.parse(baseUrl).host, mediaGuid),
         headers: headers,
         mediaSourceId: mediaGuid,
         runTimeMs: runTimeMs,

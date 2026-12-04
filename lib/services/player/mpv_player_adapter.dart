@@ -694,11 +694,24 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
   /// 真机（v1.2.77）证实 header 两条传递路径均不可靠，而 app 内同域名
   /// 其他请求全部正常——鉴权必须与 header 传递解耦。URL 已带 api_key
   /// 或无 token 时原样返回。
+  ///
+  /// 【700·U-闪退】**仅对 Emby 流端点**追加：fnOS 云盘预签名直链（AWS V4
+  /// 签名覆盖全部 query）追加未签名参数直接破坏签名 → CDN 403 XML 被 mpv
+  /// 当 playlist 解析（`Reading plaintext playlist`）→ 观众「开始播放即
+  /// 闪退」根因；外部 STRM CDN 同理不改 URL。观众链路 `mediaAuthHeaders`
+  /// 对 CDN 直链误回 X-Emby-Token 是触发面——门控后即使误带也不再改 URL。
   String _authorizeUrl(String url) {
     if (url.isEmpty) return url;
     if (url.contains('api_key=')) return url;
     final token = _headers['X-Emby-Token'];
     if (token == null || token.isEmpty) return url;
+    final u = url.toLowerCase();
+    final isEmbyEndpoint = u.contains('/videos/') ||
+        u.contains('/audio/') ||
+        u.contains('/items/') ||
+        u.contains('/livetv/') ||
+        u.contains('/sync/');
+    if (!isEmbyEndpoint) return url;
     final sep = url.contains('?') ? '&' : '?';
     return '${url}${sep}api_key=${Uri.encodeQueryComponent(token)}';
   }

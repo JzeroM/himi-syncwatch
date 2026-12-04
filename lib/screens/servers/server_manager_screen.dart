@@ -94,8 +94,11 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
   /// 挂载时捕获的壳层返回拦截 notifier（dispose 时容器可能已释放，
   /// 再经容器 read 会抛 "Tried to read a provider from a ProviderContainer
   /// that was already disposed"——直接持有实例清理最稳）。
-  late final ShellBackInterceptNotifier _shellBackIntercept =
-      _container.read(shellBackInterceptProvider.notifier);
+  ///
+  /// 【U5】**initState 显式捕获**（不能懒初始化）：测试 teardown 顺序是
+  /// `container.dispose()` 先于组件 unmount——懒字段首次触碰发生在
+  /// dispose 里就会在已销毁容器上 read（失败用例连锁污染的真凶）。
+  ShellBackInterceptNotifier? _shellBackIntercept;
 
   FocusNode _cardNodeFor(String id) => _cardNodes.putIfAbsent(
         id,
@@ -106,6 +109,8 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
   void initState() {
     super.initState();
     _container = ProviderScope.containerOf(context, listen: false);
+    // 预热拦截 notifier（见字段注释：懒初始化会在 teardown 顺序下炸）。
+    _shellBackIntercept = _container.read(shellBackInterceptProvider.notifier);
     // ⋮ 操作面板开合 → 同步壳层返回拦截（面板优先于表单/布局消费返回）
     serverActionPanelOpen.addListener(_syncBackIntercept);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -137,7 +142,11 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
     }
     _cardNodes.clear();
     serverActionPanelOpen.removeListener(_syncBackIntercept);
-    _shellBackIntercept.clear();
+    // 通知器可能已随 ProviderContainer 释放（测试 teardown：容器先于组件
+    // 销毁）——已释放即无拦截可清，吞掉即可。
+    try {
+      _shellBackIntercept?.clear();
+    } catch (_) {}
     super.dispose();
   }
 
@@ -417,11 +426,40 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
               Expanded(
                 child: dedupedServers.isEmpty
                     ? const _EmptyServerHint()
-                    : viewMode == 'grid'
-                        ? _buildGrid(dedupedServers, currentConfig, statsMap,
-                            onlineTvIds)
-                        : _buildList(dedupedServers, currentConfig, statsMap,
-                            onlineTvIds),
+                    // 【U5·700】上下两个固定分区：上 Emby / 下 飞牛影视，
+                    // 分区内横向滑动（取消整页下滑）。
+                    : Column(
+                        children: [
+                          Expanded(
+                            child: _buildTypeSection(
+                              title: 'Emby',
+                              asset: 'assets/brand/emby.png',
+                              servers: dedupedServers
+                                  .where((s) =>
+                                      s.serverType != ServerTypes.fnos)
+                                  .toList(),
+                              currentConfig: currentConfig,
+                              statsMap: statsMap,
+                              onlineTvIds: onlineTvIds,
+                              gridMode: viewMode == 'grid',
+                            ),
+                          ),
+                          Expanded(
+                            child: _buildTypeSection(
+                              title: '飞牛影视 FnNas',
+                              asset: 'assets/brand/fnos.png',
+                              servers: dedupedServers
+                                  .where((s) =>
+                                      s.serverType == ServerTypes.fnos)
+                                  .toList(),
+                              currentConfig: currentConfig,
+                              statsMap: statsMap,
+                              onlineTvIds: onlineTvIds,
+                              gridMode: viewMode == 'grid',
+                            ),
+                          ),
+                        ],
+                      ),
               ),
           ],
         ),
@@ -430,16 +468,19 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
   }
 
   /// 【700】选择服务器类型底部抽屉（Emby / 飞牛影视 FnNas）。
+  ///
+  /// 【U1】背景不透明直赋（同 media_filter_panel 的 691 修法）：旧实现
+  /// `backgroundColor: transparent` + 手绘 Container，SafeArea 下沿与
+  /// 圆角外透出页面（「背景色没填满」）。
   void _showServerTypeSheet() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
+      backgroundColor: const Color(0xFF1C1F26),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (sheetContext) => SafeArea(
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF1C1F26),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
+        child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -462,7 +503,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
               const SizedBox(height: 8),
               _serverTypeCard(
                 key: const ValueKey('serverTypeEmby'),
-                icon: Icons.video_library,
+                icon: Image.asset('assets/brand/emby.png'),
                 color: Colors.greenAccent,
                 title: 'Emby',
                 subtitle: '功能丰富，可自部署的媒体服务器',
@@ -473,7 +514,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
               ),
               _serverTypeCard(
                 key: const ValueKey('serverTypeFnos'),
-                icon: Icons.video_library_outlined,
+                icon: Image.asset('assets/brand/fnos.png'),
                 color: Colors.lightBlue,
                 title: '飞牛影视 FnNas',
                 subtitle: '飞牛 NAS 自带影视管理',
@@ -502,7 +543,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
 
   Widget _serverTypeCard({
     required Key key,
-    required IconData icon,
+    required Widget icon,
     required Color color,
     required String title,
     required String subtitle,
@@ -524,7 +565,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                 CircleAvatar(
                   radius: 22,
                   backgroundColor: color.withValues(alpha: 0.18),
-                  child: Icon(icon, color: color),
+                  child: SizedBox(width: 26, height: 26, child: icon),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -551,73 +592,95 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
     );
   }
 
-  Widget _buildList(
-    List<EmbyServerConfig> dedupedServers,
+  /// 【U5·700】服务器主区：上下两个固定分区（上 Emby / 下 飞牛影视），
+  /// 分区内**横向滑动**（取消整页下滑）；列表/卡片模式自适应（行卡/网格卡）。
+  /// 组内拖拽重排（把手/长按），跨组不重排（顺序按类型分段）。
+  Widget _buildTypeSection({
+    required String title,
+    required String asset,
+    required List<EmbyServerConfig> servers,
+    required EmbyServerConfig? currentConfig,
+    required Map<String, ServerStats> statsMap,
+    required Set<String> onlineTvIds,
+    required bool gridMode,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionHeader(title, asset, servers.length),
+        Expanded(
+          child: servers.isEmpty
+              ? Center(
+                  child: Text('暂无$title',
+                      style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.4),
+                          fontSize: 13)),
+                )
+              : gridMode
+                  ? _buildHorizontalCards(
+                      servers, currentConfig, statsMap, onlineTvIds)
+                  : _buildHorizontalList(
+                      servers, currentConfig, statsMap, onlineTvIds),
+        ),
+      ],
+    );
+  }
+
+  Widget _sectionHeader(String title, String asset, int count) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+      child: Row(
+        children: [
+          SizedBox(width: 22, height: 22, child: Image.asset(asset)),
+          const SizedBox(width: 8),
+          Text(title,
+              style:
+                  const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+          const SizedBox(width: 6),
+          Text('$count',
+              style: TextStyle(
+                  fontSize: 12, color: Colors.white.withValues(alpha: 0.5))),
+        ],
+      ),
+    );
+  }
+
+  /// 分区横滑（列表模式）：行卡 + 拖拽把手组内重排。
+  Widget _buildHorizontalList(
+    List<EmbyServerConfig> servers,
     EmbyServerConfig? currentConfig,
     Map<String, ServerStats> statsMap,
     Set<String> onlineTvIds,
   ) {
-    final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
-    final tvSyncEnabled =
-        ref.watch(settingsProvider.select((s) => s.tvSyncEnabled));
-    final pairedTv = ref.watch(pairedTvProvider);
-    final avatarVersions = ref.watch(serverAvatarVersionProvider);
     return ReorderableListView.builder(
+      scrollDirection: Axis.horizontal,
       buildDefaultDragHandles: false,
-      padding: EdgeInsets.only(
-        top: 8,
-        bottom: GlassConfig.bottomReserveOf(context),
-      ),
-      itemCount: dedupedServers.length,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      itemCount: servers.length,
       onReorder: (oldIndex, newIndex) {
         if (newIndex > oldIndex) newIndex -= 1;
-        _reorderVisible(oldIndex, newIndex);
+        _reorderInSection(servers, oldIndex, newIndex);
       },
       itemBuilder: (context, index) {
-        final server = dedupedServers[index];
+        final server = servers[index];
         final isActive = currentConfig?.id == server.id;
-        // itemBuilder 返回值的 key 必须在最外层（重排后 Focus/元素才不丢）
         return KeyedSubtree(
           key: ValueKey('serverTile_${server.id}'),
-          child: _wrapCard(
-            server: server,
-            isGrid: false,
-            crossAxisCount: 1,
-            isFirst: index == 0,
-            cardBuilder:
-                (moreButtonNode, onMoreButtonBack, onMoreButtonForward) =>
-                    ServerListCard(
-              server: server,
-              isActive: isActive,
-              stats: statsMap[server.id],
-              onTap: () => _openServer(server),
-              onEdit: () => _onEditServer(server),
-              onSwitchLine: () => showRouteManagerSheet(context, ref, server),
-              onStats: () => showResourceStatsSheet(context, server),
-              onServiceSettings: () =>
-                  showServiceSettingsSheet(context, server),
-              onDelete: () => _deleteServer(server, isActive),
-              // 已配对且该 TV 在线时显示「同步到 TV」图标（离线则隐藏）
-              onSyncToTv: ServerManagerScreen.shouldShowSyncToTvIcon(
-                tvMode: tvMode,
-                tvSyncEnabled: tvSyncEnabled,
-                pairedDeviceId: pairedTv?.deviceId,
-                onlineDeviceIds: onlineTvIds,
-              )
-                  ? () => pushServerToTv(context, ref, server)
-                  : null,
-              // TV 模式：隐藏拖拽把手（布局模式用方向键移动）
-              dragHandle: tvMode
-                  ? null
-                  : ReorderableDragStartListener(
-                      index: index,
-                      child: const Icon(Icons.drag_handle, size: 20),
-                    ),
-              tvMode: tvMode,
-              moreButtonNode: moreButtonNode,
-              onMoreButtonBack: onMoreButtonBack,
-              onMoreButtonForward: onMoreButtonForward,
-              avatarVersion: avatarVersions[server.id],
+          child: Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: SizedBox(
+              width: 340,
+              // Align 松开交叉轴约束：行卡按固有高显示（横滑条内不拉伸）。
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _buildListTile(
+                  server: server,
+                  index: index,
+                  isActive: isActive,
+                  statsMap: statsMap,
+                  onlineTvIds: onlineTvIds,
+                ),
+              ),
             ),
           ),
         );
@@ -625,110 +688,190 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
     );
   }
 
-  Widget _buildGrid(
-    List<EmbyServerConfig> dedupedServers,
+  /// 分区横滑（卡片模式）：网格卡 + 长按拖拽组内重排。
+  Widget _buildHorizontalCards(
+    List<EmbyServerConfig> servers,
     EmbyServerConfig? currentConfig,
     Map<String, ServerStats> statsMap,
     Set<String> onlineTvIds,
   ) {
-    final width = MediaQuery.sizeOf(context).width;
-    final crossAxisCount = (width / 220).floor().clamp(2, 4);
+    return ListView.builder(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      itemCount: servers.length,
+      itemBuilder: (context, index) {
+        final server = servers[index];
+        final isActive = currentConfig?.id == server.id;
+        return KeyedSubtree(
+          key: ValueKey('serverGridTile_${server.id}'),
+          child: Padding(
+            padding: const EdgeInsets.only(right: 10),
+            // Align 松开交叉轴紧约束（横滑条目拿到的是条高 tight）：
+            // SizedBox 的 220×176 才能真正生效（否则被钳成条高）。
+            child: Align(
+              alignment: Alignment.center,
+              child: SizedBox(
+                // U5：网格卡维持 1.25 宽高比（220×176，同旧 GridView cell 语义）。
+                width: 220,
+                height: 220 / 1.25,
+                child: _buildGridTile(
+                  server: server,
+                  index: index,
+                  isActive: isActive,
+                  statsMap: statsMap,
+                  onlineTvIds: onlineTvIds,
+                  tileWidth: 220,
+                  tileHeight: 220 / 1.25,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 组内重排 → 全局顺序持久化（组间顺序保持按类型分段）。
+  Future<void> _reorderInSection(
+      List<EmbyServerConfig> section, int from, int to) async {
+    if (from == to || from < 0 || from >= section.length || to < 0) return;
+    final current = ref.read(embyServerListProvider);
+    final deduped = _dedupServers(current);
+    final globalFrom = deduped.indexWhere((s) => s.id == section[from].id);
+    final globalTo = deduped.indexWhere((s) => s.id == section[to].id);
+    if (globalFrom < 0 || globalTo < 0) return;
+    await _reorderVisible(globalFrom, globalTo);
+  }
+
+  /// 列表模式行卡（[ServerListCard] + TV 焦点包装 + 拖拽把手）。
+  Widget _buildListTile({
+    required EmbyServerConfig server,
+    required int index,
+    required bool isActive,
+    required Map<String, ServerStats> statsMap,
+    required Set<String> onlineTvIds,
+  }) {
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
     final tvSyncEnabled =
         ref.watch(settingsProvider.select((s) => s.tvSyncEnabled));
     final pairedTv = ref.watch(pairedTvProvider);
     final avatarVersions = ref.watch(serverAvatarVersionProvider);
-    return GridView.builder(
-      padding: EdgeInsets.fromLTRB(
-        12,
-        8,
-        12,
-        GlassConfig.bottomReserveOf(context),
+    return _wrapCard(
+      server: server,
+      isGrid: false,
+      crossAxisCount: 1,
+      isFirst: index == 0,
+      cardBuilder: (moreButtonNode, onMoreButtonBack, onMoreButtonForward) =>
+          ServerListCard(
+        server: server,
+        isActive: isActive,
+        stats: statsMap[server.id],
+        onTap: () => _openServer(server),
+        onEdit: () => _onEditServer(server),
+        onSwitchLine: () => showRouteManagerSheet(context, ref, server),
+        onStats: () => showResourceStatsSheet(context, server),
+        onServiceSettings: () => showServiceSettingsSheet(context, server),
+        onDelete: () => _deleteServer(server, isActive),
+        onSyncToTv: ServerManagerScreen.shouldShowSyncToTvIcon(
+          tvMode: tvMode,
+          tvSyncEnabled: tvSyncEnabled,
+          pairedDeviceId: pairedTv?.deviceId,
+          onlineDeviceIds: onlineTvIds,
+        )
+            ? () => pushServerToTv(context, ref, server)
+            : null,
+        dragHandle: tvMode
+            ? null
+            : ReorderableDragStartListener(
+                index: index,
+                child: const Icon(Icons.drag_handle, size: 20),
+              ),
+        tvMode: tvMode,
+        moreButtonNode: moreButtonNode,
+        onMoreButtonBack: onMoreButtonBack,
+        onMoreButtonForward: onMoreButtonForward,
+        avatarVersion: avatarVersions[server.id],
       ),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: 1.25,
-      ),
-      itemCount: dedupedServers.length,
-      // TV 布局移动重排时按 key 搬运元素（而非按新下标重建），保留卡片
-      // 的 State/FocusNode，焦点不回落外层 scope 被抢到顶栏。
-      findChildIndexCallback: (key) {
-        if (key is! ValueKey<String>) return null;
-        const prefix = 'serverGridTile_';
-        if (!key.value.startsWith(prefix)) return null;
-        final id = key.value.substring(prefix.length);
-        final idx = dedupedServers.indexWhere((s) => s.id == id);
-        return idx < 0 ? null : idx;
-      },
-      itemBuilder: (context, index) {
-        final server = dedupedServers[index];
-        final isActive = currentConfig?.id == server.id;
-        final card = KeyedSubtree(
-          key: ValueKey('serverGridTile_${server.id}'),
-          child: _wrapCard(
-            server: server,
-            isGrid: true,
-            crossAxisCount: crossAxisCount,
-            isFirst: index == 0,
-            cardBuilder:
-                (moreButtonNode, onMoreButtonBack, onMoreButtonForward) =>
-                    ServerGridCard(
-              server: server,
-              isActive: isActive,
-              stats: statsMap[server.id],
-              onTap: () => _openServer(server),
-              onEdit: () => _onEditServer(server),
-              onSwitchLine: () => showRouteManagerSheet(context, ref, server),
-              onStats: () => showResourceStatsSheet(context, server),
-              onServiceSettings: () =>
-                  showServiceSettingsSheet(context, server),
-              onDelete: () => _deleteServer(server, isActive),
-              // 已配对且该 TV 在线时显示「同步到 TV」图标（离线则隐藏）
-              onSyncToTv: ServerManagerScreen.shouldShowSyncToTvIcon(
-                tvMode: tvMode,
-                tvSyncEnabled: tvSyncEnabled,
-                pairedDeviceId: pairedTv?.deviceId,
-                onlineDeviceIds: onlineTvIds,
-              )
-                  ? () => pushServerToTv(context, ref, server)
-                  : null,
-              tvMode: tvMode,
-              moreButtonNode: moreButtonNode,
-              onMoreButtonBack: onMoreButtonBack,
-              onMoreButtonForward: onMoreButtonForward,
-              avatarVersion: avatarVersions[server.id],
-            ),
-          ),
-        );
-        // TV 模式：禁用长按拖拽（用布局模式方向键移动）
-        if (tvMode) return card;
-        // 拖拽反馈尺寸必须与网格单元一致（aspect 1.25），否则拖拽中
-        // 卡片会变回旧版高瘦形状（v1.1.247 修复反馈硬编码 180×200）
-        final cellWidth =
-            (width - 12 - 12 - (crossAxisCount - 1) * 10) / crossAxisCount;
-        final cellHeight = cellWidth / 1.25;
-        return LongPressDraggable<int>(
-          data: index,
-          maxSimultaneousDrags: 1,
-          feedback: Material(
-            color: Colors.transparent,
-            child: Opacity(
-              opacity: 0.85,
-              child:
-                  SizedBox(width: cellWidth, height: cellHeight, child: card),
-            ),
-          ),
-          childWhenDragging: Opacity(opacity: 0.35, child: card),
-          child: DragTarget<int>(
-            onAcceptWithDetails: (details) =>
-                _reorderVisible(details.data, index),
-            builder: (context, candidateData, rejectedData) => card,
-          ),
-        );
-      },
     );
+  }
+
+  /// 卡片模式网格卡（[ServerGridCard] + 长按拖拽 + TV 焦点包装）。
+  Widget _buildGridTile({
+    required EmbyServerConfig server,
+    required int index,
+    required bool isActive,
+    required Map<String, ServerStats> statsMap,
+    required Set<String> onlineTvIds,
+    required double tileWidth,
+    required double tileHeight,
+  }) {
+    final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
+    final tvSyncEnabled =
+        ref.watch(settingsProvider.select((s) => s.tvSyncEnabled));
+    final pairedTv = ref.watch(pairedTvProvider);
+    final avatarVersions = ref.watch(serverAvatarVersionProvider);
+    final card = _wrapCard(
+      server: server,
+      isGrid: true,
+      crossAxisCount: 1,
+      isFirst: index == 0,
+      cardBuilder: (moreButtonNode, onMoreButtonBack, onMoreButtonForward) =>
+          ServerGridCard(
+        server: server,
+        isActive: isActive,
+        stats: statsMap[server.id],
+        onTap: () => _openServer(server),
+        onEdit: () => _onEditServer(server),
+        onSwitchLine: () => showRouteManagerSheet(context, ref, server),
+        onStats: () => showResourceStatsSheet(context, server),
+        onServiceSettings: () => showServiceSettingsSheet(context, server),
+        onDelete: () => _deleteServer(server, isActive),
+        onSyncToTv: ServerManagerScreen.shouldShowSyncToTvIcon(
+          tvMode: tvMode,
+          tvSyncEnabled: tvSyncEnabled,
+          pairedDeviceId: pairedTv?.deviceId,
+          onlineDeviceIds: onlineTvIds,
+        )
+            ? () => pushServerToTv(context, ref, server)
+            : null,
+        tvMode: tvMode,
+        moreButtonNode: moreButtonNode,
+        onMoreButtonBack: onMoreButtonBack,
+        onMoreButtonForward: onMoreButtonForward,
+        avatarVersion: avatarVersions[server.id],
+      ),
+    );
+    // TV 模式：禁用长按拖拽（用布局模式方向键移动）
+    if (tvMode) return card;
+    return LongPressDraggable<int>(
+      data: index,
+      maxSimultaneousDrags: 1,
+      feedback: Material(
+        color: Colors.transparent,
+        child: Opacity(
+          opacity: 0.85,
+          child: SizedBox(width: tileWidth, height: tileHeight, child: card),
+        ),
+      ),
+      childWhenDragging: Opacity(opacity: 0.35, child: card),
+      child: DragTarget<int>(
+        onAcceptWithDetails: (details) => _reorderInSection(
+            // 分区列表快照：用 card 所在组（同 servers 顺序）
+            _sectionOf(server),
+            details.data,
+            index),
+        builder: (context, candidateData, rejectedData) => card,
+      ),
+    );
+  }
+
+  /// 该服务器所在分区列表（拖拽重排的组上下文）。
+  List<EmbyServerConfig> _sectionOf(EmbyServerConfig server) {
+    final deduped = _dedupServers(ref.read(embyServerListProvider));
+    final isFnos = server.serverType == ServerTypes.fnos;
+    return deduped
+        .where((s) => (s.serverType == ServerTypes.fnos) == isFnos)
+        .toList();
   }
 
   /// TV 模式卡片包装：
@@ -1558,7 +1701,12 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
                 child: Row(
                   key: const ValueKey('fnTvTypeBadge'),
                   children: const [
-                    Icon(Icons.video_library, size: 18, color: Colors.lightBlue),
+                    // U2：飞牛影视官方 logo（官方 APK assets 原图）
+                    SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: Image(
+                            image: AssetImage('assets/brand/fnos.png'))),
                     SizedBox(width: 6),
                     Text('飞牛影视 FnNas',
                         style: TextStyle(
@@ -1599,7 +1747,10 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
                     label: '路径（可选）',
                     controller: _pathController,
                     fieldKey: const Key('serverPathField'),
-                    hintText: 'Path（如 emby）',
+                    // U3：飞牛表单不出现 Emby 字眼（按类型给提示）。
+                    hintText: widget.effectiveType == ServerTypes.fnos
+                        ? 'Path（如有反代子路径）'
+                        : 'Path（如 emby）',
                   ),
                 ),
                 const SizedBox(width: 12),

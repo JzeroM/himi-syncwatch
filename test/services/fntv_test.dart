@@ -1129,4 +1129,108 @@ void main() {
       expect(embyImageUrlFor(u, 50), contains('w=200'), reason: '下限 200');
     });
   });
+
+  group('⑪ 剧集多版本/资源统计/云盘续签（700·U4/③/⑥）', () {
+    FnTvMediaServerService svcWith(MockClient mock) => FnTvMediaServerService(
+          baseUrl: 'http://nas:8005',
+          username: 'u',
+          token: 'tok',
+          client: FnTvClient(
+            baseUrl: 'http://nas:8005',
+            username: 'u',
+            token: 'tok',
+            client: mock,
+          ),
+        );
+
+    test('getItemSources：files[] → 版本（含归属流），单请求轻量', () async {
+      var calls = 0;
+      final svc = svcWith(MockClient((req) async {
+        calls++;
+        expect(req.url.path, '/v/api/v1/stream/list/ep1');
+        return Response.bytes(
+            utf8.encode(jsonEncode({
+              'code': 0,
+              'data': {
+                'files': [
+                  {'guid': 'f1', 'file_name': 'S01E01 · WEB-DL · 1080p.strm'},
+                  {'guid': 'f2', 'file_name': 'S01E01 · BluRay · 2160p.mkv'},
+                ],
+                'video_streams': [
+                  {'guid': 'v1', 'media_guid': 'f1', 'codec_name': 'h264'},
+                  {'guid': 'v2', 'media_guid': 'f2', 'codec_name': 'hevc'},
+                ],
+                'audio_streams': [],
+                'subtitle_streams': [],
+              }
+            })),
+            200);
+      }));
+      final sources = await svc.getItemSources('ep1');
+      expect(calls, 1, reason: '单请求（stream/list）');
+      expect(sources.length, 2);
+      expect(sources[0].name, 'WEB-DL · 1080p');
+      expect(sources[1].name, 'BluRay · 2160p');
+      expect(sources[0].mediaStreams.single.codec, 'h264');
+      expect(sources[1].mediaStreams.single.codec, 'hevc');
+    });
+
+    test('getItemSources：无 files（旧服务器）→ 空（UI 回退默认版本）',
+        () async {
+      final svc = svcWith(MockClient((req) async => Response.bytes(
+          utf8.encode(jsonEncode({
+            'code': 0,
+            'data': {'files': [], 'video_streams': []}
+          })),
+          200)));
+      expect(await svc.getItemSources('ep2'), isEmpty);
+    });
+
+    test('getLibraryCounts：mediadb/sum 双口径（U4 资源统计面板）', () async {
+      final svc = svcWith(MockClient((req) async => Response.bytes(
+          utf8.encode(jsonEncode({
+            'code': 0,
+            'data': {'movie': 385, 'tv': 10, 'total': 485, 'favorite': 2}
+          })),
+          200)));
+      final counts = await svc.getLibraryCounts();
+      expect(counts, isNotNull);
+      expect(counts!.withoutVersions!.movies, 385);
+      expect(counts.withoutVersions!.series, 10);
+      expect(counts.withoutVersions!.episodes, 90, reason: 'total-movie-tv');
+      expect(counts.withVersions!.movies, 385);
+    });
+
+    test('renewDirectLink：云盘回直链、本地文件回 null（⑥ /go 续签源）',
+        () async {
+      final svc = svcWith(MockClient((req) async {
+        // FnTvClient.stream：POST /v/api/v1/stream，media_guid 在 body。
+        final body = jsonDecode(utf8.decode(req.bodyBytes)) as Map;
+        if (body['media_guid'] == 'mg-cloud') {
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': {
+                  'cloud_storage_info': {'cloud_storage_type': 9001},
+                  'direct_link_qualities': [
+                    {'url': 'https://cdn/x.mkv'}
+                  ],
+                }
+              })),
+              200);
+        }
+        return Response.bytes(
+            utf8.encode(jsonEncode({
+              'code': 0,
+              'data': {
+                'cloud_storage_info': null,
+                'direct_link_qualities': [],
+              }
+            })),
+            200);
+      }));
+      expect(await svc.renewDirectLink('mg-cloud'), 'https://cdn/x.mkv');
+      expect(await svc.renewDirectLink('mg-local'), isNull);
+    });
+  });
 }

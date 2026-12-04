@@ -1116,10 +1116,9 @@ void main() {
         ],
       );
 
-      final grid = tester.widget<GridView>(find.byType(GridView));
-      final delegate =
-          grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
-      expect(delegate.childAspectRatio, 1.25,
+      // U5 横滑分区：卡片不再走 GridView，以 220×176 固定单元维持 1.25 宽高比。
+      final size = tester.getSize(find.byType(ServerGridCard));
+      expect(size.width / size.height, moreOrLessEquals(1.25, epsilon: 0.01),
           reason: '网格卡宽高比应为 1.25（原 0.92 卡太高、中间空白多）');
     });
 
@@ -1207,8 +1206,10 @@ void main() {
         ],
       );
 
-      // 焦点移到第二张卡
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      // 焦点链（U5 横滑分区，_wrapCard 前进连线）：首卡主体 → ⋮ → 第二卡。
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pumpAndSettle();
 
       // 短按 OK 点击第二张卡
@@ -1364,16 +1365,15 @@ void main() {
         ],
       );
 
-      // 测试窗口默认 800×600：crossAxisCount = (800/220).floor() = 3
-      // cellWidth = (800 - 24 - 20) / 3 = 252；cellHeight = 252 / 1.25 = 201.6
+      // U5 横滑分区：拖拽反馈 = 固定卡片单元 220×176（跟随 aspect 1.25）。
       final draggable = tester.widget<LongPressDraggable<int>>(
         find.byType(LongPressDraggable<int>),
       );
       final material = draggable.feedback as Material;
       final opacity = material.child as Opacity;
       final box = opacity.child as SizedBox;
-      expect(box.width, moreOrLessEquals(252), reason: '拖拽反馈宽度应为网格单元实际宽度');
-      expect(box.height, moreOrLessEquals(201.6),
+      expect(box.width, moreOrLessEquals(220), reason: '拖拽反馈宽度应为卡片单元宽度');
+      expect(box.height, moreOrLessEquals(220 / 1.25),
           reason: '拖拽反馈高度应按 aspect 1.25 计算（修复旧 180×200）');
     });
 
@@ -1823,7 +1823,7 @@ void main() {
       await _settleSnackbars(tester);
     });
 
-    testWidgets('TV 列表：上下键仍正常导航卡片（不被 ⋮ 干扰）', (tester) async {
+    testWidgets('TV 列表：横滑分区左右键导航卡片（不被 ⋮ 干扰）', (tester) async {
       await _pumpScreen(
         tester,
         remote: true,
@@ -1835,10 +1835,14 @@ void main() {
       );
 
       expect(focusedTileKey(), const ValueKey('serverTile_srv_a'));
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      // U5 横滑分区：焦点链为「主体 →(→)⋮ →(→)下卡主体」（_wrapCard 前进
+      // 连线；原纵向列表为下键一步）。
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pumpAndSettle();
       expect(focusedTileKey(), const ValueKey('serverTile_srv_b'),
-          reason: '下键应落到下一张卡主体（而非 ⋮）');
+          reason: '两次右键应落到下一张卡主体（而非停在 ⋮）');
       expect(
           FocusManager.instance.primaryFocus?.debugLabel, 'serverCard_srv_b');
       await _settleSnackbars(tester);

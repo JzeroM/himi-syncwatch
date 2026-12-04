@@ -351,7 +351,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// （?w=400 放大满屏发糊）。对缺横图的 hero 项异步拉**轻详情**（飞牛只取
   /// 详情 JSON，不走 play_info/stream/list）补 backdrop，就绪后原位替换
   /// 刷新；失败静默保留竖图（不阻塞首屏、不弹错）。
+  ///
+  /// 仅飞牛（该数据缺口是 fnOS 专属；Emby 列表行自带横图，零行为变化）。
   void _enrichHeroBackdrops() {
+    if (ref.read(embyConfigProvider)?.serverType != ServerTypes.fnos) return;
     final service = ref.read(mediaServerProvider);
     for (final h in _heroItems) {
       if (h.backdropUrl != null && h.backdropUrl!.isNotEmpty) continue;

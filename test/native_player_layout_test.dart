@@ -661,9 +661,12 @@ void main() {
       expect(kotlinSession, contains('trackList: await getTracks()'));
     });
 
-    test('选集封面带 api_key（修原生加载器无认证）', () {
+    test('选集封面走本机代理（700：URL 自带通行，不拼 api_key）', () {
       final screen = File('lib/screens/player/player_screen.dart').readAsStringSync();
-      expect(screen, contains("api_key=\$_currentToken"));
+      // 旧「方案 A」拼 api_key 对飞牛 Authx（含 query 签名）有害且服务器不认；
+      // 现走 LocalMediaProxy（原生加载器零鉴权，官方 fnproxy 同款）。
+      expect(screen, contains('LocalMediaProxy.instance.image('));
+      expect(screen, isNot(contains(r'api_key=$_currentToken')));
     });
 
     test('587 弹层改深色渐变磨砂（不再采样 → 零跳帧零黑屏风险）', () {

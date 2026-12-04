@@ -149,7 +149,7 @@ class _TraktSettingsScreenState extends ConsumerState<TraktSettingsScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
           child: Text(
-            '以 Trakt 为中转，在多个 Emby 服务器之间同步电影与单集的已看状态和播放进度。'
+            '以 Trakt 为中转，在多个媒体服务器之间同步电影与单集的已看状态和播放进度。'
             '已看取并集；全部未看时才取最长进度。自动同步在应用启动或回到前台时执行，'
             '间隔可在下方设置。',
             style: TextStyle(

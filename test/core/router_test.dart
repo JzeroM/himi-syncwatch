@@ -412,21 +412,34 @@ void main() {
   });
 
   testWidgets('非首页标签滚动到底同样隐藏导航栏', (tester) async {
-    // 用「资源」标签（列表内容足够长可滚动）验证非首页也生效
-    final serverList =
-        List.generate(20, (i) => _serverConfig('s$i', name: '服务器$i'));
-    await _pumpApp(tester, serverList: serverList);
+    // 用「收藏」标签（长列表可纵向滚动）验证非首页也生效。
+    // U5 后「资源」页改为上下固定分区 + 横向滑动（取消纵向下滑），
+    // 原用例的滚动场景迁移到收藏页。
+    final emby = FakeEmbyService(
+      favoriteItems: List.generate(
+        20,
+        (i) => MediaItem(id: 'f$i', name: '收藏$i', type: 'Movie'),
+      ),
+    );
+    await _pumpApp(tester, emby: emby);
 
     await tester.tap(find.descendant(
       of: find.byType(ShellNavBar),
-      matching: find.text('资源'),
+      matching: find.text('收藏'),
     ));
     await tester.pumpAndSettle();
-    expect(_shellIndex(tester), 2);
+    expect(_shellIndex(tester), 1);
 
-    // 服务器页列表视图为 ReorderableListView（非 ListView 子类），
-    // 用 Scrollable 通用定位可滚动区域
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
+    // 拖纵向主滚动区到底（机制「仅竖向滚动响应显隐」）。
+    final vertical = find.byType(Scrollable).evaluate().where((e) {
+      final w = e.widget as Scrollable;
+      return w.axis == Axis.vertical;
+    }).toList();
+    expect(vertical, isNotEmpty, reason: '收藏页应有纵向滚动区');
+    await tester.drag(
+      find.byElementPredicate((e) => e == vertical.first),
+      const Offset(0, -3000),
+    );
     await tester.pumpAndSettle();
     expect(_navOpacity(tester), 0.0);
   });

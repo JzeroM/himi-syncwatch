@@ -591,6 +591,18 @@ class EmbyService implements MediaServerService {
     }
   }
 
+  /// 条目可用版本（700·③：详情页剧集多版本切换 UI 用）。
+  @override
+  Future<List<MediaSource>> getItemSources(String id) async {
+    try {
+      final item = await getItemDetails(id);
+      return item?.mediaSources ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
   Future<MediaItem?> getItemDetails(String id, {bool light = false}) async {
     try {
       final response = await _dio.get(

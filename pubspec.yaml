@@ -167,6 +167,7 @@ flutter:
     - assets/images/
     - assets/images/platforms/
     - assets/icons/
+    - assets/brand/
   # MiSans 全局默认字体（698 N10-A）：子集四字重（GB2312+拉丁+标点），
   # 许可见 third_party/misans/；生僻字经 fontFamilyFallback 回落系统字。
   fonts:

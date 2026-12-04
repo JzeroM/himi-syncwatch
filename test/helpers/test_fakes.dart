@@ -379,6 +379,18 @@ class FakeEmbyService extends EmbyService {
   @override
   Future<MediaItem?> getItemDetails(String id, {bool light = false}) async => item;
 
+  /// getItemSources 返回结果（剧集多版本 UI 测试用；默认空 = 无版本）。
+  List<MediaSource> itemSources = const [];
+
+  /// 最近一次 getItemSources 的条目 id。
+  String? lastItemSourcesId;
+
+  @override
+  Future<List<MediaSource>> getItemSources(String id) async {
+    lastItemSourcesId = id;
+    return itemSources;
+  }
+
   /// 播放会话信息：测试环境不触网（真实实现会 POST 到服务器）。
   @override
   Future<EmbyPlaybackInfo> getPlaybackInfo({

@@ -216,4 +216,21 @@ void main() {
       expect(backup, contains("'userAgent': session['userAgent']"));
     });
   });
+
+  group('⑦ URL 鉴权门控（api_key 仅 Emby 流端点，700 观众闪退根因）', () {
+    test('_authorizeUrl 门控：非 Emby 端点不追加 api_key', () {
+      final src = read('lib/services/player/mpv_player_adapter.dart');
+      // 门控标志：fnOS 云盘 AWS 预签名直链追加 api_key 会破坏签名 →
+      // 403 XML 被 mpv 当 playlist → 观众开始播放即闪退。
+      expect(src, contains('final isEmbyEndpoint'));
+      expect(src, contains('if (!isEmbyEndpoint) return url;'));
+    });
+
+    test('原生面板海报走本机代理（不拼 api_key，U2/④）', () {
+      final src = read('lib/screens/player/player_screen.dart');
+      expect(src, contains('LocalMediaProxy.instance.image('));
+      expect(src, isNot(contains(r'api_key=$_currentToken')),
+          reason: '海报 URL 拼 api_key 破坏飞牛 Authx（含 query 签名）');
+    });
+  });
 }

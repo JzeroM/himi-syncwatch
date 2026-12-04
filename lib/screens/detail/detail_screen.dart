@@ -214,6 +214,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   /// 每集选中的版本 source id（key = 集 id；null = 服务端默认版本）。
   final Map<String, String?> _episodeSourceIds = {};
 
+  /// 700·③：集可用版本缓存（getItemSources 批量补齐；集行无 files）。
+  final Map<String, List<MediaSource>> _episodeSources = {};
+
   /// 主条目收藏态（电影页=电影；电视剧页=整部剧）。
   bool _isFavorite = false;
 
@@ -342,6 +345,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
 
       MediaItem? autoLockTarget;
       if (item != null && item.isSeries) {
+        // 700·③：多版本批量补齐（后台，不阻塞首屏；版本 UI 就绪后自动补显）。
+        unawaited(_enrichEpisodeSources());
         // 服务端季列表为空时按集分组兜底，保证分季 UI 永远可用
         if (_seasons.isEmpty) _seasons = _synthSeasons(_episodes);
         // 外部指定的定位集优先（继续观看/收藏的集条目跳转）；
@@ -661,7 +666,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     }
     final query = StringBuffer('isHost=true$_serverQuery');
     // 多版本：播可用版本栏当前生效版本（未选则偏好最高）；单版本不下发
-    final sourceId = ep.hasMultipleVersions
+    final sourceId = _epHasVersions(ep)
         ? _episodeEffectiveSourceId(ep)
         : _episodeSourceIds[ep.id];
     if (sourceId != null) {
@@ -859,7 +864,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   MediaSource? _episodeSelectedSource(MediaItem ep) {
     final sourceId = _episodeSourceIds[ep.id];
     if (sourceId != null) {
-      for (final s in ep.mediaSources) {
+      for (final s in _sourcesOf(ep)) {
         if (s.id == sourceId) return s;
       }
     }
@@ -869,7 +874,44 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   /// 目标集展示用生效版本：显式选中 → 否则版本偏好最高（见 [_effectiveSource]）。
   MediaSource? _episodeEffectiveSource(MediaItem ep) =>
       _episodeSelectedSource(ep) ??
-      preferredSource(ep.mediaSources, _versionPreferenceOrder);
+      preferredSource(_sourcesOf(ep), _versionPreferenceOrder);
+
+  /// 700·③：集可用版本——集行（season/episode/list）无 files → `ep.mediaSources`
+  /// 恒空，版本 UI 全靠 [_episodeSources]（getItemSources 批量补齐）。
+  List<MediaSource> _sourcesOf(MediaItem ep) =>
+      ep.mediaSources.isNotEmpty
+          ? ep.mediaSources
+          : (_episodeSources[ep.id] ?? const []);
+
+  /// 集是否多版本（版本标签/播放 sourceId 下发条件）。
+  bool _epHasVersions(MediaItem ep) => _sourcesOf(ep).length > 1;
+
+  /// 700·③：剧集多版本批量补齐（限流 4 并发、失败静默、逐集一次）。
+  /// 选集面板版本单选 / 横卡版本标签 / 播放 mediaSourceId 依赖它。
+  Future<void> _enrichEpisodeSources() async {
+    final service = ref.read(mediaServerForProvider(widget.serverId));
+    const limit = 4;
+    var next = 0;
+    Future<void> worker() async {
+      while (next < _episodes.length) {
+        final i = next++;
+        final ep = _episodes[i];
+        if (ep.mediaSources.isNotEmpty ||
+            _episodeSources.containsKey(ep.id)) {
+          continue;
+        }
+        try {
+          final sources = await service.getItemSources(ep.id);
+          if (!mounted || sources.isEmpty) continue;
+          setState(() {
+            _episodeSources[ep.id] = sources;
+          });
+        } catch (_) {}
+      }
+    }
+
+    await Future.wait([for (var k = 0; k < limit; k++) worker()]);
+  }
 
   /// 目标集选中版本的字幕流；未选版本回退该集顶层流。
   List<MediaStream> _episodeSubtitleStreams(MediaItem ep) {
@@ -1346,7 +1388,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   /// 选集面板行尾的版本标签：未选显示「默认」，选中显示版本名。
   String _pickedVersionLabel(MediaItem ep, String? sourceId) {
     if (sourceId == null) return '默认';
-    for (final s in ep.mediaSources) {
+    for (final s in _sourcesOf(ep)) {
       if (s.id == sourceId) return s.name;
     }
     return '默认';
@@ -1375,7 +1417,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           key: Key('epVersionDefault_${ep.id}'),
         ),
         // 按版本偏好排序（高优先级在前），与详情页「可用版本」一致。
-        for (final source in _sortedSources(ep.mediaSources))
+        for (final source in _sortedSources(_sourcesOf(ep)))
           TvOptionEntry<String?>(
             value: source.id,
             label: source.name,
@@ -1475,7 +1517,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                             'S${ep.parentIndexNumber ?? 0}E${ep.indexNumber ?? 0} - ${ep.name}',
                             style: const TextStyle(fontSize: 14),
                           ),
-                          subtitle: ep.hasMultipleVersions
+                          subtitle: _epHasVersions(ep)
                               ? InkWell(
                                   key: Key('episodeVersionPick_${ep.id}'),
                                   onTap: () => _openPickerVersionSelector(
@@ -2648,8 +2690,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
       final ep = _targetEpisode();
       if (ep == null) return null;
       final src = _episodeEffectiveSource(ep);
+      final epSources = _sourcesOf(ep);
       return src?.size ??
-          (ep.mediaSources.isNotEmpty ? ep.mediaSources.first.size : null);
+          (epSources.isNotEmpty ? epSources.first.size : null);
     }
     final src = _effectiveSource(item);
     return src?.size ??

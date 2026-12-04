@@ -53,6 +53,7 @@ import 'package:himi_syncwatch/providers/track_provider.dart';
 import 'package:himi_syncwatch/providers/trakt_provider.dart';
 import 'package:himi_syncwatch/services/emby_service.dart';
 import 'package:himi_syncwatch/services/media_auth_headers.dart';
+import 'package:himi_syncwatch/services/local_media_proxy.dart';
 import 'package:himi_syncwatch/services/media_server_service.dart';
 import 'package:himi_syncwatch/services/track_migration.dart';
 import 'package:himi_syncwatch/services/server_route_service.dart';
@@ -4447,7 +4448,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                 name: e.name,
                                 season: e.season,
                                 number: e.number,
-                                poster: e.poster,
+                                // 700：海报走本机图片代理（原生加载器零鉴权）。
+                                poster: e.poster.isEmpty
+                                    ? ''
+                                    : LocalMediaProxy.instance.image(e.poster),
                                 isPlaying: flatIndex == _currentEpisodeIndex,
                               );
                             })
@@ -4493,11 +4497,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         (i) => NativeEpisode(
           index: i,
           title: _episodes[i].name,
-          // 方案 A：给原生加载器带认证。Emby 图片需要 X-Emby-Token 或
-          // api_key 查询参数；原生 NativeLogoLoader 不带认证头，方案 A
-          // 直接在 URL 里带 token（本机内存，不落盘）。
+          // 700（U2·④）：海报走**本机图片代理**（URL 自带通行）——原生
+          // 加载器无法带鉴权头，旧「方案 A」URL 拼 api_key 对飞牛 Authx
+          // 签名有害且服务器不认；代理注入鉴权头转发，三端统一稳定。
           poster: _episodes[i].poster.isNotEmpty
-              ? '${_episodes[i].poster}${_episodes[i].poster.contains('?') ? '&' : '?'}api_key=$_currentToken'
+              ? LocalMediaProxy.instance.image(_episodes[i].poster)
               : '',
           number: _episodes[i].number,
         ),
@@ -5510,10 +5514,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         LogService().log('Player', 'STRM 直链播放: $streamUrl');
       }
 
+      // 700：本机播放地址 = 云盘续签 302（`/go`，过期后 mpv 重连自动换链）
+      // 优先；房间广播仍用 [streamUrl] 原始直链（观众设备各自解析/续签）。
+      final localPlayUrl = playTarget.renewUrl ?? streamUrl;
+
       _currentPlayUrl = streamUrl;
       _currentToken = token;
-      // 700：原生面板图片鉴权 token（选集封面请求头注入；随状态帧下发）。
+      // 700：原生面板图片鉴权 token（选集封面请求头注入；随状态帧下发）
+      // + 本机代理 token（图片鉴权转发/房间观众兜底）。
       MpvSessionPlatform.imageAuthToken = token;
+      LocalMediaProxy.instance.setRoomToken(token);
       // 698 N72：当前播放资源 id 写入（详情页同资源按钮禁用消费）。
       ref.read(currentPlayingItemIdProvider.notifier).state = targetItemId;
 
@@ -5616,7 +5626,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           MpvSessionPlatform.qtPlayerEnabled) {
         final mpv = _player is MpvPlayerAdapter ? _player as MpvPlayerAdapter : null;
         final tookOver = await _startQtPlayer(
-          url: streamUrl,
+          url: localPlayUrl,
           hdr: mpv?.isHdrContent ?? false,
           hlg: mpv?.isHlgContent ?? false,
           dv: mpv?.isDvContent ?? false,
@@ -5634,7 +5644,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             final item = _episodes[i];
             final t = await embyService.resolvePlayTarget(item.id);
             return QtMediaTarget(
-              url: t.url,
+              // 700：云盘续签 302 优先（过期自动换链）。
+              url: t.renewUrl ?? t.url,
               headers: t.headers,
               title: item.name,
             );
@@ -5647,7 +5658,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               mediaSourceId: src.id,
             );
             return QtMediaTarget(
-              url: t.url,
+              // 700：云盘续签 302 优先（过期自动换链）。
+              url: t.renewUrl ?? t.url,
               headers: t.headers,
               title: _currentEpisodeTitle,
             );
@@ -5686,7 +5698,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // 699：UA 白名单网关拦截（每服务器自定义 UA，load 前生效）。
       _applyPlaybackUserAgent(resolveEmbyUserAgent(
           ref.read(embyConfigForProvider(serverId))?.userAgent));
-      _player.media = streamUrl;
+      _player.media = localPlayUrl;
       await _player.prepare(startMs: startMs);
       // prepare 期间可能已 dispose：必须先复查再触碰 player。
       if (!mounted || _disposed) return false;
@@ -5831,8 +5843,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 使 roomInfo 的 `playUrl != _currentPlayUrl` 去重立即生效。
     _currentPlayUrl = playUrl;
     _currentToken = token;
-    // 700：原生面板图片鉴权 token（随状态帧下发）。
+    // 700：原生面板图片鉴权 token（随状态帧下发）+ 本机代理 token 入池
+    // （观众链路：roomInfo 的 token 即鉴权来源，先于任何面板推送就绪）。
     MpvSessionPlatform.imageAuthToken = token;
+    LocalMediaProxy.instance.setRoomToken(token);
     _isSyncing = true;
     // 弹幕与媒体并行（对齐 Flutter perf「提前并行拉取弹幕」2e82103）：集索引
     // 就绪即拉取，不等 _isPlayerReady——旧实现等媒体加载完成才拉，慢流下

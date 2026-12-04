@@ -73,6 +73,11 @@ abstract class MediaServerService {
   /// 重往返——Emby 单 GET 无差别；飞牛可省 play_info/stream/list/person。
   Future<MediaItem?> getItemDetails(String id, {bool light = false});
 
+  /// 条目可用版本（多版本切换 UI 用；单请求轻量）。
+  /// 飞牛 = `stream/list` 的 `files[]`（每版本带归属流）；Emby = 详情
+  /// MediaSources。失败返回空（UI 回退默认版本）。
+  Future<List<MediaSource>> getItemSources(String id);
+
   /// 电影/剧集/单集总数统计（失败返回 null，不阻塞调用方）。
   Future<MediaCounts?> getItemCounts();
 
@@ -211,10 +216,16 @@ class MediaServerPlayTarget {
     this.headers = const {},
     this.mediaSourceId,
     this.runTimeMs,
+    this.renewUrl,
   });
 
-  /// 交给播放器的地址（Emby 代理流 / 飞牛 `media/range` 直链）。
+  /// 交给播放器的地址（Emby 代理流 / 飞牛 `media/range` 直链 / 云盘 CDN 直链）。
+  /// 房间分发用本字段（观众设备各自解析/续签）。
   final String url;
+
+  /// 本机续签地址（飞牛云盘直链过期后 mpv 重连此处拿新链——`/go` 302，
+  /// 官方 fnproxy 同款语义）；null = 无需续签（Emby/本地文件）。
+  final String? renewUrl;
 
   /// 随流一次性下发的请求头（Emby `X-Emby-Token` / 飞牛 `Authorization` 等）。
   final Map<String, String> headers;
