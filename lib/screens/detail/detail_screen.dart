@@ -2048,8 +2048,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     // 「可用版本」栏数据源：电影=主条目；剧集=当前选中集（多版本才显示）
     final targetEp = item.isSeries ? _targetEpisode() : null;
     final showMovieVersions = !item.isSeries && item.hasMultipleVersions;
+    // 700：可见条件走 _epHasVersions（含 _episodeSources 批量补齐缓存）——
+    // 此前直读 targetEp.hasMultipleVersions（MediaItem getter 只看
+    // ep.mediaSources，飞牛集行恒空）→ 补齐了版本也不显示。
     final showSeriesVersions =
-        item.isSeries && (targetEp?.hasMultipleVersions ?? false);
+        item.isSeries && targetEp != null && _epHasVersions(targetEp);
 
     return CustomScrollView(
       slivers: [
@@ -2415,8 +2418,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                     onToggleWatched: _toggleEpisodeWatched,
                     tvMode: ref.watch(settingsProvider.select((s) => s.tvMode)),
                     // 剧集「可用版本」栏插在剧集横卡下方、播出季上方
-                    // （随选中集切换数据源）
-                    versionBar: (showSeriesVersions && targetEp != null)
+                    // （随选中集切换数据源；showSeriesVersions 已含 targetEp
+                    // 非空判定——去掉冗余比较）。
+                    versionBar: showSeriesVersions
                         ? _buildMediaSources(item, episode: targetEp)
                         : null,
                   ),
@@ -2509,8 +2513,10 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     // 都会重建这一整块（版本行可能很多，滚动时尤其明显）。
     final tv = ref.watch(settingsProvider.select((s) => s.tvMode));
     final primary = Theme.of(context).colorScheme.primary;
-    // 按「版本偏好」排序（高优先级在前）。
-    final ordered = _sortedSources(episode?.mediaSources ?? item.mediaSources);
+    // 按「版本偏好」排序（高优先级在前）。集走 _sourcesOf（含批量补齐
+    // 缓存——集行无 files，ep.mediaSources 恒空，700）。
+    final ordered = _sortedSources(
+        episode != null ? _sourcesOf(episode) : item.mediaSources);
     // TV 行序导航 id（版本 id 可能为空，拼索引保证唯一）。
     final navIds = <String>[
       for (var i = 0; i < ordered.length; i++) '${ordered[i].id}#$i',

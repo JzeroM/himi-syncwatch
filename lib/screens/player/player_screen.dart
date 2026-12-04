@@ -297,6 +297,21 @@ class PlayerScreen extends ConsumerStatefulWidget {
   ///
   /// MDK 的 `subtitle.margin.y` 在字幕垂直居中时无效；PGS 等位图字幕
   /// 部分资源会被按居中处理，导致只能缩放不能移动。位图且走 MDK 时先
+  /// 700：选集面板只显示**当前集所在季**（飞牛/Emby 通用·拍板）——
+  /// 返回面板显示用的全量下标列表（切换语义不变；未开播 → 全量）。
+  @visibleForTesting
+  static List<int> panelEpisodeIndexes(
+      List<EpisodeInfo> episodes, int currentIndex) {
+    if (currentIndex < 0 || currentIndex >= episodes.length) {
+      return [for (var i = 0; i < episodes.length; i++) i];
+    }
+    final season = episodes[currentIndex].season;
+    return [
+      for (var i = 0; i < episodes.length; i++)
+        if (episodes[i].season == season) i,
+    ];
+  }
+
   /// 强制底部对齐，再写位置/缩放，使位置滑杆生效。
   @visibleForTesting
   static List<({String name, String value})> subtitleStyleWrites({
@@ -4430,13 +4445,27 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   ///
   /// 594：`_resourceGroups` 为空时返回上次非空值（见
   /// [_lastNonEmptyResourceGroups] 注释）。
+  ///
+  /// 700：选集面板只显示**当前集所在季**（飞牛/Emby 通用·拍板）——
+  /// 仅过滤含当前集的资源组，其他资源组不动；`_episodes` 全量索引语义不变。
   List<NativeResourceGroup> _nativeResourceGroups() {
+    final curIdx = _currentEpisodeIndex;
+    final curId = (curIdx >= 0 && curIdx < _episodes.length)
+        ? _episodes[curIdx].id
+        : null;
+    final curSeason =
+        curId != null ? _episodes[curIdx].season : null;
     final groups = _resourceGroups
-        .map((g) => NativeResourceGroup(
+        .map((g) {
+          final groupHasCur = curId != null &&
+              g.seasons.any((s) => s.episodes.any((e) => e.id == curId));
+          return NativeResourceGroup(
               name: g.name,
               isMovie: g.isMovie,
               collapsed: g.collapsed,
               seasons: g.seasons
+                  .where((s) =>
+                      !groupHasCur || s.seasonNumber == curSeason)
                   .map((s) => NativeSeasonGroup(
                         seasonNumber: s.seasonNumber,
                         collapsed: s.collapsed,
@@ -4458,7 +4487,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                             .toList(growable: false),
                       ))
                   .toList(growable: false),
-            ))
+            );
+        })
         .toList(growable: false);
     if (_resourceGroupsCleared) {
       // 用户主动删空：真清空（否则原生永远显示删除前的旧列表）。
@@ -4492,21 +4522,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
     mpv.nativeDanmakuComments = _danmakuComments;
     mpv.applyNativePanelData(
-      episodes: List<NativeEpisode>.generate(
-        _episodes.length,
-        (i) => NativeEpisode(
-          index: i,
-          title: _episodes[i].name,
-          // 700（U2·④）：海报走**本机图片代理**（URL 自带通行）——原生
-          // 加载器无法带鉴权头，旧「方案 A」URL 拼 api_key 对飞牛 Authx
-          // 签名有害且服务器不认；代理注入鉴权头转发，三端统一稳定。
-          poster: _episodes[i].poster.isNotEmpty
-              ? LocalMediaProxy.instance.image(_episodes[i].poster)
-              : '',
-          number: _episodes[i].number,
-        ),
-        growable: false,
-      ),
+      // 700：选集面板只显示**当前集所在季**（飞牛/Emby 通用·拍板）；
+      // index 保持 `_episodes` 全量下标（切换语义不变）。
+      episodes: [
+        for (final i in _panelEpisodeIndexes())
+          NativeEpisode(
+            index: i,
+            title: _episodes[i].name,
+            // 700（U2·④）：海报走**本机图片代理**（URL 自带通行）——原生
+            // 加载器无法带鉴权头，旧「方案 A」URL 拼 api_key 对飞牛 Authx
+            // 签名有害且服务器不认；代理注入鉴权头转发，三端统一稳定。
+            poster: _episodes[i].poster.isNotEmpty
+                ? LocalMediaProxy.instance.image(_episodes[i].poster)
+                : '',
+            number: _episodes[i].number,
+          ),
+      ],
       versions: List<NativeVersion>.generate(
         _currentMediaSources.length,
         (i) => NativeVersion(index: i, title: _currentMediaSources[i].name),
@@ -11216,15 +11247,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                       onClose: _closeSelectorPanel,
                                     )
                                   : _showEpisodeMenu
-                                      ? EpisodeSelectPanel(
-                                          episodes: _episodes,
-                                          currentIndex: _currentEpisodeIndex,
-                                          focusNode: _selectorFirstFocusNode,
-                                          onEpisodeSelected: (index) {
-                                            _switchToEpisode(index);
-                                            _closeSelectorPanel();
-                                          },
-                                        )
+                                      ? Builder(builder: (context) {
+                                          // 700：选集面板只显示**当前集所在季**
+                                          // （飞牛/Emby 通用·拍板）；面板下标 ↔
+                                          // `_episodes` 全量下标互映（切换不变）。
+                                          final idxs = _panelEpisodeIndexes();
+                                          final panelEps = [
+                                            for (final i in idxs) _episodes[i],
+                                          ];
+                                          final cur = _currentEpisodeIndex;
+                                          final curPos =
+                                              cur < 0 ? -1 : idxs.indexOf(cur);
+                                          return EpisodeSelectPanel(
+                                            episodes: panelEps,
+                                            currentIndex: curPos,
+                                            focusNode: _selectorFirstFocusNode,
+                                            onEpisodeSelected: (i) {
+                                              if (i >= 0 && i < idxs.length) {
+                                                _switchToEpisode(idxs[i]);
+                                              }
+                                              _closeSelectorPanel();
+                                            },
+                                          );
+                                        })
                                       : _showVersionMenu
                                           ? VersionMenuPanel(
                                               sources: _currentMediaSources,
@@ -13960,7 +14005,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: group.seasons
+      children: _panelSeasonsOf(group)
           .map((season) => _buildSeasonWidget(group, season))
           .toList(growable: false),
     );
@@ -14046,6 +14091,25 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   int _findFlatIndex(String itemId) {
     return _episodes.indexWhere((e) => e.id == itemId);
+  }
+
+  /// 700：选集面板只显示**当前集所在季**（飞牛/Emby 通用·拍板）——
+  /// 返回面板显示用的 `_episodes` 全量下标（切换语义不变）。
+  /// 未开播（无当前集）→ 全量。纯函数见 [PlayerScreen.panelEpisodeIndexes]。
+  List<int> _panelEpisodeIndexes() =>
+      PlayerScreen.panelEpisodeIndexes(_episodes, _currentEpisodeIndex);
+
+  /// 700：含当前集的资源组只显示当前季（其他资源组不动；同
+  /// [_nativeResourceGroups] 的过滤语义，Flutter 面板共用）。
+  List<_SeasonGroup> _panelSeasonsOf(_ResourceGroup group) {
+    final curIdx = _currentEpisodeIndex;
+    if (curIdx < 0 || curIdx >= _episodes.length) return group.seasons;
+    final curId = _episodes[curIdx].id;
+    final curSeason = _episodes[curIdx].season;
+    final groupHasCur =
+        group.seasons.any((s) => s.episodes.any((e) => e.id == curId));
+    if (!groupHasCur) return group.seasons;
+    return group.seasons.where((s) => s.seasonNumber == curSeason).toList();
   }
 
   Widget _buildEpisodeListItem(int flatIndex, _ResourceItem item) {

@@ -116,7 +116,8 @@ void main() {
     test('_nativeResourceGroups 据此放行空列表', () {
       final idx = screen.indexOf('List<NativeResourceGroup> _nativeResourceGroups() {');
       expect(idx, greaterThan(0));
-      final body = screen.substring(idx, idx + 1600);
+      // 700：方法体加长（选集面板当前季过滤），窗口放宽到 3000
+      final body = screen.substring(idx, idx + 3000);
       expect(body, contains('if (_resourceGroupsCleared) {'));
       expect(body, contains('return groups;'));
     });

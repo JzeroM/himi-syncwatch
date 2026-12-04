@@ -2903,6 +2903,64 @@ void main() {
     });
   });
 
+  group('剧集单集多版本（700·③：getItemSources 批量补齐）', () {
+    testWidgets('选中集多版本 → 「可用版本」栏显示版本行并可切换', (tester) async {
+      final series = MediaItem(
+          id: 'tv1', name: '剧', type: 'Series', posterUrl: _posterUrl);
+      final ep = MediaItem(
+        id: 'ep1',
+        name: '第1集',
+        type: 'Episode',
+        posterUrl: _posterUrl,
+        parentId: 'tv1',
+        indexNumber: 1,
+        parentIndexNumber: 1,
+      );
+      final emby = FakeEmbyService(
+        item: series,
+        itemsByParent: {
+          'tv1': [ep],
+        },
+      )..itemSources = [
+          MediaSource(id: 's1', name: '1080p版'),
+          MediaSource(id: 's2', name: '4K版'),
+        ];
+      await _pumpDetail(tester, item: series, emby: emby);
+      await tester.pumpAndSettle();
+
+      expect(find.text('可用版本'), findsOneWidget,
+          reason: '剧集选中集多版本时版本栏应显示（此前只看 ep.mediaSources 恒空）');
+      expect(find.text('1080p版'), findsWidgets);
+      expect(find.text('4K版'), findsWidgets);
+
+      // 批量补齐按集拉取版本（getItemSources('ep1')）。
+      expect(emby.lastItemSourcesId, 'ep1');
+    });
+
+    testWidgets('单集单版本 → 版本栏不显示', (tester) async {
+      final series = MediaItem(
+          id: 'tv1', name: '剧', type: 'Series', posterUrl: _posterUrl);
+      final ep = MediaItem(
+        id: 'ep1',
+        name: '第1集',
+        type: 'Episode',
+        posterUrl: _posterUrl,
+        parentId: 'tv1',
+        indexNumber: 1,
+        parentIndexNumber: 1,
+      );
+      final emby = FakeEmbyService(
+        item: series,
+        itemsByParent: {
+          'tv1': [ep],
+        },
+      )..itemSources = [MediaSource(id: 's1', name: '唯一版')];
+      await _pumpDetail(tester, item: series, emby: emby);
+      await tester.pumpAndSettle();
+      expect(find.text('可用版本'), findsNothing);
+    });
+  });
+
   group('收藏爱心', () {
     testWidgets('电影页：点爱心收藏→实心、再点取消→空心，调用 setFavorite', (tester) async {
       final fake = FakeEmbyService(item: _item);

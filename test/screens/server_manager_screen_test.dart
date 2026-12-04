@@ -1206,10 +1206,8 @@ void main() {
         ],
       );
 
-      // 焦点链（U5 横滑分区，_wrapCard 前进连线）：首卡主体 → ⋮ → 第二卡。
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      // 焦点移到第二张卡（U5 列优先 ≤3 行：2 个服务器 = 同列上下两行 → 下键）
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
 
       // 短按 OK 点击第二张卡
@@ -1823,7 +1821,7 @@ void main() {
       await _settleSnackbars(tester);
     });
 
-    testWidgets('TV 列表：横滑分区左右键导航卡片（不被 ⋮ 干扰）', (tester) async {
+    testWidgets('TV 列表：上下键导航卡片（不被 ⋮ 干扰）', (tester) async {
       await _pumpScreen(
         tester,
         remote: true,
@@ -1835,14 +1833,11 @@ void main() {
       );
 
       expect(focusedTileKey(), const ValueKey('serverTile_srv_a'));
-      // U5 横滑分区：焦点链为「主体 →(→)⋮ →(→)下卡主体」（_wrapCard 前进
-      // 连线；原纵向列表为下键一步）。
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      // U5 列优先 ≤3 行：2 个服务器 = 同列上下两行 → 下键落到第二卡主体。
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
       expect(focusedTileKey(), const ValueKey('serverTile_srv_b'),
-          reason: '两次右键应落到下一张卡主体（而非停在 ⋮）');
+          reason: '下键应落到下一张卡主体（而非 ⋮）');
       expect(
           FocusManager.instance.primaryFocus?.debugLabel, 'serverCard_srv_b');
       await _settleSnackbars(tester);
@@ -2318,4 +2313,63 @@ void main() {
     });
   });
 
+  group('U5 分区再版（列优先 ≤3 行 / 纵滑 / 安全距）', () {
+    testWidgets('分区行数自适应：2 个=2 行（列优先填充）', (tester) async {
+      await _pumpScreen(tester, servers: [
+        _server(id: 'srv_a', name: 'A', serverId: 's1'),
+        _server(id: 'srv_b', name: 'B', serverId: 's2'),
+      ]);
+      final grid = tester.widget<GridView>(find.byType(GridView));
+      expect(
+          (grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount)
+              .crossAxisCount,
+          2,
+          reason: '2 个服务器 = 2 行');
+    });
+
+    testWidgets('分区行数自适应：5 个=3 行封顶（超出加列横滑）', (tester) async {
+      await _pumpScreen(tester, servers: [
+        for (var i = 0; i < 5; i++)
+          _server(id: 's$i', name: 'S$i', serverId: 's$i'),
+      ]);
+      final grid = tester.widget<GridView>(find.byType(GridView));
+      expect(
+          (grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount)
+              .crossAxisCount,
+          3,
+          reason: '5 个服务器 = 3 行封顶（列优先，超出加列横滑）');
+    });
+
+    testWidgets('条目固定尺寸：网格卡 220×176（1.25 宽高比）', (tester) async {
+      await _pumpScreen(
+        tester,
+        settings: const AppSettings(serverViewMode: 'grid'),
+        servers: [
+          _server(id: 'srv_a', name: 'A', serverId: 's1'),
+        ],
+      );
+      final size = tester.getSize(find.byType(ServerGridCard));
+      expect(size.width, 220);
+      expect(size.height, moreOrLessEquals(220 / 1.25, epsilon: 0.01));
+    });
+
+    testWidgets('主区纵向滚动 + 底部导航安全距（不被胶囊遮挡）', (tester) async {
+      await _pumpScreen(tester, servers: [
+        for (var i = 0; i < 6; i++) _server(id: 's$i', name: 'S$i', serverId: 's$i'),
+      ]);
+      final scrollable = tester.widget<SingleChildScrollView>(
+          find.byType(SingleChildScrollView));
+      final padding = scrollable.padding;
+      expect(padding, isNotNull);
+      expect((padding as EdgeInsets).bottom, greaterThan(0),
+          reason: '底部留导航安全距');
+    });
+
+    test('TV 配对弹窗背景不透明（U1 同款修法）', () {
+      final src = File('lib/widgets/tv_device_sheet.dart').readAsStringSync();
+      expect(src, contains('backgroundColor: const Color(0xFF1C1F26)'));
+      expect(src, isNot(contains('backgroundColor: Colors.transparent')),
+          reason: 'transparent + 自绘容器会透出页面（背景没填满）');
+    });
+  });
 }

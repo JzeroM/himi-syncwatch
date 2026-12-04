@@ -17,7 +17,12 @@ import 'package:himi_syncwatch/widgets/swipe_reveal_action.dart';
 Future<void> showTvDeviceSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
-    backgroundColor: Colors.transparent,
+    // 700（U1 同款修法）：背景不透明直赋——transparent + 自绘容器会从
+    // SafeArea 下沿与圆角外透出页面（「背景色没填满」）。
+    backgroundColor: const Color(0xFF1C1F26),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
     isScrollControlled: true,
     builder: (_) => const TvDeviceSheet(),
   );
