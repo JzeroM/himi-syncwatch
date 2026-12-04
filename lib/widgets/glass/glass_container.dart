@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
+import 'package:himi_syncwatch/services/ambient_palette.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
@@ -101,9 +102,24 @@ class GlassContainer extends ConsumerWidget {
             ? Border.all(color: GlassConfig.playerPanelRim)
             : (glassEnabled ? null : Border.all(color: GlassConfig.rimColor)),
       ),
-      child: Padding(
-        padding: padding ?? EdgeInsets.zero,
-        child: child,
+      child: Builder(
+        builder: (ctx) {
+          final body = Padding(
+            padding: padding ?? EdgeInsets.zero,
+            child: child,
+          );
+          if (popup) return body;
+          // 700（背景修正·规格 3）：卡片浮起——非弹层玻璃面统一叠 6% 白纱
+          // （[kCardLiftVeil]），在任意画布上净提亮明度 +4~6%，卡片从底色
+          // 上浮（玻璃/降级/滚动降级三态一致；弹层深底不加）。
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              color: kCardLiftVeil,
+              borderRadius: borderRadius,
+            ),
+            child: body,
+          );
+        },
       ),
     );
 

@@ -1,45 +1,34 @@
-/// 700（背景方案换代）：**沉浸式氛围背景**（Artwork-Adaptive Background）。
+/// 700（背景方案换代 + 修正）：**沉浸式氛围背景**（Artwork-Adaptive
+/// Background）。
 ///
 /// 全站唯一背景层（`app.dart` 根 Stack **第一个子项**，所有页面透明透出，
 /// 不改任何现有布局/组件）：
 ///
 /// 1. **取色**：当前色源（首页轮播项 / 详情页背景图）缩到 128px 跑
-///    palette_generator——`dominant → muted → #0B0B0D` 兜底；
-/// 2. **处理**：[ambientTint]——HSL 明度钳 0.10~0.18、饱和 ×0.6（只留
-///    色调不留鲜艳感）；
-/// 3. **呈现**：[ambientGradient] 纵向渐变——顶部处理色，45% 处融进底色，
-///    下半屏纯底；[AnimatedContainer] 400ms easeInOut 交叉过渡不硬切；
+///    palette_generator——`dominant → muted` → 兜底 [kAmbientBase]；
+/// 2. **画布**（规格 1）：[ambientTint]——HSL 明度钳 0.13~0.17、饱和钳
+///    0.15~0.25，整页（含底部 Tab 区）统一铺这个色；
+/// 3. **顶部加强区**（规格 2）：[ambientGradient]——0~35% 明度提到
+///    ~0.22 向下渐变**回画布色**（回到色调，不是回到黑色）；
+///    [AnimatedContainer] 400ms easeInOut 交叉过渡不硬切；
 /// 4. **性能**：结果按色源 id 缓存（[colorCache]，同图只算一次）；图片
 ///    加载完成后异步取色、算完再过渡进来，不阻塞首屏；
-/// 5. **兜底**：图加载失败/取色失败 = 纯 `#0B0B0D`（不报错不留白）。
+/// 5. **兜底**：图加载失败/取色失败 = 带色默认底 [kAmbientBase]
+///    （深灰蓝，不报错不留白不用纯黑）。
+///
+/// 卡片浮起（规格 3）不在本层——由 GlassContainer 统一叠
+/// [kCardLiftVeil] 白纱（比底色亮 +4~6% 明度）。
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/palette_provider.dart';
+import 'package:himi_syncwatch/services/ambient_palette.dart';
 import 'package:himi_syncwatch/services/media_auth_headers.dart';
 import 'package:himi_syncwatch/services/poster_palette.dart';
 
-/// 纯底色（无色源 / 取色失败兜底）。
-const Color kAmbientBase = Color(0xFF0B0B0D);
-
-/// 主色处理（规格）：明度钳 0.10~0.18、饱和 ×0.6，只留色调。
-Color ambientTint(Color source) {
-  final hsl = HSLColor.fromColor(source);
-  return hsl
-      .withLightness(hsl.lightness.clamp(0.10, 0.18))
-      .withSaturation(hsl.saturation * 0.6)
-      .toColor();
-}
-
-/// 背景渐变（规格）：顶部处理色 → 45% 处融进底色 → 下半屏纯底。
-Gradient ambientGradient(Color tint) => LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [tint, kAmbientBase, kAmbientBase],
-      stops: const [0.0, 0.45, 1.0],
-    );
+export 'package:himi_syncwatch/services/ambient_palette.dart';
 
 /// 取色器签名（测试注入；生产走 [PosterPalette.extractAmbientSource]）。
 typedef AmbientColorFetcher = Future<Color?> Function(String url,

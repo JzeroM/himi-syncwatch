@@ -520,9 +520,10 @@ void main() {
       final base = layers.first.decoration! as BoxDecoration;
       expect(base.gradient, isA<LinearGradient>(), reason: '纵向渐变容器（无径向暗角）');
       final g = base.gradient! as LinearGradient;
-      expect(g.colors.toSet(), {kAmbientBase},
-          reason: '无色源 → 三色同为纯底 #0B0B0D（视觉平色）');
-      expect(g.stops, const [0.0, 0.45, 1.0], reason: '规格 stop（45% 融进底色）');
+      expect(g.colors[0], ambientBoost(kAmbientBase), reason: '顶部加强区（带色提亮）');
+      expect(g.colors[1], kAmbientBase);
+      expect(g.colors[2], kAmbientBase, reason: '画布色到底（回到色调不是纯黑）');
+      expect(g.stops, const [0.0, 0.35, 1.0], reason: '规格 stop（35% 处回到画布色）');
     });
 
   testWidgets('主题色写入后壳层背景保持中性平色（N41 主题色退出背景）',
@@ -532,8 +533,8 @@ void main() {
       settings: const AppSettings(themeColor: 0xFF22D3EE),
     );
 
-    Color shellBaseColor() {
-      // 700：回退态首层 = 渐变首色（无色源 = 纯底）。
+    Color shellCanvasColor() {
+      // 700：回退态画布色 = 渐变第 2 色（无色源 = 默认画布）。
       final layer = tester.widget<DecoratedBox>(
         find
             .descendant(
@@ -543,18 +544,17 @@ void main() {
             .first,
       );
       return ((layer.decoration! as BoxDecoration).gradient! as LinearGradient)
-          .colors
-          .first;
+          .colors[1];
     }
 
-    // N41/N46：主题色退出背景——回退纯底不含主题色。
-    expect(shellBaseColor(), isNot(const Color(0xFF22D3EE)),
+    // N41/N46：主题色退出背景——回退画布不含主题色。
+    expect(shellCanvasColor(), isNot(const Color(0xFF22D3EE)),
         reason: '无强主题色染');
 
     // 切到设置页，壳层背景仍存在
     await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();
-    expect(shellBaseColor(), kAmbientBase);
+    expect(shellCanvasColor(), kAmbientBase);
     expect(find.byType(SettingsScreen), findsOneWidget);
   });
 
@@ -571,8 +571,8 @@ void main() {
     expect(layers, isNotEmpty, reason: '全局背景层在');
     final base = layers.first.decoration! as BoxDecoration;
     final g = base.gradient! as LinearGradient;
-    expect(g.colors.toSet(), {kAmbientBase},
-        reason: 'TV 无色源 → 纯底（背景方案换代：有色源时 TV 同样氛围渐变）');
+    expect(g.colors[1], kAmbientBase,
+        reason: 'TV 无色源 → 默认画布（背景方案换代：有色源时 TV 同样氛围渐变）');
   });
 
   testWidgets('N47 背景全局统一：push 独立路由下色场仍在（与首页同款）',

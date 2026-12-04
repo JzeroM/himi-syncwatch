@@ -1,7 +1,7 @@
 name: himi_syncwatch
 description: "HIMI - 私密多人异地同步观影客户端"
 publish_to: 'none'
-version: 1.6.34+714
+version: 1.6.35+715
 
 environment:
   sdk: ^3.6.0

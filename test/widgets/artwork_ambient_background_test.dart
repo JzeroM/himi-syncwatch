@@ -5,35 +5,60 @@ import 'package:himi_syncwatch/providers/palette_provider.dart';
 import 'package:himi_syncwatch/widgets/artwork_ambient_background.dart';
 
 void main() {
-  group('ambientTint（规格：明度钳 0.10~0.18、饱和 ×0.6）', () {
-    test('高亮色 → 明度钳上限 0.18、饱和 ×0.6、色相不变', () {
+  group('ambientTint（规格 1：画布——明度钳 0.13~0.17、饱和钳 0.15~0.25）', () {
+    test('高亮高饱和色 → 明度钳上限 0.17、饱和钳上限 0.25、色相不变', () {
       final src = HSLColor.fromAHSL(1, 200, 0.8, 0.9).toColor();
       final out = HSLColor.fromColor(ambientTint(src));
-      // RGB 8-bit 量化回算 HSL 有 ±0.01 级误差。
-      expect(out.lightness, moreOrLessEquals(0.18, epsilon: 0.02));
-      expect(out.saturation, moreOrLessEquals(0.48, epsilon: 0.02));
+      // RGB 8-bit 量化回算 HSL 有 ±0.02 级误差。
+      expect(out.lightness, moreOrLessEquals(0.17, epsilon: 0.02));
+      expect(out.saturation, moreOrLessEquals(0.25, epsilon: 0.02));
       expect(out.hue, moreOrLessEquals(200, epsilon: 1));
     });
 
-    test('低亮色 → 明度抬到下限 0.10；中间值原样', () {
-      final dark = HSLColor.fromAHSL(1, 350, 0.5, 0.02).toColor();
+    test('低亮低饱和色 → 明度抬到下限 0.13、饱和抬到下限 0.15；带内原样', () {
+      final dark = HSLColor.fromAHSL(1, 350, 0.05, 0.02).toColor();
       final outDark = HSLColor.fromColor(ambientTint(dark));
-      expect(outDark.lightness, moreOrLessEquals(0.10, epsilon: 0.02));
+      expect(outDark.lightness, moreOrLessEquals(0.13, epsilon: 0.02));
+      expect(outDark.saturation, moreOrLessEquals(0.15, epsilon: 0.02));
 
-      final mid = HSLColor.fromAHSL(1, 120, 0.4, 0.15).toColor();
+      final mid = HSLColor.fromAHSL(1, 120, 0.2, 0.15).toColor();
       final outMid = HSLColor.fromColor(ambientTint(mid));
       expect(outMid.lightness, moreOrLessEquals(0.15, epsilon: 0.02));
-      expect(outMid.saturation, moreOrLessEquals(0.24, epsilon: 0.02));
+      expect(outMid.saturation, moreOrLessEquals(0.2, epsilon: 0.02));
     });
   });
 
-  group('ambientGradient（规格：45% 处融进底色，下半屏纯底）', () {
-    test('stop 固定 [0, 0.45, 1]，后两段同为纯底', () {
-      final g = ambientGradient(const Color(0xFF336699)) as LinearGradient;
-      expect(g.stops, const [0.0, 0.45, 1.0]);
-      expect(g.colors[0], const Color(0xFF336699));
-      expect(g.colors[1], kAmbientBase);
-      expect(g.colors[2], kAmbientBase);
+  group('ambientBoost / ambientCardColor（规格 2/3）', () {
+    test('加强区 = 同色相明度 0.22（20~24% 中值）', () {
+      final boost =
+          HSLColor.fromColor(ambientBoost(const Color(0xFF336699)));
+      final src = HSLColor.fromColor(const Color(0xFF336699));
+      expect(boost.lightness, moreOrLessEquals(0.22, epsilon: 0.02));
+      expect(boost.hue, moreOrLessEquals(src.hue, epsilon: 1));
+    });
+
+    test('卡片浮起色 = 画布明度 +0.05（4~6% 中值）', () {
+      final card = HSLColor.fromColor(
+          ambientCardColor(const Color(0xFF2B2530)));
+      final base = HSLColor.fromColor(const Color(0xFF2B2530));
+      expect(card.lightness - base.lightness,
+          moreOrLessEquals(0.05, epsilon: 0.02));
+    });
+  });
+
+  group('ambientGradient（规格 2：0~35% 加强区，向下回到画布色非纯黑）', () {
+    test('stop 固定 [0, 0.35, 1]，后两段同为画布色（回到色调不是黑色）', () {
+      const tint = Color(0xFF336699);
+      final g = ambientGradient(tint) as LinearGradient;
+      expect(g.stops, const [0.0, 0.35, 1.0]);
+      expect(g.colors[0], ambientBoost(tint));
+      expect(g.colors[1], tint);
+      expect(g.colors[2], tint);
+    });
+
+    test('默认底是带色深灰蓝 #14171C（规格 4：不用纯黑）', () {
+      expect(kAmbientBase, const Color(0xFF14171C));
+      expect(kAmbientBase, isNot(const Color(0xFF000000)));
     });
   });
 
@@ -70,21 +95,25 @@ void main() {
       fetchCount = 0;
     });
 
-    testWidgets('无色源 → 纯底渐变（三色同值 = 视觉平色）', (tester) async {
+    testWidgets('无色源 → 默认画布（加强区提亮 + 画布色，非纯黑）', (tester) async {
       await pump(tester, f: fetcher());
       await tester.pumpAndSettle();
       final g = decoOf(tester).gradient! as LinearGradient;
-      expect(g.colors.toSet(), {kAmbientBase});
+      expect(g.colors[0], ambientBoost(kAmbientBase), reason: '顶部加强区');
+      expect(g.colors[1], kAmbientBase);
+      expect(g.colors[2], kAmbientBase);
     });
 
-    testWidgets('取色成功 → 处理色渐变；按 id 缓存（同图只算一次）',
+    testWidgets('取色成功 → 画布渐变（顶部加强色）；按 id 缓存（同图只算一次）',
         (tester) async {
       final container = await pump(tester, f: fetcher());
       container.read(ambientArtworkProvider.notifier).state =
           (id: 'a', url: 'http://n/a');
       await tester.pumpAndSettle();
       final g = decoOf(tester).gradient! as LinearGradient;
-      expect(g.colors.first, ambientTint(artColor));
+      final tint = ambientTint(artColor);
+      expect(g.colors[0], ambientBoost(tint));
+      expect(g.colors[1], tint);
       expect(fetchCount, 1);
 
       // 换色源再换回：缓存命中不再取色
@@ -97,13 +126,14 @@ void main() {
       expect(fetchCount, 2, reason: 'b 取一次、a 命中缓存');
     });
 
-    testWidgets('取色失败 → 纯底兜底（不报错不留白）', (tester) async {
+    testWidgets('取色失败 → 带色默认底兜底（不报错不留白不用纯黑）', (tester) async {
       final container = await pump(tester, f: fetcher(color: null));
       container.read(ambientArtworkProvider.notifier).state =
           (id: 'x', url: 'http://n/x');
       await tester.pumpAndSettle();
       final g = decoOf(tester).gradient! as LinearGradient;
-      expect(g.colors.toSet(), {kAmbientBase});
+      expect(g.colors[1], kAmbientBase);
+      expect(g.colors[2], kAmbientBase);
     });
 
     testWidgets('AnimatedContainer 400ms 过渡（不硬切）', (tester) async {

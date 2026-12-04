@@ -320,17 +320,22 @@ class _ServiceSettingsSheetState extends ConsumerState<_ServiceSettingsSheet> {
             GlassContainer(
               borderRadius: BorderRadius.circular(14),
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: SwitchListTile(
-                key: const ValueKey('serviceStrmDirectPlay'),
-                value: _strmDirectPlay,
-                onChanged: _toggleStrm,
-                title: Text(
-                  'STRM 直链播放',
-                  style: TextStyle(color: HimiText.primary(context), fontSize: 15),
-                ),
-                subtitle: Text(
-                  '开启后使用服务器返回的直链地址作为播放地址，服务器不兼容时可能导致无法播放。',
-                  style: TextStyle(color: HimiText.t54(context), fontSize: 12),
+              // 700：玻璃面白纱（卡片浮起）在 ListTile 之下——ListTile 需
+              // 自带透明 Material（水花画在它自己的层上，不被白纱盖住）。
+              child: Material(
+                type: MaterialType.transparency,
+                child: SwitchListTile(
+                  key: const ValueKey('serviceStrmDirectPlay'),
+                  value: _strmDirectPlay,
+                  onChanged: _toggleStrm,
+                  title: Text(
+                    'STRM 直链播放',
+                    style: TextStyle(color: HimiText.primary(context), fontSize: 15),
+                  ),
+                  subtitle: Text(
+                    '开启后使用服务器返回的直链地址作为播放地址，服务器不兼容时可能导致无法播放。',
+                    style: TextStyle(color: HimiText.t54(context), fontSize: 12),
+                  ),
                 ),
               ),
             ),

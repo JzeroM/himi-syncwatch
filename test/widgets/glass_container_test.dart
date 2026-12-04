@@ -51,14 +51,19 @@ void main() {
       expect(find.byType(lg.GlassContainer), findsNothing);
       expect(find.text('面板内容'), findsOneWidget);
 
-      final decoration = tester.widget<DecoratedBox>(
-        find.descendant(
-          of: find.byType(ClipRRect),
-          matching: find.byType(DecoratedBox),
-        ),
-      );
-      final box = decoration.decoration as BoxDecoration;
-      expect(box.color, GlassConfig.fallbackColor);
+      // 700：ClipRRect 下多一层卡片浮起白纱（kCardLiftVeil）——按
+      // fallbackColor 精确锁定降级底（旧取「第一个 DecoratedBox」会歧义）。
+      final boxes = tester
+          .widgetList<DecoratedBox>(find.descendant(
+            of: find.byType(ClipRRect),
+            matching: find.byType(DecoratedBox),
+          ))
+          .map((d) => d.decoration)
+          .whereType<BoxDecoration>()
+          .toList();
+      final fallback = boxes.where((b) => b.color == GlassConfig.fallbackColor);
+      expect(fallback, hasLength(1), reason: '降级底唯一存在');
+      final box = fallback.single;
       expect(box.color!.a, moreOrLessEquals(0.10, epsilon: 0.01),
           reason: '关闭玻璃后底色约 90% 透明（仅 10% 深色膜），不要黑底');
       expect(box.gradient, isNull);
