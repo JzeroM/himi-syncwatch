@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/skeleton.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -275,7 +276,29 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
             children: [
               SizedBox(
                   width: 116, child: _buildServerRail(servers, selectedId)),
-              Expanded(child: _buildGrid(shown)),
+              // 700（补充 #4）：筛选/结果切换微动效——淡入 + 轻微上移，
+              // 消除「闪变」（按当前结果集 key 触发过渡）。
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: Motion.of(context, const Duration(milliseconds: 220)),
+                  switchInCurve: MotionCurve.soft,
+                  switchOutCurve: MotionCurve.soft,
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.04),
+                        end: Offset.zero,
+                      ).animate(anim),
+                      child: child,
+                    ),
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey('${selectedId}_${shown.length}'),
+                    child: _buildGrid(shown),
+                  ),
+                ),
+              ),
             ],
           ),
         ),

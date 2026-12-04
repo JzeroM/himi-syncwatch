@@ -529,10 +529,15 @@ void main() {
       expect(s, contains('controller.position.pixels'));
     });
 
-    test('K2 首页轮播滚动视差（0.5 倍反向位移）', () {
+    test('K2 首页轮播滚动视差（700 批2-A 分层差速：图快文慢）', () {
       final s = File('lib/widgets/home_hero_carousel.dart').readAsStringSync();
       expect(s, contains('Transform.translate'));
-      expect(s, contains('offset: Offset(delta * 60, 0)'));
+      // 700 批2-A：视差经 _ParallaxScope 下沉分层——图层全量（dx）、文字层
+      // 0.35 倍慢速，翻页纵深（不再是整页同速 `Offset(delta * 60, 0)`）。
+      expect(s, contains('dx: delta * 60'), reason: '视差量 = delta × 60');
+      expect(s, contains('offset: Offset(dx, 0)'), reason: '图层视差全量');
+      expect(s, contains('offset: Offset(dx * 0.35, 0)'),
+          reason: '文字层 0.35 倍慢速（差速纵深）');
       // 减少动画时关闭
       expect(s, contains('if (Motion.reduced(context)) return slide;'));
     });

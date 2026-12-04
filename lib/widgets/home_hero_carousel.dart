@@ -303,6 +303,9 @@ class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
             child: PageView.builder(
               controller: widget.controller,
               itemCount: items.length,
+              // 700（流畅度）：相邻页常驻预热——自动翻页不再闪白/掉帧
+              //（旧预热链路随背景方案换代退役，此处补回最简路径）。
+              allowImplicitScrolling: true,
               onPageChanged: (i) {
                 _index = i;
                 widget.onPageChanged(i);
@@ -311,6 +314,8 @@ class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
               itemBuilder: (context, index) {
                 // 687：滚动视差——背景图随页面切换以 0.5 倍速平移，
                 // 制造纵深（前景文字保持原位）。系统减少动画时关闭。
+                // 700（动效）：视差下沉到 _HeroSlide 内部**分层差速**——
+                // 图层快、文字层慢，翻页更有立体纵深（不再是整页同速平移）。
                 final slide = _HeroSlide(
                   item: items[index],
                   imageBuilder: widget.imageBuilder,
@@ -327,10 +332,9 @@ class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
                       final page = widget.controller.page ?? index.toDouble();
                       delta = (index - page).clamp(-1.0, 1.0);
                     }
-                    return Transform.translate(
-                      // 0.5 倍反向位移（相邻页最大偏移半个屏宽）
-                      offset: Offset(delta * 60, 0),
-                      child: child,
+                    return _ParallaxScope(
+                      dx: delta * 60,
+                      child: child!,
                     );
                   },
                   child: slide,
@@ -351,6 +355,17 @@ class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
   }
 }
 
+/// 700（动效）：轮播视差量（像素）由祖先注入；图层取全量、文字层取 0.35
+/// 倍——差速位移制造纵深（图快文慢）。
+class _ParallaxScope extends InheritedWidget {
+  const _ParallaxScope({required this.dx, required super.child});
+  final double dx;
+  static double maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ParallaxScope>()?.dx ?? 0;
+  @override
+  bool updateShouldNotify(_ParallaxScope old) => dx != old.dx;
+}
+
 class _HeroSlide extends StatelessWidget {
   const _HeroSlide({
     required this.item,
@@ -358,7 +373,6 @@ class _HeroSlide extends StatelessWidget {
     this.onTap,
     this.ratingsService,
   });
-
   final HomeHeroItem item;
   final HomeHeroImageBuilder imageBuilder;
   final void Function(HomeHeroItem item)? onTap;
@@ -381,6 +395,8 @@ class _HeroSlide extends StatelessWidget {
     // Logo 显示高仅 ~54px，按 180 逻辑宽估目标宽（槽位钳 300~800）。
     final logoW = embyImageSlotWidth(EmbyImageSlot.logo, 180, dpr);
     final heroW = embyImageSlotWidth(EmbyImageSlot.hero, width, dpr);
+    // 700（动效）：图/文差速视差——图层全量、文字层 0.35 倍，翻页纵深。
+    final dx = _ParallaxScope.maybeOf(context);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -392,19 +408,28 @@ class _HeroSlide extends StatelessWidget {
           // 裁切满幅铺开；底部窄带渐隐到透明（N7-B：0.88 起渐隐，画面主体
           // 全量呈现），露出下层同源虚化海报，接缝自然溶解无硬边
           // （v1.2.15；与 home_screen 的虚化背景共用同一取图优先级）。
-          ShaderMask(
-            shaderCallback: (rect) =>
-                HomeHeroCarousel.imageFadeGradient.createShader(rect),
-            blendMode: BlendMode.dstIn,
-            child: bg == null
-                ? const SizedBox.shrink()
-                : imageBuilder(
-                    embyImageUrlForSlot(bg, EmbyImageSlot.hero, width, dpr) ??
-                        bg,
-                    fit: BoxFit.cover,
-                    cacheWidth: heroW,
-                    transparent: true,
-                  ),
+          // 700（流畅度）：RepaintBoundary 固化 ShaderMask+图层——轮播滑动
+          // 只移动合成层，不逐帧重算渐隐着色/解码图。
+          RepaintBoundary(
+            child: ShaderMask(
+              shaderCallback: (rect) =>
+                  HomeHeroCarousel.imageFadeGradient.createShader(rect),
+              blendMode: BlendMode.dstIn,
+              child: bg == null
+                  ? const SizedBox.shrink()
+                  : Transform.translate(
+                      // 图层：视差全量平移（前景快、制造贴前纵深）。
+                      offset: Offset(dx, 0),
+                      child: imageBuilder(
+                        embyImageUrlForSlot(
+                                bg, EmbyImageSlot.hero, width, dpr) ??
+                            bg,
+                        fit: BoxFit.cover,
+                        cacheWidth: heroW,
+                        transparent: true,
+                      ),
+                    ),
+            ),
           ),
           // 底部压暗：保证标题/信息可读；底边归零（v1.2.17），接缝暗度
           // 完全由背景蒙罩连续提供，避免叠加出暗带。
@@ -417,7 +442,10 @@ class _HeroSlide extends StatelessWidget {
             left: 20,
             right: 20,
             bottom: 30,
-            child: Column(
+            child: Transform.translate(
+              // 文字层：视差 0.35 倍慢速——与图层差速，翻页纵深（图快文慢）。
+              offset: Offset(dx * 0.35, 0),
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (logo != null && logo.isNotEmpty)
@@ -493,7 +521,8 @@ class _HeroSlide extends StatelessWidget {
                     ),
                   ),
                 ],
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -612,17 +641,21 @@ class HomeHeroBackground extends StatelessWidget {
         key: ValueKey(source),
         fit: StackFit.expand,
         children: [
-          ImageFiltered(
-            imageFilter: ui.ImageFilter.blur(sigmaX: 36, sigmaY: 36),
-            child: Transform.scale(
-              scale: 1.35,
-              child: KeyedSubtree(
-                key: const Key('homeAmbientImage'),
-                child: imageBuilder(
-                  url,
-                  fit: BoxFit.cover,
-                  cacheWidth: 200,
-                  transparent: true,
+          // 700（流畅度）：RepaintBoundary 固化重模糊层——blur(σ36) 逐帧重算
+          // 是每帧最贵操作，固化后静态时零重绘。
+          RepaintBoundary(
+            child: ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(sigmaX: 36, sigmaY: 36),
+              child: Transform.scale(
+                scale: 1.35,
+                child: KeyedSubtree(
+                  key: const Key('homeAmbientImage'),
+                  child: imageBuilder(
+                    url,
+                    fit: BoxFit.cover,
+                    cacheWidth: 200,
+                    transparent: true,
+                  ),
                 ),
               ),
             ),

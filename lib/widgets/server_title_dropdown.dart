@@ -7,6 +7,7 @@ import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
+import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
@@ -99,7 +100,8 @@ class ServerTitleDropdown extends ConsumerWidget {
       barrierDismissible: true,
       barrierLabel: '关闭服务器列表',
       barrierColor: Colors.black.withValues(alpha: 0.30),
-      transitionDuration: const Duration(milliseconds: 160),
+      // 700（补充 #2）：弹层转场时长走 [MotionTransition] 全站统一。
+      transitionDuration: MotionTransition.modalIn,
       pageBuilder: (dialogContext, _, __) {
         final tmdbActive = ref.read(settingsProvider).isTmdbHome;
         var left = rect.left < 12 ? 12.0 : rect.left;

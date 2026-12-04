@@ -38,3 +38,38 @@ class Motion {
   static double scale(BuildContext context, double base) =>
       reduced(context) ? 1.0 : base;
 }
+
+/// 700（动效）：全站交互曲线统一（批3-E）——按压/悬停/回弹共用一组参数，
+/// 避免各处手写 `easeOut` 造成手感不一致。
+class MotionCurve {
+  const MotionCurve._();
+
+  /// 按下缩放（快进）。
+  static const Curve pressIn = Curves.easeOut;
+
+  /// 松开回弹（略带弹性感）。
+  static const Curve pressOut = Curves.easeOutBack;
+
+  /// 轻量过渡（淡入/位移/切换）。
+  static const Curve soft = Curves.easeInOutCubic;
+
+  /// 共享元素飞行（Hero）——先快后缓，落点不飘。
+  static const Curve flight = Curves.easeOutCubic;
+
+  /// 弹层（弹窗/抽屉/菜单）弹出——上滑带轻微回弹。
+  static const Curve modalIn = Curves.easeOutCubic;
+
+  /// 弹层收起——快进快出不拖沓。
+  static const Curve modalOut = Curves.easeInCubic;
+}
+
+/// 700（补充 #2）：全站弹层转场时长统一（弹窗/抽屉/菜单手感一致）。
+class MotionTransition {
+  const MotionTransition._();
+
+  /// 弹层弹出时长。
+  static const Duration modalIn = Duration(milliseconds: 220);
+
+  /// 弹层收起时长。
+  static const Duration modalOut = Duration(milliseconds: 180);
+}

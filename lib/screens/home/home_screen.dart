@@ -24,6 +24,7 @@ import 'package:himi_syncwatch/services/media_server_service.dart';
 import 'package:himi_syncwatch/services/server_error_text.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
+import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/home_hero_carousel.dart';
 import 'package:himi_syncwatch/widgets/continue_watching_card.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
@@ -709,11 +710,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           : AppBar(
               // 698 N42：顶栏左胶囊与条体左缘对齐（18，与导航条边距同源）。
               titleSpacing: 0,
-              title: Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 18),
-                  child: const ServerTitleDropdown(),
+              // 700（批2-B）：标题栏滚动联动——下滑时标题/胶囊轻微上移淡出、
+              // 上滑回顶时归位，滚动「有生命力」。减少动画时恒定不动。
+              title: _TitleBarScrollFade(
+                controller: _homeScrollController,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 18),
+                    child: const ServerTitleDropdown(),
+                  ),
                 ),
               ),
               backgroundColor: Colors.transparent,
@@ -722,7 +728,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 Padding(
                   // 698 N42：顶栏右胶囊与条体右缘对齐（18）。
                   padding: const EdgeInsets.only(right: 18),
-                  child: GlassContainer(
+                  child: _TitleBarScrollFade(
+                    controller: _homeScrollController,
+                    child: GlassContainer(
                     // 698 N15-B：顶栏胶囊缩 ~10%（圆角 20、内边距 2）。
                     // 698 N28：②款水滴分裂导航——房间入口移至「开房/加入」
                     // 子滴，顶栏只留搜索，胶囊随单钮自适应收窄；①款不动。
@@ -742,6 +750,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                         const MediaSearchButton(),
                       ],
+                    ),
                     ),
                   ),
                 ),
@@ -1074,6 +1083,36 @@ class _CategorySection extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 700（批2-B）：标题栏滚动联动——下滑时内容轻微上移淡出、回顶归位。
+///
+/// 只作用于装饰性胶囊（标题/搜索钮），不挡手势；系统「减少动画」时恒定。
+class _TitleBarScrollFade extends StatelessWidget {
+  const _TitleBarScrollFade({required this.controller, required this.child});
+
+  final ScrollController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (Motion.reduced(context)) return child;
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        // 滚动 0~80px 内渐隐上移；>80px 停在最低态（不完全消失，保持可点）。
+        final offset = controller.hasClients ? controller.offset : 0.0;
+        final t = (offset / 80.0).clamp(0.0, 1.0);
+        return Opacity(
+          opacity: 1.0 - t * 0.55,
+          child: Transform.translate(
+            offset: Offset(0, -t * 8),
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

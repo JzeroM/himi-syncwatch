@@ -13,6 +13,7 @@ import 'package:himi_syncwatch/widgets/favorite_episode_card.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
+import 'package:himi_syncwatch/widgets/stagger_reveal.dart';
 import 'package:himi_syncwatch/widgets/media_filter_panel.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
@@ -391,29 +392,34 @@ class _FavoritesAllScreenState extends ConsumerState<FavoritesAllScreen> {
               spacing: 12,
               runSpacing: 16,
               children: [
-                for (final entry in entries)
+                for (final (i, entry) in entries.indexed)
                   SizedBox(
                     width: cardWidth,
-                    child: isEpisode
-                        ? FavoriteEpisodeCard(
-                            item: entry.item,
-                            width: cardWidth,
-                            onTap: () => _openEntry(entry, aggregateMode),
-                          )
-                        : PosterCard(
-                            key: ValueKey('posterCard_${entry.id}'),
-                            // 687：Hero 共享元素
-                            heroTag: 'poster_${entry.id}',
-                            item: entry.item,
-                            width: cardWidth,
-                            serverBadge:
-                                aggregateMode ? entry.server?.label : null,
-                            onTap: () => _openEntry(entry, aggregateMode),
-                            onLongPress: aggregateMode
-                                ? null
-                                : (rect) => showPosterCardMenu(
-                                    context, ref, entry.item, rect),
-                          ),
+                    // 700（批3-D）：进场 stagger 铺开——收藏页同款逐项渐升。
+                    child: StaggerReveal(
+                      index: i,
+                      itemKey: entry.id,
+                      child: isEpisode
+                          ? FavoriteEpisodeCard(
+                              item: entry.item,
+                              width: cardWidth,
+                              onTap: () => _openEntry(entry, aggregateMode),
+                            )
+                          : PosterCard(
+                              key: ValueKey('posterCard_${entry.id}'),
+                              // 687：Hero 共享元素
+                              heroTag: 'poster_${entry.id}',
+                              item: entry.item,
+                              width: cardWidth,
+                              serverBadge:
+                                  aggregateMode ? entry.server?.label : null,
+                              onTap: () => _openEntry(entry, aggregateMode),
+                              onLongPress: aggregateMode
+                                  ? null
+                                  : (rect) => showPosterCardMenu(
+                                      context, ref, entry.item, rect),
+                            ),
+                    ),
                   ),
               ],
             ),

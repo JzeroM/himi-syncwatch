@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
+import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
@@ -84,7 +85,9 @@ class PosterCard extends StatelessWidget {
         return AnimatedBuilder(
           animation: animation,
           builder: (context, _) {
-            final t = Curves.easeOut.transform(animation.value);
+            // 700（批3-C）：飞行曲线走 [MotionCurve.flight]（先快后缓），
+            // 落点不飘、边角同步收敛。
+            final t = MotionCurve.flight.transform(animation.value);
             return ClipRRect(
               borderRadius: BorderRadius.circular(12 * (1 - t)),
               child: Material(

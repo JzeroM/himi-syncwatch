@@ -655,7 +655,11 @@ class _FluidGlassNavBarState extends ConsumerState<FluidGlassNavBar>
                   sigmaX: FluidGlassNavBar.gooBlurSigma,
                   sigmaY: FluidGlassNavBar.gooBlurSigma,
                 ),
-                child: Stack(clipBehavior: Clip.none, children: children),
+                // 700（流畅度）：固化 goo 滴层重模糊——换页动画逐帧重模糊
+                // 是掉帧源，固化后只搬图层。
+                child: RepaintBoundary(
+                  child: Stack(clipBehavior: Clip.none, children: children),
+                ),
               ),
             ),
           ),

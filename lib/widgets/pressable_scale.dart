@@ -78,12 +78,12 @@ class _PressableScaleState extends State<PressableScale> {
       onLongPressEnd: (_) => _setPressed(false),
       behavior: HitTestBehavior.opaque,
       child: AnimatedScale(
-        // 按下快、回弹慢（更自然）
+        // 700（批3-E）：按下快、回弹带弹性感——曲线走 [MotionCurve] 全站统一。
         duration: Motion.of(
           context,
           Duration(milliseconds: _pressed ? 90 : 140),
         ),
-        curve: Curves.easeOut,
+        curve: _pressed ? MotionCurve.pressIn : MotionCurve.pressOut,
         scale: scale,
         child: widget.child,
       ),

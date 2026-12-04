@@ -21,7 +21,7 @@ class GlassRefreshIndicator extends StatelessWidget {
     required this.onRefresh,
     required this.child,
     this.edgeOffset = 0,
-    this.displacement = 40,
+    this.displacement = 28,
   });
 
   final Future<void> Function() onRefresh;
@@ -30,7 +30,7 @@ class GlassRefreshIndicator extends StatelessWidget {
   /// 触发区距顶部的偏移（有 AppBar 时传入其高度）。
   final double edgeOffset;
 
-  /// 指示器下拉距离。
+  /// 指示器下拉距离（700 调至 28——更贴手，不拖太远才回弹）。
   final double displacement;
 
   @override
@@ -39,6 +39,8 @@ class GlassRefreshIndicator extends StatelessWidget {
       onRefresh: onRefresh,
       edgeOffset: edgeOffset,
       displacement: displacement,
+      // 700（补充 #7）：任意方向微动即触发回弹反馈 + 半程触发（跟手）。
+      triggerMode: RefreshIndicatorTriggerMode.anywhere,
       // 687：主色进度弧 + 半透明深底（与液态玻璃风格统一）。
       //
       // 【为什么不用 indicatorBuilder】当前 Flutter 版本（3.47）的

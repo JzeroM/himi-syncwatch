@@ -436,8 +436,9 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             // 按列宽精确匹配 2:3 海报 + 文字区，海报完整不裁切
             final cellWidth =
                 (constraints.maxWidth - 8 * 2 - 8 * (columns - 1)) / columns;
-            final childAspectRatio =
-                cellWidth / PosterCard.heightFor(cellWidth);
+            // 700（流畅度）：主轴定高 [mainAxisExtent] 直接给 sliver 精确
+            // 行高——免 childAspectRatio 除法估算滚动范围，惯性手感更实。
+            final mainAxisExtent = PosterCard.heightFor(cellWidth);
 
             return CustomScrollView(
               controller: _scrollController,
@@ -447,7 +448,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                   sliver: SliverGrid(
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
-                      childAspectRatio: childAspectRatio,
+                      mainAxisExtent: mainAxisExtent,
                       crossAxisSpacing: 8,
                       mainAxisSpacing: 8,
                     ),

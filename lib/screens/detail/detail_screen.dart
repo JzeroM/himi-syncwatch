@@ -217,6 +217,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   /// 操作行（开始播放/建房）挂点：选集后垂直滚动的锚，保证按钮可见。
   final _actionRowKey = GlobalKey();
 
+  /// 700（补充 #5）：吸底播放 CTA 显隐（滚过顶部操作行后浮现）。
+  bool _showStickyCta = false;
+
   bool _isLoading = true;
   String? _error;
 
@@ -1671,7 +1674,18 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
         children: [
           // 700（背景方案换代）：详情背景 = 全局沉浸式氛围渐变（该片背景图
           // 色源，TV/非 TV 统一）；本 Stack 仅承载内容与 Hero 落点。
-          content,
+          // 700（补充 #5）：滚动监听驱动吸底 CTA 显隐。
+          NotificationListener<ScrollNotification>(
+            onNotification: (n) {
+              if (n.depth != 0) return false;
+              final show = n.metrics.pixels > 320;
+              if (show != _showStickyCta) {
+                setState(() => _showStickyCta = show);
+              }
+              return false;
+            },
+            child: content,
+          ),
           // 687：Hero 落点——主列表海报飞过来后在这里「落地」，
           // 随即被氛围底覆盖。尺寸 0 保证不参与布局、
           // 不遮挡任何内容，只承接共享元素动画的终点。
@@ -1682,6 +1696,20 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
               child: Hero(
                 tag: 'poster_${_item!.id}',
                 child: const SizedBox(width: 0, height: 0),
+              ),
+            ),
+          // 700（补充 #5）：吸底操作 CTA——滚过顶部操作行后浮现，随时可播
+          //（TV/roomMode 不显示：TV 走遥控焦点、roomMode 走胶囊底栏）。
+          if (_showStickyCta && !tvMode && !widget.roomMode && _item != null)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 16,
+              child: _StickyPlayCta(
+                item: _item!,
+                onPlay: () => unawaited(_item!.isSeries
+                    ? _startPlaySeries(resume: true)
+                    : _startPlay(resume: true)),
               ),
             ),
         ],
@@ -2046,26 +2074,30 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                     if (heroUrl == null || heroUrl.isEmpty) {
                       return const SizedBox.shrink();
                     }
-                    return ShaderMask(
-                      shaderCallback: (rect) => const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          // 海报叠字遮罩恒白（N43 ③ 反转例外）。
-                          Colors.white,
-                          Colors.white,
-                          Colors.transparent,
-                        ],
-                        stops: [0.0, 0.55, 1.0],
-                      ).createShader(rect),
-                      blendMode: BlendMode.dstIn,
-                      child: EmbyImage(
-                        url: embyImageUrlForSlot(
-                                heroUrl, EmbyImageSlot.hero, width, dpr) ??
-                            heroUrl,
-                        fit: BoxFit.cover,
-                        cacheWidth:
-                            embyImageSlotWidth(EmbyImageSlot.hero, width, dpr),
+                    // 700（流畅度）：固化渐隐着色+大图层——SliverAppBar 折叠
+                    // 时只搬合成层，不逐帧重算 ShaderMask。
+                    return RepaintBoundary(
+                      child: ShaderMask(
+                        shaderCallback: (rect) => const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            // 海报叠字遮罩恒白（N43 ③ 反转例外）。
+                            Colors.white,
+                            Colors.white,
+                            Colors.transparent,
+                          ],
+                          stops: [0.0, 0.55, 1.0],
+                        ).createShader(rect),
+                        blendMode: BlendMode.dstIn,
+                        child: EmbyImage(
+                          url: embyImageUrlForSlot(
+                                  heroUrl, EmbyImageSlot.hero, width, dpr) ??
+                              heroUrl,
+                          fit: BoxFit.cover,
+                          cacheWidth: embyImageSlotWidth(
+                              EmbyImageSlot.hero, width, dpr),
+                        ),
                       ),
                     );
                   }),
@@ -2660,4 +2692,42 @@ class _EpisodePickResult {
   final List<MediaItem> episodes;
   final Map<String, String?> sourceIds;
   const _EpisodePickResult(this.episodes, this.sourceIds);
+}
+
+/// 700（补充 #5）：吸底播放 CTA——滚过顶部操作行后浮现，随时可播。
+class _StickyPlayCta extends StatelessWidget {
+  const _StickyPlayCta({required this.item, required this.onPlay});
+
+  final MediaItem item;
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: GlassContainer(
+        borderRadius: BorderRadius.circular(18),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: onPlay,
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                  foregroundColor: HimiText.primary(context),
+                  shadowColor: Colors.transparent,
+                  minimumSize: const Size(0, 44),
+                  textStyle: const TextStyle(
+                      fontWeight: FontWeight.w600, fontSize: 15),
+                ),
+                icon: const Icon(Icons.play_arrow_rounded, size: 22),
+                label: Text(item.isSeries ? '继续播放' : '播放'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

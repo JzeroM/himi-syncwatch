@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
@@ -34,8 +35,9 @@ class SettingsPageBackground extends ConsumerWidget {
 
 /// 设置子页统一推入过渡：淡入淡出（两端一致，替代 iOS 滑动/Android 缩放）。
 Route<T> settingsFadeRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(
-      transitionDuration: const Duration(milliseconds: 200),
-      reverseTransitionDuration: const Duration(milliseconds: 180),
+      // 700（补充 #2）：转场时长走 [MotionTransition] 全站统一。
+      transitionDuration: MotionTransition.modalIn,
+      reverseTransitionDuration: MotionTransition.modalOut,
       pageBuilder: (context, _, __) => builder(context),
       transitionsBuilder: (context, animation, _, child) =>
           FadeTransition(opacity: animation, child: child),

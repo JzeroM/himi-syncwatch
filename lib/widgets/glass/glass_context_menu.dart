@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:himi_syncwatch/utils/motion.dart';
 
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
@@ -37,7 +38,8 @@ Future<void> showGlassContextMenu(
     barrierDismissible: true,
     barrierLabel: '关闭菜单',
     barrierColor: Colors.black.withValues(alpha: 0.30),
-    transitionDuration: const Duration(milliseconds: 150),
+    // 700（补充 #2）：弹层转场时长走 [MotionTransition] 全站统一。
+    transitionDuration: MotionTransition.modalIn,
     pageBuilder: (dialogContext, _, __) {
       final screen = MediaQuery.sizeOf(dialogContext);
       // 宽度对齐卡片：等于卡片宽，设可读下限 140，并夹取屏内上限。

@@ -18,6 +18,7 @@ import 'package:himi_syncwatch/services/emby_auth_service.dart';
 import 'package:himi_syncwatch/services/egl_fault_detector.dart';
 import 'package:himi_syncwatch/services/app_icon_service.dart';
 import 'package:himi_syncwatch/services/cache/himi_image_cache_manager.dart';
+import 'package:himi_syncwatch/services/cache/image_cache_tuning.dart';
 import 'package:himi_syncwatch/services/fvp_options.dart';
 import 'package:himi_syncwatch/services/env_service.dart';
 import 'package:himi_syncwatch/services/local_media_proxy.dart';
@@ -184,6 +185,9 @@ Future<void> _bootstrap() async {
     exit(smokeCode);
   }
   HimiImageCacheManager.install();
+  // 700（流畅度）：图片内存缓存按设备内存分档放宽（海报墙滚动少驱逐少重解码，
+  // 见 image_cache_tuning.dart）。探测失败传 0 → 最低档。
+  applyImageCacheTuning(estimateTotalMemoryMb());
   // 700：本机媒体代理（图片鉴权转发 / 云盘续签 302，官方 fnproxy 同款）。
   // 启动期初始化；未启动时改写函数优雅降级（原 URL / 续签不可用）。
   // 不在业务路径自动启动：HttpServer 构造会挂 idle 定时器，测试 FakeAsync
