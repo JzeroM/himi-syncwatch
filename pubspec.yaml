@@ -64,7 +64,8 @@ dependencies:
   go_router: ^14.8.1
   # 液态玻璃（pub.dev 原厂，与官方 example 同一依赖——701 撤下 vendored
   # + [PATCH himi] 自研 shader 补丁，照搬 iOS 27 原厂观感）
-  liquid_glass_widgets: ^1.25.2
+  liquid_glass_widgets:
+    path: third_party/liquid_glass_widgets
   # QR Code
   qr_flutter: ^4.1.0
   # 纯 Dart QR 解码：Windows 无相机/无 mobile_scanner 实现，改用图片文件解码

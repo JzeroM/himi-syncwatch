@@ -1,0 +1,61 @@
+name: liquid_glass_widgets
+description: "iOS 26/27-style liquid glass widgets for Flutter. Built on a custom fragment shader for real blur, liquid interactions, specular highlights, and chromatic aberration."
+version: 1.25.2
+
+homepage: https://github.com/sdegenaar/liquid_glass_widgets
+repository: https://github.com/sdegenaar/liquid_glass_widgets
+issue_tracker: https://github.com/sdegenaar/liquid_glass_widgets/issues
+
+topics:
+  - liquid-glass
+  - widgets
+  - glassmorphism
+  - flutter
+  - apple
+
+screenshots:
+  - description: "iOS 27 Liquid Glass showcase: lifted controls, Apple Mail liquid morphs, and Apple Music tab bar refraction."
+    path: screenshots/ios27_hero.webp
+  - description: "Side-by-side iOS 27.0 Light Mode parity: Native SwiftUI/UIKit vs Flutter Premium and Standard."
+    path: screenshots/ios27_parity_light.webp
+  - description: "Side-by-side iOS 27.0 Dark Mode parity: Native SwiftUI/UIKit vs Flutter Premium and Standard."
+    path: screenshots/ios27_parity_dark.webp
+  - description: "iOS 27 Dark Mode lifted control lenses and Apple Messages frosted GlassMenu popovers."
+    path: screenshots/ios27_interactions_dark.webp
+
+# Platform support declaration for pub.dev
+platforms:
+  android:
+  ios:
+  linux:
+  macos:
+  web:
+  windows:
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+  flutter: ">=3.35.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  leak_tracker_flutter_testing: ^3.0.0
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: LiquidGlassWidgetsPlugin
+
+  shaders:
+    - shaders/lightweight_glass.frag
+    - shaders/interactive_indicator.frag
+    - shaders/liquid_glass_geometry_blended.frag
+    - shaders/liquid_glass_render.frag
+    - shaders/progressive_blur.frag
+    - shaders/lens_content_warp.frag

@@ -463,3 +463,22 @@ iOS 走 Erika 不消费 libmpv，**不带** `media_kit_libs_ios_video`，
 | host `gcc`/`ld` | FFmpeg configure `Host compiler lacks C11` | `gcc/cc/g++` shim → SDK clang（`--rtlib=compiler-rt`）+ `dpkg -x binutils binutils-x86-64-linux-gnu libbinutils binutils-common libsframe1 libctf0 libctf-nobfd0`，库拷 `~/.local/lib` 并 `LD_LIBRARY_PATH` |
 | `python3-venv` | mbedtls `ensurepip is not available` | `python3` wrapper 拦 `-m venv`：`--without-pip` 创建 + PYTHONPATH 注入 ensurepip shim 引导 pip（venv 子进程会 `pop PYTHONPATH` 且禁 user-site，**只有 wrapper 一条路**） |
 | rustup | `curl sh.rustup.rs` 挂 | 已装则跳过——`build_ohos.sh` 现已 PATH 前置再判缺失 |
+
+**鸿蒙 SDK 必须 ≥ 3.41（liquid_glass_widgets 1.25.2 硬要求，1.6.39 起）**：
+①款导航栏照搬官方 iOS27 液态玻璃，`liquid_glass_widgets` 1.25.2 用了
+Flutter 3.41+ 的 `FilterQuality`/`PageTransitionsBuilder`/`overlayLocation`
+等 API，**旧的 `oh-3.35.7-release` 编译不过**（一屏 `filterQuality` /
+`PageTransitionsBuilder not found`）。做法：
+1. `~/flutter_ohos` 切官方 `oh-3.41.9-release` 分支（`git fetch origin oh-3.41.9-release` 后 checkout）；
+2. 该分支**未含** 3.35.7 上的 **hybrid platform view 本地补丁**
+   （`_HybridOhosViewControllerInternals` 的 `setSize`/`setOffset` 实现，原版直接
+   `throw UnimplementedError`）——`himi_mpv_ohos` 播放器用 `PlatformViewLink`
+   走 hybrid，**不补 = 运行时播放器崩**。需按 3.41.9 基类签名重打（`setOffset`
+   已无 `transform` 参数，只发 `offset` 的 id/top/left）；
+3. **`pub.dev hosted ^1.25.2` 不能用**：`flutter_ohos` 的版本串恒报 `3.35.7`
+   （即使 3.41.9 分支，实际 Dart 3.11），hosted 的 `flutter: ">=3.41.0"` 会被
+   拒。故 `pubspec.yaml` 用 **path 依赖 `third_party/liquid_glass_widgets`**
+   （官方 1.25.2 源码逐字节原样，仅把 pubspec `flutter` 下限放宽到 `>=3.35.0`）。
+   升级 SDK 后需 `rm -rf ohos/oh_modules ohos/entry/build` 清旧缓存再构建；
+4. `ohos/entry/src/main/ets/pages/Index.ets` 的 `FlutterPage` 在 3.41 已移除
+   `xComponentOpaque` 参数，需删（向后兼容旧 SDK）。
