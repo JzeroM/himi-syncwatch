@@ -51,7 +51,7 @@ class GlassSelectOption<T> {
 
 /// 玻璃胶囊下拉选择器——替代设置页所有 `DropdownButton`。
 ///
-/// - 非 TV：点击弹**玻璃底部菜单**（圆角深色玻璃 + 勾选态）。
+/// - 非 TV：点击弹**控件处锚定下拉菜单**（胶囊正下方展开，玻璃观感 + 勾选态）。
 /// - TV：点击弹**居中弹层** [showTvOptionDialog]（D-pad 上下切换 + OK 选择），
 ///   与设置行整行聚焦的遥控路径同款弹层、同一套选项键。
 ///
@@ -78,7 +78,7 @@ class GlassSelect<T> extends StatelessWidget {
   /// 选中回调。
   final ValueChanged<T> onSelected;
 
-  /// 弹层标题（TV 居中弹层 / 底部菜单共用）。
+  /// 弹层标题（TV 居中弹层 / 锚定下拉菜单共用）。
   final String? title;
 
   /// TV 模式：弹层走 D-pad 可选的 [showTvOptionDialog]。
@@ -116,19 +116,60 @@ class GlassSelect<T> extends StatelessWidget {
       );
       return;
     }
-    showModalBottomSheet<void>(
+    _openAnchoredMenu(context);
+  }
+
+  /// 非 TV：控件处**锚定下拉菜单**（对齐旧 DropdownButton 形态——菜单在
+  /// 胶囊正下方展开，不做底部弹出）。
+  Future<void> _openAnchoredMenu(BuildContext context) async {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached) return;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+    final position = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final selected = await showMenu<T>(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => _GlassSelectSheet<T>(
-        title: title,
-        value: value,
-        options: options,
-        onSelected: (next) {
-          Navigator.of(sheetContext).pop();
-          onSelected(next);
-        },
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(
+          position.dx,
+          position.dy + box.size.height,
+          box.size.width,
+          box.size.height,
+        ),
+        Offset.zero & overlay.size,
       ),
+      // 玻璃观感：深色玻璃面板 + 高光描边 + 圆角（与设置页玻璃语言一致）。
+      color: GlassConfig.popupTint,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: GlassConfig.playerPanelRim),
+      ),
+      constraints: const BoxConstraints(minWidth: 120, maxWidth: 280),
+      items: [
+        if (title != null)
+          PopupMenuItem<T>(
+            enabled: false,
+            height: 32,
+            child: Text(
+              title!,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: HimiText.t54(context),
+              ),
+            ),
+          ),
+        for (final option in options)
+          PopupMenuItem<T>(
+            value: option.value,
+            key: option.key,
+            height: 40,
+            child: _MenuOptionRow<T>(option: option, value: value),
+          ),
+      ],
     );
+    if (selected != null) onSelected(selected);
   }
 
   @override
@@ -193,103 +234,36 @@ class GlassSelect<T> extends StatelessWidget {
   }
 }
 
-/// [GlassSelect] 非 TV 的玻璃底部菜单。
-class _GlassSelectSheet<T> extends StatelessWidget {
-  const _GlassSelectSheet({
-    required this.value,
-    required this.options,
-    required this.onSelected,
-    this.title,
-  });
+/// [GlassSelect] 锚定下拉菜单的选项行：当前值高亮 + 勾。
+class _MenuOptionRow<T> extends StatelessWidget {
+  const _MenuOptionRow({required this.option, required this.value});
 
+  final GlassSelectOption<T> option;
   final T value;
-  final List<GlassSelectOption<T>> options;
-  final ValueChanged<T> onSelected;
-  final String? title;
 
   @override
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
-    return Container(
-      decoration: BoxDecoration(
-        // 弹层深色玻璃（与全局 bottomSheetTheme 同族）。
-        color: GlassConfig.popupTint,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border.all(color: GlassConfig.playerPanelRim),
-      ),
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.24),
-                borderRadius: BorderRadius.circular(2),
-              ),
+    final isCurrent = option.value == value;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            option.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              color: isCurrent ? accent : HimiText.primary(context),
+              fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
             ),
           ),
-          if (title != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              title!,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: HimiText.t75(context),
-              ),
-            ),
-          ],
-          const SizedBox(height: 6),
-          Flexible(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final option in options)
-                    Semantics(
-                      button: true,
-                      selected: option.value == value,
-                      child: InkWell(
-                        key: option.key,
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () => onSelected(option.value),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 11),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  option.label,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    color: option.value == value
-                                        ? accent
-                                        : HimiText.primary(context),
-                                    fontWeight: option.value == value
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              if (option.value == value)
-                                Icon(Icons.check, size: 18, color: accent),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
+        ),
+        if (isCurrent) ...[
+          const SizedBox(width: 6),
+          Icon(Icons.check, size: 17, color: accent),
         ],
-      ),
+      ],
     );
   }
 }

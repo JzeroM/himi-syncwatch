@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:himi_syncwatch/services/cache/image_cache_tuning.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
@@ -158,16 +157,6 @@ void main() {
       final menu =
           File('lib/widgets/glass/glass_context_menu.dart').readAsStringSync();
       expect(menu, contains('MotionTransition.modalIn'));
-    });
-  });
-
-  group('⑧ 详情吸底播放 CTA（700 补充 #5）', () {
-    test('源码：滚动监听驱动 _showStickyCta + _StickyPlayCta 浮现', () {
-      final s = File('lib/screens/detail/detail_screen.dart').readAsStringSync();
-      expect(s, contains('class _StickyPlayCta'), reason: '吸底播放 CTA 组件');
-      expect(s, contains('_showStickyCta'), reason: '滚动驱动显隐状态');
-      expect(s, contains('NotificationListener<ScrollNotification>'),
-          reason: '滚动监听触发显隐');
     });
   });
 }

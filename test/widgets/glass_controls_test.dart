@@ -151,7 +151,7 @@ void main() {
       await tester.tap(find.byType(GlassSelect<String>));
       await tester.pumpAndSettle();
 
-      // 玻璃底部菜单：三个选项齐出。
+      // 锚定下拉菜单：三个选项齐出。
       expect(find.byKey(const Key('sel_a')), findsOneWidget);
       expect(find.byKey(const Key('sel_c')), findsOneWidget);
 

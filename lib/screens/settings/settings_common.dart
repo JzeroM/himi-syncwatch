@@ -759,7 +759,6 @@ class SettingsCategoryCard extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     required this.tvMode,
-    this.preview,
     this.autofocus = false,
     this.focusNode,
   });
@@ -769,10 +768,6 @@ class SettingsCategoryCard extends StatelessWidget {
   final String subtitle;
   final VoidCallback onTap;
   final bool tvMode;
-
-  /// E：当前值预览（主题色小色块 / 默认引擎名 / 缓存上限等）。
-  /// 取不到值的分类传 null（不显示该项）。
-  final Widget? preview;
 
   /// 690：TV 模式下是否自动落焦（首张卡片用）。
   final bool autofocus;
@@ -833,10 +828,6 @@ class SettingsCategoryCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 11, color: HimiText.t62(context)),
                 ),
-                if (preview != null) ...[
-                  const SizedBox(height: 7),
-                  preview!,
-                ],
               ],
             ),
           ),
