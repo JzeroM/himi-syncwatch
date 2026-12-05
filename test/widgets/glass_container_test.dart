@@ -36,7 +36,9 @@ void main() {
       // 真折射由 liquid_glass_widgets 承担（v1.1.84 起取代 BackdropFilter）
       expect(find.byType(lg.GlassContainer), findsOneWidget);
       expect(find.text('面板内容'), findsOneWidget);
-      expect(find.byType(ClipRRect), findsOneWidget);
+      // 701：1.25.2 原厂 GlassContainer 内渲染多层 ClipRRect（结构变化）→
+      // 断言「至少存在裁切层」，不再精确 1 个（与旧 1.8.1 的差异）。
+      expect(find.byType(ClipRRect), findsWidgets);
     });
 
     testWidgets('关闭玻璃时降级为约 90% 透明着色底，不渲染任何玻璃层', (tester) async {

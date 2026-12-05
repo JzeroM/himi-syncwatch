@@ -1172,12 +1172,20 @@ testWidgets('外观子页：分类页每行海报数滑块默认自动，改值�
     expect(slider.max, 14);
     expect(slider.divisions, 14);
 
-    slider.onChanged!(8);
+    // 701 注：每次 onChanged 后树会重建，须重新取当前 widget 再调，避免持有
+    // 已 dispose 的 element 引用（测试健壮性，与产品逻辑无关）。
+    tester
+        .widget<GlassSlider>(
+            find.byKey(const ValueKey('categoryColumnsSlider')))
+        .onChanged!(8);
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).categoryColumns, 8);
     expect(tester.widget<Text>(valueText).data, '每行 8 个');
 
-    slider.onChanged!(0);
+    tester
+        .widget<GlassSlider>(
+            find.byKey(const ValueKey('categoryColumnsSlider')))
+        .onChanged!(0);
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).categoryColumns, isNull);
     expect(tester.widget<Text>(valueText).data, '自动');
@@ -1196,10 +1204,10 @@ testWidgets('外观子页：分类页每行海报数滑块默认自动，改值�
 
         expect(find.text('玻璃参数'), findsOneWidget);
         expect(find.text('实时调节磨砂与折射效果，拖动即生效'), findsOneWidget);
+        // 701：edgeZone 滑杆裁剪、refractiveIndex 全平台隐藏 → 6 个滑杆。
         for (final key in const [
           'glassBlur',
           'glassThickness',
-          'glassEdgeZone',
           'glassSaturation',
           'glassChromatic',
           'glassLightIntensity',
@@ -1207,7 +1215,8 @@ testWidgets('外观子页：分类页每行海报数滑块默认自动，改值�
           expect(find.byKey(ValueKey('${key}Slider')), findsOneWidget,
               reason: '$key 滑杆缺失');
         }
-        expect(find.text('折射范围'), findsOneWidget, reason: '折射范围滑杆标签');
+        expect(find.byKey(const ValueKey('glassEdgeZoneSlider')), findsNothing,
+            reason: '701：edgeZone 滑杆已裁剪（原厂无此字段）');
         final reset = tester.widget<TextButton>(
             find.byKey(const ValueKey('glassResetDefaults')));
         expect(reset.onPressed, isNull);
@@ -1277,40 +1286,33 @@ testWidgets('外观子页：分类页每行海报数滑块默认自动，改值�
       expect(s.glassLightIntensity, 1.6);
     });
 
-    testWidgets('Android：拖动折射范围滑杆写入 glassEdgeZone（20~24 整数档）', (tester) async {
+    testWidgets('701：拖动折射范围滑杆已裁，glassEdgeZone 无滑杆入口', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       try {
-        final container = await _pumpScreen(tester, category: '外观');
+        await _pumpScreen(tester, category: '外观');
         await _scrollToText(tester, '玻璃参数');
 
-        final slider = find.byKey(const ValueKey('glassEdgeZoneSlider'));
-        await tester.drag(slider, const Offset(60, 0));
-        await tester.pumpAndSettle();
-
-        final v = container.read(settingsProvider).glassEdgeZone;
-        expect(v, isNotNull, reason: '拖动后写入');
-        expect(v, inInclusiveRange(20, 24), reason: '值域 20~24');
-        expect(v, greaterThan(20), reason: '向右拖增档（默认 20）');
-        expect(v, equals(v!.roundToDouble()), reason: '整数四档');
+        // 701：1.25.2 原厂无 edgeZone 字段 → 滑杆裁剪（AppSettings 字段仅兼容持久化）。
+        expect(find.byKey(const ValueKey('glassEdgeZoneSlider')), findsNothing,
+            reason: 'edgeZone 滑杆已裁剪');
+        expect(find.text('折射范围'), findsNothing, reason: '折射范围标签已移除');
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
     });
 
-    testWidgets('iOS 显示折射范围滑杆、隐藏折射强度，其余 5 个保留', (tester) async {
+    testWidgets('701：edgeZone 滑杆全平台均裁剪（原厂无字段）', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       try {
         await _pumpScreen(tester, category: '外观');
         await _scrollToText(tester, '玻璃参数');
 
         expect(find.text('玻璃参数'), findsOneWidget);
-        expect(
-            find.byKey(const ValueKey('glassEdgeZoneSlider')), findsOneWidget,
-            reason: 'iOS 走 standard 路径，读 uEdgeZone，滑杆生效');
-        expect(find.text('折射范围'), findsOneWidget);
+        expect(find.byKey(const ValueKey('glassEdgeZoneSlider')), findsNothing,
+            reason: '701：edgeZone 滑杆已裁剪');
         expect(find.byKey(const ValueKey('glassRefractiveIndexSlider')),
             findsNothing,
-            reason: 'standard 路径折射强度影响很小，iOS 隐藏');
+            reason: '折射强度滑杆全平台隐藏');
         for (final key in const [
           'glassBlur',
           'glassThickness',
@@ -1319,7 +1321,7 @@ testWidgets('外观子页：分类页每行海报数滑块默认自动，改值�
           'glassLightIntensity',
         ]) {
           expect(find.byKey(ValueKey('${key}Slider')), findsOneWidget,
-              reason: '$key 滑杆在 iOS 保留');
+              reason: '$key 滑杆保留');
         }
       } finally {
         debugDefaultTargetPlatformOverride = null;

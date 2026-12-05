@@ -559,8 +559,6 @@ class _SquircleNavBarState extends ConsumerState<SquircleNavBar>
             settings: SquircleNavBar.lensSettings(),
             quality: _navGlassQuality,
             interactionIntensity: 1.0,
-            // N36：边缘区收敛（44×44 上 edgeZone 20 占半高 → 收 10）。
-            edgeZone: 10,
             clipExpansion: const EdgeInsets.all(8),
             rimThickness: 1.5,
             ambientRim: 0.12,
@@ -612,9 +610,6 @@ class _SquircleNavBarState extends ConsumerState<SquircleNavBar>
             settings: SquircleNavBar.lensSettings(),
             quality: _navGlassQuality,
             interactionIntensity: 1.0,
-            // N36：参数按小尺寸收敛（edgeZone 20≥胶囊高 → 玻璃糊满
-            // 全形体 =「空心框/贴到条上」根因）。
-            edgeZone: 4,
             clipExpansion: const EdgeInsets.all(2),
             rimThickness: 1.2,
             ambientRim: 0.12,

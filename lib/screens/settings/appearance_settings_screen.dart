@@ -224,10 +224,8 @@ class _GlassTuningSection extends ConsumerWidget {
           ),
           const SizedBox(height: 4),
           for (final spec in glassParamSpecs)
-            if ((spec.key != 'glassEdgeZone' ||
-                    glassEdgeZoneVisible(tvMode: tvMode)) &&
-                (spec.key != 'glassRefractiveIndex' ||
-                    glassRefractiveIndexVisible(tvMode: tvMode)))
+            if (spec.key != 'glassRefractiveIndex' ||
+                glassRefractiveIndexVisible(tvMode: tvMode))
               _glassSliderRow(context, ref, spec, spec.read(tuning)),
         ],
       ),
@@ -263,8 +261,6 @@ class _GlassTuningSection extends ConsumerWidget {
                       spec.key == 'glassBlur' ? v : AppSettings.unsetValue,
                   glassThickness:
                       spec.key == 'glassThickness' ? v : AppSettings.unsetValue,
-                  glassEdgeZone:
-                      spec.key == 'glassEdgeZone' ? v : AppSettings.unsetValue,
                   glassSaturation: spec.key == 'glassSaturation'
                       ? v
                       : AppSettings.unsetValue,

@@ -66,6 +66,12 @@
 @import iris_method_channel;
 #endif
 
+#if __has_include(<liquid_glass_widgets/LiquidGlassWidgetsPlugin.h>)
+#import <liquid_glass_widgets/LiquidGlassWidgetsPlugin.h>
+#else
+@import liquid_glass_widgets;
+#endif
+
 #if __has_include(<media_kit_video/MediaKitVideoPlugin.h>)
 #import <media_kit_video/MediaKitVideoPlugin.h>
 #else
@@ -151,6 +157,7 @@
   [FvpPlugin registerWithRegistrar:[registry registrarForPlugin:@"FvpPlugin"]];
   [FLTImagePickerPlugin registerWithRegistrar:[registry registrarForPlugin:@"FLTImagePickerPlugin"]];
   [IrisMethodChannelPlugin registerWithRegistrar:[registry registrarForPlugin:@"IrisMethodChannelPlugin"]];
+  [LiquidGlassWidgetsPlugin registerWithRegistrar:[registry registrarForPlugin:@"LiquidGlassWidgetsPlugin"]];
   [MediaKitVideoPlugin registerWithRegistrar:[registry registrarForPlugin:@"MediaKitVideoPlugin"]];
   [MobileScannerPlugin registerWithRegistrar:[registry registrarForPlugin:@"MobileScannerPlugin"]];
   [FPPPackageInfoPlusPlugin registerWithRegistrar:[registry registrarForPlugin:@"FPPPackageInfoPlusPlugin"]];
