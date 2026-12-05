@@ -115,10 +115,15 @@ class PosterCard extends StatelessWidget {
                 onLongPress!(box.localToGlobal(Offset.zero) & box.size);
               }
             },
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      child: MediaQuery.withClampedTextScaling(
+        // 700（补充 D#8）：定高卡片文本区封顶缩放——大字体下不撑破固定高度
+        //（海报图 2:3 定高 + 标题/年份行），系统小字体仍正常跟随。
+        minScaleFactor: 0.8,
+        maxScaleFactor: 1.15,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           // 687：Hero 共享元素（仅传了 heroTag 的主列表卡片启用）。
           //
           // 【flightShuttleBuilder】列表是竖版 2:3 海报，详情页落点是
@@ -232,7 +237,8 @@ class PosterCard extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: Colors.grey[400]),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }

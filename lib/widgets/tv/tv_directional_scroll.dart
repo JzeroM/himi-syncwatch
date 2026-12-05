@@ -74,6 +74,10 @@ class TvDirectionalAction extends ContextAction<TvDirectionalIntent> {
     final moved = node.focusInDirection(intent.direction);
     if (moved) {
       _rejectEmptyScopeLanding(node);
+      // 700（补充 D#9）：焦点落位后**边缘预滚**——新焦点贴近视口边缘时提前
+      // 平滑滚动留出余量（减少遥控器连续按键的跳动感）。只在焦点确实移动后
+      // 触发，不影响既有「移动失败→滚动重试」链路。
+      _preScrollHeadroom(node.context, intent.direction);
       return null;
     }
 
@@ -268,6 +272,47 @@ class TvDirectionalAction extends ContextAction<TvDirectionalIntent> {
       ctx = scrollable.context;
     }
     return null;
+  }
+
+  /// 700（补充 D#9）：焦点落位后边缘预滚——新焦点贴近视口边缘（外侧 25%）
+  /// 时平滑滚动留出余量，减少遥控器连续按键的跳动感。
+  ///
+  /// 只在焦点确实移动后调用；用 [ScrollPosition.animateTo] 平滑而非
+  /// `jumpTo`（后者瞬跳正是「跳动感」来源）。失败静默（不影响焦点）。
+  static void _preScrollHeadroom(
+      BuildContext? context, TraversalDirection direction) {
+    if (context == null) return;
+    final scrollable = _matchingScrollable(context, direction);
+    if (scrollable == null) return;
+    final pos = scrollable.position;
+    if (!pos.hasPixels || !pos.hasContentDimensions) return;
+    final focused = FocusManager.instance.primaryFocus;
+    final rect = focused?.rect;
+    if (rect == null || rect.isEmpty) return;
+    // 焦点 rect 是全局坐标；转到滚动视口局部坐标判断是否贴边。
+    final renderBox = scrollable.context.findRenderObject() as RenderBox?;
+    if (renderBox == null || !renderBox.hasSize) return;
+    final local = MatrixUtils.transformRect(
+      renderBox.getTransformTo(null),
+      rect,
+    );
+    final viewportH = pos.viewportDimension;
+    // 焦点在视口纵向位置（0~viewportH）。贴上/下边缘 25% 内才预滚。
+    final topGap = local.top;
+    final bottomGap = viewportH - local.bottom;
+    const edgeRatio = 0.25;
+    double target = pos.pixels;
+    if (direction == TraversalDirection.down && bottomGap < viewportH * edgeRatio) {
+      target = pos.pixels + (viewportH * edgeRatio - bottomGap);
+    } else if (direction == TraversalDirection.up && topGap < viewportH * edgeRatio) {
+      target = pos.pixels - (viewportH * edgeRatio - topGap);
+    } else {
+      return; // 不贴边：不动
+    }
+    target = target.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    if ((target - pos.pixels).abs() < 1.0) return; // 幅度太小不值得动
+    pos.animateTo(target,
+        duration: const Duration(milliseconds: 180), curve: Curves.easeOut);
   }
 
   static double _stepFor(TraversalDirection direction, double viewport) {

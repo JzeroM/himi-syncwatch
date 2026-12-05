@@ -1455,17 +1455,28 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
   int _dmSampled = 0;
   int _dmOnscreen = 0;
 
-  List<NativeDanmakuItem> _buildDanmakuWindow([int? positionMs]) {
-    if (_nativeDanmakuComments.isEmpty) return const [];
-    var comments = _nativeDanmakuComments;
-    // 屏蔽链（588）：与 Flutter `DanmakuTimeline._filter` 逐条同序 ——
-    // 顶/底屏蔽 → 屏蔽词（子串）→ 数量采样 → 时间升序。
-    //
-    // 旧实现只做数量采样 + 时间窗，屏蔽完全没生效：原生 UI 下 Flutter 弹幕层
-    // 随视频区退场，屏蔽词/顶底开关在安卓与鸿蒙原生弹幕上全部失效（真机回归）。
+  // 700（补充 A#3）：屏蔽过滤结果缓存——只在弹幕源/屏蔽规则变化时重算
+  //（O(n×words)），500ms 窗口只做时间窗过滤（O(n)），消除逐帧重复 build。
+  List<DanmakuComment>? _dmFilteredCache;
+  String _dmFilteredSig = '';
+  int _dmFilteredGen = -1;
+
+  /// 计算（并缓存）屏蔽过滤后的弹幕 + 总/未屏蔽统计（写 [_dmTotal]/[_dmBlocked]）。
+  /// 返回过滤后列表；缓存命中时零重算（统计已在上一次算好）。
+  List<DanmakuComment> _filteredComments() {
+    final gen = _danmakuGeneration;
+    final sig = danmakuFilterSig;
+    if (_dmFilteredCache != null &&
+        _dmFilteredGen == gen &&
+        _dmFilteredSig == sig) {
+      return _dmFilteredCache!;
+    }
     final blockTop = _nativeUiExtras.danmakuBlockTop;
     final blockBottom = _nativeUiExtras.danmakuBlockBottom;
     final blockWords = _nativeUiExtras.danmakuBlockWords;
+    // 屏蔽链（588）：与 Flutter `DanmakuTimeline._filter` 逐条同序 ——
+    // 顶/底屏蔽 → 屏蔽词（子串）。只在弹幕源/屏蔽规则变化时重算。
+    var comments = _nativeDanmakuComments;
     if (blockTop || blockBottom || blockWords.isNotEmpty) {
       comments = comments.where((c) {
         if (blockTop && c.mode == DanmakuMode.top) return false;
@@ -1476,12 +1487,7 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
         return true;
       }).toList(growable: false);
     }
-    // 698：设置页已删除「限制同屏数量」→ 不再做等间隔采样。
-    final posSec = (positionMs ?? _positionMs) / 1000.0;
-    final speed = _nativeUiExtras.danmakuSpeed.clamp(0.25, 4.0);
-    final travelSec = 8.0 / speed;
-    final keepSec = (travelSec > 4.0 ? travelSec : 4.0) + 2.0;
-    // P4 统计：总条数 / 屏蔽数（按同一套规则再数一遍，只在每次构窗时算）。
+    // P4 统计：总条数 / 屏蔽数（按同一套规则再数一遍，只在重算时算）。
     _dmTotal = _nativeDanmakuComments.length;
     var unblocked = 0;
     for (final c in _nativeDanmakuComments) {
@@ -1501,6 +1507,22 @@ class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
       if (!hitWord) unblocked++;
     }
     _dmBlocked = _dmTotal - unblocked;
+    _dmFilteredCache = comments;
+    _dmFilteredGen = gen;
+    _dmFilteredSig = sig;
+    return comments;
+  }
+
+  List<NativeDanmakuItem> _buildDanmakuWindow([int? positionMs]) {
+    if (_nativeDanmakuComments.isEmpty) return const [];
+    // 700（补充 A#3）：屏蔽过滤 + 总/未屏蔽统计走缓存（只在弹幕源/屏蔽规则
+    // 变化时重算），本函数每 500ms 只做时间窗过滤（O(n)）。
+    final comments = _filteredComments();
+    // 698：设置页已删除「限制同屏数量」→ 不再做等间隔采样。
+    final posSec = (positionMs ?? _positionMs) / 1000.0;
+    final speed = _nativeUiExtras.danmakuSpeed.clamp(0.25, 4.0);
+    final travelSec = 8.0 / speed;
+    final keepSec = (travelSec > 4.0 ? travelSec : 4.0) + 2.0;
     _dmSampled = 0;
     _dmOnscreen = 0;
 

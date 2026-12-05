@@ -8,6 +8,16 @@ import 'package:flutter/material.dart';
 /// · [t62](α0.62) · [t54](α0.54) · [t38](α0.38) · [t30](α0.30) ·
 /// [t24](α0.24 弱化态/禁用)。
 abstract final class HimiText {
+  /// 700（补充 D#8）：卡片区封顶文本缩放——跟随系统字体缩放但钳上限，
+  /// 大字体下不撑破固定高度卡片（海报/封面等定高文本区）。
+  ///
+  /// 系统缩放 ≤ 上限时原样跟随（无障碍仍生效），超上限只封顶。
+  static TextScaler clampCardScale(TextScaler base, {double maxScale = 1.15}) {
+    final systemScale = base.scale(1.0);
+    if (systemScale <= maxScale) return base;
+    return TextScaler.linear(maxScale);
+  }
+
   /// 主文字/图标。
   static Color primary(BuildContext _) => Colors.white;
 

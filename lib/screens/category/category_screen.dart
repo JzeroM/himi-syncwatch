@@ -99,6 +99,10 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   int _startIndex = 0;
   bool _hasMore = true;
 
+  /// 700（补充 C#6）：请求竞态守卫代号——发起新加载即递增，晚到的旧响应
+  /// 代号不匹配则丢弃，防快速切筛选/排序时闪回旧数据。
+  int _loadGen = 0;
+
   SortOption _sortOption = SortOption.dateDesc;
   late FilterOption _filterOption;
 
@@ -148,6 +152,9 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   }
 
   Future<void> _loadFirstPage() async {
+    // 700（补充 C#6）：请求竞态守卫——快速切筛选/排序/服务器时，旧请求的
+    // 响应晚到也不得回写状态（防闪回旧数据）。generation 递增即作废旧代。
+    final gen = ++_loadGen;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -174,6 +181,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
         filterTags: _mediaFilter.fnosFilterTags,
       );
 
+      if (!mounted || gen != _loadGen) return; // 竞态：已发起更新请求
       setState(() {
         _items = items;
         _startIndex = items.length;
@@ -181,6 +189,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted || gen != _loadGen) return;
       setState(() {
         _error = serverErrorText(e);
         _isLoading = false;
@@ -190,6 +199,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
 
   Future<void> _loadMore() async {
     if (_isLoadingMore || !_hasMore) return;
+    final gen = _loadGen;
     setState(() => _isLoadingMore = true);
 
     try {
@@ -210,6 +220,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
         filterTags: _mediaFilter.fnosFilterTags,
       );
 
+      if (!mounted || gen != _loadGen) return; // 竞态：期间已换筛选/重载
       if (moreItems.isNotEmpty) {
         setState(() {
           _items.addAll(moreItems);
@@ -221,6 +232,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       }
     } catch (_) {}
 
+    if (!mounted || gen != _loadGen) return;
     setState(() => _isLoadingMore = false);
   }
 

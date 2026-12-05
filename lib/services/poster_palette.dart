@@ -507,9 +507,9 @@ class PosterPalette {
   static Future<List<Color>?> _load(String url,
       {Map<String, String>? headers, bool bottom = false}) async {
     try {
-      final source =
-          await (debugImageLoader ?? _loadImage)(url, headers: headers)
-              .timeout(debugTimeout);
+      final source = await (debugImageLoader ?? _loadImageWithRetry)(url,
+              headers: headers)
+          .timeout(debugTimeout);
       if (source == null) return null;
       final small = await _downscale(source, sampleSize);
       try {
@@ -590,6 +590,20 @@ class PosterPalette {
     return result;
   }
 
+  /// 700（补充 C#7）：带一次退避重试的图加载——弱网瞬断下第一发失败后
+  /// 短退避再试一次，仍失败才回 null（背景色不至于常年不生效）。
+  static Future<ui.Image?> _loadImageWithRetry(String url,
+      {Map<String, String>? headers, int attempts = 2}) async {
+    for (var i = 0; i < attempts; i++) {
+      final img = await _loadImage(url, headers: headers);
+      if (img != null) return img;
+      if (i < attempts - 1) {
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      }
+    }
+    return null;
+  }
+
   static Future<ui.Image?> _loadImage(String url,
       {Map<String, String>? headers}) {
     // 699：UA 白名单网关拦截（见 kEmbyUserAgent）。
@@ -623,8 +637,8 @@ class PosterPalette {
   static Future<Color?> extractAmbientSource(String url,
       {Map<String, String>? headers}) async {
     try {
-      final source =
-          await (debugImageLoader ?? _loadImage)(url, headers: headers);
+      final source = await (debugImageLoader ?? _loadImageWithRetry)(url,
+          headers: headers);
       if (source == null) return null;
       final small = await _downscale(source, 128);
       try {

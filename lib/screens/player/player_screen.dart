@@ -684,6 +684,20 @@ class PlayerScreen extends ConsumerStatefulWidget {
     return prevMs < durationMs * 0.8 && curMs >= durationMs * 0.99;
   }
 
+  /// 700（补充 B#4）：临近片尾是否预取下一集（纯函数，供测试）。
+  ///
+  /// 距时长 ≤30s 且确有下一集时提前解析下一集取流——点「下一集」/自动续播
+  /// 零等待（尤其飞牛云盘直链需 `play_info` 网络解析，预取收益最大）。
+  @visibleForTesting
+  static bool shouldPrefetchNextEpisode({
+    required int positionMs,
+    required int durationMs,
+    required bool hasNextEpisode,
+  }) {
+    if (!hasNextEpisode || durationMs <= 0) return false;
+    return positionMs >= durationMs - 30000 && positionMs < durationMs;
+  }
+
   /// 跳过片尾后是否直接进入下一集（纯函数，供测试）。
   @visibleForTesting
   static bool shouldAdvanceAfterOutroSkip({
@@ -843,6 +857,18 @@ class PlayerScreen extends ConsumerStatefulWidget {
         startedOnce: startedOnce,
         playing: playing,
       );
+
+  /// 700（补充 B#5）：加载状态文案——区分「起播中」（首次起流、数据未到）
+  /// 与「缓冲中」（播放中掉速），减少「假卡」观感。null = 不显示文案。
+  @visibleForTesting
+  static String? loadingLabel({
+    required bool startedOnce,
+    required bool buffering,
+  }) {
+    if (buffering && startedOnce) return '缓冲中…';
+    if (!startedOnce) return '起播中…';
+    return null;
+  }
 
   /// 有效时长：播放器优先，拿不到时回退 Emby 元数据。
   @visibleForTesting
@@ -1288,10 +1314,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// （直链预签名 ≈3.5h 过期，过期后 Range 请求 403 → 靠此恢复）。
   bool _playTargetForceRefresh = false;
 
+  /// 700（补充 B#4）：下一集取流预解析缓存 + 去重（同一集只预取一次）。
+  final Map<int, dynamic> _prefetchedPlayTargets = {};
+  final Set<int> _prefetchedEpisodeIdx = {};
+
   /// 698 N62：playing 静默检测（位置不动超时 → 重载）。
   int _silentWatchPosMs = -1;
   DateTime? _silentSince;
   int _lastTickPosMs = 0;
+
+  /// 700（补充 A#1）：位置节拍计数——apply 系列（Anime4K/SDR2HDR/DV FEL/
+  /// 音频直通）效果不会 500ms 变化，每 4 拍（2s）跑一次即可，省逐拍开销。
+  int _posTickCount = 0;
 
   /// watchdog 武装时的播放位置（ms）；用于采样时判断是否仍有推进。
   int? _stallWatchdogStartPosMs;
@@ -2640,13 +2674,36 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
   }
 
+  /// 700（补充 B#4）：预解析下一集取流（临近片尾触发，续播零等待）。
+  ///
+  /// 只暖 `resolvePlayTarget` 缓存、不切集不改状态；同一集只预取一次。
+  /// 飞牛云盘直链需 `play_info` 网络解析，预取收益最大；失败静默（下次
+  /// 切集仍走正常解析，不受影响）。
+  Future<void> _prefetchNextEpisodeTarget() async {
+    if (!_hasEpisodeList || _isSwitchingMedia) return;
+    final nextIndex = _currentEpisodeIndex + 1;
+    if (nextIndex < 0 || nextIndex >= _episodes.length) return;
+    if (!_prefetchedEpisodeIdx.add(nextIndex)) return; // 已预取过
+    try {
+      final ep = _episodes[nextIndex];
+      final embyService =
+          ref.read(mediaServerForProvider(widget.serverId));
+      final target = await embyService.resolvePlayTarget(
+        ep.id,
+        mediaSourceId: ep.mediaSourceId,
+      );
+      _prefetchedPlayTargets[nextIndex] = target;
+    } catch (_) {
+      // 静默：下次切集走正常解析
+    }
+  }
+
   Future<void> _loadEpisodeStream(
     int episodeIndex, {
     int startMs = 0,
     bool resetBudget = true,
   }) async {
     if (episodeIndex < 0 || episodeIndex >= _episodes.length) return;
-
     final ep = _episodes[episodeIndex];
     final itemId = ep.id;
     final epMediaSourceId = ep.mediaSourceId;
@@ -6280,12 +6337,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         return;
       }
       // 694：Anime4K 签名检查（设置/尺寸/HDR 变化才重放，纯字符串比较）。
-      unawaited(_applyAnime4K());
-      unawaited(_applySdrToHdr());
-      unawaited(_applyDvFel());
-      unawaited(_applyAudioPassthrough());
-      // 695：媒体徽章 + 详情条目刷新（内部 5s 节流；仅非房间）。
-      unawaited(_refreshMediaInfo());
+      // 700（补充 A#1）：apply 系列每 4 拍（2s）跑一次——效果不会 500ms 变化，
+      // 各函数内部虽有签名短路，仍省逐拍调用/字符串比较开销（4 倍降频）。
+      if (_posTickCount++ % 4 == 0) {
+        unawaited(_applyAnime4K());
+        unawaited(_applySdrToHdr());
+        unawaited(_applyDvFel());
+        unawaited(_applyAudioPassthrough());
+        // 695：媒体徽章 + 详情条目刷新（内部 5s 节流；仅非房间）。
+        unawaited(_refreshMediaInfo());
+      }
       // 冻结兜底（v1.1.69 F-h；v1.2.14 修条件漏洞）：直写档（故障直写 /
       // 手动 surfaceViewDirect）下 fvp 未装 render callback，mdk renderer
       // 可能在等外部驱动（himi_logs_4：帧被内部 renderer 持续 not rendered
@@ -6320,6 +6381,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         _positionNotifier.value = _position;
       }
       _evaluateSkipPrompt(pos);
+      // 700（补充 B#4）：临近片尾（≤30s）预取下一集取流——续播零等待
+      //（飞牛云盘直链需 `play_info` 解析，预取收益最大）。
+      if (PlayerScreen.shouldPrefetchNextEpisode(
+        positionMs: pos,
+        durationMs: _duration.inMilliseconds,
+        hasNextEpisode: _hasEpisodeList &&
+            _currentEpisodeIndex + 1 < _episodes.length,
+      )) {
+        unawaited(_prefetchNextEpisodeTarget());
+      }
       // 【699 真机：Windows 弹幕「在屏 0」】
       //
       // Qt 模式下 mpv 在 Qt 进程里，Dart 侧**没有** 200ms 的原生 UI 轮询
@@ -6386,17 +6457,23 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
     });
 
-    // 定时采集播放诊断数据
+    // 定时采集播放诊断数据（700 补充 A#2：按需启动——仅调试面板开启
+    // `showSyncDebug` 时跑，平时零开销省电省帧）。
     _diagnosticTimer?.cancel();
-    _diagnosticTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      _queryDiagnostics();
-    });
+    if (ref.read(settingsProvider).showSyncDebug) {
+      _diagnosticTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+        _queryDiagnostics();
+      });
+    }
 
-    // 250ms 轻量采样（时间线），捕捉亚秒级缓冲波动
+    // 250ms 轻量采样（时间线），捕捉亚秒级缓冲波动。
+    // 【不能按需关】本采样同时驱动**播放健壮性**：网络自愈预算复位
+    //（`_streamReload.reset`）与卡顿 watchdog 进度感知，非纯调试，
+    // 700 A#2 仅门控上方诊断 timer，此采样保持常驻。
     _sampleTimer?.cancel();
     _sampleTimer = Timer.periodic(const Duration(milliseconds: 250), (timer) {
       if (!mounted) {
@@ -10963,8 +11040,33 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             playing: _player.state == AdapterPlaybackState.playing,
             buffering: _player.mediaStatus.test(AdapterMediaStatus.buffering),
           ))
-            const Center(
-              child: CircularProgressIndicator(color: Color(0xFF6366F1)),
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(color: Color(0xFF6366F1)),
+                  // 700（补充 B#5）：区分「起播中」与「缓冲中」——起播是首次
+                  // 起流（数据还没到），缓冲是播放中掉速，两者文案不同减少假卡感。
+                  if (PlayerScreen.loadingLabel(
+                        startedOnce: _hasStartedPlayback,
+                        buffering: _player.mediaStatus
+                            .test(AdapterMediaStatus.buffering),
+                      ) !=
+                      null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      PlayerScreen.loadingLabel(
+                            startedOnce: _hasStartedPlayback,
+                            buffering: _player.mediaStatus
+                                .test(AdapterMediaStatus.buffering),
+                          ) ??
+                          '',
+                      style: const TextStyle(
+                          color: Colors.white70, fontSize: 13),
+                    ),
+                  ],
+                ],
+              ),
             ),
 
           // 切集遮罩：掩盖旧帧残留，新帧就绪后自动消失（同样在控件之下）
