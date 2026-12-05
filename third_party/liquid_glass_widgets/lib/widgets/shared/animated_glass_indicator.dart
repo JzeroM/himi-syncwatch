@@ -140,6 +140,11 @@ class AnimatedGlassIndicator extends StatelessWidget {
   /// ([paintBackground] == true); reads through a translucent [indicatorColor].
   final double innerBlur;
 
+  /// [PATCH himi] 凸透镜缩放（酷安水滴核心）：经 [GlassEffect.lensZoom]
+  /// 折射放大镜片下方内容（tab 图标被物理放大）。`0.0` = 无放大。
+  /// 由 [GlassTabBar.indicatorLensZoom] 等上层透传。
+  final double lensZoom;
+
   /// Creates a new [AnimatedGlassIndicator].
   const AnimatedGlassIndicator({
     super.key,
@@ -162,6 +167,7 @@ class AnimatedGlassIndicator extends StatelessWidget {
     this.shadows,
     this.pinchStrength = 1.0,
     this.innerBlur = 0.0,
+    this.lensZoom = 0.0,
     this.direction = Axis.horizontal,
   });
 
@@ -415,6 +421,8 @@ class AnimatedGlassIndicator extends StatelessWidget {
       quality: quality,
       interactionIntensity: thickness,
       backgroundKey: backgroundKey,
+      // [PATCH himi] 凸透镜缩放透传（酷安水滴折射放大）。
+      lensZoom: lensZoom,
       clipExpansion:
           isVertical ? _jellyClipExpansionVertical : _jellyClipExpansion,
       // rimThickness translation: Premium uses thickness as 3D glass depth

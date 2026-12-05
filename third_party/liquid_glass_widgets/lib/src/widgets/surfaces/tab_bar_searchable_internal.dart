@@ -124,6 +124,7 @@ class SearchableTabIndicator extends StatefulWidget {
     this.indicatorColor,
     this.indicatorSettings,
     this.indicatorPinchStrength = 0.4,
+    this.indicatorLensZoom = 0.0,
     this.backgroundKey,
     this.collapsedLogoBuilder,
     this.indicatorExpansion =
@@ -150,6 +151,9 @@ class SearchableTabIndicator extends StatefulWidget {
 
   /// Maximum concave lens pinch strength. Forwarded to [AnimatedGlassIndicator].
   final double indicatorPinchStrength;
+
+  /// [PATCH himi] 凸透镜缩放透传。
+  final double indicatorLensZoom;
   final ValueChanged<int> onTabChanged;
   final GlassQuality quality;
   final GlassQuality? backgroundQuality;
@@ -531,6 +535,7 @@ class SearchableTabIndicatorState extends State<SearchableTabIndicator>
               settings: widget.indicatorSettings,
               borderRadius: indicatorRadius,
               pinchStrength: widget.indicatorPinchStrength,
+              lensZoom: widget.indicatorLensZoom,
               backgroundKey: widget.backgroundKey,
             ),
 
@@ -604,6 +609,7 @@ class SearchableTabIndicatorState extends State<SearchableTabIndicator>
                     settings: widget.indicatorSettings,
                     borderRadius: indicatorRadius,
                     pinchStrength: widget.indicatorPinchStrength,
+                    lensZoom: widget.indicatorLensZoom,
                     backgroundKey: widget.backgroundKey,
                   ),
 

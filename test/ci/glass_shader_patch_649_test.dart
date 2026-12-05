@@ -33,11 +33,13 @@ void main() {
         reason: 'N51：边缘同为折射替换');
   });
 
-  test('N74 透镜回退（清透微放大）', () {
-    // 701 换核：旧 blob_lens（lensZoom 0.32）随①款自研镜片下线，
-    // 「清透微放大」语义迁移到 GlassTabBar 指示器 magnification。
+  test('N74 透镜回退（清透微放大 + 凸透镜折射放大）', () {
+    // 701 换核：blob_lens 下线后凸透镜一度缺失；现已经 GlassTabBar
+    // → TabIndicator → GlassEffect.lensZoom 透传链回归（酷安对照值 0.32）。
     final lens = File('lib/screens/shell/shell_nav_bar.dart').readAsStringSync();
     expect(lens, contains('magnification: 1.06'),
         reason: 'N74：清透微放大（换核后 GlassTabBar 指示器）');
+    expect(lens, contains('indicatorLensZoom: 0.32'),
+        reason: 'N74：酷安凸透镜折射放大（lensZoom 0.32 语义回归）');
   });
 }

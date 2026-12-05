@@ -113,6 +113,8 @@ void main() {
     // N74 清透微放大 + N37 收敛 pinch。
     expect(bar.magnification, 1.06);
     expect(bar.indicatorPinchStrength, 0.32);
+    // N74 凸透镜折射放大（酷安对照值 0.32，透传链 GlassEffect.lensZoom）。
+    expect(bar.indicatorLensZoom, 0.32, reason: '酷安凸透镜：镜下图标物理放大');
   });
 
   testWidgets('选中格 = 薄荷青（kNavBlobColor），语义标签齐备', (tester) async {

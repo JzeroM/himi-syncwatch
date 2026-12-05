@@ -205,6 +205,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
     Color? indicatorColor,
     LiquidGlassSettings? indicatorSettings,
     double indicatorPinchStrength = 0.4,
+    double indicatorLensZoom = 0.0,
     Color? selectedIconColor,
     Color? unselectedIconColor,
     Color? selectedLabelColor,
@@ -263,6 +264,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
           indicatorColor: indicatorColor,
           indicatorSettings: indicatorSettings,
           indicatorPinchStrength: indicatorPinchStrength,
+          indicatorLensZoom: indicatorLensZoom,
           selectedIconColor: selectedIconColor,
           unselectedIconColor: unselectedIconColor,
           selectedLabelColor: selectedLabelColor,
@@ -348,6 +350,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
     Color? indicatorColor,
     LiquidGlassSettings? indicatorSettings,
     double indicatorPinchStrength = 0.4,
+    double indicatorLensZoom = 0.0,
     double? indicatorBorderRadius,
     Color? selectedIconColor,
     Color? unselectedIconColor,
@@ -404,6 +407,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
           indicatorColor: indicatorColor,
           indicatorSettings: indicatorSettings,
           indicatorPinchStrength: indicatorPinchStrength,
+          indicatorLensZoom: indicatorLensZoom,
           indicatorBorderRadius: indicatorBorderRadius,
           selectedIconColor: selectedIconColor,
           unselectedIconColor: unselectedIconColor,
@@ -469,6 +473,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
     Color? indicatorColor,
     LiquidGlassSettings? indicatorSettings,
     double indicatorPinchStrength = 0.4,
+    double indicatorLensZoom = 0.0,
     Color? selectedIconColor,
     Color? unselectedIconColor,
     Color? selectedLabelColor,
@@ -538,6 +543,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
           indicatorColor: indicatorColor,
           indicatorSettings: indicatorSettings,
           indicatorPinchStrength: indicatorPinchStrength,
+          indicatorLensZoom: indicatorLensZoom,
           selectedIconColor: selectedIconColor,
           unselectedIconColor: unselectedIconColor,
           selectedLabelColor: selectedLabelColor,
@@ -669,6 +675,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
     Color? indicatorColor,
     LiquidGlassSettings? indicatorSettings,
     double indicatorPinchStrength = 0.4,
+    double indicatorLensZoom = 0.0,
     Color? selectedIconColor,
     Color? unselectedIconColor,
     Color? selectedLabelColor,
@@ -739,6 +746,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
           indicatorColor: indicatorColor,
           indicatorSettings: indicatorSettings,
           indicatorPinchStrength: indicatorPinchStrength,
+          indicatorLensZoom: indicatorLensZoom,
           selectedIconColor: selectedIconColor,
           unselectedIconColor: unselectedIconColor,
           selectedLabelColor: selectedLabelColor,
@@ -800,6 +808,7 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
       this.backgroundQuality,
       this.indicatorSettings,
       this.indicatorPinchStrength = 0.4,
+      this.indicatorLensZoom = 0.0,
       this.indicatorExpansion =
           const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       this.backgroundKey,
@@ -952,6 +961,9 @@ class GlassTabBar extends StatefulWidget with GlassDynamicPreferredSize {
   /// Set to `0.0` to disable the effect entirely, or `1.0` to restore the
   /// original full-strength warp.
   final double indicatorPinchStrength;
+
+  /// [PATCH himi] 凸透镜缩放（酷安水滴折射放大），透传至 TabIndicator。
+  final double indicatorLensZoom;
 
   /// Expansion padding applied to the active indicator pill during interaction.
   ///
@@ -1307,6 +1319,7 @@ class _GlassTabBarState extends State<GlassTabBar> {
       indicatorColor: widget.indicatorColor,
       indicatorSettings: widget.indicatorSettings,
       indicatorPinchStrength: widget.indicatorPinchStrength,
+      indicatorLensZoom: widget.indicatorLensZoom,
       selectedIconColor: widget.selectedIconColor,
       unselectedIconColor: widget.unselectedIconColor,
       selectedLabelColor: widget.selectedLabelColor,
@@ -1366,6 +1379,7 @@ class _GlassTabBarState extends State<GlassTabBar> {
       indicatorColor: widget.indicatorColor,
       indicatorSettings: widget.indicatorSettings,
       indicatorPinchStrength: widget.indicatorPinchStrength,
+      indicatorLensZoom: widget.indicatorLensZoom,
       selectedIconColor: widget.selectedIconColor,
       unselectedIconColor: widget.unselectedIconColor,
       selectedLabelColor: widget.selectedLabelColor,
@@ -1453,6 +1467,7 @@ class _GlassTabBarState extends State<GlassTabBar> {
       indicatorColor: widget.indicatorColor,
       indicatorSettings: widget.indicatorSettings,
       indicatorPinchStrength: widget.indicatorPinchStrength,
+      indicatorLensZoom: widget.indicatorLensZoom,
       selectedIconColor: widget.selectedIconColor,
       unselectedIconColor: widget.unselectedIconColor,
       selectedLabelColor: widget.selectedLabelColor,

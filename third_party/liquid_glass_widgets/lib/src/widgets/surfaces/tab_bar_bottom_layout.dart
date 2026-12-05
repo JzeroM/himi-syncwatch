@@ -59,6 +59,7 @@ class TabBarBottomLayout extends StatefulWidget {
     this.indicatorColor,
     this.indicatorSettings,
     this.indicatorPinchStrength = 0.4,
+    this.indicatorLensZoom = 0.0,
     this.selectedIconColor,
     this.unselectedIconColor,
     this.selectedLabelColor,
@@ -117,6 +118,9 @@ class TabBarBottomLayout extends StatefulWidget {
   final Color? indicatorColor;
   final LiquidGlassSettings? indicatorSettings;
   final double indicatorPinchStrength;
+
+  /// [PATCH himi] 凸透镜缩放透传。
+  final double indicatorLensZoom;
   final Color? selectedIconColor;
   final Color? unselectedIconColor;
   final Color? selectedLabelColor;
@@ -371,6 +375,7 @@ class _TabBarBottomLayoutState extends State<TabBarBottomLayout>
                         indicatorColor: widget.indicatorColor,
                         indicatorSettings: widget.indicatorSettings,
                         indicatorPinchStrength: widget.indicatorPinchStrength,
+                        indicatorLensZoom: widget.indicatorLensZoom,
                         onTabChanged: onTabSelected,
                         barHeight: widget.barHeight,
                         barBorderRadius: widget.barBorderRadius,

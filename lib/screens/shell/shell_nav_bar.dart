@@ -56,6 +56,12 @@ class ShellNavBar extends ConsumerWidget {
 
   /// 指示器玻璃调参（701 换核：对齐旧①款观感——清透白纱 + 真实色散
   /// + 无镜面高光；`magnification` 清透微放大即 N74 语义）。
+  ///
+  /// 光学对标 Kyant0/AndroidLiquidGlass（5k★ Apache-2.0，液态玻璃折射
+  /// 正统实现）官方 Glass Bottom Bar 参数：
+  /// `vibrancy()` → saturation 1.5；`lens(refractionHeight 16dp,
+  /// refractionAmount 32dp)` → 强边缘弯折（thickness/refractiveIndex）；
+  /// 凸透镜中心放大由 `indicatorLensZoom`（酷安 N74 对照值 0.32）承担。
   @visibleForTesting
   static lg.LiquidGlassSettings indicatorSettings() {
     return lg.AnimatedGlassIndicator.baseIndicatorSettings.copyWith(
@@ -69,6 +75,8 @@ class ShellNavBar extends ConsumerWidget {
       glowIntensity: 0.7,
       ambientStrength: 0.40,
       edgeAbsorption: 0.06,
+      // Kyant0 vibrancy() = 饱和 ×1.5：透镜下图标色彩更透亮。
+      saturation: 1.5,
     );
   }
 
@@ -116,6 +124,9 @@ class ShellNavBar extends ConsumerWidget {
         selectedLabelStyle: const TextStyle(fontWeight: FontWeight.bold),
         // N74 清透微放大（旧 lensZoom 0.32 语义）。
         magnification: 1.06,
+        // [PATCH himi] 酷安凸透镜：折射放大镜片下方 tab 图标（N74 对照
+        // 值 0.32，经 GlassTabBar → TabIndicator → GlassEffect.lensZoom）。
+        indicatorLensZoom: 0.32,
         // 698 N37/48：柔和凹透镜 pinch（果冻过冲收敛）。
         indicatorPinchStrength: 0.32,
         indicatorColor: Colors.white.withValues(alpha: 0.30),

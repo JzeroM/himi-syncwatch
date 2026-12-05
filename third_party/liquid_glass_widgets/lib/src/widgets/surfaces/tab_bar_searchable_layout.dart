@@ -80,6 +80,7 @@ class TabBarSearchableLayout extends StatefulWidget {
     this.indicatorColor,
     this.indicatorSettings,
     this.indicatorPinchStrength = 0.4,
+    this.indicatorLensZoom = 0.0,
     this.selectedIconColor,
     this.unselectedIconColor,
     this.selectedLabelColor,
@@ -171,6 +172,9 @@ class TabBarSearchableLayout extends StatefulWidget {
   final Color? indicatorColor;
   final LiquidGlassSettings? indicatorSettings;
   final double indicatorPinchStrength;
+
+  /// [PATCH himi] 凸透镜缩放透传。
+  final double indicatorLensZoom;
   final Color? selectedIconColor;
   final Color? unselectedIconColor;
   final Color? selectedLabelColor;
@@ -934,6 +938,7 @@ class _TabBarSearchableLayoutState extends State<TabBarSearchableLayout>
                               indicatorSettings: widget.indicatorSettings,
                               indicatorPinchStrength:
                                   widget.indicatorPinchStrength,
+                              indicatorLensZoom: widget.indicatorLensZoom,
                               backgroundKey: widget.backgroundKey,
                               platformViewBackdrop: widget.platformViewBackdrop,
                               passthroughOverPlatformView:

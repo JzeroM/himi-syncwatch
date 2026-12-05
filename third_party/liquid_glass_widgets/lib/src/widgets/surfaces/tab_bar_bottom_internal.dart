@@ -475,6 +475,7 @@ class TabIndicator extends StatefulWidget {
     this.backgroundKey,
     this.indicatorExpansion = const EdgeInsets.all(8.0),
     this.indicatorPinchStrength = 1.0,
+    this.indicatorLensZoom = 0.0,
     this.interactionGlowColor,
     this.interactionGlowRadius = 1.5,
     this.interactionGlowBlurRadius = 0,
@@ -516,6 +517,9 @@ class TabIndicator extends StatefulWidget {
   /// Maximum concave lens pinch strength for the animated pill.
   /// Forwarded directly to [AnimatedGlassIndicator.pinchStrength].
   final double indicatorPinchStrength;
+
+  /// [PATCH himi] 凸透镜缩放（酷安水滴折射放大），透传至 AnimatedGlassIndicator。
+  final double indicatorLensZoom;
 
   final Color? interactionGlowColor;
   final double interactionGlowRadius;
@@ -841,6 +845,7 @@ class TabIndicatorState extends State<TabIndicator>
               settings: widget.indicatorSettings,
               borderRadius: indicatorRadius,
               pinchStrength: widget.indicatorPinchStrength,
+              lensZoom: widget.indicatorLensZoom,
               backgroundKey: widget.platformViewBackdrop
                   ? _iconLayerKey
                   : widget.backgroundKey,
@@ -1054,6 +1059,7 @@ class TabIndicatorState extends State<TabIndicator>
             settings: widget.indicatorSettings,
             borderRadius: indicatorRadius,
             pinchStrength: widget.indicatorPinchStrength,
+              lensZoom: widget.indicatorLensZoom,
             backgroundKey: widget.platformViewBackdrop
                 ? _iconLayerKey
                 : widget.backgroundKey,
