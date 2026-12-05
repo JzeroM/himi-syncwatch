@@ -8,6 +8,8 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/settings_common.dart';
 
 /// 通用设置子页：TV 模式 / 同步。
+///
+/// 701：行统一走 `SettingsRow` 规格（图标 + 标题 + 副标题 + 右控件）。
 class GeneralSettingsScreen extends ConsumerWidget {
   const GeneralSettingsScreen({super.key});
 
@@ -39,32 +41,28 @@ class GeneralSettingsScreen extends ConsumerWidget {
         // 690：分组玻璃卡片——TV 与遥控 / 同步 / 诊断
         if (showTvModeSwitch() || !settings.tvMode || settings.tvMode)
           SettingsGroupCard(
+            icon: Icons.tv_outlined,
             title: 'TV 与遥控',
             children: [
               // TV 模式：仅安卓显示（642）
               if (showTvModeSwitch())
-                settingsTvWrapRow(
+                settingsSwitchRow(
                   tvMode: settings.tvMode,
-                  onTap: () => notifier.update(tvMode: !settings.tvMode),
-                  child: SwitchListTile(
-                    title: const Text('TV 模式'),
-                    subtitle: const Text('适配遥控器：方向键导航，OK 键选择'),
-                    value: settings.tvMode,
-                    onChanged: (v) => notifier.update(tvMode: v),
-                  ),
+                  icon: Icons.tv_outlined,
+                  title: 'TV 模式',
+                  subtitle: '适配遥控器：方向键导航，OK 键选择',
+                  value: settings.tvMode,
+                  onChanged: (v) => notifier.update(tvMode: v),
                 ),
               // 同步到 TV：TV 模式下隐藏（TV 是被推送方）
               if (!settings.tvMode)
-                settingsTvWrapRow(
+                settingsSwitchRow(
                   tvMode: settings.tvMode,
-                  onTap: () =>
-                      notifier.update(tvSyncEnabled: !settings.tvSyncEnabled),
-                  child: SwitchListTile(
-                    title: const Text('同步到 TV'),
-                    subtitle: const Text('服务器页显示电视机控件，可发现局域网 TV 并推送配置'),
-                    value: settings.tvSyncEnabled,
-                    onChanged: (v) => notifier.update(tvSyncEnabled: v),
-                  ),
+                  icon: Icons.cast_outlined,
+                  title: '同步到 TV',
+                  subtitle: '服务器页显示电视机控件，可发现局域网 TV 并推送配置',
+                  value: settings.tvSyncEnabled,
+                  onChanged: (v) => notifier.update(tvSyncEnabled: v),
                 ),
               if (settings.tvMode)
                 KeyedSubtree(
@@ -72,6 +70,7 @@ class GeneralSettingsScreen extends ConsumerWidget {
                   child: settingOptionTile(
                     context: context,
                     tvMode: settings.tvMode,
+                    icon: Icons.schedule_outlined,
                     title: '顶栏时间',
                     subtitle: '播放器左上角显示系统时间，控制栏隐藏后仍显示',
                     labels: const {
@@ -88,23 +87,17 @@ class GeneralSettingsScreen extends ConsumerWidget {
             ],
           ),
         SettingsGroupCard(
+          icon: Icons.sync_alt_outlined,
           title: '同步',
           children: [
-            settingsTvWrapRow(
+            settingsNavRow(
+              key: const ValueKey('traktSettingsEntry'),
+              context: context,
               tvMode: settings.tvMode,
+              icon: Icons.sync_alt_outlined,
+              title: 'Trakt 同步',
+              subtitle: '跨服务器同步已看状态与播放进度',
               onTap: () => context.push('/settings/general/trakt'),
-              child: ListTile(
-                key: const ValueKey('traktSettingsEntry'),
-                leading: const Icon(Icons.sync_alt),
-                title: const Text('Trakt 同步'),
-                subtitle: const Text('跨服务器同步已看状态与播放进度'),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: Colors.white54,
-                ),
-                onTap: () => context.push('/settings/general/trakt'),
-              ),
             ),
           ],
         ),

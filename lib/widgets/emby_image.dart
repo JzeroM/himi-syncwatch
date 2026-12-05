@@ -1,9 +1,12 @@
+import 'dart:ui' as ui;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/services/emby_user_agent.dart';
 import 'package:himi_syncwatch/services/fntv/fntv_auth.dart';
+import 'package:himi_syncwatch/utils/motion.dart';
 
 /// 【700】飞牛影视图片端点识别（`/v/api/v1/sys/img`）。
 bool _isFnOsImage(String url) => url.contains('/v/api/v1/sys/img');
@@ -33,7 +36,8 @@ class EmbyImage extends ConsumerWidget {
   /// 显式 User-Agent：跨服务器聚合条目按来源服务器传（699 网关 UA 拦截）。
   final String? userAgent;
 
-  /// 图片加载完成后的淡入时长；小尺寸海报可缩短以减少迟滞感。
+  /// 图片加载完成后的渐清晰时长（701 blur-up：模糊 → 清晰 + 淡入）；
+  /// 小尺寸海报可缩短以减少迟滞感。
   final Duration fadeInDuration;
 
   const EmbyImage({
@@ -73,21 +77,27 @@ class EmbyImage extends ConsumerWidget {
       'User-Agent': resolveEmbyUserAgent(userAgent ?? config?.userAgent),
     };
 
-    return CachedNetworkImage(
-      imageUrl: url!,
-      httpHeaders: headers,
+    // 【701】blur-up：加载完成从模糊低清态 250~350ms 渐变到清晰。
+    // 走 ImageProvider + 自有揭示层（[EmbyImageBlurUp]）：能拿到「首帧
+    // 是否缓存直出」的信号——缓存命中零过渡不拖手感，网络异步加载才播
+    // blur-up；占位/失败兜底与旧实现一致。
+    return EmbyImageBlurUp(
+      image: ResizeImage.resizeIfNeeded(
+        cacheWidth,
+        null,
+        CachedNetworkImageProvider(url!, headers: headers),
+      ),
       width: width,
       height: height,
       fit: fit,
-      memCacheWidth: cacheWidth,
-      fadeInDuration: fadeInDuration,
+      duration: fadeInDuration,
       // 默认占位用静态灰块（698）：转圈 spinner 是永动动画——图片未落定
       // 期间每张海报一个持续 ticker（列表滚动 N 张 = N 个永动源，拖累帧率），
-      // 测试环境 pumpAndSettle 也因此永不收敛。静态占位 + 加载完成淡入
+      // 测试环境 pumpAndSettle 也因此永不收敛。静态占位 + 加载完成渐清晰
       // （[fadeInDuration]）为标准做法；需要转圈的调用方可经 [placeholder]
       // 显式传入。
-      placeholder: (_, __) => placeholder ?? Container(color: Colors.grey[850]),
-      errorWidget: (_, __, ___) => errorWidget ?? _defaultError(),
+      placeholder: placeholder ?? Container(color: Colors.grey[850]),
+      errorWidget: errorWidget ?? _defaultError(),
     );
   }
 
@@ -95,6 +105,170 @@ class EmbyImage extends ConsumerWidget {
     return Container(
       color: Colors.grey[800],
       child: const Center(
+        child: Icon(Icons.movie, size: 48, color: Colors.grey),
+      ),
+    );
+  }
+}
+
+/// 【701】blur-up 渐清晰揭示层：图片首帧就绪时从**模糊低清态**在
+/// [duration]（默认 300ms，250~350ms 段）内渐变到清晰。
+///
+/// ## 行为
+///
+/// - 加载中（无帧）：显示 [placeholder]（默认静态灰块，**不阻塞首帧**）
+/// - 异步加载完成：模糊（[blurSigma]）+ 淡入渐清晰，一次性过渡
+/// - **缓存命中（同步直出）**：直接清晰显示，零过渡零开销
+/// - 系统「减少动画」：直接清晰
+/// - 加载失败：[errorWidget]（保持既有兜底）
+///
+/// 通用组件：`EmbyImage` 之外也可直接配任意 [ImageProvider] 使用。
+/// 过渡期每帧生成一次 `ImageFilter`（仅 250~350ms 一次性），静置/
+/// 缓存直出时无任何动画与滤镜开销。
+class EmbyImageBlurUp extends StatefulWidget {
+  const EmbyImageBlurUp({
+    super.key,
+    required this.image,
+    this.width,
+    this.height,
+    this.fit = BoxFit.cover,
+    this.duration = const Duration(milliseconds: 300),
+    this.blurSigma = 6,
+    this.placeholder,
+    this.errorWidget,
+    this.filterQuality = FilterQuality.low,
+  });
+
+  /// 图片源（网络/内存均可）。
+  final ImageProvider image;
+
+  /// 显示宽（透传 [Image.width]）。
+  final double? width;
+
+  /// 显示高（透传 [Image.height]）。
+  final double? height;
+
+  /// 填充方式。
+  final BoxFit fit;
+
+  /// 渐清晰时长（[Duration.zero] / 减少动画 = 直接清晰）。
+  final Duration duration;
+
+  /// 模糊起始强度（σ，随 t 线性衰减到 0）。
+  final double blurSigma;
+
+  /// 加载中占位（默认静态灰块）。
+  final Widget? placeholder;
+
+  /// 加载失败兜底（默认灰块 + 影片图标）。
+  final Widget? errorWidget;
+
+  /// 解码采样质量。
+  final FilterQuality filterQuality;
+
+  @override
+  State<EmbyImageBlurUp> createState() => _EmbyImageBlurUpState();
+}
+
+class _EmbyImageBlurUpState extends State<EmbyImageBlurUp>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  );
+
+  /// 本次图片是否已开始揭示（每张图只播一次）。
+  bool _revealed = false;
+
+  @override
+  void didUpdateWidget(covariant EmbyImageBlurUp old) {
+    super.didUpdateWidget(old);
+    _controller.duration = Motion.of(context, widget.duration);
+    if (old.image != widget.image) {
+      // 换图：重新进入「加载 → blur-up」流程。
+      _revealed = false;
+      _controller.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Image(
+      image: widget.image,
+      width: widget.width,
+      height: widget.height,
+      fit: widget.fit,
+      filterQuality: widget.filterQuality,
+      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+        if (frame == null) {
+          // 加载中：静态占位（不阻塞首帧、不挂永动动画）。
+          return widget.placeholder ?? const _DefaultPlaceholder();
+        }
+        if (!_revealed) {
+          _revealed = true;
+          if (wasSynchronouslyLoaded || Motion.reduced(context)) {
+            // 缓存命中 / 减少动画：直接清晰。
+            _controller.value = 1;
+          } else {
+            _controller.duration = Motion.of(context, widget.duration);
+            _controller.forward(from: 0);
+          }
+        }
+        return AnimatedBuilder(
+          animation: _controller,
+          builder: (context, child) {
+            final t = _controller.value;
+            if (t >= 1) return child!;
+            // 渐清晰：模糊 + 淡入，占位垫底保持「模糊低清态」观感。
+            return Stack(
+              fit: StackFit.passthrough,
+              children: [
+                widget.placeholder ?? const _DefaultPlaceholder(),
+                Opacity(
+                  opacity: t.clamp(0.0, 1.0),
+                  child: ImageFiltered(
+                    imageFilter: ui.ImageFilter.blur(
+                      sigmaX: (1 - t) * widget.blurSigma,
+                      sigmaY: (1 - t) * widget.blurSigma,
+                    ),
+                    child: child,
+                  ),
+                ),
+              ],
+            );
+          },
+          child: child,
+        );
+      },
+      errorBuilder: (context, error, stackTrace) =>
+          widget.errorWidget ?? const _DefaultError(),
+    );
+  }
+}
+
+class _DefaultPlaceholder extends StatelessWidget {
+  const _DefaultPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(color: Color(0xFF303030)); // ≈ Colors.grey[850]
+  }
+}
+
+class _DefaultError extends StatelessWidget {
+  const _DefaultError();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: Color(0xFF424242), // ≈ Colors.grey[800]
+      child: Center(
         child: Icon(Icons.movie, size: 48, color: Colors.grey),
       ),
     );

@@ -319,6 +319,9 @@ void main() {
 
     // 起播后重新计 5s：应自动隐藏
     await tester.pump(const Duration(seconds: 6));
+    // 11 玻璃幕布：隐藏改为 ~200ms 反向过渡（显隐时机/条件不变，只是
+    // 不再硬切），补推一帧过渡时长让退场播完再断言「不可见」。
+    await tester.pump(const Duration(milliseconds: 300));
     expect(controls, findsNothing, reason: '慢流起播后重新起算，5s 无操作自动隐藏（修复前常驻）');
 
     await tester.pumpWidget(const SizedBox());

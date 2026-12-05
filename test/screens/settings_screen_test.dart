@@ -21,6 +21,8 @@ import 'package:himi_syncwatch/screens/settings/qr_config_screen.dart';
 import 'package:himi_syncwatch/screens/settings/experimental_settings_screen.dart';
 import 'package:himi_syncwatch/screens/settings/settings_screen.dart';
 import 'package:himi_syncwatch/screens/settings/about_settings_screen.dart';
+import 'package:himi_syncwatch/screens/settings/settings_common.dart';
+import 'package:himi_syncwatch/widgets/glass/glass_controls.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_remote_shell.dart';
 
@@ -211,13 +213,17 @@ Finder _subScrollable() {
 
 Finder _glassSwitch(WidgetTester tester) {
   // 690：分组玻璃卡片后 `find.ancestor` 可能命中多层容器，直接按
-  // SwitchListTile 的标题文本定位到**唯一**那个开关。
+  // 标题文本定位到**唯一**那个开关。
+  // 701：统一行规格后行是 `SettingsRow`（玻璃开关在其 trailing 内），
+  // 开关本体仍是语义 `Switch`（GlassSwitch 内部）。
   return find.descendant(
-    of: find.widgetWithText(SwitchListTile, '液态玻璃'),
+    of: find.widgetWithText(SettingsRow, '液态玻璃'),
     matching: find.byType(Switch),
   );
 }
 
+/// 701 控件玻璃化适配：滑杆本体是 `GlassSlider`（内部保留语义 `Slider`），
+/// 取 GlassSlider 直接读写其 `value/max/divisions/onChanged`。
 void main() {
   /// 滚到目标文本并回滚一段：滚动停点常把目标顶到视口最上沿
   /// （y≈0，被透明 AppBar 遮挡，tap/drag 必 miss）。
@@ -340,7 +346,7 @@ void main() {
     final tvSwitch = find.descendant(
       of: find.ancestor(
         of: find.text('TV 模式'),
-        matching: find.byType(SwitchListTile),
+        matching: find.byType(SettingsRow),
       ),
       matching: find.byType(Switch),
     );
@@ -367,7 +373,7 @@ void main() {
     final syncSwitch = find.descendant(
       of: find.ancestor(
         of: find.text('同步到 TV'),
-        matching: find.byType(SwitchListTile),
+        matching: find.byType(SettingsRow),
       ),
       matching: find.byType(Switch),
     );
@@ -394,7 +400,7 @@ void main() {
     final syncSwitch = find.descendant(
       of: find.ancestor(
         of: find.text('同步到 TV'),
-        matching: find.byType(SwitchListTile),
+        matching: find.byType(SettingsRow),
       ),
       matching: find.byType(Switch),
     );
@@ -506,7 +512,7 @@ void main() {
     final speedSwitch = find.descendant(
       of: find.ancestor(
         of: find.text('显示网速'),
-        matching: find.byType(SwitchListTile),
+        matching: find.byType(SettingsRow),
       ),
       matching: find.byType(Switch),
     );
@@ -708,7 +714,7 @@ void main() {
     final preview = tester.widget<DecoratedBox>(
       find.byKey(const ValueKey('themeColorPreview')),
     );
-    final box = preview.decoration! as BoxDecoration;
+    final box = preview.decoration as BoxDecoration;
     // N46：设色预览 = 基底平色混主题色 22%（背景已走海报色场，
     // 预览仅示意主题色点缀观感）。
     expect(
@@ -776,7 +782,7 @@ void main() {
 
     final row = find.ancestor(
       of: find.text('最小缓冲'),
-      matching: find.byType(ListTile),
+      matching: find.byType(SettingsRow),
     );
     final slider = find.descendant(of: row, matching: find.byType(Slider));
     // 【700】scrollUntilVisible 末尾的 ensureVisible 用 explicit 对齐把
@@ -1081,7 +1087,7 @@ void main() {
 
     final row = find.ancestor(
       of: find.text('播放调试面板'),
-      matching: find.byType(SwitchListTile),
+      matching: find.byType(SettingsRow),
     );
     final sw = tester.widget<Switch>(
         find.descendant(of: row, matching: find.byType(Switch)));
@@ -1097,7 +1103,7 @@ void main() {
 
     final row = find.ancestor(
       of: find.text('深度诊断'),
-      matching: find.byType(SwitchListTile),
+      matching: find.byType(SettingsRow),
     );
     final sw = tester.widget<Switch>(
         find.descendant(of: row, matching: find.byType(Switch)));
@@ -1157,7 +1163,9 @@ testWidgets('外观子页：分类页每行海报数滑块默认自动，改值�
     final valueText = find.byKey(const ValueKey('categoryColumnsValue'));
     expect(tester.widget<Text>(valueText).data, '自动');
 
-    final slider = tester.widget<Slider>(
+    // 701 控件玻璃化：滑杆本体是 GlassSlider（内部仍包语义 Slider，
+    // 拖动/焦点行为不变），按 GlassSlider 读写回调。
+    final slider = tester.widget<GlassSlider>(
       find.byKey(const ValueKey('categoryColumnsSlider')),
     );
     expect(slider.value, 0, reason: '自动对应滑块 0 档');

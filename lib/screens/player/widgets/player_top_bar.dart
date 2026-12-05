@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:himi_syncwatch/screens/player/widgets/player_glass_tiers.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 /// 播放页顶栏：返回 + 左上角影视信息 + 网速 + 解码胶囊 + 分享。
@@ -181,6 +182,9 @@ class PlayerTopBar extends StatelessWidget {
           end: Alignment.topCenter,
           colors: [
             Colors.transparent,
+            // 11 三级磨砂深度：顶栏 = 一级膜（最浅，PlayerGlassTiers →
+            // GlassConfig.barTintSoftOf；底栏二级、弹层三级递进）
+            PlayerGlassTiers.topBarTint,
             Colors.black.withValues(alpha: 0.8),
           ],
         ),

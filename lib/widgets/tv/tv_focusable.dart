@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
+import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/pressable_scale.dart';
 
 /// TV 模式下的可聚焦交互项。
@@ -52,6 +54,10 @@ class TvFocusable extends ConsumerWidget {
 
   /// 长按回调（触屏长按 / TV 长按 OK）。
   final VoidCallback? onLongPress;
+
+  /// 70X #12/#14：焦点驻留短于该阈值视为「遥控器快速移动」→ 焦点环留短光尾。
+  @visibleForTesting
+  static Duration fastFocusMoveWindow = const Duration(milliseconds: 280);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -128,7 +134,8 @@ class _TvFocusableActive extends StatefulWidget {
   State<_TvFocusableActive> createState() => _TvFocusableActiveState();
 }
 
-class _TvFocusableActiveState extends State<_TvFocusableActive> {
+class _TvFocusableActiveState extends State<_TvFocusableActive>
+    with SingleTickerProviderStateMixin {
   /// TV 长按 OK 判定阈值。
   static const Duration _longPressThreshold = Duration(milliseconds: 500);
 
@@ -138,30 +145,84 @@ class _TvFocusableActiveState extends State<_TvFocusableActive> {
   Timer? _longPressTimer;
   bool _longPressFired = false;
 
+  /// 低调呼吸（焦点微光晕明暗缓变）；循环动效走 [UiLoop] 准入。
+  late final AnimationController _breathe = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1800),
+  );
+  bool _breatheOn = false;
+
+  /// 快速移动光尾：残影环 3 帧淡出（无 ticker/Timer，postFrame 链驱动）。
+  double _trailAlpha = 0;
+  bool _trailRunning = false;
+
+  bool _focused = false;
+  DateTime? _focusGainedAt;
+
   @override
   void initState() {
     super.initState();
-    if (widget.onFocusChange != null) _node.addListener(_onFocusChanged);
+    _node.addListener(_onFocusTick);
   }
 
-  @override
-  void didUpdateWidget(_TvFocusableActive oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final was = oldWidget.onFocusChange != null;
-    final now = widget.onFocusChange != null;
-    if (!was && now) {
-      _node.addListener(_onFocusChanged);
-    } else if (was && !now) {
-      _node.removeListener(_onFocusChanged);
+  void _onFocusTick() {
+    final focused = _node.hasFocus;
+    if (focused != _focused) {
+      if (focused) {
+        _focusGainedAt = DateTime.now();
+        if (UiLoop.allowed(context)) {
+          _breathe.repeat(reverse: true);
+          _breatheOn = true;
+        }
+      } else {
+        if (_breatheOn) {
+          _breathe.stop();
+          _breatheOn = false;
+        }
+        // 遥控器快速移动：焦点环留短光尾（残影淡出 1-3 帧，轻量不掉帧）。
+        final gained = _focusGainedAt;
+        final held =
+            gained == null ? null : DateTime.now().difference(gained);
+        if (held != null &&
+            held < TvFocusable.fastFocusMoveWindow &&
+            !Motion.reduced(context)) {
+          _startTrail();
+        }
+      }
+      _focused = focused;
+      widget.onFocusChange?.call(focused);
     }
   }
 
-  void _onFocusChanged() => widget.onFocusChange?.call(_node.hasFocus);
+  /// 光尾残影：postFrame 链逐帧衰减（1.0 → 0.6 → 0.2 → 0），
+  /// 有限帧内结束——不挂 ticker/Timer，`pumpAndSettle` 可正常收敛。
+  void _startTrail() {
+    if (_trailRunning) return;
+    _trailRunning = true;
+    setState(() => _trailAlpha = 1.0);
+    WidgetsBinding.instance.addPostFrameCallback(_trailStep);
+  }
+
+  void _trailStep(Duration _) {
+    if (!mounted || !_trailRunning) return;
+    setState(() {
+      _trailAlpha -= 0.4;
+      if (_trailAlpha <= 0) {
+        _trailAlpha = 0;
+        _trailRunning = false;
+      }
+    });
+    if (_trailRunning) {
+      WidgetsBinding.instance.addPostFrameCallback(_trailStep);
+    }
+  }
 
   @override
   void dispose() {
-    if (widget.onFocusChange != null) _node.removeListener(_onFocusChanged);
+    _node.removeListener(_onFocusTick);
+    _trailRunning = false;
     _longPressTimer?.cancel();
+    _breathe.dispose();
     // 仅释放内部创建的节点，外部传入的由持有者管理
     if (widget.focusNode == null) _node.dispose();
     super.dispose();
@@ -258,7 +319,69 @@ class _TvFocusableActiveState extends State<_TvFocusableActive> {
                         ],
                       )
                     : null,
-                child: widget.child,
+                child: Stack(
+                  // passthrough：非定位子项收到与原来完全相同的约束，
+                  // 不改变既有卡片/行的布局行为。
+                  fit: StackFit.passthrough,
+                  children: [
+                    // 70X #12：焦点微光晕（内容之下）+ 低调呼吸（明暗缓变；
+                    // 循环动效禁用时静态光晕）。
+                    if (focused)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: AnimatedBuilder(
+                            animation: _breathe,
+                            builder: (context, _) {
+                              final t = _breatheOn ? _breathe.value : 0.35;
+                              return DecoratedBox(
+                                key: const ValueKey('tvFocusHalo'),
+                                decoration: BoxDecoration(
+                                  borderRadius:
+                                      BorderRadius.circular(widget.radius),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: widget.highlightColor
+                                          .withValues(alpha: 0.16 + 0.12 * t),
+                                      blurRadius: 12 + 8 * t,
+                                      spreadRadius: 1.5 + 1.0 * t,
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    widget.child,
+                    // 70X #14：快速移动光尾——焦点环残影，3 帧淡出。
+                    if (_trailAlpha > 0)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: Opacity(
+                            opacity: _trailAlpha,
+                            child: DecoratedBox(
+                              key: const ValueKey('tvFocusTrail'),
+                              decoration: BoxDecoration(
+                                borderRadius:
+                                    BorderRadius.circular(widget.radius),
+                                border: Border.all(
+                                  color: widget.highlightColor,
+                                  width: 3,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: widget.highlightColor
+                                        .withValues(alpha: 0.30),
+                                    blurRadius: 10,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           );

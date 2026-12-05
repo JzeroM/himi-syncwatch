@@ -129,6 +129,10 @@ import 'package:himi_syncwatch/screens/player/widgets/seek_time_labels.dart';
 import 'package:himi_syncwatch/screens/player/widgets/subtitle_style_panel.dart';
 import 'package:himi_syncwatch/screens/player/widgets/video_gesture_layer.dart';
 import 'package:himi_syncwatch/screens/player/widgets/letterbox_bars_cover.dart';
+import 'package:himi_syncwatch/screens/player/widgets/player_control_curtain.dart';
+import 'package:himi_syncwatch/screens/player/widgets/player_entrance_transition.dart';
+import 'package:himi_syncwatch/screens/player/widgets/player_glass_tiers.dart';
+import 'package:himi_syncwatch/screens/player/widgets/player_seek_bar_fx.dart';
 import 'package:himi_syncwatch/screens/player/player_lock_controller.dart';
 import 'package:himi_syncwatch/services/subtitle_delay_file.dart';
 import 'package:himi_syncwatch/services/subtitle_style_store.dart';
@@ -1224,6 +1228,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Timer? _diagnosticTimer;
   Timer? _reportTimer;
   bool _isDraggingSlider = false;
+
+  /// 13b：拖动进度条时的时间气泡是否在显示（放大跟随手指/鼠标，松开淡出）。
+  bool _seekDragBubbleVisible = false;
+
+  /// 13b：拖动中的目标值（毫秒；气泡位置/数值跟随手指）。
+  double _seekDragValueMs = 0;
 
   /// seek 进行中守卫（v1.1.222）：MDK 关键帧 seek 窗口内原生 position
   /// 可能报 0/负值，_positionTimer 若此时写入会把进度条拉回开头，
@@ -10599,17 +10609,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               ? _nextEpisodeFocusNode
               : _playPauseFocusNode,
         ),
-        child: Scaffold(
-          // 694：不透明黑底。旧 transparent（Windows 649「详情页透出」语义）
-          // 在安卓原生接管瞬间/视频边距处透出下层详情页——「进播放器→跳
-          // 详情页→跳回播放器」闪烁与 TV 右侧透详情页的共同根因。Windows
-          // 走整页 SizedBox.shrink（背景无关），不受影响。
-          backgroundColor: Colors.black,
-          // 视频手势（点屏/双击/拖动 seek/音量亮度）在 _buildVideoArea
-          // 内只包视频层：若放 body 层做浮层/控制条的祖先，拖动起点在
-          // 字幕/音轨/倍速面板内时祖先 drag recognizer 先进手势竞技场
-          // 并抢走拖动，面板 ListView 滚不动（且误触音量/亮度）。
-          body: _buildResponsiveLayout(),
+        // 9-动效：播放器入场「缩放淡入」（纯播放器侧，不改详情页/不用 Hero）
+        child: PlayerEntranceTransition(
+          tvMode: ref.watch(settingsProvider.select((s) => s.tvMode)),
+          child: Scaffold(
+            // 694：不透明黑底。旧 transparent（Windows 649「详情页透出」语义）
+            // 在安卓原生接管瞬间/视频边距处透出下层详情页——「进播放器→跳
+            // 详情页→跳回播放器」闪烁与 TV 右侧透详情页的共同根因。Windows
+            // 走整页 SizedBox.shrink（背景无关），不受影响。
+            backgroundColor: Colors.black,
+            // 视频手势（点屏/双击/拖动 seek/音量亮度）在 _buildVideoArea
+            // 内只包视频层：若放 body 层做浮层/控制条的祖先，拖动起点在
+            // 字幕/音轨/倍速面板内时祖先 drag recognizer 先进手势竞技场
+            // 并抢走拖动，面板 ListView 滚不动（且误触音量/亮度）。
+            body: _buildResponsiveLayout(),
+          ),
         ),
       ),
     );
@@ -11109,13 +11123,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             ),
 
           // TopBar（渐变浮层；锁定中隐藏，手机版锁钮在下栏）。
-          // 加载/切集转圈期间强制显示：黑屏时用户仍可点返回退出
-          if ((_showControls || _isLoadingMaskVisible) &&
-              !_lockController.locked)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
+          // 加载/切集转圈期间强制显示：黑屏时用户仍可点返回退出。
+          // 11 玻璃幕布进出：显隐时机不变（仍由下面的 visible 条件决定），
+          // 只把硬切升级为「磨砂层自上滑入 + 透明度呼吸」（隐藏反向）。
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: PlayerControlCurtain(
+              visible: (_showControls || _isLoadingMaskVisible) &&
+                  !_lockController.locked,
+              edge: PlayerCurtainEdge.top,
+              tvMode: videoAreaTvMode,
               child: Focus(
                 // 顶栏根锚点：自动隐藏焦点判定根（OK 按键事件在此顺延计时）
                 focusNode: _topBarRootFocusNode,
@@ -11124,6 +11143,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 child: _buildTopBar(),
               ),
             ),
+          ),
 
           // 642：TV 时钟移到左贴边（返回按钮已隐藏，左侧空出），
           // 原右侧位置让给网速（见下方 TV 网速定位层）。
@@ -11248,32 +11268,49 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
           // Controls（底部渐变浮层，仅视频区域底部；锁定中隐藏——手机版
           // 例外：底栏在锁定时只保留锁钮以便解锁，见 _buildControls）。
-          // 加载/切集转圈期间强制显示（同 TopBar）
-          if ((_showControls || _isLoadingMaskVisible) &&
-              (!_lockController.locked || videoAreaPhoneControls) &&
-              (_isPlayerReady || (!_hasEpisodeList && widget.roomCode == null)))
-            Positioned(bottom: 0, left: 0, right: 0, child: _buildControls()),
+          // 加载/切集转圈期间强制显示（同 TopBar）。
+          // 11 玻璃幕布进出：自下滑入 + 透明度呼吸（隐藏反向），
+          // 显隐时机/条件保持原样。
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: PlayerControlCurtain(
+              visible: (_showControls || _isLoadingMaskVisible) &&
+                  (!_lockController.locked || videoAreaPhoneControls) &&
+                  (_isPlayerReady ||
+                      (!_hasEpisodeList && widget.roomCode == null)),
+              edge: PlayerCurtainEdge.bottom,
+              tvMode: videoAreaTvMode,
+              child: _buildControls(),
+            ),
+          ),
 
           // 字幕/音轨/倍速/选集/引擎选择器：右侧玻璃浮层（可滚动；随控制条显隐）。
           // 位于控制条之后：选集面板全高（top/bottom/right 贴边）时绘制在
           // 底部控制条之上（进度条右端被面板盖住，对齐参考观感）。
-          if (_showControls &&
-              !_lockController.locked &&
-              !_switchingEngine &&
-              (_showSubtitleMenu ||
-                  _showAudioMenu ||
-                  _showKernelMenu ||
-                  _showSpeedMenu ||
-                  _showSubtitleStyleMenu ||
-                  _showEpisodeMenu ||
-                  _showVersionMenu))
-            Positioned(
-              top: panelBox.top,
-              bottom: panelBox.bottom,
-              right: panelBox.right,
-              width: PlayerScreen.selectorPanelWidth(
-                MediaQuery.sizeOf(context).width,
-              ),
+          // 11 玻璃幕布进出：右侧浮层自右滑入 + 透明度呼吸（隐藏反向）；
+          // 显隐时机不变（visible 即原 if 条件）。
+          Positioned(
+            top: panelBox.top,
+            bottom: panelBox.bottom,
+            right: panelBox.right,
+            width: PlayerScreen.selectorPanelWidth(
+              MediaQuery.sizeOf(context).width,
+            ),
+            child: PlayerControlCurtain(
+              visible: _showControls &&
+                  !_lockController.locked &&
+                  !_switchingEngine &&
+                  (_showSubtitleMenu ||
+                      _showAudioMenu ||
+                      _showKernelMenu ||
+                      _showSpeedMenu ||
+                      _showSubtitleStyleMenu ||
+                      _showEpisodeMenu ||
+                      _showVersionMenu),
+              edge: PlayerCurtainEdge.right,
+              tvMode: videoAreaTvMode,
               child: Focus(
                 // 面板根锚点：自动隐藏判定"焦点在面板内"的依据；
                 // 面板内按键（含 TV OK）顺延自动隐藏计时
@@ -11392,6 +11429,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 ),
               ),
             ),
+          ),
 
           // 697：播放调试面板（重写版）——只显示播放中实时参数，
           // 重点是 HDR / DV。数据由 DebugMetricsCollector 统一采集，
@@ -13261,6 +13299,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               end: Alignment.bottomCenter,
               colors: [
                 Colors.transparent,
+                // 11 三级磨砂深度：底栏 = 二级膜（PlayerGlassTiers →
+                // GlassConfig.barTintOf；顶栏一级更浅、弹层三级更深）
+                PlayerGlassTiers.bottomBarTint,
                 Colors.black.withValues(alpha: 0.85),
               ],
             ),
@@ -13318,6 +13359,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               end: Alignment.bottomCenter,
               colors: [
                 Colors.transparent,
+                // 11 三级磨砂深度：底栏 = 二级膜（PlayerGlassTiers →
+                // GlassConfig.barTintOf；顶栏一级更浅、弹层三级更深）
+                PlayerGlassTiers.bottomBarTint,
                 Colors.black.withValues(alpha: 0.85),
               ],
             ),
@@ -13372,27 +13416,76 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       onLongPress: segmentTvMark ? _openSegmentMarkPanel : null,
                       scale: 1.0,
                       child: ExcludeFocus(
-                        child: SliderTheme(
-                          data: glassSliderTheme(glassEnabled: _glassUiOn),
-                          child: Slider(
-                            value: dur.inMilliseconds > 0
-                                ? pos.inMilliseconds
-                                    .toDouble()
-                                    .clamp(0, dur.inMilliseconds.toDouble())
-                                : 0,
-                            max: dur.inMilliseconds > 0
-                                ? dur.inMilliseconds.toDouble()
-                                : 1,
-                            onChangeStart:
-                                _canControlPlayback ? _onSeekStart : null,
-                            onChanged: (v) {
-                              _resetHideTimer();
-                              _positionNotifier.value =
-                                  Duration(milliseconds: v.toInt());
-                            },
-                            onChangeEnd:
-                                _canControlPlayback ? _onSeekEnd : null,
-                          ),
+                        // 13 进度条动效：缓冲段流光（13a）+ 拖动时间气泡（13b）。
+                        // Stack 用 passthrough：滑杆拿到的约束/布局/命中与
+                        // 改造前完全一致（不破坏既有拖动手感与焦点环框定）。
+                        child: Stack(
+                          fit: StackFit.passthrough,
+                          clipBehavior: Clip.none,
+                          children: [
+                            SliderTheme(
+                              data: glassSliderTheme(glassEnabled: _glassUiOn),
+                              child: Slider(
+                                value: dur.inMilliseconds > 0
+                                    ? pos.inMilliseconds
+                                        .toDouble()
+                                        .clamp(0, dur.inMilliseconds.toDouble())
+                                    : 0,
+                                max: dur.inMilliseconds > 0
+                                    ? dur.inMilliseconds.toDouble()
+                                    : 1,
+                                onChangeStart: (v) {
+                                  // 13b：气泡放大跟随手指/鼠标；原有拖动
+                                  // 逻辑仍只在 _canControlPlayback 时下发。
+                                  setState(() {
+                                    _seekDragBubbleVisible = true;
+                                    _seekDragValueMs = v;
+                                  });
+                                  if (_canControlPlayback) _onSeekStart(v);
+                                },
+                                onChanged: (v) {
+                                  // 位置快照先行（原逻辑不变），气泡同值跟随
+                                  _seekDragValueMs = v;
+                                  _resetHideTimer();
+                                  _positionNotifier.value =
+                                      Duration(milliseconds: v.toInt());
+                                },
+                                onChangeEnd: (v) {
+                                  // 13b：松开淡出
+                                  setState(
+                                      () => _seekDragBubbleVisible = false);
+                                  if (_canControlPlayback) _onSeekEnd(v);
+                                },
+                              ),
+                            ),
+                            // 13a：缓冲段流光（低开销 CustomPainter，
+                            // 不参与命中测试）
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: BufferedShimmerOverlay(
+                                  positionFraction: dur.inMilliseconds > 0
+                                      ? pos.inMilliseconds /
+                                          dur.inMilliseconds
+                                      : 0,
+                                  bufferedFraction: dur.inMilliseconds > 0
+                                      ? _bufferedMs / dur.inMilliseconds
+                                      : 0,
+                                  trackHeight: _glassUiOn ? 6 : 3,
+                                ),
+                              ),
+                            ),
+                            // 13b：拖动时间气泡（不参与命中测试）
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: SeekDragBubble(
+                                  dragging: _seekDragBubbleVisible,
+                                  valueMs: _seekDragValueMs,
+                                  durationMs: dur.inMilliseconds,
+                                  trackHeight: _glassUiOn ? 6 : 3,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

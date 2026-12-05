@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/providers/palette_provider.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/models/emby_playback_settings.dart';
 import 'package:himi_syncwatch/models/hero_rating.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
@@ -164,6 +165,35 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     if (!ref.read(nativePlayerActiveProvider)) return false;
     await MpvSessionPlatform.focusHostWindow();
     return true;
+  }
+
+  /// 70X #5：类型 Chip → 分类筛选页。
+  ///
+  /// 复用项目现有分类页路由/参数机制（与首页「媒体库」入口同一拼法：
+  /// `/category/:id?name=&type=`），并附带 `genre=` 参数供分类页预选
+  /// 类型筛选（category_screen 消费该参数的接入点见交付总结，不在本文件）。
+  Future<void> _openGenreFilter(String genre) async {
+    try {
+      final libs = await ref
+          .read(mediaServerForProvider(widget.serverId))
+          .getLibraries();
+      if (!mounted) return;
+      final want = (_item?.isSeries ?? false) ? 'tvshows' : 'movies';
+      final matched = libs.where((l) => l.collectionType == want).toList();
+      final pick = matched.isNotEmpty
+          ? matched.first
+          : (libs.isNotEmpty ? libs.first : null);
+      if (pick == null) {
+        showAppToast(context, '未找到媒体库，无法按类型筛选');
+        return;
+      }
+      final q = 'name=${Uri.encodeComponent(pick.name)}'
+          '&type=${pick.collectionType}'
+          '&genre=${Uri.encodeComponent(genre)}';
+      await context.push('/category/${pick.id}?$q');
+    } catch (_) {
+      if (mounted) showAppToast(context, '操作失败，请检查网络');
+    }
   }
 
   /// 本条目所属媒体库的播放阈值（服务器同步；缺省 Emby 默认）。
@@ -2306,23 +2336,20 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (item.genres.isNotEmpty) ...[
-                  // 类型标签行居中（非 TV 与 TV 一致）
+                  // 70X #5：类型标签行居中（非 TV 与 TV 一致）——玻璃小 Chip，
+                  // 可点击跳分类筛选。
                   Center(
                     key: const ValueKey('genreRow'),
                     child: Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: item.genres
-                          .map((g) => GlassContainer(
-                                borderRadius:
-                                    const BorderRadius.all(Radius.circular(20)),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 7),
-                                child: Text(g,
-                                    style: TextStyle(
-                                        fontSize: 13, color: HimiText.primary(context))),
-                              ))
-                          .toList(),
+                      children: [
+                        for (final g in item.genres)
+                          GenreChip(
+                            label: g,
+                            onTap: () => _openGenreFilter(g),
+                          ),
+                      ],
                     ),
                   ),
                   SizedBox(height: tv ? 12 : 16),
@@ -2725,6 +2752,45 @@ class _StickyPlayCta extends StatelessWidget {
                 label: Text(item.isSeries ? '继续播放' : '播放'),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 70X #5：详情页类型 Chip——玻璃小胶囊，可点击跳分类筛选。
+///
+/// 视觉与旧「类型流水文本」一致（玻璃胶囊 20 圆角），加按压/焦点反馈；
+/// 点击回调由 [DetailScreen] 接到分类页路由（见 `_openGenreFilter`）。
+class GenreChip extends StatelessWidget {
+  const GenreChip({super.key, required this.label, this.onTap});
+
+  /// 类型名（如「动画」）。
+  final String label;
+
+  /// 点击跳分类筛选。
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TvFocusable(
+      radius: 20,
+      scale: 1.0,
+      onTap: onTap,
+      child: GlassContainer(
+        borderRadius: const BorderRadius.all(Radius.circular(20)),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        showShadow: false,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(fontSize: 13, color: HimiText.primary(context)),
+            ),
+            const SizedBox(width: UiTokens.gapXs),
+            Icon(Icons.chevron_right, size: 14, color: HimiText.t38(context)),
           ],
         ),
       ),

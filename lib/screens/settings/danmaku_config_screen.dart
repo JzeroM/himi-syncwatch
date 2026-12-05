@@ -10,8 +10,8 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/settings_common.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:himi_syncwatch/widgets/glass/glass_controls.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
-import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 /// 弹幕配置页：默认开关 / 弹幕源 / 行数 / 屏蔽 / 样式。
 ///
@@ -216,298 +216,298 @@ class _DanmakuConfigScreenState extends ConsumerState<DanmakuConfigScreen> {
             bottom: GlassConfig.bottomReserveOf(context),
           ),
           children: [
-            _tvWrapRow(
-              tvMode: s.tvMode,
-              onTap: () => _update(danmakuDefaultOn: !s.danmakuDefaultOn),
-              child: SwitchListTile(
-                key: const ValueKey('danmakuDefaultOnSwitch'),
-                title: const Text('弹幕默认打开'),
-                subtitle: const Text('进播放页自动开启；未配置 API 地址时不生效'),
-                value: s.danmakuDefaultOn,
-                onChanged: (v) => _update(danmakuDefaultOn: v),
-              ),
+            SettingsGroupCard(
+              icon: Icons.subtitles_outlined,
+              title: '弹幕开关',
+              children: [
+                settingsSwitchRow(
+                  key: const ValueKey('danmakuDefaultOnSwitch'),
+                  tvMode: s.tvMode,
+                  icon: Icons.subtitles_outlined,
+                  title: '弹幕默认打开',
+                  subtitle: '进播放页自动开启；未配置 API 地址时不生效',
+                  value: s.danmakuDefaultOn,
+                  onChanged: (v) => _update(danmakuDefaultOn: v),
+                ),
+              ],
             ),
-            const Divider(height: 1),
-            _sectionHeader('弹幕源（从上到下按优先级）'),
-            // TV 无输入法：保留扫码入口（手机扫码写入第一个弹幕源）。
-            if (s.tvMode)
-              settingsTvWrapRow(
-                tvMode: s.tvMode,
-                onTap: _openQrConfig,
-                child: ListTile(
-                  key: const ValueKey('danmakuQrConfigEntry'),
-                  leading: const Icon(Icons.qr_code),
-                  title: const Text('扫码添加弹幕源'),
-                  subtitle: const Text('手机扫码填地址，提交后写入第一个弹幕源'),
-                  trailing: Icon(
-                    Icons.chevron_right,
-                    size: 18,
-                    color: HimiText.t54(context),
+            SettingsGroupCard(
+              icon: Icons.dns_outlined,
+              title: '弹幕源（从上到下按优先级）',
+              children: [
+                // TV 无输入法：保留扫码入口（手机扫码写入第一个弹幕源）。
+                if (s.tvMode)
+                  settingsNavRow(
+                    key: const ValueKey('danmakuQrConfigEntry'),
+                    context: context,
+                    tvMode: s.tvMode,
+                    icon: Icons.qr_code_outlined,
+                    title: '扫码添加弹幕源',
+                    subtitle: '手机扫码填地址，提交后写入第一个弹幕源',
+                    onTap: _openQrConfig,
                   ),
-                  onTap: _openQrConfig,
-                ),
-              ),
-            for (var i = 0; i < s.danmakuServers.length; i++)
-              ListTile(
-                key: ValueKey('danmakuServer-${s.danmakuServers[i].id}'),
-                dense: true,
-                leading: Checkbox(
-                  value: s.danmakuServers[i].enabled,
-                  onChanged: (v) {
-                    final list = [...s.danmakuServers];
-                    list[i] = list[i].copyWith(enabled: v ?? false);
-                    _applyServers(list);
-                  },
-                ),
-                title: Text(
-                  s.danmakuServers[i].name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  s.danmakuServers[i].baseUrl,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      key: ValueKey(
-                          'danmakuServerEdit-${s.danmakuServers[i].id}'),
-                      icon: const Icon(Icons.edit_outlined),
-                      onPressed: () => _editServer(s.danmakuServers[i]),
+                for (var i = 0; i < s.danmakuServers.length; i++)
+                  SettingsRow(
+                    key: ValueKey('danmakuServer-${s.danmakuServers[i].id}'),
+                    dense: true,
+                    icon: Icons.dns_outlined,
+                    title: s.danmakuServers[i].name,
+                    subtitle: s.danmakuServers[i].baseUrl,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Checkbox(
+                          value: s.danmakuServers[i].enabled,
+                          onChanged: (v) {
+                            final list = [...s.danmakuServers];
+                            list[i] = list[i].copyWith(enabled: v ?? false);
+                            _applyServers(list);
+                          },
+                        ),
+                        IconButton(
+                          key: ValueKey(
+                              'danmakuServerEdit-${s.danmakuServers[i].id}'),
+                          icon: const Icon(Icons.edit_outlined, size: 20),
+                          onPressed: () => _editServer(s.danmakuServers[i]),
+                        ),
+                        IconButton(
+                          key: ValueKey(
+                              'danmakuServerDelete-${s.danmakuServers[i].id}'),
+                          icon: const Icon(Icons.delete_outline, size: 20),
+                          onPressed: () {
+                            final list = [...s.danmakuServers]..removeAt(i);
+                            _applyServers(list);
+                          },
+                        ),
+                      ],
                     ),
-                    IconButton(
-                      key: ValueKey(
-                          'danmakuServerDelete-${s.danmakuServers[i].id}'),
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () {
-                        final list = [...s.danmakuServers]..removeAt(i);
-                        _applyServers(list);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            if (s.danmakuServers.isEmpty)
-              Padding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Text(
-                  '还没有弹幕源，点下面「添加弹幕源」',
-                  style: TextStyle(fontSize: 12, color: HimiText.t54(context)),
-                ),
-              ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const ValueKey('danmakuServerAdd'),
-                onPressed: () => _editServer(),
-                icon: const Icon(Icons.add),
-                label: const Text('添加弹幕源'),
-              ),
-            ),
-            const Divider(height: 1),
-            _sectionHeader('行数（滚动按屏高自动铺满，此值为上限）'),
-            _rowsSlider(
-              label: '滚动上限',
-              valueKey: 'danmakuScrollRows',
-              value: s.danmakuScrollRows,
-              onChanged: (v) => _update(danmakuScrollRows: v),
-            ),
-            _rowsSlider(
-              label: '顶部行数',
-              valueKey: 'danmakuTopRows',
-              value: s.danmakuTopRows,
-              onChanged: (v) => _update(danmakuTopRows: v),
-            ),
-            _rowsSlider(
-              label: '底部行数',
-              valueKey: 'danmakuBottomRows',
-              value: s.danmakuBottomRows,
-              onChanged: (v) => _update(danmakuBottomRows: v),
-            ),
-            const Divider(height: 1),
-            _sectionHeader('屏蔽'),
-            _tvWrapRow(
-              tvMode: s.tvMode,
-              onTap: () => _update(danmakuBlockTop: !s.danmakuBlockTop),
-              child: SwitchListTile(
-                key: const ValueKey('danmakuBlockTopSwitch'),
-                title: const Text('屏蔽顶部弹幕'),
-                value: s.danmakuBlockTop,
-                onChanged: (v) => _update(danmakuBlockTop: v),
-              ),
-            ),
-            const Divider(height: 1),
-            _tvWrapRow(
-              tvMode: s.tvMode,
-              onTap: () => _update(danmakuBlockBottom: !s.danmakuBlockBottom),
-              child: SwitchListTile(
-                key: const ValueKey('danmakuBlockBottomSwitch'),
-                title: const Text('屏蔽底部弹幕'),
-                value: s.danmakuBlockBottom,
-                onChanged: (v) => _update(danmakuBlockBottom: v),
-              ),
-            ),
-            if (!s.tvMode)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: TextField(
-                  key: const ValueKey('danmakuBlockWordsField'),
-                  controller: _blockWords,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    labelText: '屏蔽关键词',
-                    hintText: '剧透, 广告',
-                    helperText: '英文逗号分隔，命中的弹幕整条不显示',
                   ),
-                  onChanged: (v) => _update(danmakuBlockWords: v),
+                if (s.danmakuServers.isEmpty)
+                  SettingsRow(
+                    dense: true,
+                    icon: Icons.dns_outlined,
+                    title: '还没有弹幕源，点下面「添加弹幕源」',
+                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const ValueKey('danmakuServerAdd'),
+                    onPressed: () => _editServer(),
+                    icon: const Icon(Icons.add),
+                    label: const Text('添加弹幕源'),
+                  ),
                 ),
-              ),
-            const Divider(height: 1),
-            _sectionHeader('样式'),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: SegmentedButton<String>(
-                key: const ValueKey('danmakuColorMode'),
-                segments: const [
-                  ButtonSegment(value: 'color', label: Text('源色')),
-                  ButtonSegment(value: 'white', label: Text('白色')),
-                  ButtonSegment(value: 'custom', label: Text('自定义')),
-                ],
-                selected: {s.danmakuColorMode},
-                onSelectionChanged: (v) =>
-                    _update(danmakuColorMode: v.first),
-              ),
+              ],
             ),
-            if (s.danmakuColorMode == 'custom')
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    for (final c in const [
-                      0xFFFFFFFF,
-                      0xFFFFD54F,
-                      0xFF81C784,
-                      0xFF64B5F6,
-                      0xFFBA68C8,
-                      0xFFFF8A65,
-                      0xFF4DD0E1,
-                      0xFFE57373,
-                    ])
-                      InkWell(
-                        key: ValueKey('danmakuColor-$c'),
-                        onTap: () => _update(danmakuCustomColor: c),
-                        child: Container(
+            SettingsGroupCard(
+              icon: Icons.view_headline_outlined,
+              title: '行数（滚动按屏高自动铺满，此值为上限）',
+              children: [
+                _rowsSlider(
+                  label: '滚动上限',
+                  icon: Icons.unfold_more_outlined,
+                  valueKey: 'danmakuScrollRows',
+                  value: s.danmakuScrollRows,
+                  onChanged: (v) => _update(danmakuScrollRows: v),
+                ),
+                _rowsSlider(
+                  label: '顶部行数',
+                  icon: Icons.vertical_align_top_outlined,
+                  valueKey: 'danmakuTopRows',
+                  value: s.danmakuTopRows,
+                  onChanged: (v) => _update(danmakuTopRows: v),
+                ),
+                _rowsSlider(
+                  label: '底部行数',
+                  icon: Icons.vertical_align_bottom_outlined,
+                  valueKey: 'danmakuBottomRows',
+                  value: s.danmakuBottomRows,
+                  onChanged: (v) => _update(danmakuBottomRows: v),
+                ),
+              ],
+            ),
+            SettingsGroupCard(
+              icon: Icons.block_outlined,
+              title: '屏蔽',
+              children: [
+                settingsSwitchRow(
+                  key: const ValueKey('danmakuBlockTopSwitch'),
+                  tvMode: s.tvMode,
+                  icon: Icons.block_outlined,
+                  title: '屏蔽顶部弹幕',
+                  value: s.danmakuBlockTop,
+                  onChanged: (v) => _update(danmakuBlockTop: v),
+                ),
+                settingsSwitchRow(
+                  key: const ValueKey('danmakuBlockBottomSwitch'),
+                  tvMode: s.tvMode,
+                  icon: Icons.block_outlined,
+                  title: '屏蔽底部弹幕',
+                  value: s.danmakuBlockBottom,
+                  onChanged: (v) => _update(danmakuBlockBottom: v),
+                ),
+                if (!s.tvMode)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: TextField(
+                      key: const ValueKey('danmakuBlockWordsField'),
+                      controller: _blockWords,
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                        labelText: '屏蔽关键词',
+                        hintText: '剧透, 广告',
+                        helperText: '英文逗号分隔，命中的弹幕整条不显示',
+                      ),
+                      onChanged: (v) => _update(danmakuBlockWords: v),
+                    ),
+                  ),
+              ],
+            ),
+            SettingsGroupCard(
+              icon: Icons.color_lens_outlined,
+              title: '样式',
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: SegmentedButton<String>(
+                    key: const ValueKey('danmakuColorMode'),
+                    segments: const [
+                      ButtonSegment(value: 'color', label: Text('源色')),
+                      ButtonSegment(value: 'white', label: Text('白色')),
+                      ButtonSegment(value: 'custom', label: Text('自定义')),
+                    ],
+                    selected: {s.danmakuColorMode},
+                    onSelectionChanged: (v) =>
+                        _update(danmakuColorMode: v.first),
+                  ),
+                ),
+                if (s.danmakuColorMode == 'custom')
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        for (final c in const [
+                          0xFFFFFFFF,
+                          0xFFFFD54F,
+                          0xFF81C784,
+                          0xFF64B5F6,
+                          0xFFBA68C8,
+                          0xFFFF8A65,
+                          0xFF4DD0E1,
+                          0xFFE57373,
+                        ])
+                          InkWell(
+                            key: ValueKey('danmakuColor-$c'),
+                            onTap: () => _update(danmakuCustomColor: c),
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: Color(c),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: s.danmakuCustomColor == c
+                                      ? Theme.of(context).colorScheme.primary
+                                      : HimiText.t24(context),
+                                  width: s.danmakuCustomColor == c ? 3 : 1,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                // 描边宽度是小数（0~4），步进独立于行数滑杆。
+                SettingsRow(
+                  icon: Icons.line_weight_outlined,
+                  title: '描边宽度',
+                  trailing: SizedBox(
+                    width: 190,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Expanded(
+                          child: GlassSlider(
+                            key: const ValueKey('danmakuOutlineWidthSlider'),
+                            min: AppSettings.danmakuOutlineWidthMin,
+                            max: AppSettings.danmakuOutlineWidthMax,
+                            divisions: 8,
+                            value: s.danmakuOutlineWidth.clamp(
+                              AppSettings.danmakuOutlineWidthMin,
+                              AppSettings.danmakuOutlineWidthMax,
+                            ),
+                            onChanged: (v) => _update(danmakuOutlineWidth: v),
+                          ),
+                        ),
+                        SizedBox(
                           width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: Color(c),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: s.danmakuCustomColor == c
-                                  ? Theme.of(context).colorScheme.primary
-                                  : HimiText.t24(context),
-                              width: s.danmakuCustomColor == c ? 3 : 1,
+                          child: Text(
+                            s.danmakuOutlineWidth.toStringAsFixed(1),
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: HimiText.secondary(context),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            // 描边宽度是小数（0~4），用原生 Slider（`_rowsSlider` 只收 int）。
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 76,
-                    child: Text(
-                      '描边宽度',
-                      style: TextStyle(fontSize: 13, color: HimiText.secondary(context)),
-                    ),
-                  ),
-                  Expanded(
-                    child: Slider(
-                      key: const ValueKey('danmakuOutlineWidthSlider'),
-                      min: AppSettings.danmakuOutlineWidthMin,
-                      max: AppSettings.danmakuOutlineWidthMax,
-                      divisions: 8,
-                      value: s.danmakuOutlineWidth.clamp(
-                        AppSettings.danmakuOutlineWidthMin,
-                        AppSettings.danmakuOutlineWidthMax,
-                      ),
-                      onChanged: (v) => _update(danmakuOutlineWidth: v),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 40,
-                    child: Text(
-                      s.danmakuOutlineWidth.toStringAsFixed(1),
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: HimiText.secondary(context),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ),
             // ── 694 M3：已保存的弹幕绑定（匹配记忆管理）──
-            _sectionHeader('已保存的弹幕绑定'),
-            if (_matchEntries.isEmpty)
-              ListTile(
-                dense: true,
-                title: Text(
-                  '暂无绑定记录（自动/手动匹配成功后自动保存）',
-                  style: TextStyle(fontSize: 13, color: HimiText.t54(context)),
-                ),
-              ),
-            for (final entry in _matchEntries)
-              ListTile(
-                key: ValueKey('danmakuMatch-${entry.key}'),
-                dense: true,
-                title: Text(
-                  entry.record.animeTitle.isNotEmpty
-                      ? '${entry.record.animeTitle}'
-                          '${entry.record.episodeTitle.isNotEmpty ? ' · ${entry.record.episodeTitle}' : ''}'
-                      : 'episodeId ${entry.record.episodeId}',
-                ),
-                subtitle: Text(
-                  '${entry.record.source == DanmakuMatchSource.manual ? '手动绑定' : '自动匹配'}'
-                  ' · ${DateTime.fromMillisecondsSinceEpoch(entry.record.savedAtMs).toString().substring(0, 16)}',
-                  style: TextStyle(fontSize: 12, color: HimiText.t54(context)),
-                ),
-                trailing: IconButton(
-                  key: ValueKey('danmakuMatchDelete-${entry.key}'),
-                  icon: Icon(
-                    Icons.delete_outline,
-                    size: 18,
-                    color: HimiText.t54(context),
+            SettingsGroupCard(
+              icon: Icons.push_pin_outlined,
+              title: '已保存的弹幕绑定',
+              children: [
+                if (_matchEntries.isEmpty)
+                  SettingsRow(
+                    dense: true,
+                    icon: Icons.push_pin_outlined,
+                    title: '暂无绑定记录（自动/手动匹配成功后自动保存）',
                   ),
-                  onPressed: () async {
-                    await DanmakuCaches.matchMemory
-                        .remove(itemKey: entry.key, nameKey: entry.key);
-                    await _loadMatchEntries();
-                  },
-                ),
-              ),
-            if (_matchEntries.isNotEmpty)
-              Center(
-                child: TextButton(
-                  key: const ValueKey('danmakuClearMatches'),
-                  onPressed: () async {
-                    await DanmakuCaches.matchMemory.clear();
-                    await _loadMatchEntries();
-                  },
-                  child: const Text('全部清除'),
-                ),
-              ),
-            const Divider(height: 1),
+                for (final entry in _matchEntries)
+                  SettingsRow(
+                    key: ValueKey('danmakuMatch-${entry.key}'),
+                    dense: true,
+                    icon: Icons.push_pin_outlined,
+                    title: entry.record.animeTitle.isNotEmpty
+                        ? '${entry.record.animeTitle}'
+                            '${entry.record.episodeTitle.isNotEmpty ? ' · ${entry.record.episodeTitle}' : ''}'
+                        : 'episodeId ${entry.record.episodeId}',
+                    subtitle:
+                        '${entry.record.source == DanmakuMatchSource.manual ? '手动绑定' : '自动匹配'}'
+                        ' · ${DateTime.fromMillisecondsSinceEpoch(entry.record.savedAtMs).toString().substring(0, 16)}',
+                    trailing: IconButton(
+                      key: ValueKey('danmakuMatchDelete-${entry.key}'),
+                      icon: Icon(
+                        Icons.delete_outline,
+                        size: 18,
+                        color: HimiText.t54(context),
+                      ),
+                      onPressed: () async {
+                        await DanmakuCaches.matchMemory
+                            .remove(itemKey: entry.key, nameKey: entry.key);
+                        await _loadMatchEntries();
+                      },
+                    ),
+                  ),
+                if (_matchEntries.isNotEmpty)
+                  Center(
+                    child: TextButton(
+                      key: const ValueKey('danmakuClearMatches'),
+                      onPressed: () async {
+                        await DanmakuCaches.matchMemory.clear();
+                        await _loadMatchEntries();
+                      },
+                      child: const Text('全部清除'),
+                    ),
+                  ),
+              ],
+            ),
             Center(
               child: TextButton(
                 key: const ValueKey('danmakuResetDefaults'),
@@ -515,29 +515,20 @@ class _DanmakuConfigScreenState extends ConsumerState<DanmakuConfigScreen> {
                 child: const Text('恢复默认'),
               ),
             ),
+            const SizedBox(height: 8),
           ],
         ),
       ),
     );
   }
 
-  Widget _sectionHeader(String title) {
-    return Padding(
-      key: ValueKey('${title}SectionHeader'),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-      child: Text(
-        title,
-        style: TextStyle(fontSize: 12, color: HimiText.t54(context)),
-      ),
-    );
-  }
-
-  /// 整数滑杆行（行数）：标签 + 滑杆 + 数值。
+  /// 整数滑杆行（行数）：统一行规格 + [GlassSlider]（标签 + 滑杆 + 随动值）。
   Widget _rowsSlider({
     required String label,
     required String valueKey,
     required int value,
     required ValueChanged<int> onChanged,
+    IconData? icon,
     double? min,
     double? max,
     int? divisions,
@@ -545,51 +536,39 @@ class _DanmakuConfigScreenState extends ConsumerState<DanmakuConfigScreen> {
     final lo = min ?? AppSettings.danmakuRowsMin.toDouble();
     final hi = max ?? AppSettings.danmakuRowsMax.toDouble();
     final steps = divisions ?? (hi - lo).round();
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 76,
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 13, color: HimiText.secondary(context)),
+    return SettingsRow(
+      icon: icon,
+      title: label,
+      trailing: SizedBox(
+        width: 190,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Expanded(
+              child: GlassSlider(
+                key: ValueKey('${valueKey}Slider'),
+                min: lo,
+                max: hi,
+                divisions: steps == 0 ? null : steps,
+                value: value.clamp(lo.round(), hi.round()).toDouble(),
+                onChanged: (v) => onChanged(v.round()),
+              ),
             ),
-          ),
-          Expanded(
-            child: Slider(
-              key: ValueKey('${valueKey}Slider'),
-              min: lo,
-              max: hi,
-              divisions: steps == 0 ? null : steps,
-              value: value.clamp(lo.round(), hi.round()).toDouble(),
-              onChanged: (v) => onChanged(v.round()),
+            SizedBox(
+              width: 32,
+              child: Text(
+                '$value',
+                key: ValueKey(valueKey),
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: HimiText.secondary(context),
+                ),
+              ),
             ),
-          ),
-          SizedBox(
-            width: 48,
-            child: Text(
-              '$value',
-              key: ValueKey(valueKey),
-              textAlign: TextAlign.right,
-              style: TextStyle(fontSize: 12, color: HimiText.secondary(context)),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
-    );
-  }
-
-  /// TV 模式把开关行包成 TvFocusable 描边焦点（与设置主页同交互）。
-  Widget _tvWrapRow({
-    required bool tvMode,
-    required VoidCallback onTap,
-    required Widget child,
-  }) {
-    if (!tvMode) return child;
-    return TvFocusable(
-      onTap: onTap,
-      child: ExcludeFocus(child: child),
     );
   }
 }

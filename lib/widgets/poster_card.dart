@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
-/// 资源海报卡片：完整 2:3 圆角海报（右下评分角标、左上集数角标），
-/// 标题与年份显示在海报正下方，直接落在页面背景上，不套黑底卡片。
+/// 资源海报卡片：完整 2:3 圆角海报（右下评分徽章、左上集数角标），
+/// 标题与年份徽章显示在海报正下方，直接落在页面背景上，不套黑底卡片。
 class PosterCard extends StatelessWidget {
   const PosterCard({
     super.key,
@@ -16,6 +17,7 @@ class PosterCard extends StatelessWidget {
     this.onLongPress,
     this.serverBadge,
     this.heroTag,
+    this.selected = false,
   });
 
   /// 资源数据。
@@ -42,8 +44,13 @@ class PosterCard extends StatelessWidget {
   /// 详情页侧落点见 `detail_screen.dart` 的隐藏 Hero。
   final Object? heroTag;
 
-  /// 海报下方文字区预留高度（标题 + 年份 + 间距，含少量余量）。
-  static const double textReservedHeight = 46;
+  /// 70X #10：选中态（多选/对比等场景）——统一语言：主题色描边 + 右上勾角标。
+  final bool selected;
+
+  /// 海报下方文字区预留高度（标题 + 年份徽章 + 间距，含少量余量）。
+  /// 70X #4：年份胶囊徽章（含 padding/描边约 22px）后文字区实际 ~53px，
+  /// 预留 54 防 RenderFlex 溢出（徽章前为 50）。
+  static const double textReservedHeight = 54;
 
   /// 给定卡片宽时的完整卡片高（海报 2:3 + 文字区）。
   static double heightFor(double width) => width * 1.5 + textReservedHeight;
@@ -154,7 +161,7 @@ class PosterCard extends StatelessWidget {
                       cacheWidth: targetW,
                     );
                   }),
-                  if (serverBadge != null)
+                  if (serverBadge?.isNotEmpty == true)
                     Positioned(
                       top: 6,
                       left: 6,
@@ -214,6 +221,24 @@ class PosterCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                  // 70X #10：选中态统一语言——主题色描边 + 右上勾角标。
+                  if (selected) ...[
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: selectionBorderDecoration(
+                            context,
+                            radius: 12,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const Positioned(
+                      top: 6,
+                      right: 6,
+                      child: SelectionBadge(),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -231,11 +256,22 @@ class PosterCard extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          if (item.year != null)
-            Text(
-              item.year!,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+          // 70X #4：年份改半透明圆角胶囊徽章（有值才显示）。
+          if (item.year?.isNotEmpty == true)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Center(
+                child: _PosterBadge(
+                  child: Text(
+                    item.year!,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -244,7 +280,73 @@ class PosterCard extends StatelessWidget {
   }
 }
 
-/// 海报角标（半透明黑底小胶囊）。
+/// 70X #10：选中态统一语言（主题色描边）——供海报卡/列表卡复用。
+/// 描边画在内容之上且不参与布局（不挤占子项约束）。
+BoxDecoration selectionBorderDecoration(
+  BuildContext context, {
+  double radius = UiTokens.radiusMd,
+}) {
+  return BoxDecoration(
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(
+      color: Theme.of(context).colorScheme.primary,
+      width: UiTokens.selectedBorderWidth,
+    ),
+  );
+}
+
+/// 70X #10：选中勾角标（主题色圆底 + 白勾，带 spring pop-in）。
+class SelectionBadge extends StatelessWidget {
+  const SelectionBadge({super.key, this.size = UiTokens.selectedBadgeSize});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return _PopInBadge(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.primary,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.85),
+            width: 1.5,
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x59000000),
+              blurRadius: 8,
+              offset: Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Icon(Icons.check_rounded, size: size * 0.62, color: Colors.white),
+      ),
+    );
+  }
+}
+
+/// 70X #4/#10：徽章出现时 spring pop-in（缩放 0.55→1，easeOutBack 轻微过冲）。
+class _PopInBadge extends StatelessWidget {
+  const _PopInBadge({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.55, end: 1.0),
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutBack,
+      builder: (context, t, child) => Transform.scale(scale: t, child: child),
+      child: child,
+    );
+  }
+}
+
+/// 海报徽章（70X #4：半透明圆角胶囊 + pop-in；内容由调用方保证非空）。
 class _PosterBadge extends StatelessWidget {
   const _PosterBadge({required this.child});
 
@@ -252,13 +354,18 @@ class _PosterBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(4),
+    return _PopInBadge(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(UiTokens.radiusPill),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.18),
+          ),
+        ),
+        child: child,
       ),
-      child: child,
     );
   }
 }

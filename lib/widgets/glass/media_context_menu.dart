@@ -31,10 +31,12 @@ Future<void> showResumeCardMenu(
     anchor: anchor,
     actions: [
       _favoriteAction(context, ref, item, serverId: serverId),
+      // 70X #8：危险操作单独一组（隔断线 + 红色系）。
       GlassMenuAction(
         icon: Icons.delete_outline,
         label: '移除历史',
         destructive: true,
+        dividerBefore: true,
         onTap: () => _removeFromResume(context, ref, item, serverId: serverId),
       ),
     ],

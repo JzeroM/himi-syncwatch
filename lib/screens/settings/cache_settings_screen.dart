@@ -268,6 +268,7 @@ class _CacheSettingsScreenState extends ConsumerState<CacheSettingsScreen> {
           ),
           // 690：缓存项改为分组玻璃卡片
           SettingsGroupCard(
+            icon: Icons.cleaning_services_outlined,
             title: '可清理项',
             children: [
               for (final category in CacheCategory.values)
@@ -298,6 +299,7 @@ class _CacheSettingsScreenState extends ConsumerState<CacheSettingsScreen> {
         ],
         // 697：备份与还原（独立于缓存扫描状态，扫描失败也能用）
         SettingsGroupCard(
+          icon: Icons.save_outlined,
           title: '备份与还原',
           children: [
             _BackupActionRow(
@@ -366,14 +368,12 @@ class _BackupActionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
     final active = enabled && !busy;
-    final row = ListTile(
+    final row = SettingsRow(
       key: rowKey,
-      leading: Icon(
-        icon,
-        color: active ? accent : HimiText.t24(context),
-      ),
-      title: Text(title),
-      subtitle: Text(subtitle),
+      icon: icon,
+      iconColor: active ? accent : HimiText.t24(context),
+      title: title,
+      subtitle: subtitle,
       trailing: busy
           ? const SizedBox(
               width: 18,
@@ -658,11 +658,12 @@ class _CacheRow extends StatelessWidget {
     final enabled = !busy && !stat.isEmpty;
     final value =
         category.isMemory ? '${stat.itemCount} 条' : formatBytes(stat.bytes);
-    final row = ListTile(
+    final row = SettingsRow(
       key: ValueKey('cacheRow_${category.name}'),
-      leading: Icon(category.icon, color: category.color),
-      title: Text(category.label),
-      subtitle: Text(category.description),
+      icon: category.icon,
+      iconColor: category.color,
+      title: category.label,
+      subtitle: category.description,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -684,6 +685,7 @@ class _CacheRow extends StatelessWidget {
               onPressed: enabled ? onTap : null,
               icon: Icon(
                 Icons.delete_outline,
+                size: 20,
                 color: enabled ? Colors.redAccent : HimiText.t24(context),
               ),
             ),

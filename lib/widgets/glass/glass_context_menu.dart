@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
 
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
@@ -11,6 +12,7 @@ class GlassMenuAction {
     required this.label,
     required this.onTap,
     this.destructive = false,
+    this.dividerBefore = false,
   });
 
   final IconData icon;
@@ -19,8 +21,12 @@ class GlassMenuAction {
   /// 选中回调（菜单先关闭再执行）。
   final VoidCallback onTap;
 
-  /// 危险项（移除/取消收藏等，红字提示）。
+  /// 危险项（移除/删除等）：红字 + 红色微底（70X #8 红色系）。
   final bool destructive;
+
+  /// 分组隔断线（70X #8）：本项上方插入细分隔线，
+  /// 把「常规操作 / 危险操作」分成两组。
+  final bool dividerBefore;
 }
 
 /// 锚定卡片的液态玻璃上下文菜单（长按触发）。
@@ -51,7 +57,11 @@ Future<void> showGlassContextMenu(
       if (left + width > screen.width - 12) left = screen.width - 12 - width;
       if (left < 12) left = 12;
 
-      final height = actions.length * 48.0 + 12;
+      var dividerCount = 0;
+      for (var i = 1; i < actions.length; i++) {
+        if (actions[i].dividerBefore) dividerCount++;
+      }
+      final height = actions.length * 48.0 + dividerCount * 11.0 + 12;
       final showBelow = anchor.bottom + 8 + height <= screen.height - 12;
       final top = showBelow ? anchor.bottom + 8 : null;
       final bottom = showBelow ? null : (screen.height - anchor.top + 8);
@@ -72,11 +82,21 @@ Future<void> showGlassContextMenu(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (var i = 0; i < actions.length; i++)
+                    for (var i = 0; i < actions.length; i++) ...[
+                      // 70X #8：分组隔断线（首项上方不画）。
+                      if (i > 0 && actions[i].dividerBefore)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
+                          child: GlassMenuDivider(),
+                        ),
                       _GlassMenuRow(
                         action: actions[i],
                         autofocus: i == 0,
                       ),
+                    ],
                   ],
                 ),
               ),
@@ -101,6 +121,19 @@ Future<void> showGlassContextMenu(
   );
 }
 
+/// 70X #8：菜单分组隔断线（深底白 12% 细线）。
+class GlassMenuDivider extends StatelessWidget {
+  const GlassMenuDivider({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 1,
+      color: UiTokens.dividerColor,
+    );
+  }
+}
+
 class _GlassMenuRow extends StatelessWidget {
   const _GlassMenuRow({required this.action, required this.autofocus});
 
@@ -109,7 +142,9 @@ class _GlassMenuRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = action.destructive ? const Color(0xFFFF7A7A) : Colors.white;
+    // 70X #8：危险项红色系——红字/红图标 + 红色微底，与常规项拉开层级。
+    final color =
+        action.destructive ? UiTokens.dangerColor : Colors.white;
     return TvFocusable(
       autofocus: autofocus,
       radius: 12,
@@ -119,20 +154,37 @@ class _GlassMenuRow extends StatelessWidget {
         action.onTap();
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Icon(action.icon, size: 20, color: color),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                action.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: color, fontSize: 14),
-              ),
+        // 外层留出危险项红底的左右气口；与内层 10 相加保持图标距面板
+        // 左缘 16px（既有「内容左对齐」布局契约）。
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: action.destructive ? UiTokens.dangerTint : Colors.transparent,
+            borderRadius: BorderRadius.circular(UiTokens.radiusMd),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                Icon(action.icon, size: 20, color: color),
+                const SizedBox(width: UiTokens.gapMd),
+                Expanded(
+                  child: Text(
+                    action.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 14,
+                      fontWeight: action.destructive
+                          ? UiTokens.weightEmphasis
+                          : FontWeight.normal,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

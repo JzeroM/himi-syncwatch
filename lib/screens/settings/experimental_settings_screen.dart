@@ -18,6 +18,9 @@ import 'package:himi_syncwatch/services/log_service.dart';
 ///
 /// 同时把「导出运行日志」从「通用」迁到这里——诊断能力集中在一处，
 /// 用户报问题时只需要进一个页面。
+///
+/// 701：行统一走 `SettingsRow` 规格（图标 + 标题 + 短副标题 + 右控件），
+/// 长说明收进行尾「ⓘ」。
 class ExperimentalSettingsScreen extends ConsumerWidget {
   const ExperimentalSettingsScreen({super.key});
 
@@ -31,43 +34,37 @@ class ExperimentalSettingsScreen extends ConsumerWidget {
       title: '实验性',
       children: [
         SettingsGroupCard(
+          icon: Icons.bug_report_outlined,
           title: '诊断',
           children: [
-            settingsTvWrapRow(
+            settingsSwitchRow(
               tvMode: settings.tvMode,
-              onTap: () =>
-                  notifier.update(showSyncDebug: !settings.showSyncDebug),
-              child: SwitchListTile(
-                title: const Text('播放调试面板'),
-                subtitle: const Text('实时显示 HDR / 杜比视界参数，可拖拽移动'),
-                value: settings.showSyncDebug,
-                onChanged: (v) => notifier.update(showSyncDebug: v),
-              ),
+              icon: Icons.video_camera_back_outlined,
+              title: '播放调试面板',
+              subtitle: '实时显示 HDR / 杜比视界参数',
+              detail: '实时显示 HDR / 杜比视界参数，可拖拽移动',
+              value: settings.showSyncDebug,
+              onChanged: (v) => notifier.update(showSyncDebug: v),
             ),
-            settingsTvWrapRow(
+            settingsSwitchRow(
               tvMode: settings.tvMode,
-              onTap: () =>
-                  notifier.update(deepDiagnostics: !settings.deepDiagnostics),
-              child: SwitchListTile(
-                title: const Text('深度诊断'),
-                subtitle: const Text(
+              icon: Icons.insights_outlined,
+              title: '深度诊断',
+              subtitle: '抓取 mdk 内部日志获取实测帧率',
+              detail:
                   '抓取 mdk 内部日志获取实测帧率。仅诊断卡顿时开启，可能增加少量开销',
-                ),
-                value: settings.deepDiagnostics,
-                onChanged: (v) => notifier.update(deepDiagnostics: v),
-              ),
+              value: settings.deepDiagnostics,
+              onChanged: (v) => notifier.update(deepDiagnostics: v),
             ),
             // 697：从「通用」迁入——诊断相关操作集中在本页。
-            settingsTvWrapRow(
+            settingsNavRow(
+              key: const ValueKey('exportLogsTile'),
+              context: context,
               tvMode: settings.tvMode,
+              icon: Icons.ios_share_outlined,
+              title: '导出运行日志',
+              subtitle: '保存最近 1000 条日志并分享',
               onTap: () => LogService().shareLogs(context: context),
-              child: ListTile(
-                key: const ValueKey('exportLogsTile'),
-                leading: const Icon(Icons.bug_report),
-                title: const Text('导出运行日志'),
-                subtitle: const Text('保存最近 1000 条日志并分享'),
-                onTap: () => LogService().shareLogs(context: context),
-              ),
             ),
           ],
         ),

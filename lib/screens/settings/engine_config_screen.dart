@@ -10,6 +10,7 @@ import 'package:himi_syncwatch/services/player/anime4k/anime4k_catalog.dart';
 import 'package:himi_syncwatch/services/player/player_engine.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:himi_syncwatch/widgets/glass/glass_controls.dart';
 import 'package:himi_syncwatch/widgets/settings/device_capability_card.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 
@@ -220,49 +221,61 @@ List<Widget> _mpvChildren(
   SettingsNotifier notifier,
 ) {
   return [
-    const ListTile(
-      leading: Icon(Icons.play_circle_outline),
-      // 640：原文案写死「HarmonyOS MPV」+「ohcodec 硬件解码」——Android /
-      // Windows 也用 MPV（默认内核），且硬解器按平台不同
-      // （Android=MediaCodec、Windows=D3D11/DXVA、鸿蒙=ohcodec）。
-      // 685：Windows 已统一为 MPV（Qt 独立播放窗 + vo=gpu-next 直出），
-      // 原先「641：Windows 已移除 MPV」的说明已过时。
-      title: Text('MPV'),
-      subtitle: Text(
-        'libmpv 内核（Android / Windows / 鸿蒙默认），'
-        '支持平台硬件解码、ASS/PGS 字幕与网络缓存。'
-        'Windows 走原生顶层窗口 + vo=gpu-next，支持 HDR 直出',
-      ),
+    SettingsGroupCard(
+      icon: Icons.play_circle_outlined,
+      title: '内核',
+      children: [
+        // 640：原文案写死「HarmonyOS MPV」+「ohcodec 硬件解码」——Android /
+        // Windows 也用 MPV（默认内核），且硬解器按平台不同
+        // （Android=MediaCodec、Windows=D3D11/DXVA、鸿蒙=ohcodec）。
+        // 685：Windows 已统一为 MPV（Qt 独立播放窗 + vo=gpu-next 直出），
+        // 原先「641：Windows 已移除 MPV」的说明已过时。
+        const SettingsRow(
+          icon: Icons.play_circle_outlined,
+          title: 'MPV',
+          subtitle: 'libmpv 内核（Android / Windows / 鸿蒙默认），'
+              '支持平台硬件解码、ASS/PGS 字幕与网络缓存。'
+              'Windows 走原生顶层窗口 + vo=gpu-next，支持 HDR 直出',
+        ),
+      ],
     ),
     // 695：缓冲双滑杆（三端统一默认 256MB/60s；TV 遥控：整行聚焦 +
     // 左右键 ±step 调值，settingsTvSliderRow 既有范式）。
-    settingsTvSliderRow(
-      context: context,
-      tvMode: settings.tvMode,
-      title: '最大缓冲大小',
-      subtitle: '抗网速波动的缓存上限（越大越费内存），默认 500 MB',
-      sliderKey: 'mpvMaxBufferMb',
-      value: settings.mpvMaxBufferMb.toDouble(),
-      min: 32,
-      max: 2048,
-      divisions: 63,
-      label: '${settings.mpvMaxBufferMb} MB',
-      step: 32,
-      onChanged: (v) => notifier.update(mpvMaxBufferMb: v.round()),
-    ),
-    settingsTvSliderRow(
-      context: context,
-      tvMode: settings.tvMode,
-      title: '最大缓冲时长',
-      subtitle: '提前缓冲的最长时间，秒，默认 60 s',
-      sliderKey: 'mpvMaxBufferSecs',
-      value: settings.mpvMaxBufferSecs.toDouble(),
-      min: 5,
-      max: 600,
-      divisions: 119,
-      label: '${settings.mpvMaxBufferSecs} 秒',
-      step: 5,
-      onChanged: (v) => notifier.update(mpvMaxBufferSecs: v.round()),
+    SettingsGroupCard(
+      icon: Icons.sd_storage_outlined,
+      title: '缓冲',
+      children: [
+        settingsTvSliderRow(
+          context: context,
+          tvMode: settings.tvMode,
+          icon: Icons.sd_storage_outlined,
+          title: '最大缓冲大小',
+          subtitle: '抗网速波动的缓存上限（越大越费内存），默认 500 MB',
+          sliderKey: 'mpvMaxBufferMb',
+          value: settings.mpvMaxBufferMb.toDouble(),
+          min: 32,
+          max: 2048,
+          divisions: 63,
+          label: '${settings.mpvMaxBufferMb} MB',
+          step: 32,
+          onChanged: (v) => notifier.update(mpvMaxBufferMb: v.round()),
+        ),
+        settingsTvSliderRow(
+          context: context,
+          tvMode: settings.tvMode,
+          icon: Icons.timer_outlined,
+          title: '最大缓冲时长',
+          subtitle: '提前缓冲的最长时间，秒，默认 60 s',
+          sliderKey: 'mpvMaxBufferSecs',
+          value: settings.mpvMaxBufferSecs.toDouble(),
+          min: 5,
+          max: 600,
+          divisions: 119,
+          label: '${settings.mpvMaxBufferSecs} 秒',
+          step: 5,
+          onChanged: (v) => notifier.update(mpvMaxBufferSecs: v.round()),
+        ),
+      ],
     ),
     // 694：解码方式与视频路径从设置页移除——解码模式改为播放器顶栏胶囊
     // （SW/HW/HW+），视频路径 MPV 全平台恒 Surface（按解码模式自动路由）。
@@ -271,226 +284,259 @@ List<Widget> _mpvChildren(
     // 取代 639 的「GLES 版本自动探测」——版本号无法预测 gpu-next 能否
     // 真正跑起来（驱动可能虚报，Mali-450 就是典型）。现在由用户决定，
     // 遇到黑屏/花屏时手动切 gpu。
-    if (defaultTargetPlatform == TargetPlatform.android) ...[
-      const Divider(height: 1),
-      settingOptionTile(
-        context: context,
-        tvMode: settings.tvMode,
-        title: '渲染器',
-        subtitle: '默认 gpu-next（支持 HDR 直出）。'
-            '若出现黑屏或花屏，切到「gpu（兼容）」',
-        labels: AppSettings.mpvRendererLabels,
-        value: settings.mpvRenderer,
-        onSelected: (v) => notifier.update(mpvRenderer: v),
+    if (defaultTargetPlatform == TargetPlatform.android)
+      SettingsGroupCard(
+        icon: Icons.memory_outlined,
+        title: '渲染',
+        children: [
+          settingOptionTile(
+            context: context,
+            tvMode: settings.tvMode,
+            icon: Icons.memory_outlined,
+            title: '渲染器',
+            subtitle: '默认 gpu-next（支持 HDR 直出）。'
+                '若出现黑屏或花屏，切到「gpu（兼容）」',
+            labels: AppSettings.mpvRendererLabels,
+            value: settings.mpvRenderer,
+            onSelected: (v) => notifier.update(mpvRenderer: v),
+          ),
+        ],
       ),
-    ],
     // ── 音频直通（bitstream passthrough）────────────────────
     // 【700】三端可见（iOS 走 Erika 无 mpv 通路，隐藏）；鸿蒙仅支持
     // E-AC-3（Dolby Digital+/Atmos），Android/Windows 全格式。
-    if (defaultTargetPlatform != TargetPlatform.iOS) ...[
-      const Divider(height: 1),
-      settingsTvWrapRow(
-        tvMode: settings.tvMode,
-        onTap: () {
-          final on = !settings.audioPassthrough;
-          notifier.update(audioPassthrough: on);
-          // 关直通时兜底无意义（PCM 本地解码时转 AC3 白烧 CPU）→ 一并关。
-          if (!on && settings.audioPassthroughFallback) {
-            notifier.update(audioPassthroughFallback: false);
-          }
-        },
-        child: SwitchListTile(
-          title: const Text('音频直通'),
-          subtitle: const Text(
-            'AC3/E-AC-3/DTS/TrueHD 比特流直发功放/回音壁解码（需外接设备'
-            '且系统输出设为 RAW/直通；ARC 只过 AC3/DTS 核心，无损需 eARC）。'
-            '鸿蒙仅支持 E-AC-3（Dolby Digital+/Atmos）',
+    if (defaultTargetPlatform != TargetPlatform.iOS)
+      SettingsGroupCard(
+        icon: Icons.speaker_outlined,
+        title: '音频直通',
+        children: [
+          settingsTvWrapRow(
+            tvMode: settings.tvMode,
+            onTap: () {
+              final on = !settings.audioPassthrough;
+              notifier.update(audioPassthrough: on);
+              // 关直通时兜底无意义（PCM 本地解码时转 AC3 白烧 CPU）→ 一并关。
+              if (!on && settings.audioPassthroughFallback) {
+                notifier.update(audioPassthroughFallback: false);
+              }
+            },
+            child: SettingsRow(
+              icon: Icons.speaker_outlined,
+              title: '音频直通',
+              subtitle: 'AC3/E-AC-3/DTS/TrueHD 比特流直发功放/回音壁解码',
+              detail: 'AC3/E-AC-3/DTS/TrueHD 比特流直发功放/回音壁解码（需外接设备'
+                  '且系统输出设为 RAW/直通；ARC 只过 AC3/DTS 核心，无损需 eARC）。'
+                  '鸿蒙仅支持 E-AC-3（Dolby Digital+/Atmos）',
+              trailing: GlassSwitch(
+                value: settings.audioPassthrough,
+                onChanged: (v) {
+                  notifier.update(audioPassthrough: v);
+                  if (!v && settings.audioPassthroughFallback) {
+                    notifier.update(audioPassthroughFallback: false);
+                  }
+                },
+              ),
+            ),
           ),
-          value: settings.audioPassthrough,
-          onChanged: (v) {
-            notifier.update(audioPassthrough: v);
-            if (!v && settings.audioPassthroughFallback) {
-              notifier.update(audioPassthroughFallback: false);
-            }
-          },
-        ),
-      ),
-      // 子开关：仅直通开时可用（置灰体现依赖）。
-      settingsTvWrapRow(
-        tvMode: settings.tvMode,
-        onTap: settings.audioPassthrough
-            ? () => notifier.update(
-                audioPassthroughFallback: !settings.audioPassthroughFallback)
-            : () {}, // 置灰态：TV 焦点壳回调留空（视觉置灰由 SwitchListTile 承担）
-        child: SwitchListTile(
-          contentPadding: const EdgeInsetsDirectional.only(start: 56, end: 16),
-          title: const Text('PCM 转 AC3 兜底'),
-          subtitle: const Text(
-            '多声道 PCM（AAC 5.1/FLAC 等）转码透传，老功放也能出环绕；'
-            '有 CPU 开销与轻微音质损耗，无损功放无需开启',
+          // 子开关：仅直通开时可用（置灰体现依赖）。
+          settingsTvWrapRow(
+            tvMode: settings.tvMode,
+            onTap: settings.audioPassthrough
+                ? () => notifier.update(
+                    audioPassthroughFallback: !settings.audioPassthroughFallback)
+                : () {}, // 置灰态：TV 焦点壳回调留空（视觉置灰由开关承担）
+            child: SettingsRow(
+              icon: Icons.transform_outlined,
+              title: 'PCM 转 AC3 兜底',
+              subtitle: '多声道 PCM 转码透传，老功放也能出环绕',
+              detail: '多声道 PCM（AAC 5.1/FLAC 等）转码透传，老功放也能出环绕；'
+                  '有 CPU 开销与轻微音质损耗，无损功放无需开启',
+              contentPadding: const EdgeInsetsDirectional.only(start: 56, end: 16),
+              trailing: GlassSwitch(
+                value: settings.audioPassthroughFallback,
+                // 依赖主开关：直通关时置灰不可点。
+                onChanged: settings.audioPassthrough
+                    ? (v) => notifier.update(audioPassthroughFallback: v)
+                    : null,
+              ),
+            ),
           ),
-          value: settings.audioPassthroughFallback,
-          // 依赖主开关：直通关时置灰不可点。
-          onChanged: settings.audioPassthrough
-              ? (v) => notifier.update(audioPassthroughFallback: v)
-              : null,
-        ),
+        ],
       ),
-    ],
     // 685：Windows **不再展示**「使用 Qt 播放器窗口」开关——
     // Qt 窗口是 Windows 上唯一完整的播放器（进度条/播放控制/音量/
     // 选集/音轨/字幕）。关掉只剩「有视频没控件」的裸窗口，没有合理
     // 场景。运行时由 `MpvSessionPlatform.qtPlayerEnabled` 恒 true 兜底。
 
     // ── 698：SDR→HDR 增强（mpv 直出 + 可选动态上映射着色器）──
-    const Divider(height: 1),
-      const ListTile(
-        leading: Icon(Icons.hdr_on),
-        title: Text('SDR→HDR 增强'),
-        subtitle: Text(
-          'SDR 片源在 HDR 屏上以更高亮度输出。仅 HDR 屏 + SDR 片源生效，'
-          '其余静默跳过（iOS 无 mpv 通路）',
+    SettingsGroupCard(
+      icon: Icons.hdr_plus_outlined,
+      title: 'SDR→HDR 增强',
+      children: [
+        const SettingsRow(
+          icon: Icons.hdr_plus_outlined,
+          title: 'SDR→HDR 增强',
+          subtitle: 'SDR 片源在 HDR 屏上以更高亮度输出。仅 HDR 屏 + SDR 片源生效，'
+              '其余静默跳过（iOS 无 mpv 通路）',
         ),
-      ),
-      settingsTvWrapRow(
-        tvMode: settings.tvMode,
-        onTap: () => notifier.update(sdrToHdr: !settings.sdrToHdr),
-        child: SwitchListTile(
-          title: const Text('SDR→HDR 直出'),
-          subtitle: const Text('mpv 把 SDR 片源以 PQ/HDR 直出（①）'),
-          value: settings.sdrToHdr,
-          onChanged: (v) {
-            // 699：与「动态亮度增强」解耦——关直出不再联动关着色器
-            //（着色器跟随输出状态自动生效/停用）。
-            notifier.update(sdrToHdr: v);
-          },
-        ),
-      ),
-      if (settings.sdrToHdr) ...[
-        const Divider(height: 1),
-        settingOptionTile(
-          context: context,
+        settingsTvWrapRow(
           tvMode: settings.tvMode,
-          title: '目标峰值亮度',
-          subtitle: 'SDR→HDR 输出峰值（nits）；对齐显示器峰值',
-          labels: const {
-            '600': '600 nits',
-            '1000': '1000 nits',
-            '1500': '1500 nits',
-            '2000': '2000 nits',
-          },
-          value: '${settings.sdrToHdrTargetNits}',
-          onSelected: (v) =>
-              notifier.update(sdrToHdrTargetNits: int.tryParse(v) ?? 1000),
+          onTap: () => notifier.update(sdrToHdr: !settings.sdrToHdr),
+          child: SettingsRow(
+            icon: Icons.hdr_on_outlined,
+            title: 'SDR→HDR 直出',
+            subtitle: 'mpv 把 SDR 片源以 PQ/HDR 直出（①）',
+            trailing: GlassSwitch(
+              value: settings.sdrToHdr,
+              onChanged: (v) {
+                // 699：与「动态亮度增强」解耦——关直出不再联动关着色器
+                //（着色器跟随输出状态自动生效/停用）。
+                notifier.update(sdrToHdr: v);
+              },
+            ),
+          ),
         ),
+        if (settings.sdrToHdr)
+          settingOptionTile(
+            context: context,
+            tvMode: settings.tvMode,
+            icon: Icons.light_mode_outlined,
+            title: '目标峰值亮度',
+            subtitle: 'SDR→HDR 输出峰值（nits）；对齐显示器峰值',
+            labels: const {
+              '600': '600 nits',
+              '1000': '1000 nits',
+              '1500': '1500 nits',
+              '2000': '2000 nits',
+            },
+            value: '${settings.sdrToHdrTargetNits}',
+            onSelected: (v) =>
+                notifier.update(sdrToHdrTargetNits: int.tryParse(v) ?? 1000),
+          ),
       ],
+    ),
 
     // ── 699：杜比视界 P7 FEL 增强层合成（mpv 0.42+ / gpu-next）──
-    const Divider(height: 1),
-    settingsTvWrapRow(
-      tvMode: settings.tvMode,
-      onTap: () => notifier.update(dvFel: !settings.dvFel),
-      child: SwitchListTile(
-        title: const Text('杜比视界 P7 FEL 增强层合成'),
-        subtitle: const Text(
-          '双层杜比视界（P7）合成增强层，画质更完整；逐帧合成占用 GPU，'
-          '默认关闭，低端设备可保持关闭',
+    SettingsGroupCard(
+      icon: Icons.movie_filter_outlined,
+      title: '杜比视界',
+      children: [
+        settingsTvWrapRow(
+          tvMode: settings.tvMode,
+          onTap: () => notifier.update(dvFel: !settings.dvFel),
+          child: SettingsRow(
+            icon: Icons.movie_filter_outlined,
+            title: '杜比视界 P7 FEL 增强层合成',
+            subtitle: '双层杜比视界（P7）合成增强层，画质更完整',
+            detail: '双层杜比视界（P7）合成增强层，画质更完整；逐帧合成占用 GPU，'
+                '默认关闭，低端设备可保持关闭',
+            trailing: GlassSwitch(
+              value: settings.dvFel,
+              onChanged: (v) => notifier.update(dvFel: v),
+            ),
+          ),
         ),
-        value: settings.dvFel,
-        onChanged: (v) => notifier.update(dvFel: v),
-      ),
+      ],
     ),
 
     // ── 694：Anime4K 实时画质增强（mpv glsl-shaders）──
     // 694 真机验证后四端一致展示（含鸿蒙；调试面板另有快捷开关）。
-    const Divider(height: 1),
-      const ListTile(
-        leading: Icon(Icons.auto_awesome),
-        title: Text('画质增强'),
-        subtitle: Text(
-          'GLSL 着色器：Anime4K（超分锐化）/ 动态亮度增强。单选；'
-          '增强会占用 GPU',
+    SettingsGroupCard(
+      icon: Icons.auto_awesome_outlined,
+      title: '画质增强',
+      children: [
+        const SettingsRow(
+          icon: Icons.auto_awesome_outlined,
+          title: '画质增强',
+          subtitle: 'GLSL 着色器：Anime4K（超分锐化）/ 动态亮度增强。单选；'
+              '增强会占用 GPU',
         ),
-      ),
-      // 698/699：增强着色器**单选**（off / anime4k / dynamicBrightness）——
-      // 二者同写 mpv glsl-shaders 槽位，互斥。动态亮度增强跟随「输出是否
-      // HDR」生效（HDR 片源或开直出；SDR 输出不应用），与开关①解耦。
-      settingOptionTile(
-        context: context,
-        tvMode: settings.tvMode,
-        title: '增强着色器',
-        subtitle: '关 / Anime4K / 动态亮度增强（单选互斥；HDR 输出时生效）',
-        labels: const {
-          'off': '关',
-          'anime4k': 'Anime4K（超分锐化）',
-          'dynamicBrightness': '动态亮度增强',
-        },
-        value: settings.dynamicBrightness
-            ? 'dynamicBrightness'
-            : (settings.anime4kEnabled ? 'anime4k' : 'off'),
-        onSelected: (v) {
-          // 699：与开关①解耦——不拦截、不联动（SDR 片源想生效开直出即可，
-          // 状态行/子标题已说明；选中与否都随时可切）。
-          notifier.update(
-            anime4kEnabled: v == 'anime4k',
-            dynamicBrightness: v == 'dynamicBrightness',
-          );
-        },
-      ),
-      const Divider(height: 1),
-      settingOptionTile(
-        context: context,
-        tvMode: settings.tvMode,
-        title: '增强模式',
-        subtitle: 'A=标准 / B=抗噪 / C=高画质（+ 高光钳制）；'
-            '+ =柔和修复；ArtCNN=画质最好耗电最高',
-        // 「关闭」由总开关控制，模式下拉不含 off；历史存档若为 off 则回退 b。
-        labels: {
-          for (final m in Anime4KMode.values)
-            if (m != Anime4KMode.off) m.id: m.label,
-        },
-        value: settings.anime4kMode == Anime4KMode.off.id
-            ? Anime4KMode.b.id
-            : settings.anime4kMode,
-        onSelected: (v) => notifier.update(anime4kMode: v),
-      ),
-      const Divider(height: 1),
-      settingOptionTile(
-        context: context,
-        tvMode: settings.tvMode,
-        title: '画质档',
-        subtitle: 'CNN 尺寸（Fast=S / Balanced=M / High=L）；'
-            '越高越清晰，也越耗 GPU',
-        labels: {for (final q in Anime4KQuality.values) q.id: q.label},
-        value: settings.anime4kQuality,
-        onSelected: (v) => notifier.update(anime4kQuality: v),
-      ),
-      const Divider(height: 1),
-      settingsTvWrapRow(
-        tvMode: settings.tvMode,
-        onTap: () => notifier.update(anime4kIn4k: !settings.anime4kIn4k),
-        child: SwitchListTile(
-          title: const Text('4K 内容强开'),
-          subtitle: const Text('默认跳过 4K+ 内容防过热；开启后强制增强'),
-          value: settings.anime4kIn4k,
-          onChanged: (v) => notifier.update(anime4kIn4k: v),
+        // 698/699：增强着色器**单选**（off / anime4k / dynamicBrightness）——
+        // 二者同写 mpv glsl-shaders 槽位，互斥。动态亮度增强跟随「输出是否
+        // HDR」生效（HDR 片源或开直出；SDR 输出不应用），与开关①解耦。
+        settingOptionTile(
+          context: context,
+          tvMode: settings.tvMode,
+          icon: Icons.brush_outlined,
+          title: '增强着色器',
+          subtitle: '关 / Anime4K / 动态亮度增强（单选互斥；HDR 输出时生效）',
+          labels: const {
+            'off': '关',
+            'anime4k': 'Anime4K（超分锐化）',
+            'dynamicBrightness': '动态亮度增强',
+          },
+          value: settings.dynamicBrightness
+              ? 'dynamicBrightness'
+              : (settings.anime4kEnabled ? 'anime4k' : 'off'),
+          onSelected: (v) {
+            // 699：与开关①解耦——不拦截、不联动（SDR 片源想生效开直出即可，
+            // 状态行/子标题已说明；选中与否都随时可切）。
+            notifier.update(
+              anime4kEnabled: v == 'anime4k',
+              dynamicBrightness: v == 'dynamicBrightness',
+            );
+          },
         ),
-      ),
-      const Divider(height: 1),
-      settingsTvWrapRow(
-        tvMode: settings.tvMode,
-        onTap: () => notifier.update(anime4kOnHdr: !settings.anime4kOnHdr),
-        child: SwitchListTile(
-          title: const Text('HDR 内容强开'),
-          subtitle: const Text('默认跳过 HDR/DV 内容（管线兼容未实测）；开启后强制增强'),
-          value: settings.anime4kOnHdr,
-          onChanged: (v) => notifier.update(anime4kOnHdr: v),
+        settingOptionTile(
+          context: context,
+          tvMode: settings.tvMode,
+          icon: Icons.tune_outlined,
+          title: '增强模式',
+          subtitle: 'A=标准 / B=抗噪 / C=高画质（+ 高光钳制）；'
+              '+ =柔和修复；ArtCNN=画质最好耗电最高',
+          // 「关闭」由总开关控制，模式下拉不含 off；历史存档若为 off 则回退 b。
+          labels: {
+            for (final m in Anime4KMode.values)
+              if (m != Anime4KMode.off) m.id: m.label,
+          },
+          value: settings.anime4kMode == Anime4KMode.off.id
+              ? Anime4KMode.b.id
+              : settings.anime4kMode,
+          onSelected: (v) => notifier.update(anime4kMode: v),
         ),
-      ),
+        settingOptionTile(
+          context: context,
+          tvMode: settings.tvMode,
+          icon: Icons.high_quality_outlined,
+          title: '画质档',
+          subtitle: 'CNN 尺寸（Fast=S / Balanced=M / High=L）；'
+              '越高越清晰，也越耗 GPU',
+          labels: {for (final q in Anime4KQuality.values) q.id: q.label},
+          value: settings.anime4kQuality,
+          onSelected: (v) => notifier.update(anime4kQuality: v),
+        ),
+        settingsTvWrapRow(
+          tvMode: settings.tvMode,
+          onTap: () => notifier.update(anime4kIn4k: !settings.anime4kIn4k),
+          child: SettingsRow(
+            icon: Icons.four_k_outlined,
+            title: '4K 内容强开',
+            subtitle: '默认跳过 4K+ 内容防过热；开启后强制增强',
+            trailing: GlassSwitch(
+              value: settings.anime4kIn4k,
+              onChanged: (v) => notifier.update(anime4kIn4k: v),
+            ),
+          ),
+        ),
+        settingsTvWrapRow(
+          tvMode: settings.tvMode,
+          onTap: () => notifier.update(anime4kOnHdr: !settings.anime4kOnHdr),
+          child: SettingsRow(
+            icon: Icons.hdr_strong_outlined,
+            title: 'HDR 内容强开',
+            subtitle: '默认跳过 HDR/DV 内容（管线兼容未实测）；开启后强制增强',
+            trailing: GlassSwitch(
+              value: settings.anime4kOnHdr,
+              onChanged: (v) => notifier.update(anime4kOnHdr: v),
+            ),
+          ),
+        ),
+      ],
+    ),
   ];
-  }
+}
 
-  // ── MDK ───────────────────────────────────────────────────
+// ── MDK ───────────────────────────────────────────────────
 List<Widget> _mdkChildren(
   BuildContext context,
   AppSettings settings,
@@ -499,105 +545,122 @@ List<Widget> _mdkChildren(
   return [
     // 启动设备能力评估结果（HDR/GL/Vulkan/硬解/DV）+ 路由策略预览
     const DeviceCapabilityCard(),
-    const SizedBox(height: 4),
-    const Divider(height: 1),
-    settingsTvWrapRow(
-      tvMode: settings.tvMode,
-      onTap: () => notifier.update(stereoDownmix: !settings.stereoDownmix),
-      child: SwitchListTile(
-        title: const Text('立体声降混'),
-        subtitle: const Text('将多声道音频降混为立体声（解决部分声道无声问题）'),
-        value: settings.stereoDownmix,
-        onChanged: (v) => notifier.update(stereoDownmix: v),
-      ),
+    SettingsGroupCard(
+      icon: Icons.surround_sound_outlined,
+      title: '音频',
+      children: [
+        settingsTvWrapRow(
+          tvMode: settings.tvMode,
+          onTap: () => notifier.update(stereoDownmix: !settings.stereoDownmix),
+          child: SettingsRow(
+            icon: Icons.surround_sound_outlined,
+            title: '立体声降混',
+            subtitle: '将多声道音频降混为立体声（解决部分声道无声问题）',
+            trailing: GlassSwitch(
+              value: settings.stereoDownmix,
+              onChanged: (v) => notifier.update(stereoDownmix: v),
+            ),
+          ),
+        ),
+      ],
     ),
-    const Divider(height: 1),
     // ── 网络流缓冲（v1.2.29，setBufferRange / demux.buffer.ranges）──
     // 弱网/高码率（如 4K remux）"一顿一顿"时调大；修改后下次起播生效。
-    settingsTvSliderRow(
-      context: context,
-      tvMode: settings.tvMode,
-      title: '最小缓冲',
-      subtitle: '${settings.mdkBufferMinMs} ms：起播/欠载恢复前需攒够的缓冲。'
-          '越大越不易"一顿一顿"，起播越慢',
-      sliderKey: 'mdkBufferMinSlider',
-      value: settings.mdkBufferMinMs.toDouble(),
-      min: AppSettings.mdkBufferMinMsLower.toDouble(),
-      max: AppSettings.mdkBufferMinMsUpper.toDouble(),
-      divisions: (AppSettings.mdkBufferMinMsUpper -
-              AppSettings.mdkBufferMinMsLower) ~/
-          100,
-      label: '${settings.mdkBufferMinMs} ms',
-      step: 100,
-      onChanged: (v) => notifier.update(mdkBufferMinMs: v.round()),
+    SettingsGroupCard(
+      icon: Icons.wifi_tethering_outlined,
+      title: '网络流缓冲',
+      children: [
+        settingsTvSliderRow(
+          context: context,
+          tvMode: settings.tvMode,
+          icon: Icons.download_outlined,
+          title: '最小缓冲',
+          subtitle: '${settings.mdkBufferMinMs} ms：起播/欠载恢复前需攒够的缓冲。'
+              '越大越不易"一顿一顿"，起播越慢',
+          sliderKey: 'mdkBufferMinSlider',
+          value: settings.mdkBufferMinMs.toDouble(),
+          min: AppSettings.mdkBufferMinMsLower.toDouble(),
+          max: AppSettings.mdkBufferMinMsUpper.toDouble(),
+          divisions: (AppSettings.mdkBufferMinMsUpper -
+                  AppSettings.mdkBufferMinMsLower) ~/
+              100,
+          label: '${settings.mdkBufferMinMs} ms',
+          step: 100,
+          onChanged: (v) => notifier.update(mdkBufferMinMs: v.round()),
+        ),
+        settingsTvSliderRow(
+          context: context,
+          tvMode: settings.tvMode,
+          icon: Icons.storage_outlined,
+          title: '最大缓冲',
+          subtitle: settings.mdkBufferMaxMs == 0
+              ? '无限：最大程度扛网络抖动（占内存最多）'
+              : '${settings.mdkBufferMaxMs} ms：缓冲上限，越大越扛网络抖动、'
+                  '不影响延迟（占内存）',
+          sliderKey: 'mdkBufferMaxSlider',
+          value: settings.mdkBufferMaxMs.toDouble(),
+          min: AppSettings.mdkBufferMaxMsLower.toDouble(),
+          max: AppSettings.mdkBufferMaxMsUpper.toDouble(),
+          divisions: AppSettings.mdkBufferMaxMsUpper ~/ 1000,
+          label: settings.mdkBufferMaxMs == 0
+              ? '无限'
+              : '${settings.mdkBufferMaxMs} ms',
+          step: 1000,
+          onChanged: (v) => notifier.update(mdkBufferMaxMs: v.round()),
+        ),
+        settingOptionTile(
+          context: context,
+          tvMode: settings.tvMode,
+          icon: Icons.layers_outlined,
+          title: '段缓存',
+          subtitle: settings.mdkDemuxCacheRanges == 0
+              ? '关闭：不保留已下载数据（后退 seek 需重下）'
+              : '${settings.mdkDemuxCacheRanges} 段：网络流只下一次、加速后退 '
+                  'seek（纯内存，占内存）',
+          labels: const {
+            '0': '关闭',
+            '2': '2 段',
+            '4': '4 段',
+            '8': '8 段',
+            '16': '16 段',
+            '32': '32 段',
+          },
+          value: '${settings.mdkDemuxCacheRanges}',
+          onSelected: (v) => notifier.update(mdkDemuxCacheRanges: int.parse(v)),
+        ),
+      ],
     ),
-    const Divider(height: 1),
-    settingsTvSliderRow(
-      context: context,
-      tvMode: settings.tvMode,
-      title: '最大缓冲',
-      subtitle: settings.mdkBufferMaxMs == 0
-          ? '无限：最大程度扛网络抖动（占内存最多）'
-          : '${settings.mdkBufferMaxMs} ms：缓冲上限，越大越扛网络抖动、'
-              '不影响延迟（占内存）',
-      sliderKey: 'mdkBufferMaxSlider',
-      value: settings.mdkBufferMaxMs.toDouble(),
-      min: AppSettings.mdkBufferMaxMsLower.toDouble(),
-      max: AppSettings.mdkBufferMaxMsUpper.toDouble(),
-      divisions: AppSettings.mdkBufferMaxMsUpper ~/ 1000,
-      label: settings.mdkBufferMaxMs == 0
-          ? '无限'
-          : '${settings.mdkBufferMaxMs} ms',
-      step: 1000,
-      onChanged: (v) => notifier.update(mdkBufferMaxMs: v.round()),
-    ),
-    const Divider(height: 1),
-    settingOptionTile(
-      context: context,
-      tvMode: settings.tvMode,
-      title: '段缓存',
-      subtitle: settings.mdkDemuxCacheRanges == 0
-          ? '关闭：不保留已下载数据（后退 seek 需重下）'
-          : '${settings.mdkDemuxCacheRanges} 段：网络流只下一次、加速后退 '
-              'seek（纯内存，占内存）',
-      labels: const {
-        '0': '关闭',
-        '2': '2 段',
-        '4': '4 段',
-        '8': '8 段',
-        '16': '16 段',
-        '32': '32 段',
-      },
-      value: '${settings.mdkDemuxCacheRanges}',
-      onSelected: (v) => notifier.update(mdkDemuxCacheRanges: int.parse(v)),
-    ),
-    const Divider(height: 1),
-    if (defaultTargetPlatform == TargetPlatform.android) ...[
-      settingOptionTile(
-        context: context,
-        tvMode: settings.tvMode,
-        title: '音频后端',
-        subtitle: audioRendererDescription(settings.audioRenderer),
-        labels: AppSettings.audioRendererLabels,
-        value: settings.audioRenderer,
-        onSelected: (v) => notifier.update(audioRenderer: v),
+    if (defaultTargetPlatform == TargetPlatform.android)
+      SettingsGroupCard(
+        icon: Icons.video_settings_outlined,
+        title: '输出',
+        children: [
+          settingOptionTile(
+            context: context,
+            tvMode: settings.tvMode,
+            icon: Icons.speaker_outlined,
+            title: '音频后端',
+            subtitle: audioRendererDescription(settings.audioRenderer),
+            labels: AppSettings.audioRendererLabels,
+            value: settings.audioRenderer,
+            onSelected: (v) => notifier.update(audioRenderer: v),
+          ),
+          settingOptionTile(
+            context: context,
+            tvMode: settings.tvMode,
+            icon: Icons.video_settings_outlined,
+            title: '视频输出',
+            subtitle: videoOutputDescription(settings.videoOutput),
+            labels: AppSettings.videoOutputLabels,
+            value: settings.videoOutput,
+            onSelected: (v) => notifier.update(videoOutput: v),
+          ),
+        ],
       ),
-
-      settingOptionTile(
-        context: context,
-        tvMode: settings.tvMode,
-        title: '视频输出',
-        subtitle: videoOutputDescription(settings.videoOutput),
-        labels: AppSettings.videoOutputLabels,
-        value: settings.videoOutput,
-        onSelected: (v) => notifier.update(videoOutput: v),
-      ),
-      const Divider(height: 1),
-    ],
   ];
-  }
+}
 
-  // ── Erika ─────────────────────────────────────────────────
+// ── Erika ─────────────────────────────────────────────────
 List<Widget> _erikaChildren(
   BuildContext context,
   AppSettings settings,
@@ -606,18 +669,22 @@ List<Widget> _erikaChildren(
   return [
     // 启动设备能力评估结果（HDR/GL/Vulkan/硬解/DV）+ 路由策略预览
     const DeviceCapabilityCard(),
-    const SizedBox(height: 4),
-    const Padding(
-      padding: EdgeInsets.all(16),
-      child: Text(
-        'Erika：原生位图字幕（PGS/VobSub）、原生 GPU 弹幕、'
-        '真 HDR10/EDR 输出。\n'
-        '输出模式由 Erika 按显示能力协商（HDR/EDR 或 SDR），不再按片源自动切内核。'
-        'Android HDR 需可渲染（Vulkan/GLES3，能力卡片可查）：'
-        '真 HDR10 另需 Vulkan + HDR 显示，无 HDR 显示时自动回退 SDR。',
-        style: TextStyle(fontSize: 12, color: Colors.white54),
-      ),
+    SettingsGroupCard(
+      icon: Icons.info_outlined,
+      title: '内核',
+      children: [
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(
+            'Erika：原生位图字幕（PGS/VobSub）、原生 GPU 弹幕、'
+            '真 HDR10/EDR 输出。\n'
+            '输出模式由 Erika 按显示能力协商（HDR/EDR 或 SDR），不再按片源自动切内核。'
+            'Android HDR 需可渲染（Vulkan/GLES3，能力卡片可查）：'
+            '真 HDR10 另需 Vulkan + HDR 显示，无 HDR 显示时自动回退 SDR。',
+            style: TextStyle(fontSize: 12, color: Colors.white54),
+          ),
+        ),
+      ],
     ),
-    const Divider(height: 1),
   ];
 }

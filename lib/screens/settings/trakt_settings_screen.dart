@@ -161,107 +161,106 @@ class _TraktSettingsScreenState extends ConsumerState<TraktSettingsScreen> {
         ),
         const Divider(height: 1),
         if (!trakt.configured)
-          const ListTile(
-            leading: Icon(Icons.warning_amber, color: Colors.orangeAccent),
-            title: Text('当前构建未配置 Trakt Client ID'),
-            subtitle: Text('请使用注入了 TRAKT_CLIENT_ID 的正式构建'),
+          const SettingsRow(
+            icon: Icons.warning_amber_outlined,
+            iconColor: Colors.orangeAccent,
+            title: '当前构建未配置 Trakt Client ID',
+            subtitle: '请使用注入了 TRAKT_CLIENT_ID 的正式构建',
           ),
         if (!trakt.connected) ...[
           if (settings.tvMode && trakt.configured) ...[
-            settingsTvWrapRow(
+            settingsNavRow(
+              key: const ValueKey('traktQrLogin'),
+              context: context,
               tvMode: settings.tvMode,
+              icon: Icons.qr_code_outlined,
+              title: '扫码配置',
+              subtitle: '手机扫码后输入设备码，电视端自动完成 Trakt 授权',
               onTap: _openQrLogin,
-              child: ListTile(
-                key: const ValueKey('traktQrLogin'),
-                leading: const Icon(Icons.qr_code),
-                title: const Text('扫码配置'),
-                subtitle: const Text('手机扫码后输入设备码，电视端自动完成 Trakt 授权'),
-                trailing: Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: HimiText.t54(context),
-                ),
-                onTap: _openQrLogin,
-              ),
             ),
             const Divider(height: 1),
           ],
           if ((Platform.isAndroid || Platform.isIOS) && !settings.tvMode)
-            settingsTvWrapRow(
+            settingsNavRow(
+              key: const ValueKey('traktBrowserLogin'),
+              context: context,
               tvMode: settings.tvMode,
+              icon: Icons.open_in_browser_outlined,
+              title: '浏览器登录',
+              subtitle: '使用 Trakt 安全授权页，PKCE 校验后返回 HIMI',
+              enabled: trakt.configured && !trakt.connecting,
               onTap: _browserLogin,
-              child: ListTile(
-                key: const ValueKey('traktBrowserLogin'),
-                leading: const Icon(Icons.open_in_browser),
-                title: const Text('浏览器登录'),
-                subtitle: const Text('使用 Trakt 安全授权页，PKCE 校验后返回 HIMI'),
-                enabled: trakt.configured && !trakt.connecting,
-                onTap: _browserLogin,
-              ),
             ),
           if ((Platform.isAndroid || Platform.isIOS) && !settings.tvMode)
             const Divider(height: 1),
-          settingsTvWrapRow(
+          settingsNavRow(
+            key: const ValueKey('traktDeviceLogin'),
+            context: context,
             tvMode: settings.tvMode,
+            icon: Icons.tv_outlined,
+            title: '设备码登录',
+            subtitle: 'TV / Windows 推荐：在任意设备输入短码完成授权',
+            enabled: trakt.configured && !trakt.connecting,
             onTap: _deviceLogin,
-            child: ListTile(
-              key: const ValueKey('traktDeviceLogin'),
-              leading: const Icon(Icons.tv_outlined),
-              title: const Text('设备码登录'),
-              subtitle: const Text('TV / Windows 推荐：在任意设备输入短码完成授权'),
-              enabled: trakt.configured && !trakt.connecting,
-              onTap: _deviceLogin,
-            ),
           ),
           if (trakt.connecting) ...[
             const Divider(height: 1),
-            const ListTile(
-              leading: SizedBox(
+            const SettingsRow(
+              icon: Icons.sync_outlined,
+              title: '正在连接 Trakt…',
+              trailing: SizedBox(
                 width: 20,
                 height: 20,
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
-              title: Text('正在连接 Trakt…'),
             ),
           ],
           if (trakt.deviceCode != null) ...[
             const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.pin_outlined),
-              title: const Text('在浏览器中输入设备码'),
-              subtitle: Text(
-                trakt.deviceCode!.userCode,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 4,
-                ),
-              ),
-              trailing: IconButton(
-                icon: const Icon(Icons.copy),
-                onPressed: () => _copyCode(trakt.deviceCode!.userCode),
-              ),
-            ),
-            settingsTvWrapRow(
-              tvMode: settings.tvMode,
-              onTap: () => _openVerification(trakt.deviceCode!.verificationUrl),
-              child: ListTile(
-                leading: const Icon(Icons.open_in_browser),
-                title: const Text('打开授权页面'),
-                subtitle: Text(trakt.deviceCode!.verificationUrl),
-                onTap: () =>
-                    _openVerification(trakt.deviceCode!.verificationUrl),
+            SettingsRow(
+              icon: Icons.pin_outlined,
+              title: '在浏览器中输入设备码',
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    trakt.deviceCode!.userCode,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 4,
+                      color: Colors.white,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.copy, size: 20),
+                    onPressed: () => _copyCode(trakt.deviceCode!.userCode),
+                  ),
+                ],
               ),
             ),
-            settingsTvWrapRow(
+            settingsNavRow(
+              context: context,
               tvMode: settings.tvMode,
-              onTap: () => ref.read(traktProvider.notifier).cancelDeviceFlow(),
-              child: ListTile(
-                leading: Icon(Icons.close, color: Colors.red.shade300),
-                title: const Text('取消设备授权'),
-                onTap: () =>
-                    ref.read(traktProvider.notifier).cancelDeviceFlow(),
+              icon: Icons.open_in_browser_outlined,
+              title: '打开授权页面',
+              subtitle: trakt.deviceCode!.verificationUrl,
+              onTap: () =>
+                  _openVerification(trakt.deviceCode!.verificationUrl),
+            ),
+            settingsNavRow(
+              context: context,
+              tvMode: settings.tvMode,
+              icon: Icons.close_outlined,
+              iconColor: Colors.red.shade300,
+              title: '取消设备授权',
+              trailing: Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: Colors.red.shade300,
               ),
+              onTap: () =>
+                  ref.read(traktProvider.notifier).cancelDeviceFlow(),
             ),
           ],
           if (!trakt.connecting && trakt.deviceCode == null)
@@ -279,18 +278,14 @@ class _TraktSettingsScreenState extends ConsumerState<TraktSettingsScreen> {
             ),
         ],
         if (trakt.connected) ...[
-          ListTile(
-            leading: const Icon(Icons.account_circle_outlined),
-            title: Text(
-              trakt.account == null
-                  ? 'Trakt 已连接'
-                  : '@${trakt.account!.username}',
-            ),
-            subtitle: Text(
-              trakt.account?.name.isNotEmpty == true
-                  ? trakt.account!.name
-                  : 'Trakt 账号',
-            ),
+          SettingsRow(
+            icon: Icons.account_circle_outlined,
+            title: trakt.account == null
+                ? 'Trakt 已连接'
+                : '@${trakt.account!.username}',
+            subtitle: trakt.account?.name.isNotEmpty == true
+                ? trakt.account!.name
+                : 'Trakt 账号',
           ),
           const Divider(height: 1),
           TraktSyncStatusPanel(
@@ -300,25 +295,22 @@ class _TraktSettingsScreenState extends ConsumerState<TraktSettingsScreen> {
             onSync: () => ref.read(traktProvider.notifier).syncNow(),
           ),
           const Divider(height: 1),
-          settingsTvWrapRow(
+          settingsSwitchRow(
             tvMode: settings.tvMode,
-            onTap: () => ref.read(settingsProvider.notifier).update(
-                  traktAutoSync: !settings.traktAutoSync,
+            icon: Icons.sync_outlined,
+            title: '自动同步',
+            subtitle: '启动或回到前台时，按设定间隔自动执行',
+            value: settings.traktAutoSync,
+            onChanged: (value) => ref.read(settingsProvider.notifier).update(
+                  traktAutoSync: value,
                 ),
-            child: SwitchListTile(
-              title: const Text('自动同步'),
-              subtitle: const Text('启动或回到前台时，按设定间隔自动执行'),
-              value: settings.traktAutoSync,
-              onChanged: (value) => ref.read(settingsProvider.notifier).update(
-                    traktAutoSync: value,
-                  ),
-            ),
           ),
           if (settings.traktAutoSync) ...[
             const Divider(height: 1),
             settingOptionTile(
               context: context,
               tvMode: settings.tvMode,
+              icon: Icons.schedule_outlined,
               title: '自动同步间隔',
               subtitle: '10–60 分钟，步进 10 分钟',
               labels: const {
@@ -344,37 +336,37 @@ class _TraktSettingsScreenState extends ConsumerState<TraktSettingsScreen> {
             ),
           ),
           if (servers.isEmpty)
-            const ListTile(
-              title: Text('暂无已认证服务器'),
-              subtitle: Text('请先在服务器页登录 Emby'),
+            const SettingsRow(
+              icon: Icons.dns_outlined,
+              title: '暂无已认证服务器',
+              subtitle: '请先在服务器页登录 Emby',
             )
           else
             for (final server in servers) ...[
-              settingsTvWrapRow(
+              settingsSwitchRow(
+                key: ValueKey('traktServer_${server.id}'),
                 tvMode: settings.tvMode,
-                onTap: () => _setServerEnabled(
-                  server.id,
-                  !settings.isTraktServerEnabled(server.id),
-                ),
-                child: SwitchListTile(
-                  key: ValueKey('traktServer_${server.id}'),
-                  title: Text(server.serverName),
-                  subtitle: Text(server.effectiveUrl),
-                  value: settings.isTraktServerEnabled(server.id),
-                  onChanged: (value) => _setServerEnabled(server.id, value),
-                ),
+                icon: Icons.dns_outlined,
+                title: server.serverName,
+                subtitle: server.effectiveUrl,
+                value: settings.isTraktServerEnabled(server.id),
+                onChanged: (value) => _setServerEnabled(server.id, value),
               ),
               const Divider(height: 1),
             ],
-          settingsTvWrapRow(
+          settingsNavRow(
+            key: const ValueKey('traktDisconnect'),
+            context: context,
             tvMode: settings.tvMode,
-            onTap: _disconnect,
-            child: ListTile(
-              key: const ValueKey('traktDisconnect'),
-              leading: const Icon(Icons.logout),
-              title: const Text('断开 Trakt'),
-              onTap: _disconnect,
+            icon: Icons.logout_outlined,
+            iconColor: Colors.red.shade300,
+            title: '断开 Trakt',
+            trailing: Icon(
+              Icons.chevron_right,
+              size: 18,
+              color: Colors.red.shade300,
             ),
+            onTap: _disconnect,
           ),
         ],
       ],

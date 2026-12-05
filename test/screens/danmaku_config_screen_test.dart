@@ -6,6 +6,7 @@ import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/danmaku_config_screen.dart';
 import 'package:himi_syncwatch/screens/settings/player_settings_screen.dart';
+import 'package:himi_syncwatch/screens/settings/settings_common.dart';
 import 'package:himi_syncwatch/screens/settings/settings_screen.dart';
 
 import '../helpers/test_fakes.dart';
@@ -30,10 +31,10 @@ Future<ProviderContainer> _pumpConfig(
   return container;
 }
 
-/// 开关 finder：祖先 SwitchListTile 包含指定标题。
+/// 开关 finder：祖先统一行（SettingsRow，701 规格升级）包含指定标题。
 Finder _switchOf(String title) => find.descendant(
       of: find.ancestor(
-          of: find.text(title), matching: find.byType(SwitchListTile)),
+          of: find.text(title), matching: find.byType(SettingsRow)),
       matching: find.byType(Switch),
     );
 

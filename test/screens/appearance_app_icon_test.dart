@@ -7,6 +7,7 @@ import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/appearance_settings_screen.dart';
 import 'package:himi_syncwatch/services/app_icon_service.dart';
+import 'package:himi_syncwatch/widgets/glass/glass_controls.dart';
 
 import '../helpers/test_fakes.dart';
 
@@ -220,8 +221,15 @@ void main() {
 
     expect(find.text('首页轮播'), findsOneWidget);
     final toggle = find.byKey(const ValueKey('homeCarouselToggle'));
-    expect(tester.widget<SwitchListTile>(toggle).value, isTrue,
-        reason: '首页轮播默认开');
+    // 701 控件玻璃化：开关是 GlassSwitch（内部保留语义 Switch）。
+    expect(
+      tester
+          .widget<GlassSwitch>(
+              find.descendant(of: toggle, matching: find.byType(GlassSwitch)))
+          .value,
+      isTrue,
+      reason: '首页轮播默认开',
+    );
 
     await tester.tap(toggle);
     await tester.pump();

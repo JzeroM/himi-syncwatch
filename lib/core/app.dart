@@ -139,6 +139,27 @@ class HimiSyncApp extends ConsumerWidget {
                 ),
               ),
             ),
+            // 设置行统一规格（SettingsRowSpec）的协调面：设置页/弹层里残留的
+            // `ListTile`（版本偏好弹层等）与玻璃行同字号/留白/图标语言，
+            // 不再用 Material 默认 16/14/56 规格打架。
+            listTileTheme: ListTileThemeData(
+              iconColor: Colors.white.withValues(alpha: 0.62),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              horizontalTitleGap: 12,
+              minLeadingWidth: 30,
+              minVerticalPadding: 8,
+              titleTextStyle: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                height: 1.3,
+                color: isDark ? Colors.white : const Color(0xFF1A1C1E),
+              ),
+              subtitleTextStyle: TextStyle(
+                fontSize: 12,
+                height: 1.4,
+                color: Colors.white.withValues(alpha: 0.62),
+              ),
+            ),
             // 弹层半透明近似（主题级，不加模糊以控制开销）
             dialogTheme: DialogThemeData(
               backgroundColor: isDark

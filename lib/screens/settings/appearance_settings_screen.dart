@@ -12,6 +12,7 @@ import 'package:himi_syncwatch/screens/settings/settings_common.dart';
 import 'package:himi_syncwatch/screens/settings/version_preference_sheet.dart';
 import 'package:himi_syncwatch/services/app_icon_service.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
+import 'package:himi_syncwatch/widgets/glass/glass_controls.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_tuning.dart';
 
 /// 外观设置子页：主题色 / 首页轮播与 TMDB 入口 / 分类页每行海报数 /
@@ -28,6 +29,7 @@ class AppearanceSettingsScreen extends ConsumerWidget {
       children: [
         // 690：分组玻璃卡片——图标 / 主题 / 布局 / 视频
         SettingsGroupCard(
+          icon: Icons.palette_outlined,
           title: '图标与主题',
           children: [
             const _AppIconSection(),
@@ -35,104 +37,75 @@ class AppearanceSettingsScreen extends ConsumerWidget {
           ],
         ),
         SettingsGroupCard(
+          icon: Icons.blur_on_outlined,
           title: '玻璃效果',
           children: [
-            settingsTvWrapRow(
+            settingsSwitchRow(
               tvMode: settings.tvMode,
-              onTap: () => ref
-                  .read(settingsProvider.notifier)
-                  .update(glassUi: !settings.glassUi),
-              child: SwitchListTile(
-                title: const Text('液态玻璃'),
-                subtitle: const Text('液态折射与动态高光；关闭后顶栏保留轻量磨砂，其余面板降级为纯色以提升流畅度'),
-                value: settings.glassUi,
-                onChanged: (v) =>
-                    ref.read(settingsProvider.notifier).update(glassUi: v),
-              ),
+              icon: Icons.blur_on_outlined,
+              title: '液态玻璃',
+              subtitle: '液态折射与动态高光；关闭后顶栏保留轻量磨砂，其余面板降级为纯色以提升流畅度',
+              value: settings.glassUi,
+              onChanged: (v) =>
+                  ref.read(settingsProvider.notifier).update(glassUi: v),
             ),
             const _GlassTuningSection(),
           ],
         ),
         SettingsGroupCard(
+          icon: Icons.dashboard_outlined,
           title: '布局',
           children: [
             if (!settings.tvMode)
-              settingsTvWrapRow(
+              settingsSwitchRow(
+                key: const ValueKey('homeCarouselToggle'),
                 tvMode: settings.tvMode,
-                onTap: () => ref
-                    .read(settingsProvider.notifier)
-                    .update(homeCarousel: !settings.homeCarousel),
-                child: SwitchListTile(
-                  key: const ValueKey('homeCarouselToggle'),
-                  title: const Text('首页轮播'),
-                  subtitle: const Text('首页顶部随机海报轮播，每 5 秒切换（非 TV 模式）'),
-                  value: settings.homeCarousel,
-                  onChanged: (v) => ref
-                      .read(settingsProvider.notifier)
-                      .update(homeCarousel: v),
-                ),
+                icon: Icons.view_carousel_outlined,
+                title: '首页轮播',
+                subtitle: '首页顶部随机海报轮播，每 5 秒切换（非 TV 模式）',
+                value: settings.homeCarousel,
+                onChanged: (v) =>
+                    ref.read(settingsProvider.notifier).update(homeCarousel: v),
               ),
             //（698 N48：删亮版只留暗版——外观模式三档行移除。）
             // 698 N36：导航栏样式仅手机布局显示（底部导航生效处）——
             // TV 走 TV 顶栏、桌面走侧边栏，均无底部导航，隐藏该行；
             // 紧跟「首页轮播」下方（用户拍板排序）。
             if (!settings.tvMode && !isDesktopLayout(context))
-              settingsTvWrapRow(
+              settingsNavRow(
+                key: const ValueKey('navBarStyleEntry'),
+                context: context,
                 tvMode: settings.tvMode,
+                icon: Icons.space_dashboard_outlined,
+                title: '导航栏样式',
+                subtitle:
+                    '底部导航栏形态与动效（液态玻璃质感）· 当前：${NavBarStyle.parse(settings.navBarStyle).label}',
                 onTap: () => _showNavBarStyleSheet(context, ref),
-                child: ListTile(
-                  key: const ValueKey('navBarStyleEntry'),
-                  leading: const Icon(Icons.view_carousel_outlined),
-                  title: const Text('导航栏样式'),
-                  subtitle: Text(
-                    '底部导航栏形态与动效（液态玻璃质感）· 当前：'
-                    '${NavBarStyle.parse(settings.navBarStyle).label}',
-                  ),
-                  trailing: Icon(
-                    Icons.chevron_right,
-                    size: 18,
-                    color: HimiText.t54(context),
-                  ),
-                  onTap: () => _showNavBarStyleSheet(context, ref),
-                ),
               ),
-            settingsTvWrapRow(
+            settingsNavRow(
+              key: const ValueKey('tmdbSettingsEntry'),
+              context: context,
               tvMode: settings.tvMode,
+              icon: Icons.local_movies_outlined,
+              title: 'TMDB 聚合',
+              subtitle: '跨服务器发现电影/剧集，配置 API Key 与观看区域',
               onTap: () => context.push('/settings/general/tmdb'),
-              child: ListTile(
-                key: const ValueKey('tmdbSettingsEntry'),
-                leading: const Icon(Icons.local_movies_outlined),
-                title: const Text('TMDB 聚合'),
-                subtitle: const Text('跨服务器发现电影/剧集，配置 API Key 与观看区域'),
-                trailing: Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: HimiText.t54(context),
-                ),
-                onTap: () => context.push('/settings/general/tmdb'),
-              ),
             ),
             const _CategoryColumnsSection(),
           ],
         ),
         SettingsGroupCard(
+          icon: Icons.movie_outlined,
           title: '视频',
           children: [
-            settingsTvWrapRow(
+            settingsNavRow(
+              key: const ValueKey('versionPreferenceEntry'),
+              context: context,
               tvMode: settings.tvMode,
+              icon: Icons.sort_outlined,
+              title: '视频版本偏好',
+              subtitle: '多版本资源的排序与默认选用优先级',
               onTap: () => showVersionPreferenceSheet(context, ref),
-              child: ListTile(
-                key: const ValueKey('versionPreferenceEntry'),
-                leading: const Icon(Icons.sort),
-                title: const Text('视频版本偏好'),
-                subtitle: const Text('多版本资源的排序与默认选用优先级'),
-                trailing: Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: HimiText.t54(context),
-                ),
-                onTap: () => showVersionPreferenceSheet(context, ref),
-              ),
             ),
           ],
         ),
@@ -182,7 +155,7 @@ class _CategoryColumnsSection extends ConsumerWidget {
                 ),
               ),
               Expanded(
-                child: Slider(
+                child: GlassSlider(
                   key: const ValueKey('categoryColumnsSlider'),
                   label: columns == null ? '自动' : '$columns',
                   min: 0,
@@ -278,7 +251,7 @@ class _GlassTuningSection extends ConsumerWidget {
           ),
         ),
         Expanded(
-          child: Slider(
+          child: GlassSlider(
             key: ValueKey('${spec.key}Slider'),
             label: value.toStringAsFixed(spec.decimals),
             min: spec.min,
@@ -542,7 +515,7 @@ class _ThemeColorSectionState extends ConsumerState<_ThemeColorSection> {
             ),
           ),
           Expanded(
-            child: Slider(
+            child: GlassSlider(
               key: sliderKey,
               value: value.clamp(min, max),
               min: min,

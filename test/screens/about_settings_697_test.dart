@@ -105,7 +105,11 @@ void main() {
 
     test('3.4 许可页带应用名与版本', () {
       final idx = about.indexOf('showLicensePage');
-      final block = about.substring(idx, idx + 400);
+      // 701 断言适配：showLicensePage 调用现位于文件尾部附近，固定 400 字符
+      // 窗口可能越过文件尾——安全截取（意图不变：调用处带应用名与版本）。
+      final end =
+          (idx + 400) > about.length ? about.length : idx + 400;
+      final block = about.substring(idx, end);
       expect(block, contains('applicationName'));
       expect(block, contains('applicationVersion'));
     });
@@ -134,9 +138,12 @@ void main() {
     });
 
     test('4.3 TV 遥控器适配（settingsTvWrapRow）', () {
-      // 新增行必须走 settingsTvWrapRow，否则 TV 上无法用遥控器操作
+      // 新增行必须走 settingsTvWrapRow，否则 TV 上无法用遥控器操作。
+      // 701：统一行规格后本页行走 settingsNavRow / settingsSwitchRow
+      //（二者内部即 settingsTvWrapRow 包装），一并计入可达行。
       final code = codeOnly(about);
-      final tvWraps = 'settingsTvWrapRow('.allMatches(code).length;
+      final tvWraps =
+          RegExp(r'settings(TvWrap|Nav|Switch)Row\(').allMatches(code).length;
       expect(tvWraps, greaterThanOrEqualTo(4),
           reason: '更新 2 行 + 联系方式 3 行 + 许可 1 行');
     });

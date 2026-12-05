@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
+import 'package:himi_syncwatch/widgets/empty_state.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_refresh_indicator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -468,66 +471,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         resumeVisible.isNotEmpty ||
         showHero;
 
-    final errorView = Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.cloud_off, size: 56, color: Colors.grey),
-          const SizedBox(height: 16),
-          Text(
-            '加载失败',
-            style: TextStyle(fontSize: 18, color: HimiText.secondary(context)),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: Text(
-              _error ?? '',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.grey),
-            ),
-          ),
-          const SizedBox(height: 16),
-          // TV 模式不放置可聚焦按钮：居中按钮在方向键遍历中其正上方无
-          // 焦点候选，按上键会让焦点丢失（焦点环消失）。TV 端改用顶栏
-          // 服务器下拉切换/重载恢复。
-          if (!tvMode)
-            ElevatedButton(
-              key: const Key('homeRetryButton'),
-              onPressed: _loadMedia,
-              child: const Text('重试'),
-            ),
-        ],
-      ),
+    final errorView = EmptyStateWidget(
+      icon: Icons.cloud_off,
+      title: '加载失败',
+      subtitle: _error,
+      // TV 模式不放置可聚焦按钮：居中按钮在方向键遍历中其正上方无
+      // 焦点候选，按上键会让焦点丢失（焦点环消失）。TV 端改用顶栏
+      // 服务器下拉切换/重载恢复。
+      actionLabel: tvMode ? null : '重试',
+      actionKey: const Key('homeRetryButton'),
+      onAction: _loadMedia,
     );
 
     // 真空态（服务器正常但无媒体库/内容）：与「加载失败」区分文案，
     // 提供可点/可聚焦的「刷新」按钮恢复。不用 ListView 包裹，避免在 TV 上
     // 竖向滚动容器吞掉方向键、卡住焦点环。
-    final emptyView = Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.inbox_outlined, size: 56, color: Colors.grey[600]),
-          const SizedBox(height: 16),
-          Text(
-            '暂无内容',
-            style: TextStyle(fontSize: 18, color: Colors.grey[400]),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '媒体库为空，或内容尚未同步',
-            style: TextStyle(fontSize: 14, color: Colors.grey[500]),
-          ),
-          const SizedBox(height: 16),
-          if (!tvMode)
-            ElevatedButton(
-              key: const Key('homeEmptyRefreshButton'),
-              onPressed: _loadMedia,
-              child: const Text('刷新'),
-            ),
-        ],
-      ),
+    final emptyView = EmptyStateWidget(
+      icon: Icons.inbox_outlined,
+      title: '暂无内容',
+      subtitle: '媒体库为空，或内容尚未同步',
+      actionLabel: tvMode ? null : '刷新',
+      actionKey: const Key('homeEmptyRefreshButton'),
+      onAction: _loadMedia,
     );
 
     final content = tmdbMode
@@ -783,23 +748,11 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.dns, size: 64, color: Colors.grey[600]),
-          const SizedBox(height: 16),
-          Text(
-            '暂无服务器',
-            style: TextStyle(fontSize: 18, color: Colors.grey[400]),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '请到「资源」标签添加服务器',
-            style: TextStyle(fontSize: 14, color: Colors.grey[500]),
-          ),
-        ],
-      ),
+    // 70X #1：统一空状态（图标 + 标题 + 副文案，图标轻微漂浮循环）。
+    return const EmptyStateWidget(
+      icon: Icons.dns,
+      title: '暂无服务器',
+      subtitle: '请到「资源」标签添加服务器',
     );
   }
 }
@@ -825,12 +778,9 @@ class _ContinueWatchingBar extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
+        const _RowHeader(
+          title: '继续观看',
           padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Text(
-            '继续观看',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
         ),
         SizedBox(
           height: ContinueWatchingCard.heightFor(_cardWidth),
@@ -877,12 +827,9 @@ class _LibraryBar extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
+        const _RowHeader(
+          title: '媒体库',
           padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Text(
-            '媒体库',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
         ),
         SizedBox(
           height: 126,
@@ -1033,26 +980,10 @@ class _CategorySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
+        _RowHeader(
+          title: category.folder.name,
+          onMore: onViewAll,
           padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-          child: TvFocusable(
-            onTap: onViewAll,
-            child: Row(
-              // 收缩到内容宽：否则 Row 撑满整行，焦点环横贯全屏很难看
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  category.folder.name,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Icon(Icons.chevron_right, color: Colors.grey[400], size: 22),
-              ],
-            ),
-          ),
         ),
         SizedBox(
           height: PosterCard.heightFor(102),
@@ -1083,6 +1014,106 @@ class _CategorySection extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 70X #6：首页行标题层次——标题加重、辅助入口「更多 →」渐显。
+///
+/// - 标题：18 / w800（与「更多」辅助文字拉开字重层次）；
+/// - 「更多 →」：桌面鼠标端悬停（或 TV 焦点落上）渐显，手机端常显轻量版
+///   （半透明常驻），保持可发现但不抢戏；
+/// - 无 [onMore] 的纯标题行（继续观看/媒体库）不渲染入口，也不做交互壳。
+class _RowHeader extends StatefulWidget {
+  const _RowHeader({
+    required this.title,
+    this.onMore,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final String title;
+  final VoidCallback? onMore;
+  final EdgeInsets padding;
+
+  @override
+  State<_RowHeader> createState() => _RowHeaderState();
+}
+
+class _RowHeaderState extends State<_RowHeader> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  /// 悬停可用平台（桌面鼠标端）：「更多」隐藏到悬停才渐显。
+  static bool get _hoverCapable =>
+      defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.linux ||
+      defaultTargetPlatform == TargetPlatform.macOS;
+
+  @override
+  Widget build(BuildContext context) {
+    final more = widget.onMore;
+    final bright = _hovered || _focused;
+    // 手机/TV 端常显轻量版（0.55），悬停/焦点时提到全亮。
+    final base = _hoverCapable ? 0.0 : 0.55;
+    return Padding(
+      padding: widget.padding,
+      child: more == null
+          ? Text(
+              widget.title,
+              style: TextStyle(
+                color: HimiText.primary(context),
+                fontSize: UiTokens.fontTitle,
+                fontWeight: UiTokens.weightTitle,
+                letterSpacing: -0.2,
+              ),
+            )
+          : TvFocusable(
+              onTap: more,
+              onFocusChange: (f) => setState(() => _focused = f),
+              child: MouseRegion(
+                onEnter: (_) => setState(() => _hovered = true),
+                onExit: (_) => setState(() => _hovered = false),
+                child: Row(
+                  // 收缩到内容宽：否则 Row 撑满整行，焦点环横贯全屏很难看
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.title,
+                      style: TextStyle(
+                        color: HimiText.primary(context),
+                        fontSize: UiTokens.fontTitle,
+                        fontWeight: UiTokens.weightTitle,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    const SizedBox(width: UiTokens.gapXs),
+                    AnimatedOpacity(
+                      duration: Motion.of(
+                          context, const Duration(milliseconds: 180)),
+                      opacity: bright ? 1.0 : base,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '更多',
+                            style: TextStyle(
+                              color: HimiText.t62(context),
+                              fontSize: UiTokens.fontCaption,
+                              fontWeight: UiTokens.weightBody,
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right,
+                            color: HimiText.t62(context),
+                            size: 20,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
     );
   }
 }

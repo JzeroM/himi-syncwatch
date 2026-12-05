@@ -120,7 +120,9 @@ void main() {
       );
       expect(body, isNot(contains("Text('HarmonyOS MPV')")));
       expect(body, isNot(contains('ohcodec 硬件解码')));
-      expect(body, contains("Text('MPV')"));
+      // 701 规格升级：内核信息行改统一 SettingsRow（title 参数），不再有
+      // 独立 `Text('MPV')`——断言适配为行标题字面量（意图不变：MPV 仍在）。
+      expect(body, contains("title: 'MPV'"));
     });
   });
 

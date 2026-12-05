@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/settings_common.dart';
+import 'package:himi_syncwatch/services/player/player_engine.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 
@@ -35,14 +37,14 @@ class SettingsScreen extends ConsumerWidget {
     ),
     _CategorySpec(
       keyName: 'settingsCategoryPlayer',
-      icon: Icons.play_circle_outline,
+      icon: Icons.play_circle_outlined,
       title: '播放器',
       subtitle: '引擎设置、片头片尾、网速、弹幕',
       route: '/settings/player',
     ),
     _CategorySpec(
       keyName: 'settingsCategoryGeneral',
-      icon: Icons.tune,
+      icon: Icons.tune_outlined,
       title: '通用',
       subtitle: 'TV 模式、同步到 TV、顶栏时间、导出日志',
       route: '/settings/general',
@@ -64,7 +66,7 @@ class SettingsScreen extends ConsumerWidget {
     ),
     _CategorySpec(
       keyName: 'settingsCategoryAbout',
-      icon: Icons.info_outline,
+      icon: Icons.info_outlined,
       title: '关于',
       subtitle: '版本信息、检查更新',
       route: '/settings/about',
@@ -87,6 +89,105 @@ class SettingsScreen extends ConsumerWidget {
       // 698 N72：竞态异常兜底（不传播引擎）。
       debugPrint('N73 设置 push 竞态兜底: $e');
     }
+  }
+
+  /// E：分类卡「当前值预览」——能取到什么取什么，取不到不显示该项。
+  ///
+  /// - 外观：主题色小色块（自定义/默认）
+  /// - 播放器：默认引擎名 + 缓冲上限
+  /// - 通用：TV 模式开关态
+  /// - 实验性：播放调试面板开关态
+  /// - 数据 / 关于：当前值不在设置态里（缓存扫描/版本号为异步）→ 不显示
+  static Widget? _previewFor(
+    BuildContext context,
+    WidgetRef ref,
+    String keyName,
+  ) {
+    final s = ref.watch(settingsProvider);
+    final List<Widget> chips;
+    switch (keyName) {
+      case 'settingsCategoryAppearance':
+        final color = s.themeColor == null ? null : Color(s.themeColor!);
+        chips = [
+          _previewChip(
+            context,
+            swatch: color,
+            text: color == null ? '默认主题色' : '自定义主题色',
+          ),
+          _previewChip(context, text: s.glassUi ? '玻璃开' : '玻璃关'),
+        ];
+      case 'settingsCategoryPlayer':
+        final engine = PlayerEngineFactory.resolveSelectedEngine(
+          s.playerKernel,
+          tvMode: s.tvMode,
+        );
+        chips = [
+          _previewChip(context, text: '默认引擎 ${engine.label}'),
+          _previewChip(context, text: '缓冲上限 ${s.mpvMaxBufferMb} MB'),
+        ];
+      case 'settingsCategoryGeneral':
+        chips = [
+          _previewChip(context, text: s.tvMode ? 'TV 模式已开' : 'TV 模式已关'),
+          _previewChip(context, text: s.tvSyncEnabled ? '同步已开' : '同步已关'),
+        ];
+      case 'settingsCategoryExperimental':
+        chips = [
+          _previewChip(
+            context,
+            text: s.showSyncDebug ? '调试面板已开' : '调试面板已关',
+          ),
+          _previewChip(
+            context,
+            text: s.deepDiagnostics ? '深度诊断已开' : '深度诊断已关',
+          ),
+        ];
+      default:
+        // 数据 / 关于：当前值不在设置态里（缓存扫描/版本号为异步）→ 不显示。
+        return null;
+    }
+    return KeyedSubtree(
+      key: ValueKey('categoryPreview_$keyName'),
+      child: Wrap(spacing: 6, runSpacing: 4, children: chips),
+    );
+  }
+
+  /// 预览小胶囊（11px 弱化文字；[swatch] 非空时前置 10px 色块）。
+  static Widget _previewChip(
+    BuildContext context, {
+    required String text,
+    Color? swatch,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (swatch != null) ...[
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: swatch,
+                borderRadius: BorderRadius.circular(3),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.24),
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            text,
+            style: TextStyle(fontSize: 11, color: HimiText.t54(context)),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -142,6 +243,12 @@ class SettingsScreen extends ConsumerWidget {
                             title: _categories[row * columns + c].title,
                             subtitle: _categories[row * columns + c].subtitle,
                             tvMode: tvMode,
+                            // E：分类卡当前值预览（取不到值的分类不显示）。
+                            preview: _previewFor(
+                              context,
+                              ref,
+                              _categories[row * columns + c].keyName,
+                            ),
                             onTap: () {
                               // 698 N73：分支切换进行中忽略点击（epoch
                               // 未稳不 push——中途态跳错根治）。

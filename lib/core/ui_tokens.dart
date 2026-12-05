@@ -1,0 +1,117 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/material.dart';
+
+import 'package:himi_syncwatch/utils/motion.dart';
+
+/// 70X：内容页视觉统一 token——4pt 间距体系 + 常用圆角/字号/字重。
+///
+/// 本轮新建/改造的组件（空状态、Toast、骨架、徽章、Chip、行标题、菜单、
+/// TV 焦点环）统一引用本表，不再散落魔数。全站替换不在本轮范围。
+class UiTokens {
+  const UiTokens._();
+
+  // ═══════════════════════════════════════════════════════════════
+  // 间距（4pt 体系：8 / 12 / 16 / 24，另留 4 的最小档）
+  // ═══════════════════════════════════════════════════════════════
+
+  /// 最小间隔（图标与文字等紧凑组合）。
+  static const double gapXs = 4;
+
+  /// 紧凑间隔。
+  static const double gapSm = 8;
+
+  /// 常规间隔（组件内部元素）。
+  static const double gapMd = 12;
+
+  /// 区块间隔。
+  static const double gapLg = 16;
+
+  /// 大区块间隔。
+  static const double gapXl = 24;
+
+  // ═══════════════════════════════════════════════════════════════
+  // 圆角
+  // ═══════════════════════════════════════════════════════════════
+
+  /// 小圆角（徽章/小块）。
+  static const double radiusSm = 8;
+
+  /// 中圆角（卡片/面板）。
+  static const double radiusMd = 12;
+
+  /// 大圆角（浮层菜单/弹层）。
+  static const double radiusLg = 18;
+
+  /// 胶囊圆角（任何高度自动收成半圆端）。
+  static const double radiusPill = 999;
+
+  // ═══════════════════════════════════════════════════════════════
+  // 字号 / 字重（层次：正文 < 标题，辅助 < 正文）
+  // ═══════════════════════════════════════════════════════════════
+
+  /// 辅助/徽章字号。
+  static const double fontCaption = 12;
+
+  /// 正文字号。
+  static const double fontBody = 14;
+
+  /// 行标题/空状态标题字号。
+  static const double fontTitle = 18;
+
+  /// 正文字重。
+  static const FontWeight weightBody = FontWeight.w500;
+
+  /// 强调字重（按钮文字/徽章）。
+  static const FontWeight weightEmphasis = FontWeight.w600;
+
+  /// 标题字重（与「更多」等辅助文字拉开层次）。
+  static const FontWeight weightTitle = FontWeight.w800;
+
+  // ═══════════════════════════════════════════════════════════════
+  // 选中态统一语言（#10）：主题色描边 + 勾角标
+  // ═══════════════════════════════════════════════════════════════
+
+  /// 选中描边宽。
+  static const double selectedBorderWidth = 2;
+
+  /// 选中勾角标直径。
+  static const double selectedBadgeSize = 22;
+
+  // ═══════════════════════════════════════════════════════════════
+  // 危险操作色系（#8）：菜单删除类红字 + 红色微底
+  // ═══════════════════════════════════════════════════════════════
+
+  /// 危险文字/图标红（暗底可读、不刺眼）。
+  static const Color dangerColor = Color(0xFFFF7A7A);
+
+  /// 危险行底色（红 12% 微底）。
+  static const Color dangerTint = Color(0x1FFF7A7A);
+
+  /// 深色底分组隔断线（白 12%，0.5~1dp）。
+  static const Color dividerColor = Color(0x1FFFFFFF);
+}
+
+/// 70X：循环动效（悬浮/呼吸等**无限循环**）统一准入口。
+///
+/// 【为什么需要】`pumpAndSettle` 遇无限循环动画会超时失败，全站大量
+/// 测试在组件常驻时 settle；悬浮/呼吸这类装饰循环若在 widget 测试里
+/// 照常跑会拖垮基线。因此循环动效统一走这里判：
+/// - 系统「减少动画」→ 静止（无障碍，硬要求）；
+/// - widget 测试环境（`FLUTTER_TEST`）→ 静止（有限动画不受影响）；
+/// - [debugEnableLoops] 测试可强制开启验证动画本身。
+class UiLoop {
+  const UiLoop._();
+
+  /// 测试强制开启循环动效（验证动画用；用完记得复位）。
+  @visibleForTesting
+  static bool debugEnableLoops = false;
+
+  /// 是否处于 flutter widget 测试环境。
+  static bool get inWidgetTest =>
+      Platform.environment.containsKey('FLUTTER_TEST');
+
+  /// 循环动效是否允许运行（「减少动画」无障碍恒优先于一切）。
+  static bool allowed(BuildContext context) =>
+      !Motion.reduced(context) && (debugEnableLoops || !inWidgetTest);
+}

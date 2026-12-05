@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
+import 'package:himi_syncwatch/widgets/continue_watching_card.dart';
+import 'package:himi_syncwatch/widgets/poster_card.dart';
 
 /// 687：骨架屏——加载中的灰色占位块 + 微光扫过。
 ///
@@ -24,6 +26,10 @@ class SkeletonBox extends StatefulWidget {
   final double height;
   final double borderRadius;
 
+  /// 70X #3：闪烁节奏统一——所有骨架块共用同一微光周期，
+  /// 同屏多个骨架不再各扫各的（节奏一致，视觉更安静）。
+  static const Duration shimmerDuration = Duration(milliseconds: 1400);
+
   @override
   State<SkeletonBox> createState() => _SkeletonBoxState();
 }
@@ -32,13 +38,24 @@ class _SkeletonBoxState extends State<SkeletonBox>
     with SingleTickerProviderStateMixin {
   late final AnimationController _shimmer = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1400),
+    duration: SkeletonBox.shimmerDuration,
   );
 
   @override
   void initState() {
     super.initState();
     _shimmer.repeat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 「减少动画」时停掉微光扫过（无障碍静止 + 省电；也让测试 settle
+    // 不被无限循环动画拖住）。
+    if (Motion.reduced(context)) {
+      _shimmer.stop();
+      _shimmer.value = 0;
+    }
   }
 
   @override
@@ -177,7 +194,8 @@ class SkeletonPosterRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: itemWidth * 1.5 + 46,
+      // 与真实海报卡同高（2:3 图区 + 文字区预留，见 PosterCard.heightFor）。
+      height: itemWidth * 1.5 + PosterCard.textReservedHeight,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         physics: const NeverScrollableScrollPhysics(),
@@ -186,6 +204,58 @@ class SkeletonPosterRow extends StatelessWidget {
         separatorBuilder: (_, __) => SizedBox(width: spacing),
         itemBuilder: (_, __) => SkeletonPosterCard(width: itemWidth),
       ),
+    );
+  }
+}
+
+/// 70X #3：横卡骨架（与「继续观看」横卡同形：16:9 图区 + 进度条 +
+/// 标题条 + 副标题条）。
+class SkeletonWideCard extends StatelessWidget {
+  const SkeletonWideCard({super.key, required this.width});
+
+  final double width;
+
+  /// 与真实横卡同高（16:9 图区 + 文字区预留）。
+  static double heightFor(double width) =>
+      width * 9 / 16 + ContinueWatchingCard.textReservedHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SkeletonBox(
+            width: width,
+            // 16:9 图区（与 ContinueWatchingCard 同比例）。
+            height: width * 9 / 16,
+            borderRadius: 12,
+          ),
+          const SizedBox(height: 6),
+          SkeletonBox(width: width * 0.8, height: 11),
+          const SizedBox(height: 5),
+          SkeletonBox(width: width * 0.45, height: 9),
+        ],
+      ),
+    );
+  }
+}
+
+/// 70X #3：圆形头像骨架（服务器头像/用户头像同形）。
+class SkeletonAvatar extends StatelessWidget {
+  const SkeletonAvatar({super.key, this.size = 48});
+
+  /// 直径。
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SkeletonBox(
+      width: size,
+      height: size,
+      // 圆形：圆角 = 半径。
+      borderRadius: size / 2,
     );
   }
 }

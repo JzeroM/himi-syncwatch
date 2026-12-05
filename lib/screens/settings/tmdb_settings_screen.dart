@@ -223,34 +223,31 @@ class _TmdbSettingsScreenState extends ConsumerState<TmdbSettingsScreen> {
         if (s.tvMode) ...[
           KeyedSubtree(
             key: const ValueKey('tmdbQrConfigFocus'),
-            child: settingsTvWrapRow(
+            child: settingsNavRow(
+              key: const ValueKey('tmdbQrConfigEntry'),
+              context: context,
               tvMode: s.tvMode,
               focusNode: _qrFocusNode,
+              icon: Icons.qr_code_outlined,
+              title: '扫码配置',
+              subtitle: '手机扫码填写 API Key、代理地址与观看区域',
               onTap: _openQrConfig,
-              child: ListTile(
-                key: const ValueKey('tmdbQrConfigEntry'),
-                leading: const Icon(Icons.qr_code),
-                title: const Text('扫码配置'),
-                subtitle: const Text('手机扫码填写 API Key、代理地址与观看区域'),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: Colors.white54,
-                ),
-                onTap: _openQrConfig,
-              ),
             ),
           ),
-          settingsTvWrapRow(
+          settingsNavRow(
+            key: const ValueKey('tmdbClearConfigEntry'),
+            context: context,
             tvMode: s.tvMode,
-            onTap: _clearConfig,
-            child: ListTile(
-              key: const ValueKey('tmdbClearConfigEntry'),
-              leading: Icon(Icons.delete_outline, color: Colors.red.shade300),
-              title: const Text('清除配置'),
-              subtitle: const Text('清除 API Key、代理地址与观看区域'),
-              onTap: _clearConfig,
+            icon: Icons.delete_outline,
+            iconColor: Colors.red.shade300,
+            title: '清除配置',
+            subtitle: '清除 API Key、代理地址与观看区域',
+            trailing: Icon(
+              Icons.chevron_right,
+              size: 18,
+              color: Colors.red.shade300,
             ),
+            onTap: _clearConfig,
           ),
           const Divider(height: 1),
         ],
@@ -326,6 +323,7 @@ class _TmdbSettingsScreenState extends ConsumerState<TmdbSettingsScreen> {
           child: settingOptionTile(
             context: context,
             tvMode: s.tvMode,
+            icon: Icons.public_outlined,
             title: '流媒体平台区域',
             subtitle: '平台栏与平台网格使用的 TMDB watch region',
             labels: {
@@ -403,13 +401,11 @@ class _TmdbSettingsScreenState extends ConsumerState<TmdbSettingsScreen> {
         ),
         const Divider(height: 1),
         const ExcludeFocus(
-          child: ListTile(
-            leading: Icon(Icons.info_outline),
-            title: Text('为什么需要 TMDB Key'),
-            subtitle: Text(
-              'TMDB 目录接口需要凭据。资源匹配仍完全依赖 Emby 的 ProviderIds，'
-              '收藏和继续观看不会上传到 TMDB。',
-            ),
+          child: SettingsRow(
+            icon: Icons.info_outlined,
+            title: '为什么需要 TMDB Key',
+            subtitle: 'TMDB 目录接口需要凭据。资源匹配仍完全依赖 Emby 的 ProviderIds，'
+                '收藏和继续观看不会上传到 TMDB。',
           ),
         ),
         Padding(
