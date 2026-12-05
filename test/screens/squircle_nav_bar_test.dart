@@ -61,9 +61,9 @@ void main() {
       expect(find.byKey(SquircleNavBar.barKey), findsOneWidget);
       expect(find.byType(GlassContainer), findsWidgets,
           reason: '条体①款同源 GlassContainer');
-      // 浮块 = ①款同源 GlassEffect 玻璃水滴（真折射镜片）。
+      // 浮块 = ①款同管线 GlassEffect 真折射镜片（vendored shader 定制）。
       expect(find.byType(GlassEffect), findsWidgets,
-          reason: '浮块/标签 = ①款 LiquidBlobLens 同管线真折射镜片');
+          reason: '浮块/标签 = 真折射镜片（AnimatedGlassIndicator 同管线）');
       // 立体饱满感（N35）：高光斑 + 内阴影层存在。
       expect(
         tester

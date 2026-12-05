@@ -9,7 +9,8 @@ import 'package:himi_syncwatch/screens/shell/shell_nav_bar.dart';
 /// 玻璃家族（各款自带「液态玻璃」开关的双形态）。**新增款式 = 加枚举 +
 /// [NavBarStyle.build] 一个分支**，外观页选择行自动出现（未来加款零改壳）。
 enum NavBarStyle {
-  /// ① 玻璃水滴（默认，现行款）：液滴安静跟随（snappy 弹簧）+ 拖动切换。
+  /// ① 玻璃水滴（默认，现行款）：liquid_glass_widgets 成品玻璃 tab 栏
+  ///（701 换核）——真实折射透镜 + jelly 果冻物理 + 拖动切换内建。
   glassCapsule('玻璃水滴'),
 
   /// ② 流体液态：bouncy 弹簧过冲 + 速度拉伸 + 图标弹跳（双玻璃形态）。

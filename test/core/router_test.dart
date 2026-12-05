@@ -175,18 +175,19 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(find.byType(Drawer), findsNothing);
 
-    expect(find.text('首页'), findsOneWidget);
-    expect(find.text('收藏'), findsOneWidget);
-    expect(find.text('资源'), findsOneWidget);
-    expect(find.text('声网'), findsOneWidget);
-    expect(find.text('设置'), findsOneWidget);
+    // 701 换核：GlassTabBar 双层渲染 label（选中/未选各一层）→ findsWidgets。
+    expect(find.text('首页'), findsWidgets);
+    expect(find.text('收藏'), findsWidgets);
+    expect(find.text('资源'), findsWidgets);
+    expect(find.text('声网'), findsWidgets);
+    expect(find.text('设置'), findsWidgets);
     expect(_shellIndex(tester), 0);
   });
 
   testWidgets('点击标签切换到资源页', (tester) async {
     await _pumpApp(tester);
 
-    await tester.tap(find.text('资源'));
+    await tester.tap(find.text('资源').first);
     await tester.pumpAndSettle();
 
     expect(_shellIndex(tester), 2);
@@ -197,7 +198,7 @@ void main() {
   testWidgets('点击标签切换到声网配置页', (tester) async {
     await _pumpApp(tester);
 
-    await tester.tap(find.text('声网'));
+    await tester.tap(find.text('声网').first);
     await tester.pumpAndSettle();
 
     expect(_shellIndex(tester), 3);
@@ -208,7 +209,7 @@ void main() {
   testWidgets('点击标签切换到设置页', (tester) async {
     await _pumpApp(tester);
 
-    await tester.tap(find.text('设置'));
+    await tester.tap(find.text('设置').first);
     await tester.pumpAndSettle();
 
     expect(_shellIndex(tester), 4);
@@ -424,7 +425,7 @@ void main() {
 
     await tester.tap(find.descendant(
       of: find.byType(ShellNavBar),
-      matching: find.text('收藏'),
+      matching: find.text('收藏').first,
     ));
     await tester.pumpAndSettle();
     expect(_shellIndex(tester), 1);
@@ -552,7 +553,7 @@ void main() {
         reason: '无强主题色染');
 
     // 切到设置页，壳层背景仍存在
-    await tester.tap(find.text('设置'));
+    await tester.tap(find.text('设置').first);
     await tester.pumpAndSettle();
     expect(shellCanvasColor(), kAmbientBase);
     expect(find.byType(SettingsScreen), findsOneWidget);
