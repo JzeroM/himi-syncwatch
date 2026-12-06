@@ -4,42 +4,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
-import 'package:himi_syncwatch/models/emby_server_config.dart';
-import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
-import 'package:himi_syncwatch/screens/search/global_search_screen.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_bar.dart';
-import 'package:himi_syncwatch/services/global_search_service.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../helpers/test_fakes.dart';
 
-/// 702 **完全照搬官方 example iOS 27**：①款渲染核心 = [lg.GlassTabBar.searchable]
+/// 702/703 **照搬官方 example iOS 27**：①款渲染核心 = [lg.GlassTabBar.bottom]
 /// 全默认参数（零自研几何/颜色/光学）。本文件测换装后的集成语义：
 /// 五格组装（双图标）/ 切页延后节拍 / 共享常量契约 / glassUi 双形态 /
-/// 搜索启动器 / **零自研参数守卫**（防回退自研）。
+/// **酷安五件事守卫**（原生抬起透镜默认开，禁覆盖）/ **零自研参数守卫**。
 Future<void> _pumpNav(
   WidgetTester tester, {
   int initial = 0,
   AppSettings settings = const AppSettings(),
-  EmbyServerConfig? server,
   required ValueChanged<int> onSelect,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         settingsProvider.overrideWith((ref) => FakeSettingsNotifier(settings)),
-        if (server != null)
-          embyConfigProvider.overrideWith(
-            (ref) => EmbyConfigNotifier()..setConfig(server),
-          ),
-        embyServerListProvider.overrideWith(
-          (ref) => EmbyServerListNotifier()
-            ..setList(server != null ? [server] : const []),
-        ),
-        globalSearchProvider.overrideWithValue(
-          GlobalSearchService(serviceFactory: (_) => FakeEmbyService()),
-        ),
       ],
       child: MaterialApp(
         home: Scaffold(
@@ -57,18 +41,8 @@ Future<void> _pumpNav(
   await tester.pumpAndSettle();
 }
 
-EmbyServerConfig _authedServer() => EmbyServerConfig(
-      id: 'a',
-      serverUrl: 'https://a.example.com',
-      serverName: 'A',
-      serverId: 'srv-a',
-      username: 'user',
-      accessToken: 'token',
-      userId: 'uid',
-    );
-
 void main() {
-  testWidgets('渲染核心 = GlassTabBar.searchable 成品，五格 icon+label 齐备',
+  testWidgets('渲染核心 = GlassTabBar.bottom 成品，五格 icon+label 齐备',
       (tester) async {
     await _pumpNav(tester, onSelect: (_) {});
 
@@ -79,12 +53,12 @@ void main() {
     }
   });
 
-  test('零自研参数守卫：五组之外不传任何几何/颜色/光学实参（源码级）', () {
+  test('零自研参数守卫：约定组之外不传任何几何/颜色/光学实参（源码级）', () {
     final src = File('lib/screens/shell/shell_nav_bar.dart').readAsStringSync();
-    expect(src, contains('GlassTabBar.searchable('),
-        reason: '照搬 example 的 searchable 构造器');
-    expect(src, contains('GlassSearchBarConfig('), reason: '搜索槽 = example 整套');
-    expect(src, contains('expandWhenActive: false'), reason: '搜索钮只做启动器');
+    expect(src, contains('GlassTabBar.bottom('),
+        reason: '703 去搜索钮：.bottom（酷安 5 tab 无搜索槽）');
+    expect(src.contains('GlassSearchBarConfig('), isFalse,
+        reason: '703：搜索槽整块移除');
     // 以下实参出现任意一个 = 回退自研（example 全默认，一律不传）。
     for (final forbidden in [
       'barHeight:',
@@ -96,18 +70,32 @@ void main() {
       'unselectedIconColor:',
       'selectedLabelColor:',
       'unselectedLabelColor:',
-      'magnification:',
-      'indicatorPinchStrength:',
-      'indicatorExpansion:',
       'labelFontSize:',
       'iconSize:',
       'pressScale:',
-      'indicatorSettings:',
-      'springDescription:',
-      'indicatorJelly:',
     ]) {
       expect(src.contains(forbidden), isFalse,
           reason: '出现自研实参 $forbidden —— example 全默认，应不传');
+    }
+  });
+
+  test('酷安五件事守卫：原生抬起透镜默认开，禁覆盖（源码级）', () {
+    final src = File('lib/screens/shell/shell_nav_bar.dart').readAsStringSync();
+    // 不传 indicatorLens = 包默认 IndicatorLensOptics.native：按住冒出 +
+    // 放大 1.16 + 双位移折射 + 彩边（aberration 2.7/band 14）+ 过冲吸附。
+    expect(src.contains('indicatorLens:'), isFalse,
+        reason: 'indicatorLens 不传 = 原生抬起透镜（酷安五件事）默认开');
+    expect(src.contains('IndicatorLensOptics.disabled'), isFalse,
+        reason: '严禁退回单趟折射（彩边/抬起会全无）');
+    for (final forbidden in [
+      'magnification:',
+      'indicatorJelly:',
+      'indicatorSettings:',
+      'springDescription:',
+      'indicatorPinchStrength:',
+    ]) {
+      expect(src.contains(forbidden), isFalse,
+          reason: '覆盖 $forbidden 会关掉酷安五件事（放大/过冲/彩边）');
     }
   });
 
@@ -217,23 +205,8 @@ void main() {
     final bar = tester.widget<lg.GlassTabBar>(find.byType(lg.GlassTabBar));
     expect(bar.quality, isNull, reason: '玻璃开 = 包默认（Impeller premium）');
     expect(bar.backgroundQuality, isNull);
-  });
-
-  testWidgets('搜索钮：无已认证服务器不响应', (tester) async {
-    await _pumpNav(tester, onSelect: (_) {});
-
-    await tester.tap(find.byKey(const ValueKey('pill-collapsed')));
-    await tester.pumpAndSettle();
-    expect(find.byType(GlobalSearchScreen), findsNothing,
-        reason: '未认证 → 不开搜索');
-  });
-
-  testWidgets('搜索钮：开现有聚合搜索（搜索界面留在现位）', (tester) async {
-    await _pumpNav(tester, server: _authedServer(), onSelect: (_) {});
-
-    await tester.tap(find.byKey(const ValueKey('pill-collapsed')));
-    await tester.pumpAndSettle();
-    expect(find.byType(GlobalSearchScreen), findsOneWidget,
-        reason: '导航搜索钮 = 现有聚合搜索启动器');
+    // 酷安五件事：抬起透镜（indicatorLens null = native）+ 魔法放大镜。
+    expect(bar.indicatorLens, isNull,
+        reason: '不传 = IndicatorLensOptics.native（彩边/抬起默认开）');
   });
 }

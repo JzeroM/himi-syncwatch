@@ -3,9 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
-import 'package:himi_syncwatch/widgets/media_search_button.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 /// 选中态品牌色（柔和薄荷青，沿用应用品牌语言）。
@@ -14,19 +12,20 @@ const Color kNavBlobColor = Color(0xFF86E3D6);
 
 /// 五标签底部导航（①款「玻璃水滴」）。
 ///
-/// 702 **完全照搬官方 example iOS 27**（`example.dart` 的 `GlassTabBar.searchable`
-/// 全默认参数）：
-/// - 渲染 = [lg.GlassTabBar.searchable]，**只传** tabs / selectedIndex /
-///   onTabSelected / searchConfig（+ glassUi 双形态），其余光学/几何/配色
-///   **全部取包默认**（bar 62 / 内边距 21/20 / 真胶囊 / MaskingQuality.high
-///   魔法放大镜 / 果冻 native / pinch 0.4 / 默认选中色）——「零自研」由测试
-///   源码守卫断言；
+/// 702/703 **照搬官方 example iOS 27**（[lg.GlassTabBar.bottom] 全默认参数）：
+/// - 渲染 = [lg.GlassTabBar.bottom]，**只传** tabs / selectedIndex /
+///   onTabSelected（+ glassUi 双形态），其余光学/几何/配色**全部取包默认**
+///   （bar 62 / 内边距 21/20 / 真胶囊 / MaskingQuality.high 魔法放大镜 /
+///   果冻 native / pinch 0.4 / 默认选中色）——「零自研」由测试源码守卫断言；
+/// - **703 酷安五件事内建默认**：`indicatorLens` 不传 = [lg.IndicatorLensOptics.native]
+///   （原生抬起透镜：按住冒出 + 放大 1.16 + 双位移折射 + 彩边
+///   aberration 2.7/band 14 + 弹簧过冲吸附）——按住/拖动时 inflate+lift；
+///   生效前提 Impeller + premium + MaskingQuality.high（缺一静默退化单趟折射）
+/// - 703 去掉搜索钮（酷安 5 tab 无搜索槽）：用 .bottom 而非 .searchable
 /// - 壳层接线契约保留（`currentIndex`/`onSelect` + 共享常量，③款/注册表消费）
 /// - **切页延后**：点按/拖放时水滴立即滑行（照搬 example 的原生响应），
 ///   壳层切分支延后 [_selectDelay]（对齐果冻 travel 节拍）——水滴滑行全程
 ///   背景冻结，复刻 example「滑行中背景不变」的观感；连点以最后一次为准；
-/// - 搜索钮 = 现有聚合搜索的启动器（`expandWhenActive: false` 不展开栏内
-///   搜索框，搜索界面留在现位）；
 /// - `glassUi` 双形态：关 = [lg.GlassQuality.minimal]（无 shader 磨砂降级）
 class ShellNavBar extends ConsumerStatefulWidget {
   const ShellNavBar({
@@ -109,21 +108,14 @@ class _ShellNavBarState extends ConsumerState<ShellNavBar> {
     });
   }
 
-  /// 搜索钮 = 现有聚合搜索的启动器（与顶栏 MediaSearchButton 同一入口）。
-  void _openSearch() {
-    final hasServer = ref.read(embyConfigProvider)?.isAuthenticated ?? false;
-    if (!hasServer) return;
-    final tvMode = ref.read(settingsProvider.select((s) => s.tvMode));
-    openMediaSearch(context, tvMode: tvMode);
-  }
-
   @override
   Widget build(BuildContext context) {
     final glassOn = ref.watch(settingsProvider.select((s) => s.glassUi));
 
-    // 702 照搬 example：五组之外一律不传。任何几何/颜色/光学实参都是
-    // 回退自研，由 shell_nav_bar_test 的源码守卫断言拦截。
-    return lg.GlassTabBar.searchable(
+    // 702/703 照搬 example：三组之外一律不传（indicatorLens 不传 = 原生
+    // 抬起透镜默认开）。任何几何/颜色/光学实参都是回退自研，由
+    // shell_nav_bar_test 的源码守卫断言拦截。
+    return lg.GlassTabBar.bottom(
       tabs: [
         for (var i = 0; i < ShellNavBar.tabCount; i++)
           lg.GlassTab(
@@ -134,14 +126,6 @@ class _ShellNavBarState extends ConsumerState<ShellNavBar> {
       ],
       selectedIndex: _selectedIndex,
       onTabSelected: _handleSelect,
-      searchConfig: lg.GlassSearchBarConfig(
-        hintText: '搜索',
-        // 搜索界面留在现位：钮只做启动器，不在栏内展开搜索框。
-        expandWhenActive: false,
-        onSearchToggle: (active) {
-          if (active) _openSearch();
-        },
-      ),
       // glassUi 双形态（app 开关功能，开启时 = example 全默认）。
       quality: glassOn ? null : lg.GlassQuality.minimal,
       backgroundQuality: glassOn ? null : lg.GlassQuality.minimal,
