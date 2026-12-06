@@ -98,25 +98,32 @@ void main() {
     }
   });
 
-  testWidgets('点按切页同步（example 语义：按下即切）', (tester) async {
+  testWidgets('点按切页微延 150ms：水滴先滑行、页面后切（T1 动效修复）',
+      (tester) async {
     final selected = <int>[];
     await _pumpNav(tester, initial: 0, onSelect: selected.add);
 
     await tester.tap(find.text('声网').first);
     await tester.pump();
-    expect(selected, [3], reason: 'example：onTabSelected 同步触发');
+    expect(selected, isEmpty, reason: '水滴滑行先行，切页微延');
+
+    await tester.pump(const Duration(milliseconds: 149));
+    expect(selected, isEmpty, reason: '150ms 内未切（水滴滑行先行）');
+
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(selected, [3], reason: '到位后一次性切壳层分支');
   });
 
-  testWidgets('连点各触发一次（同步语义）', (tester) async {
+  testWidgets('连点以最后一次为准（取消前次待切）', (tester) async {
     final selected = <int>[];
     await _pumpNav(tester, initial: 0, onSelect: selected.add);
 
     await tester.tap(find.text('声网').first);
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.text('收藏').first);
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
-    expect(selected, [3, 1], reason: '同步切页：每次点按立即回调');
+    expect(selected, [1], reason: '连点 = 取消声网待切，只切收藏');
   });
 
   testWidgets('点当前格不重复回调', (tester) async {

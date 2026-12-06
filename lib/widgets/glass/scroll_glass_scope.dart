@@ -61,8 +61,12 @@ class ScrollGlassScopeState extends State<ScrollGlassScope> {
   }
 
   bool _onNotification(ScrollNotification notification) {
-    // 只在滚动位移时降级（深度 0 = 最外层列表，避免内层横栏误触发）
-    if (notification.depth != 0) return false;
+    // 纵向：仅深度 0（最外层列表，避免内层误触发）；横向：任意深度
+    //（703e T5：横栏嵌套在纵向内，横向滚动同样触发玻璃降级/进场动画直出）。
+    if (notification.depth != 0 &&
+        notification.metrics.axis != Axis.horizontal) {
+      return false;
+    }
     if (notification is ScrollStartNotification ||
         notification is ScrollUpdateNotification ||
         notification is OverscrollNotification) {

@@ -33,8 +33,6 @@ import 'package:himi_syncwatch/widgets/continue_watching_card.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/slide_hide.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
-    show GlassScrollEdgeEffect, GlassScrollEdgeStyle;
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/hover_scroll_row.dart';
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
@@ -548,13 +546,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               // false，滚动时玻璃仍每帧真折射（当初定位的
                               // 卡顿主因其实没修上）。
                               child: ScrollGlassScope(
-                                // 703e S1：滚动边缘渐进模糊融解（iOS 26/Signal
-                                // header 同款）——内容滚进顶栏下不再硬切。
-                                child: GlassScrollEdgeEffect(
-                                  style: GlassScrollEdgeStyle.blur,
-                                  topFadeHeight: 100,
-                                  bottomFadeHeight: 110,
-                                  child: ListView.builder(
+                                child: ListView.builder(
                                   // 688：用页面级 controller 代替 PageStorageKey
                                   // ——后者会把滚动位置**跨启动持久化**，导致
                                   // 打开软件时首页不在开头（用户反馈）。
@@ -591,7 +583,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     );
                                   },
                                 ),
-                              ),
                               ),
                             ),
                           );
@@ -731,10 +722,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: _CapsuleScrollVisibility(
                     visible: _capsulesVisible,
                     child: GlassContainer(
-                    // 698 N15-B：顶栏胶囊缩 ~10%（圆角 20、内边距 2）。
+                    // 703e T2：对齐标题胶囊——全圆 24、同高 40（图标钮 36+内距 4）。
                     // 698 N28：②款水滴分裂导航——房间入口移至「开房/加入」
                     // 子滴，顶栏只留搜索，胶囊随单钮自适应收窄；①款不动。
-                    borderRadius: const BorderRadius.all(Radius.circular(17)),
+                    borderRadius: const BorderRadius.all(Radius.circular(24)),
                     padding: const EdgeInsets.symmetric(horizontal: 2),
                     showShadow: false,
                     child: Row(
@@ -829,7 +820,9 @@ class _ContinueWatchingBar extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 10),
                 child: SizedBox(
                   width: _cardWidth,
-                  child: ContinueWatchingCard(
+                  // 703e T5：item 独立图层（横滑重绘隔离）。
+                  child: RepaintBoundary(
+                    child: ContinueWatchingCard(
                     key: ValueKey('continueCard_${item.id}'),
                     item: item,
                     width: _cardWidth,
@@ -837,6 +830,7 @@ class _ContinueWatchingBar extends StatelessWidget {
                     onLongPress: onItemLongPress == null
                         ? null
                         : (rect) => onItemLongPress!(item, rect),
+                  ),
                   ),
                 ),
               );

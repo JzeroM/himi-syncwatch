@@ -562,6 +562,23 @@ class MediaItem {
     this.lastPlayedDate,
   });
 
+  /// 703e T4：观看百分比——服务端缺 `UserData.PlayedPercentage` 时用
+  /// `PlaybackPositionTicks / RunTimeTicks` 自算（继续观看进度条数据兜底）。
+  static double _playedPercentageOf(
+    Map<String, dynamic> json,
+    Map<String, dynamic>? userData,
+  ) {
+    final p = (userData?['PlayedPercentage'] as num?)?.toDouble();
+    if (p != null && p > 0) return p.clamp(0.0, 100.0);
+    final posMs =
+        ((userData?['PlaybackPositionTicks'] as num?)?.toInt() ?? 0) ~/ 10000;
+    final runTicks = (json['RunTimeTicks'] as num?)?.toInt() ?? 0;
+    if (posMs > 0 && runTicks > 0) {
+      return (posMs / (runTicks / 10000) * 100).clamp(0.0, 100.0);
+    }
+    return 0;
+  }
+
   factory MediaItem.fromJson(Map<String, dynamic> json, {String? serverUrl}) {
     final baseUrl = serverUrl ?? '';
 
@@ -628,8 +645,7 @@ class MediaItem {
       isWatched: userData?['Played'] == true,
       playbackPositionMs:
           ((userData?['PlaybackPositionTicks'] as num?)?.toInt() ?? 0) ~/ 10000,
-      playedPercentage:
-          (userData?['PlayedPercentage'] as num?)?.toDouble() ?? 0,
+      playedPercentage: _playedPercentageOf(json, userData),
       externalUrls: (json['ExternalUrls'] as List<dynamic>?)
               ?.map((e) => ExternalUrl(
                     name: (e as Map)['Name'] as String? ?? '',

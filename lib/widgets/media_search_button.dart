@@ -37,7 +37,7 @@ class MediaSearchButton extends ConsumerWidget {
       return IconButton(
         icon: const Icon(Icons.search, size: 19),
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
         onPressed: () => _openSearch(context, tvMode: false),
       );
     }

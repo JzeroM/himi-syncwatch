@@ -15,6 +15,7 @@ import 'package:himi_syncwatch/screens/shell/shell_nav_visibility.dart';
 import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart';
 import 'package:himi_syncwatch/screens/shell/tv_top_nav_bar.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
+import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/slide_hide.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
@@ -316,7 +317,9 @@ class _MainShellState extends ConsumerState<MainShell> {
       );
     }
 
-    final content = scrollable;
+    // 703e T5：全页 ScrollGlassScope——横向滚动（任意深度）也广播滚动态，
+    // 横栏玻璃降级 + 进场动画直出（纵向子 Scope 可就近覆盖，语义一致）。
+    final content = ScrollGlassScope(child: scrollable);
 
     // 703d O1：GlassBackdropGroup 共享采样（官方 120Hz 配方）——本屏的
     // 浮层玻璃（导航/顶栏玻璃条/页内小玻璃件）共享一次背景读取，

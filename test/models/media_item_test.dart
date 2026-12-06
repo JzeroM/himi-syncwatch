@@ -352,5 +352,29 @@ void main() {
       expect(item.doubanId, '3541415');
       expect(MediaItem.fromJson({'Id': 'm1', 'Name': 'x', 'Type': 'Movie'}).doubanId, isNull);
     });
+
+    test('703e T4：playedPercentage 缺字段时用 进度/时长 自算兜底', () {
+      final item = MediaItem.fromJson({
+        'Id': 'm1',
+        'Name': '电影',
+        'Type': 'Movie',
+        'RunTimeTicks': 100000000, // 10s
+        'UserData': {'PlaybackPositionTicks': 50000000}, // 5s → 50%
+      });
+      expect(item.playedPercentage, moreOrLessEquals(50, epsilon: 0.1));
+
+      // 服务端给了 PlayedPercentage 时优先用之。
+      final direct = MediaItem.fromJson({
+        'Id': 'm2',
+        'Name': '电影2',
+        'Type': 'Movie',
+        'RunTimeTicks': 100000000,
+        'UserData': {
+          'PlaybackPositionTicks': 50000000,
+          'PlayedPercentage': 30,
+        },
+      });
+      expect(direct.playedPercentage, 30);
+    });
   });
 }

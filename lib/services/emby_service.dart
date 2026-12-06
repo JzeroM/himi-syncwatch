@@ -1006,7 +1006,7 @@ class EmbyService implements MediaServerService {
           'MediaTypes': 'Video',
           'Limit': limit,
           'Fields':
-              'UserData,ImageTags,BackdropImageTags,PrimaryImageAspectRatio,ProductionYear,CommunityRating,Overview,PremiereDate,DateLastContentAdded,ProviderIds,SeriesId,IndexNumber,ParentIndexNumber',
+              'UserData,ImageTags,BackdropImageTags,PrimaryImageAspectRatio,ProductionYear,CommunityRating,Overview,PremiereDate,DateLastContentAdded,ProviderIds,SeriesId,IndexNumber,ParentIndexNumber,PlayedPercentage,RunTimeTicks',
           // 2 = Primary + Backdrop 两类图签（698 N9-E：续播卡要 backdrop
           // 背景图；1 会把 BackdropImageTags 砍掉，续播卡永远回退封面）。
           'ImageTypeLimit': 2,
