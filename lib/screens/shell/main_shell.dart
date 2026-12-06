@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
@@ -13,6 +15,7 @@ import 'package:himi_syncwatch/screens/shell/shell_nav_visibility.dart';
 import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart';
 import 'package:himi_syncwatch/screens/shell/tv_top_nav_bar.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 /// 697：是否**真桌面平台**（Windows / macOS / Linux）。
 ///
@@ -75,6 +78,15 @@ class _MainShellState extends ConsumerState<MainShell> {
   /// 上次在首页拦截返回的时刻（null = 当前没有待确认的返回）。
   DateTime? _backAt;
 
+  /// 703d：滚动停止后延时恢复导航的计时器（惯性尾巴补帧防闪）。
+  Timer? _navRestoreTimer;
+
+  @override
+  void dispose() {
+    _navRestoreTimer?.cancel();
+    super.dispose();
+  }
+
   bool _handleScroll(ScrollNotification notification) {
     // 仅竖向滚动响应显隐（横向海报栏滚到末端不应误隐藏导航）
     if (notification.metrics.axis != Axis.vertical) return false;
@@ -90,12 +102,21 @@ class _MainShellState extends ConsumerState<MainShell> {
     if (metrics.maxScrollExtent <= 0) return false;
 
     final nav = ref.read(shellNavVisibilityProvider.notifier);
-    if (metrics.pixels >= metrics.maxScrollExtent - 8) {
+    if (notification is ScrollUpdateNotification ||
+        notification is OverscrollNotification) {
+      // 703d：滚动期导航全隐藏（任意方向）——瞬时收起不做淡化动画，
+      // 滚动帧零导航绘制/采样（酷安「玻璃只在需要时出现」）。
+      _navRestoreTimer?.cancel();
       nav.hideFor(kShellNavHideScroll);
-    } else if ((notification is ScrollUpdateNotification &&
-            (notification.scrollDelta ?? 0) < 0) ||
-        metrics.pixels < metrics.maxScrollExtent - 32) {
-      nav.showFor(kShellNavHideScroll);
+    } else if (notification is ScrollEndNotification) {
+      // 停止（含惯性滑停）→ 120ms 后瞬时恢复（惯性尾巴补帧防闪）。
+      _navRestoreTimer?.cancel();
+      _navRestoreTimer = Timer(const Duration(milliseconds: 120), () {
+        if (!mounted) return;
+        ref
+            .read(shellNavVisibilityProvider.notifier)
+            .showFor(kShellNavHideScroll);
+      });
     }
     return false;
   }
@@ -296,23 +317,29 @@ class _MainShellState extends ConsumerState<MainShell> {
 
     final content = scrollable;
 
-    return Scaffold(
+    // 703d O1：GlassBackdropGroup 共享采样（官方 120Hz 配方）——本屏的
+    // 浮层玻璃（导航/顶栏玻璃条/页内小玻璃件）共享一次背景读取，
+    // N+1 次全屏拷贝 → 2 次。按包文档「包一屏的 bars，勿包 Navigator」：
+    // 弹层/菜单走 Overlay 路由、在本子树之外，自动不入组。
+    return lg.GlassBackdropGroup(
+      child: Scaffold(
       extendBody: true,
       // 698 N47：透明透出全局背景层。
       backgroundColor: Colors.transparent,
       //（698 N74b：玻璃采样面由 app builder 全局 GlassBackgroundSource
       // 提供[PosterBackdrop 背景层]，此处不再重复挂[GlobalKey 冲突]。）
       body: content,
-      bottomNavigationBar: AnimatedSlide(
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInCubic,
-        offset: navVisible ? Offset.zero : const Offset(0, 1.5),
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 300),
-          opacity: navVisible ? 1 : 0,
-          child: IgnorePointer(
-            ignoring: !navVisible,
-            child: Padding(
+      // 703d：滚动全隐藏/停止显示——瞬时显隐（不淡化、不滑出）；
+      // maintainSize 保持占位防布局跳，隐藏期零绘制零采样。
+      bottomNavigationBar: Visibility(
+        key: const ValueKey('shellNavVisibility'),
+        visible: navVisible,
+        maintainSize: true,
+        maintainAnimation: true,
+        maintainState: true,
+        child: IgnorePointer(
+          ignoring: !navVisible,
+          child: Padding(
               key: const ValueKey('shellNavBarPadding'),
               // 698 N42：边距 12→18（条体 92%→90% 屏宽，贴酷安边距比）。
               // 702：①款改整宽（bar 自带 21 水平留白），②③款保持 18。
@@ -325,9 +352,9 @@ class _MainShellState extends ConsumerState<MainShell> {
                 onJoinRoom: () =>
                     RoomMenuButton.showJoinRoomDialog(context, ref),
               ),
-            ),
           ),
         ),
+      ),
       ),
     );
   }

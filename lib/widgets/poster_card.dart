@@ -4,6 +4,7 @@ import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
+import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 /// 资源海报卡片：完整 2:3 圆角海报（右下评分徽章、左上集数角标），
@@ -336,6 +337,8 @@ class _PopInBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 703d：滚动中直出终态（pop-in 不与滚动抢帧）。
+    if (ScrollGlassIndicator.of(context)) return child;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0.55, end: 1.0),
       duration: const Duration(milliseconds: 320),

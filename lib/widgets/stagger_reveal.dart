@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
+import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 
 /// 687：列表项入场动画——淡入 + 上移，按 index 递增延迟。
 ///
@@ -104,15 +105,22 @@ class _StaggerRevealState extends State<StaggerReveal>
     StaggerReveal._played.add(key);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // 系统要求减少动画 → 直接显示（不播过渡）
-      if (Motion.reduced(context)) {
+      // 系统要求减少动画 / 703d 滚动中（lazy 列表滚入即建，进场动画与
+      // 滚动抢帧 = 抖动源）→ 直出终态，不播过渡。
+      if (Motion.reduced(context) || ScrollGlassIndicator.of(context)) {
         _controller.value = 1.0;
         return;
       }
       final delay =
           (widget.index * widget.stepMs).clamp(0, widget.maxDelayMs);
       Future<void>.delayed(Duration(milliseconds: delay), () {
-        if (mounted) _controller.forward();
+        if (!mounted) return;
+        // 703d：延迟期间开始滚动 → 同样直出终态（不与滚动抢帧）。
+        if (ScrollGlassIndicator.of(context)) {
+          _controller.value = 1.0;
+          return;
+        }
+        _controller.forward();
       });
     });
   }

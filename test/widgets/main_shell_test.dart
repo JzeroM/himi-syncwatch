@@ -95,11 +95,11 @@ double contentWidth(WidgetTester tester) {
 
 /// 底部胶囊导航当前不透明度（1=显示，0=滑到底隐藏）。
 double navOpacity(WidgetTester tester) {
-  final opacity = tester.widget<AnimatedOpacity>(find.ancestor(
-    of: find.byKey(const ValueKey('shellNavBarPadding')),
-    matching: find.byType(AnimatedOpacity),
-  ));
-  return opacity.opacity;
+  // 703d：瞬时显隐（Visibility + maintainSize 占位）——1 = 显示，0 = 隐藏。
+  final vis = tester.widget<Visibility>(
+    find.byKey(const ValueKey('shellNavVisibility')),
+  );
+  return vis.visible ? 1.0 : 0.0;
 }
 
 void main() {

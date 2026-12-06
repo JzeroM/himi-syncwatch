@@ -61,6 +61,20 @@ void main() {
         reason: '不能硬编码：硬编码会与引擎来源脱钩，回退时可能错配',
       );
     });
+
+    test('ImpellerBackend = opengles（703d 安卓卡/鸿蒙顺 → 后端开销主因）', () {
+      final xml = File(manifestPath).readAsStringSync();
+      final match = RegExp(
+        '<meta-data\\s+'
+        'android:name="io\\.flutter\\.embedding\\.android\\.ImpellerBackend"\\s+'
+        'android:value="([^"]+)"',
+        multiLine: true,
+      ).firstMatch(xml);
+      expect(match, isNotNull,
+          reason: '必须显式声明后端（引擎 switch_defs.h：opengles/vulkan）');
+      expect(match!.group(1), 'opengles',
+          reason: '703d：切 opengles 对齐鸿蒙体感；如回 vulkan 须真机验证');
+    });
   });
 
   /// 698 N76 实战教训：注释里写 `--enable-impeller` 会让

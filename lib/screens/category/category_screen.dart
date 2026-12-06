@@ -13,6 +13,7 @@ import 'package:himi_syncwatch/services/server_error_text.dart';
 import 'package:himi_syncwatch/utils/poster_grid.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
 import 'package:himi_syncwatch/widgets/media_filter_panel.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
@@ -452,7 +453,10 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             // 行高——免 childAspectRatio 除法估算滚动范围，惯性手感更实。
             final mainAxisExtent = PosterCard.heightFor(cellWidth);
 
-            return CustomScrollView(
+            // 703d：ScrollGlassScope 广播滚动态（StaggerReveal 进场动画
+            // 滚动中直出终态，不与滚动抢帧）。
+            return ScrollGlassScope(
+              child: CustomScrollView(
               controller: _scrollController,
               slivers: [
                 SliverPadding(
@@ -496,6 +500,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                       SizedBox(height: MediaQuery.of(context).padding.bottom),
                 ),
               ],
+            ),
             );
           },
         ),

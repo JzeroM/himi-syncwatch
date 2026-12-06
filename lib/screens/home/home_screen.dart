@@ -101,15 +101,38 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// 可以精确控制：切 tab 回来时主动 jumpTo(0)。
   final ScrollController _homeScrollController = ScrollController();
 
+  /// 703d：顶栏两胶囊（标题/搜索钮）滚动期瞬时隐藏、停止 120ms 后显示。
+  /// 取代旧「轻微上移淡出」（每滚动像素重建子树 + 玻璃胶囊陪跑）。
+  final ValueNotifier<bool> _capsulesVisible = ValueNotifier(true);
+  Timer? _capsuleRestoreTimer;
+
   /// 688：横向栏互斥回正协调器（仅首页作用域）。
   final HorizontalRowCoordinator _rowCoordinator = HorizontalRowCoordinator();
 
   @override
   void dispose() {
     _homeScrollController.dispose();
+    _capsuleRestoreTimer?.cancel();
+    _capsulesVisible.dispose();
     _updateCheckTimer?.cancel();
     _heroController.dispose();
     super.dispose();
+  }
+
+  /// 703d：竖向滚动即瞬时隐藏顶栏胶囊，停止 120ms 后恢复（无淡化动画）。
+  bool _handleCapsuleScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification is ScrollUpdateNotification ||
+        notification is OverscrollNotification) {
+      _capsuleRestoreTimer?.cancel();
+      if (_capsulesVisible.value) _capsulesVisible.value = false;
+    } else if (notification is ScrollEndNotification) {
+      _capsuleRestoreTimer?.cancel();
+      _capsuleRestoreTimer = Timer(const Duration(milliseconds: 120), () {
+        if (mounted) _capsulesVisible.value = true;
+      });
+    }
+    return false;
   }
 
   @override
@@ -563,7 +586,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ),
                           );
 
-    return _buildHomeScaffold(
+    return NotificationListener<ScrollNotification>(
+      onNotification: _handleCapsuleScroll,
+      child: _buildHomeScaffold(
       tvMode: tvMode,
       // 688：横向栏互斥回正作用域——首页内的所有 HoverScrollRow
       // 共享一个协调器：滚 B 栏时 A 栏自动滑回开头。
@@ -575,6 +600,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       heroHeight: heroHeight,
       base: base,
       heroIndex: heroIndex,
+      ),
     );
   }
 
@@ -675,10 +701,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           : AppBar(
               // 698 N42：顶栏左胶囊与条体左缘对齐（18，与导航条边距同源）。
               titleSpacing: 0,
-              // 700（批2-B）：标题栏滚动联动——下滑时标题/胶囊轻微上移淡出、
-              // 上滑回顶时归位，滚动「有生命力」。减少动画时恒定不动。
-              title: _TitleBarScrollFade(
-                controller: _homeScrollController,
+              // 703d：顶栏胶囊滚动全隐藏/停止显示（瞬时，无淡化）。
+              title: _CapsuleScrollVisibility(
+                visible: _capsulesVisible,
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Padding(
@@ -693,8 +718,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 Padding(
                   // 698 N42：顶栏右胶囊与条体右缘对齐（18）。
                   padding: const EdgeInsets.only(right: 18),
-                  child: _TitleBarScrollFade(
-                    controller: _homeScrollController,
+                  child: _CapsuleScrollVisibility(
+                    visible: _capsulesVisible,
                     child: GlassContainer(
                     // 698 N15-B：顶栏胶囊缩 ~10%（圆角 20、内边距 2）。
                     // 698 N28：②款水滴分裂导航——房间入口移至「开房/加入」
@@ -1118,32 +1143,31 @@ class _RowHeaderState extends State<_RowHeader> {
   }
 }
 
-/// 700（批2-B）：标题栏滚动联动——下滑时内容轻微上移淡出、回顶归位。
+/// 703d：顶栏胶囊滚动瞬时显隐——滚动即隐藏、停止 120ms 后显示。
 ///
-/// 只作用于装饰性胶囊（标题/搜索钮），不挡手势；系统「减少动画」时恒定。
-class _TitleBarScrollFade extends StatelessWidget {
-  const _TitleBarScrollFade({required this.controller, required this.child});
+/// 取代 700（批2-B）「轻微上移淡出」：旧实现每滚动像素重建子树
+/// （含玻璃胶囊重渲染）且 opacity 停 0.45 全程陪跑 = 滚动抖动源之一。
+/// 只作用于装饰性胶囊（标题/搜索钮），不挡手势。
+class _CapsuleScrollVisibility extends StatelessWidget {
+  const _CapsuleScrollVisibility({required this.visible, required this.child});
 
-  final ScrollController controller;
+  final ValueNotifier<bool> visible;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    if (Motion.reduced(context)) return child;
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) {
-        // 滚动 0~80px 内渐隐上移；>80px 停在最低态（不完全消失，保持可点）。
-        final offset = controller.hasClients ? controller.offset : 0.0;
-        final t = (offset / 80.0).clamp(0.0, 1.0);
-        return Opacity(
-          opacity: 1.0 - t * 0.55,
-          child: Transform.translate(
-            offset: Offset(0, -t * 8),
-            child: child,
-          ),
-        );
-      },
+    return ValueListenableBuilder<bool>(
+      valueListenable: visible,
+      builder: (context, show, _) => Visibility(
+        visible: show,
+        maintainSize: true,
+        maintainAnimation: true,
+        maintainState: true,
+        child: IgnorePointer(
+          ignoring: !show,
+          child: child,
+        ),
+      ),
     );
   }
 }

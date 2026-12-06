@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/widgets/skeleton.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +14,7 @@ import 'package:himi_syncwatch/screens/category/category_screen.dart'
 import 'package:himi_syncwatch/widgets/favorite_episode_card.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
 import 'package:himi_syncwatch/widgets/stagger_reveal.dart';
 import 'package:himi_syncwatch/widgets/media_filter_panel.dart';
@@ -380,50 +383,65 @@ class _FavoritesAllScreenState extends ConsumerState<FavoritesAllScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final cardWidth = isEpisode ? 210.0 : 120.0;
-        return ListView(
-          padding: EdgeInsets.only(
-            top: GlassConfig.topInsetOf(context),
-            bottom: GlassConfig.bottomReserveOf(context),
-            left: 16,
-            right: 16,
-          ),
-          children: [
-            Wrap(
-              spacing: 12,
-              runSpacing: 16,
-              children: [
-                for (final (i, entry) in entries.indexed)
-                  SizedBox(
-                    width: cardWidth,
-                    // 700（批3-D）：进场 stagger 铺开——收藏页同款逐项渐升。
-                    child: StaggerReveal(
-                      index: i,
-                      itemKey: entry.id,
-                      child: isEpisode
-                          ? FavoriteEpisodeCard(
-                              item: entry.item,
-                              width: cardWidth,
-                              onTap: () => _openEntry(entry, aggregateMode),
-                            )
-                          : PosterCard(
-                              key: ValueKey('posterCard_${entry.id}'),
-                              // 687：Hero 共享元素
-                              heroTag: 'poster_${entry.id}',
-                              item: entry.item,
-                              width: cardWidth,
-                              serverBadge:
-                                  aggregateMode ? entry.server?.label : null,
-                              onTap: () => _openEntry(entry, aggregateMode),
-                              onLongPress: aggregateMode
-                                  ? null
-                                  : (rect) => showPosterCardMenu(
-                                      context, ref, entry.item, rect),
-                            ),
-                    ),
-                  ),
-              ],
+        final cardHeight = isEpisode
+            ? FavoriteEpisodeCard.heightFor(cardWidth)
+            : PosterCard.heightFor(cardWidth);
+        // 703d：GridView 惰性构建（旧 ListView+Wrap 一次性建全部卡 = 首开
+        // 构建尖峰 + 整片 Wrap 无 item 边界整块重绘 = 滚动抖动源）。
+        final crossAxisCount = math.max(
+          1,
+          ((constraints.maxWidth - 32 + 12) / (cardWidth + 12)).floor(),
+        );
+        return ScrollGlassScope(
+          child: GridView.builder(
+            padding: EdgeInsets.only(
+              top: GlassConfig.topInsetOf(context),
+              bottom: GlassConfig.bottomReserveOf(context),
+              left: 16,
+              right: 16,
             ),
-          ],
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: crossAxisCount,
+              mainAxisSpacing: 16,
+              crossAxisSpacing: 12,
+              childAspectRatio: cardWidth / cardHeight,
+            ),
+            itemCount: entries.length,
+            itemBuilder: (context, i) {
+              final entry = entries[i];
+              return Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: cardWidth,
+                  // 700（批3-D）：进场 stagger 铺开——收藏页同款逐项渐升。
+                  child: StaggerReveal(
+                    index: i,
+                    itemKey: entry.id,
+                    child: isEpisode
+                        ? FavoriteEpisodeCard(
+                            item: entry.item,
+                            width: cardWidth,
+                            onTap: () => _openEntry(entry, aggregateMode),
+                          )
+                        : PosterCard(
+                            key: ValueKey('posterCard_${entry.id}'),
+                            // 687：Hero 共享元素
+                            heroTag: 'poster_${entry.id}',
+                            item: entry.item,
+                            width: cardWidth,
+                            serverBadge:
+                                aggregateMode ? entry.server?.label : null,
+                            onTap: () => _openEntry(entry, aggregateMode),
+                            onLongPress: aggregateMode
+                                ? null
+                                : (rect) => showPosterCardMenu(
+                                    context, ref, entry.item, rect),
+                          ),
+                  ),
+                ),
+              );
+            },
+          ),
         );
       },
     );

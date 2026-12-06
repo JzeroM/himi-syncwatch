@@ -140,19 +140,14 @@ FakeEmbyService _scrollableEmby() => FakeEmbyService(
     );
 
 double _navOpacity(WidgetTester tester) {
-  final opacities = tester.widgetList<AnimatedOpacity>(
+  // 703d：瞬时显隐（Visibility + maintainSize 占位）——1 = 显示，0 = 隐藏。
+  final vis = tester.widget<Visibility>(
     find.descendant(
       of: find.byType(MainShell),
-      matching: find.byType(AnimatedOpacity),
+      matching: find.byKey(const ValueKey('shellNavVisibility')),
     ),
   );
-  // 导航显隐的 AnimatedOpacity 是第一个且唯一带 300ms 的
-  return opacities
-      .firstWhere(
-        (o) => o.duration == const Duration(milliseconds: 300),
-        orElse: () => opacities.first,
-      )
-      .opacity;
+  return vis.visible ? 1.0 : 0.0;
 }
 
 int _shellIndex(WidgetTester tester) {
@@ -394,7 +389,8 @@ void main() {
         reason: '702：①款只垫安全区本体');
   });
 
-  testWidgets('首页滑到底部导航胶囊淡出隐藏，回滚立即显示', (tester) async {
+  testWidgets('首页滚动时导航瞬时隐藏，停止滚动恢复显示（703d 无淡化）',
+      (tester) async {
     final auth = FakeEmbyAuthService(
       serverIds: ['s1'],
       sessions: {'s1': _sessionJson()},
@@ -403,18 +399,17 @@ void main() {
 
     expect(_navOpacity(tester), 1.0);
 
-    // 滑到最底部 → 淡出隐藏
-    await tester.drag(find.byType(ListView).first, const Offset(0, -3000));
-    await tester.pumpAndSettle();
-    expect(_navOpacity(tester), 0.0);
+    // 滚动中 → 瞬时隐藏（无淡化动画，703d）
+    await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+    await tester.pump();
+    expect(_navOpacity(tester), 0.0, reason: '703d：滚动中瞬时隐藏');
 
-    // 回滚 → 淡入显示
-    await tester.drag(find.byType(ListView).first, const Offset(0, 400));
-    await tester.pumpAndSettle();
-    expect(_navOpacity(tester), 1.0);
+    // 停止滚动 → 120ms 后瞬时恢复
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(_navOpacity(tester), 1.0, reason: '703d：停止滚动恢复显示');
   });
 
-  testWidgets('非首页标签滚动到底同样隐藏导航栏', (tester) async {
+  testWidgets('非首页标签滚动同样隐藏导航栏（703d 滚动即藏）', (tester) async {
     // 用「收藏」标签（长列表可纵向滚动）验证非首页也生效。
     // U5 后「资源」页改为上下固定分区 + 横向滑动（取消纵向下滑），
     // 原用例的滚动场景迁移到收藏页。
@@ -441,10 +436,12 @@ void main() {
     expect(vertical, isNotEmpty, reason: '收藏页应有纵向滚动区');
     await tester.drag(
       find.byElementPredicate((e) => e == vertical.first),
-      const Offset(0, -3000),
+      const Offset(0, -300),
     );
-    await tester.pumpAndSettle();
-    expect(_navOpacity(tester), 0.0);
+    await tester.pump();
+    expect(_navOpacity(tester), 0.0, reason: '703d：非首页滚动同样瞬时隐藏');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(_navOpacity(tester), 1.0, reason: '停止滚动恢复显示');
   });
 
   testWidgets('长按导航拖动，松手落点切换标签', (tester) async {

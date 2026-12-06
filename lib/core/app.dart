@@ -6,6 +6,7 @@ import 'package:himi_syncwatch/core/router.dart';
 import 'package:himi_syncwatch/core/scroll_behavior.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/tv_sync_provider.dart';
+import 'package:himi_syncwatch/widgets/glass/glass_pipeline_warmup.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_tuning.dart';
 import 'package:himi_syncwatch/widgets/trakt_deep_link_listener.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_remote_shell.dart';
@@ -31,6 +32,10 @@ class HimiSyncApp extends ConsumerWidget {
       // 应用主题不一致时玻璃描边/投影会消失（包文档要求）。
       brightnessResolver: Theme.maybeBrightnessOf,
       theme: glassTuning.toThemeData(),
+      // 703d O3：GlassAdaptiveScope 自适应降档兜底（包内建三阶段：
+      // 硬能力检测 → 180 帧基准 → 运行时迟滞）——设备扛不住 premium 时
+      // 自动降 standard/minimal，滚动帧预算优先于玻璃完整度。
+      adaptiveQuality: true,
       // Skia/Web 兜底：给包内 GlassEffect 提供背景采样键（Impeller 不需要）。
       child: LiquidGlassScope(
         child: MaterialApp.router(
@@ -60,6 +65,10 @@ class HimiSyncApp extends ConsumerWidget {
                 child: Stack(
                   fit: StackFit.passthrough,
                   children: [
+                    // 703d I4：启动期管线预热（先绘制、被下方不透明色场
+                    // 盖住 → 用户不可见；Impeller 首用管线编译提前到启动期，
+                    // 消第一次滑动的编译抖动）。
+                    const Positioned.fill(child: GlassPipelineWarmup()),
                     Positioned.fill(
                       child: GlassBackgroundSource(
                         child: KeyedSubtree(
