@@ -78,4 +78,17 @@ void main() {
       );
     }
   });
+
+  group('鸿蒙 Impeller 配置（buildinfo.json5 事实源）', () {
+    test('enable_impeller = true（水滴抬起透镜需要）', () {
+      // 鸿蒙 flutter build hap 无 --enable-impeller flag；事实源是
+      // buildinfo.json5（flutter_ohos 只在显式传 flag 时才改写它）。
+      final json = File('ohos/entry/src/main/resources/rawfile/buildinfo.json5')
+          .readAsStringSync();
+      expect(json, contains('"name": "enable_impeller"'));
+      expect(RegExp(r'"name":\s*"enable_impeller"\s*,\s*"value":\s*"true"')
+          .hasMatch(json), isTrue,
+          reason: '703 拍板「都开 Impeller」：鸿蒙侧保持 true');
+    });
+  });
 }

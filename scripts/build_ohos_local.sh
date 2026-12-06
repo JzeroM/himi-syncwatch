@@ -153,9 +153,12 @@ trap cleanup EXIT
 flutter pub get
 
 build_hap() {
-  # 703 拍板「都开 Impeller」：水滴原生抬起透镜（彩边/双位移折射）硬依赖
-  # Impeller。flutter_ohos 3.41.9+ 支持该 flag；播放器回归出问题再跟进。
-  flutter build hap --release --no-codesign --enable-impeller \
+  # 703 拍板「都开 Impeller」：水滴原生抬起透镜硬依赖 Impeller。
+  # 鸿蒙的事实源是 ohos/entry/src/main/resources/rawfile/buildinfo.json5
+  # 的 enable_impeller（已 =true）；`flutter build hap` 无 --enable-impeller
+  # flag（只有 run/test 有），构建不动该文件（enableImpellerFlag==null 时
+  # 不改写）。
+  flutter build hap --release --no-codesign \
     --dart-define=TRAKT_CLIENT_ID="$TRAKT_CLIENT_ID"
 }
 

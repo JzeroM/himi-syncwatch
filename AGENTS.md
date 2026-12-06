@@ -228,8 +228,10 @@ ANativeWindow Surface，Vulkan 没有帧导入互操作 → 解码成功但出�
 fvp（`FvpPlugin.java:57`）读同一 meta-data 成对注册 SurfaceProducer。
 动机：导航水滴的**原生抬起透镜**（彩边/双位移折射）硬依赖
 `ImageFilter.isShaderFilterSupported`（Impeller 专属），Skia 下整条路径
-静默跳过 → 水滴只剩淡椭圆。鸿蒙侧 `build_ohos_local.sh` 同步
-`--enable-impeller`。
+静默跳过 → 水滴只剩淡椭圆。鸿蒙侧事实源 =
+`ohos/entry/src/main/resources/rawfile/buildinfo.json5` 的
+`enable_impeller`（已 true；`flutter build hap` 无 `--enable-impeller`
+flag，只有 run/test 有，构建不改写该文件）。
 
 历史风险已拍板接受：v1.1.61 开 Impeller 曾在 RK3528 盒子黑屏有声
 （旧引擎外部纹理合成不出帧）；现 media_kit(vendored) 走
