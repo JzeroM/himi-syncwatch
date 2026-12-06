@@ -14,6 +14,8 @@ import 'package:himi_syncwatch/utils/poster_grid.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassScrollEdgeEffect, GlassScrollEdgeStyle;
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
 import 'package:himi_syncwatch/widgets/media_filter_panel.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
@@ -454,9 +456,13 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             final mainAxisExtent = PosterCard.heightFor(cellWidth);
 
             // 703d：ScrollGlassScope 广播滚动态（StaggerReveal 进场动画
-            // 滚动中直出终态，不与滚动抢帧）。
+            // 滚动中直出终态，不与滚动抢帧）；703e S1：边缘渐进模糊融解。
             return ScrollGlassScope(
-              child: CustomScrollView(
+              child: GlassScrollEdgeEffect(
+                style: GlassScrollEdgeStyle.blur,
+                topFadeHeight: 90,
+                bottomFadeHeight: 110,
+                child: CustomScrollView(
               controller: _scrollController,
               slivers: [
                 SliverPadding(
@@ -500,6 +506,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                       SizedBox(height: MediaQuery.of(context).padding.bottom),
                 ),
               ],
+            ),
             ),
             );
           },

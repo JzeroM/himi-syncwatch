@@ -3,6 +3,30 @@ import 'package:flutter/material.dart';
 
 import 'package:himi_syncwatch/core/himi_platform.dart';
 
+/// 703e E1：对标 SenPlayer/UIScrollView 的甩动手感。
+///
+/// 减速曲线无需改——[BouncingScrollSimulation] 内建就是
+/// `UIScrollView.decelerationRate normal`（0.998/帧）的精确模拟；
+/// 差距只在**甩动顶格**：Flutter 手势层把速度钳在 8000px/s
+/// （`kMaxFlingVelocity`），原生 UIScrollView 无此矮钳。初速增益等效放开。
+class HimiScrollPhysics extends BouncingScrollPhysics {
+  const HimiScrollPhysics({super.parent});
+
+  /// 甩动初速增益（真机对照 SenPlayer 微调；>1 = 同力度滑得更快更远）。
+  static const double kVelocityGain = 1.15;
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    return super.createBallisticSimulation(
+      position,
+      velocity == 0 ? 0 : velocity * kVelocityGain,
+    );
+  }
+}
+
 /// 687：全局滚动行为（统一各平台手感）。
 ///
 /// ## 为什么需要
@@ -32,9 +56,9 @@ class HimiScrollBehavior extends MaterialScrollBehavior {
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) {
-    // 手机端（含鸿蒙）：iOS 式回弹（用户明确要求）
+    // 手机端（含鸿蒙）：iOS 式回弹（用户明确要求）+ 703e SenPlayer 甩动手感
     if (_isTouchFirst(getPlatform(context))) {
-      return const BouncingScrollPhysics(
+      return const HimiScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
       );
     }

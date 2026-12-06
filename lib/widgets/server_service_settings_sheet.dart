@@ -12,20 +12,25 @@ import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/server_card.dart';
 import 'package:himi_syncwatch/widgets/sheet_bottom_safe_area.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 /// 打开「服务设置」底部面板（重新登录 / 修改密码 / 上传头像 / STRM 直链播放）。
+/// 703e M2：液态玻璃弹层 + 档位吸附（[anchorRect] 传触发钮矩形可液态变形弹出）。
 Future<void> showServiceSettingsSheet(
   BuildContext context,
-  EmbyServerConfig server,
-) {
-  return showModalBottomSheet<void>(
+  EmbyServerConfig server, {
+  Rect? anchorRect,
+}) {
+  return lg.GlassModalSheet.show<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: const Color(0xFF1E1E2E),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+    morphFromRect: anchorRect,
+    // 内容高（服务设置项多）→ 初始 full 态；下拖吸附 half/peek 不变。
+    initialState: lg.GlassSheetState.full,
+    // GlassModalSheet 不带 Material 祖先（Switch 等 Material 组件需要）。
+    builder: (_) => Material(
+      type: MaterialType.transparency,
+      child: _ServiceSettingsSheet(server: server),
     ),
-    builder: (_) => _ServiceSettingsSheet(server: server),
   );
 }
 

@@ -32,6 +32,8 @@ import 'package:himi_syncwatch/widgets/home_hero_carousel.dart';
 import 'package:himi_syncwatch/widgets/continue_watching_card.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassScrollEdgeEffect, GlassScrollEdgeStyle;
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/hover_scroll_row.dart';
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
@@ -545,7 +547,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               // false，滚动时玻璃仍每帧真折射（当初定位的
                               // 卡顿主因其实没修上）。
                               child: ScrollGlassScope(
-                                child: ListView.builder(
+                                // 703e S1：滚动边缘渐进模糊融解（iOS 26/Signal
+                                // header 同款）——内容滚进顶栏下不再硬切。
+                                child: GlassScrollEdgeEffect(
+                                  style: GlassScrollEdgeStyle.blur,
+                                  topFadeHeight: 100,
+                                  bottomFadeHeight: 110,
+                                  child: ListView.builder(
                                   // 688：用页面级 controller 代替 PageStorageKey
                                   // ——后者会把滚动位置**跨启动持久化**，导致
                                   // 打开软件时首页不在开头（用户反馈）。
@@ -582,6 +590,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     );
                                   },
                                 ),
+                              ),
                               ),
                             ),
                           );
@@ -701,9 +710,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           : AppBar(
               // 698 N42：顶栏左胶囊与条体左缘对齐（18，与导航条边距同源）。
               titleSpacing: 0,
-              // 703d：顶栏胶囊滚动全隐藏/停止显示（瞬时，无淡化）。
-              title: _CapsuleScrollVisibility(
-                visible: _capsulesVisible,
+              // 703e S3：大标题滚动收缩（Apple 风）——随滚动缩小上移、
+              // 收完保持紧凑态可见（替代旧淡化/隐藏）。
+              title: _TitleCollapse(
+                controller: _homeScrollController,
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Padding(
@@ -1139,6 +1149,34 @@ class _RowHeaderState extends State<_RowHeader> {
                 ),
               ),
             ),
+    );
+  }
+}
+
+/// 703e S3：大标题滚动收缩（Apple 风）——0~120px 内缩小 18% 并上移 6px，
+/// 收完保持紧凑态。child 实例恒定（Transform 只重组外壳，玻璃层零重建）。
+class _TitleCollapse extends StatelessWidget {
+  const _TitleCollapse({required this.controller, required this.child});
+
+  final ScrollController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final offset = controller.hasClients ? controller.offset : 0.0;
+        final t = (offset / 120.0).clamp(0.0, 1.0);
+        return Transform.translate(
+          offset: Offset(0, -6 * t),
+          child: Transform.scale(
+            scale: 1.0 - 0.18 * t,
+            alignment: Alignment.centerLeft,
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

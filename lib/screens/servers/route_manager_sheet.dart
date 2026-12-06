@@ -12,21 +12,30 @@ import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/sheet_bottom_safe_area.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
-/// 打开线路管理底部弹层（玻璃，跟随液态玻璃 UI 开关）。
+/// 打开线路管理底部弹层（703e M2：液态玻璃弹层 + peek/half/full 档位吸附；
+/// [anchorRect] 传触发钮矩形即可液态变形弹出）。
 Future<void> showRouteManagerSheet(
   BuildContext context,
   WidgetRef ref,
-  EmbyServerConfig server,
-) {
-  return showModalBottomSheet<void>(
+  EmbyServerConfig server, {
+  Rect? anchorRect,
+}) {
+  return lg.GlassModalSheet.show<void>(
     context: context,
-    backgroundColor: Colors.transparent,
-    isScrollControlled: true,
-    builder: (ctx) => RouteManagerSheet(
-      serverId: server.id,
-      // TV 下输入框屏蔽焦点（添加线路走遥控器不可用；保留查看/切换/测速）
-      tvMode: ref.read(settingsProvider.select((s) => s.tvMode)),
+    morphFromRect: anchorRect,
+    // 管理类内容高（线路列表/设置项多）→ 初始 full 态铺满；
+    // 仍可下拖吸附到 half/peek（档位不变）。
+    initialState: lg.GlassSheetState.full,
+    // GlassModalSheet 不带 Material 祖先（Switch 等 Material 组件需要）。
+    builder: (ctx) => Material(
+      type: MaterialType.transparency,
+      child: RouteManagerSheet(
+        serverId: server.id,
+        // TV 下输入框屏蔽焦点（添加线路走遥控器不可用；保留查看/切换/测速）
+        tvMode: ref.read(settingsProvider.select((s) => s.tvMode)),
+      ),
     ),
   );
 }
@@ -102,13 +111,15 @@ class _RouteManagerSheetState extends ConsumerState<RouteManagerSheet> {
       );
       return;
     }
-    final result = await showModalBottomSheet<ServerRoute>(
+    final result = await lg.GlassModalSheet.show<ServerRoute>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) => AddRouteSheet(
-        server: server,
-        tvMode: widget.tvMode,
+      initialState: lg.GlassSheetState.half,
+      builder: (ctx) => Material(
+        type: MaterialType.transparency,
+        child: AddRouteSheet(
+          server: server,
+          tvMode: widget.tvMode,
+        ),
       ),
     );
     if (result != null && mounted) {

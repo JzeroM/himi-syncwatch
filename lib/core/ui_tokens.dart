@@ -4,6 +4,40 @@ import 'package:flutter/material.dart';
 
 import 'package:himi_syncwatch/utils/motion.dart';
 
+/// 703e M5：动效 token——时长/曲线/按压统一常量（全 app 引用此处，
+/// 禁散落魔法数；此前 260/300/320ms 混用）。系统「减少动画」时由调用方
+/// 经 `Motion.reduced` 短路（无障碍恒优先）。
+class UiMotion {
+  const UiMotion._();
+
+  /// 按压进入（快落手）。
+  static const Duration pressIn = Duration(milliseconds: 60);
+
+  /// 按压回弹。
+  static const Duration pressOut = Duration(milliseconds: 140);
+
+  /// 快速反馈（pop / 弹跳）。
+  static const Duration quick = Duration(milliseconds: 180);
+
+  /// 基础过渡。
+  static const Duration base = Duration(milliseconds: 260);
+
+  /// 舒缓过渡（大件/变形）。
+  static const Duration slow = Duration(milliseconds: 400);
+
+  /// 停止后余晃衰减窗（酷安「沉浸光感」）。
+  static const Duration settle = Duration(milliseconds: 500);
+
+  /// 通用缓出。
+  static const Curve easeOut = Curves.easeOut;
+
+  /// 弹性回落（pop 弹跳/液态变形）。
+  static const Curve springy = Curves.easeOutBack;
+
+  /// 按压缩放量（0.96 = 轻按即缩 4%）。
+  static const double pressScale = 0.96;
+}
+
 /// 70X：内容页视觉统一 token——4pt 间距体系 + 常用圆角/字号/字重。
 ///
 /// 本轮新建/改造的组件（空状态、Toast、骨架、徽章、Chip、行标题、菜单、

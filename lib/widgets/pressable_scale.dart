@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
 
 /// 687：通用按压反馈——按下缩到 0.97，松开弹回。
@@ -46,6 +47,7 @@ class PressableScale extends StatefulWidget {
     this.onSecondaryTap,
     this.pressedScale = 0.97,
     this.enabled = true,
+    this.haptic = true,
     this.squash = 0.045,
     this.squashPressDuration = const Duration(milliseconds: 90),
   });
@@ -61,6 +63,9 @@ class PressableScale extends StatefulWidget {
   final double pressedScale;
 
   final bool enabled;
+
+  /// 703e M1：按压轻触感开关（列表行可传 false 防连排误震）。
+  final bool haptic;
 
   /// 果冻形变幅度（701）：按下时横向 `1 + squash`、纵向 `1 - squash`
   /// （松开弹簧过冲时短暂反向）。默认 0.045（±4.5%，克制）；传 0 关闭
@@ -96,6 +101,22 @@ class _PressableScaleState extends State<PressableScale>
       SpringDescription.withDampingRatio(mass: 1, stiffness: 260, ratio: 0.62);
 
   bool get _jellyEnabled => widget.squash > 0 && !Motion.reduced(context);
+
+  /// 703e M1：按压轻触感（列表行可传 false 防连排误震；
+  /// 系统「减少动画」时恒静音）。
+  void _onTapWithHaptic() {
+    if (widget.haptic && !Motion.reduced(context)) {
+      HapticFeedback.lightImpact().ignore();
+    }
+    widget.onTap?.call();
+  }
+
+  void _onLongPressWithHaptic() {
+    if (widget.haptic && !Motion.reduced(context)) {
+      HapticFeedback.mediumImpact().ignore();
+    }
+    widget.onLongPress?.call();
+  }
 
   void _setPressed(bool v) {
     if (!widget.enabled) return;
@@ -168,8 +189,8 @@ class _PressableScaleState extends State<PressableScale>
       );
     }
     return GestureDetector(
-      onTap: widget.onTap,
-      onLongPress: widget.onLongPress,
+      onTap: widget.onTap == null ? null : _onTapWithHaptic,
+      onLongPress: widget.onLongPress == null ? null : _onLongPressWithHaptic,
       onSecondaryTap: widget.onSecondaryTap,
       onTapDown: (_) => _setPressed(true),
       onTapUp: (_) => _setPressed(false),

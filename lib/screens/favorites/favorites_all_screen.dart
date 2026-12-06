@@ -15,6 +15,8 @@ import 'package:himi_syncwatch/widgets/favorite_episode_card.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassScrollEdgeEffect, GlassScrollEdgeStyle;
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
 import 'package:himi_syncwatch/widgets/stagger_reveal.dart';
 import 'package:himi_syncwatch/widgets/media_filter_panel.dart';
@@ -393,7 +395,12 @@ class _FavoritesAllScreenState extends ConsumerState<FavoritesAllScreen> {
           ((constraints.maxWidth - 32 + 12) / (cardWidth + 12)).floor(),
         );
         return ScrollGlassScope(
-          child: GridView.builder(
+          // 703e S1：滚动边缘渐进模糊融解。
+          child: GlassScrollEdgeEffect(
+            style: GlassScrollEdgeStyle.blur,
+            topFadeHeight: 90,
+            bottomFadeHeight: 110,
+            child: GridView.builder(
             padding: EdgeInsets.only(
               top: GlassConfig.topInsetOf(context),
               bottom: GlassConfig.bottomReserveOf(context),
@@ -441,6 +448,7 @@ class _FavoritesAllScreenState extends ConsumerState<FavoritesAllScreen> {
                 ),
               );
             },
+          ),
           ),
         );
       },

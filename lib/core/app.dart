@@ -8,6 +8,7 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/tv_sync_provider.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_pipeline_warmup.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_tuning.dart';
+import 'package:himi_syncwatch/widgets/glass/motion_light_driver.dart';
 import 'package:himi_syncwatch/widgets/trakt_deep_link_listener.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_remote_shell.dart';
 import 'package:himi_syncwatch/widgets/windows_global_hotkeys.dart';
@@ -32,10 +33,8 @@ class HimiSyncApp extends ConsumerWidget {
       // 应用主题不一致时玻璃描边/投影会消失（包文档要求）。
       brightnessResolver: Theme.maybeBrightnessOf,
       theme: glassTuning.toThemeData(),
-      // 703d O3：GlassAdaptiveScope 自适应降档兜底（包内建三阶段：
-      // 硬能力检测 → 180 帧基准 → 运行时迟滞）——设备扛不住 premium 时
-      // 自动降 standard/minimal，滚动帧预算优先于玻璃完整度。
-      adaptiveQuality: true,
+      // 703e R1：不开 adaptiveQuality（拍板移除热降档）——玻璃观感恒定，
+      // 不随帧压力降档（降档会悄悄劣化水滴透镜）。
       // Skia/Web 兜底：给包内 GlassEffect 提供背景采样键（Impeller 不需要）。
       child: LiquidGlassScope(
         child: MaterialApp.router(
@@ -57,7 +56,9 @@ class HimiSyncApp extends ConsumerWidget {
             // 698 N47：背景四合一（海报底部色场 + 明暗保色 + 暗角聚光）
             // 全局层——覆盖所有路由（shell 分支 / push 独立页 / 弹层下方），
             // 首页与非首页同款；shellBackground key 保留（测试/回退定位）。
-            return TraktDeepLinkListener(
+            return MotionLightDriver(
+              // 703e S2：滚动速度驱动玻璃光角（酷安沉浸光感）。
+              child: TraktDeepLinkListener(
               child: WindowsGlobalHotkeys(
                 // 698 N74d：玻璃采样源——背景层纳入 scope（Windows Skia
                 // standard 只采样背景[不卡]；Impeller premium 真透底不截帧，
@@ -82,6 +83,7 @@ class HimiSyncApp extends ConsumerWidget {
                     modeSubtree,
                   ],
                 ),
+              ),
               ),
             );
           },

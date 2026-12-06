@@ -39,6 +39,23 @@ Future<void> showGlassContextMenu(
   required Rect anchor,
   required List<GlassMenuAction> actions,
 }) {
+  // 703e M3：菜单几何一次算好（呈现与转场原点共用）。
+  final screen = MediaQuery.sizeOf(context);
+  const minWidth = 140.0;
+  var width = anchor.width < minWidth ? minWidth : anchor.width;
+  final maxWidth = screen.width - 24;
+  if (width > maxWidth) width = maxWidth;
+  var left = anchor.left;
+  if (left + width > screen.width - 12) left = screen.width - 12 - width;
+  if (left < 12) left = 12;
+
+  var dividerCount = 0;
+  for (var i = 1; i < actions.length; i++) {
+    if (actions[i].dividerBefore) dividerCount++;
+  }
+  final height = actions.length * 48.0 + dividerCount * 11.0 + 12;
+  final showBelow = anchor.bottom + 8 + height <= screen.height - 12;
+
   return showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
@@ -47,22 +64,6 @@ Future<void> showGlassContextMenu(
     // 700（补充 #2）：弹层转场时长走 [MotionTransition] 全站统一。
     transitionDuration: MotionTransition.modalIn,
     pageBuilder: (dialogContext, _, __) {
-      final screen = MediaQuery.sizeOf(dialogContext);
-      // 宽度对齐卡片：等于卡片宽，设可读下限 140，并夹取屏内上限。
-      const minWidth = 140.0;
-      var width = anchor.width < minWidth ? minWidth : anchor.width;
-      final maxWidth = screen.width - 24;
-      if (width > maxWidth) width = maxWidth;
-      var left = anchor.left;
-      if (left + width > screen.width - 12) left = screen.width - 12 - width;
-      if (left < 12) left = 12;
-
-      var dividerCount = 0;
-      for (var i = 1; i < actions.length; i++) {
-        if (actions[i].dividerBefore) dividerCount++;
-      }
-      final height = actions.length * 48.0 + dividerCount * 11.0 + 12;
-      final showBelow = anchor.bottom + 8 + height <= screen.height - 12;
       final top = showBelow ? anchor.bottom + 8 : null;
       final bottom = showBelow ? null : (screen.height - anchor.top + 8);
 
@@ -106,15 +107,21 @@ Future<void> showGlassContextMenu(
       );
     },
     transitionBuilder: (context, animation, _, child) {
+      // 703e M3：泪滴弹出——从锚点侧弹开（下挂=顶部原点），弹性回落。
+      final reduced = Motion.reduced(context);
       final curved = CurvedAnimation(
         parent: animation,
-        curve: Curves.easeOutCubic,
+        curve: reduced ? Curves.easeOut : Curves.easeOutBack,
       );
       return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
-          child: child,
+        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+        child: Transform.translate(
+          offset: Offset(0, (1 - curved.value) * (showBelow ? -8 : 8)),
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.88, end: 1.0).animate(curved),
+            alignment: showBelow ? Alignment.topCenter : Alignment.bottomCenter,
+            child: child,
+          ),
         ),
       );
     },

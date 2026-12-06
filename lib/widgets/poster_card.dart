@@ -87,6 +87,12 @@ class PosterCard extends StatelessWidget {
     }
     return Hero(
       tag: tag,
+      // 703e M3：飞行期源位缩放渐隐——源卡淡出收敛（0.55/0.94），
+      // 消除 hero 飞行时「源页原地不动」的视觉打架。
+      placeholderBuilder: (context, size, child) => Opacity(
+        opacity: 0.55,
+        child: Transform.scale(scale: 0.94, child: child),
+      ),
       // 飞行中保持 2:3 竖版 + 圆角收敛（详情页落点是极小占位，
       // 主视觉由 backdrop 接管，不做横竖比拉伸）。
       flightShuttleBuilder: (_, animation, __, ___, ____) {
