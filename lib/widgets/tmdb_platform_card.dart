@@ -38,7 +38,7 @@ class TmdbPlatformCard extends StatelessWidget {
       child: TvFocusable(
         radius: 18,
         onTap: onTap,
-        child: GlassContainer(
+        child: GlassContainer(solidSurface: true,
           borderRadius: BorderRadius.circular(18),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           showShadow: false,

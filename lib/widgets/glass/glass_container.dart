@@ -24,6 +24,7 @@ class GlassContainer extends ConsumerWidget {
     this.showShadow = true,
     this.popup = false,
     this.degradeWhileScrolling = false,
+    this.solidSurface = false,
   });
 
   final Widget child;
@@ -58,6 +59,15 @@ class GlassContainer extends ConsumerWidget {
   /// 顶栏/底栏/弹层等固定元素保持 true 折射。
   final bool degradeWhileScrolling;
 
+  /// 703b：**内容层滚动卡片 = 零 shader 实底**（example 同款配方：
+  /// 「Scrolling content cards use GlassSurfaceStyle.solid (zero shader
+  /// cost)」，酷安同准则「玻璃只给浮层，内容层不用」）。
+  ///
+  /// 跳过包折射管线（滚动时不再逐帧重采样背景 → 中端 GPU 滚动流畅），
+  /// 保留着色渐变/白纱/描边/投影观感（与玻璃态几乎无差）。
+  /// 弹层/顶栏/操作条等**浮层不传**，保持真液态玻璃。
+  final bool solidSurface;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settingsGlass =
@@ -66,6 +76,9 @@ class GlassContainer extends ConsumerWidget {
     final scrollingDegrade =
         degradeWhileScrolling && ScrollGlassIndicator.of(context);
     final glassEnabled = settingsGlass && !scrollingDegrade;
+    // 703b：真折射 = 玻璃开 && 非滚动降级 && 非实底（内容层 solidSurface
+    // 跳过包折射管线 = 零 shader，观感由本层渐变/白纱/描边/投影承担）。
+    final useRefraction = glassEnabled && !solidSurface;
     // iOS 用更淡的默认着色（自定义 tint 不覆盖）→ 背景更透。
     final effectiveTint =
         tint == GlassConfig.panelTint ? GlassConfig.panelTintOf() : tint;
@@ -96,11 +109,11 @@ class GlassContainer extends ConsumerWidget {
             : null,
         borderRadius: borderRadius,
         // 普通玻璃开启时不加本层白描边：包折射管线自带菲涅尔高光边缘，
-        // 双描边会压灰、破坏 Kyant 镜片观感；纯色降级态才需要边线定界。
+        // 双描边会压灰、破坏 Kyant 镜片观感；纯色/实底态才需要边线定界。
         // 弹层是深底，必须靠亮描边定界，开关玻璃都保留。
         border: popup
             ? Border.all(color: GlassConfig.playerPanelRim)
-            : (glassEnabled ? null : Border.all(color: GlassConfig.rimColor)),
+            : (useRefraction ? null : Border.all(color: GlassConfig.rimColor)),
       ),
       child: Builder(
         builder: (ctx) {
@@ -123,7 +136,7 @@ class GlassContainer extends ConsumerWidget {
       ),
     );
 
-    if (glassEnabled) {
+    if (useRefraction) {
       // 真折射液态玻璃底（liquid_glass_widgets）：磨砂/厚度/色散等
       // 由设置页滑杆经 GlassTheme 全局调节（见 glass_tuning.dart）；
       // 原「模糊+饱和 BackdropFilter」由包内折射管线取代。

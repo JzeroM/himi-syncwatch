@@ -254,6 +254,34 @@ void main() {
       expect(midTint(tester), custom);
       debugDefaultTargetPlatformOverride = null;
     });
+
+    testWidgets('703b solidSurface：玻璃开启也不渲染包折射层（零 shader 实底）',
+        (tester) async {
+      await tester.pumpWidget(_wrap(
+        const GlassContainer(solidSurface: true, child: Text('面板内容')),
+        const AppSettings(glassUi: true),
+      ));
+      expect(find.byType(lg.GlassContainer), findsNothing,
+          reason: '内容层实底 = 零 shader（example 同款配方）');
+      expect(find.text('面板内容'), findsOneWidget);
+      // 无包菲涅尔边 → 本层 rim 描边定界。
+      final hasRim = tester
+          .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+          .any((d) {
+        final box = d.decoration;
+        return box is BoxDecoration && box.border != null;
+      });
+      expect(hasRim, isTrue, reason: '实底态靠 rim 边线定界');
+    });
+
+    testWidgets('703b solidSurface：glassUi 关闭仍走纯色降级', (tester) async {
+      await tester.pumpWidget(_wrap(
+        const GlassContainer(solidSurface: true, child: Text('面板内容')),
+        const AppSettings(glassUi: false),
+      ));
+      expect(find.byType(lg.GlassContainer), findsNothing);
+      expect(find.text('面板内容'), findsOneWidget);
+    });
   });
 
   group('GlassRimPainter', () {

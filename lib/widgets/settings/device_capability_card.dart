@@ -29,7 +29,7 @@ class DeviceCapabilityCard extends ConsumerWidget {
     return Padding(
       key: const ValueKey('deviceCapabilityCard'),
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-      child: GlassContainer(
+      child: GlassContainer(solidSurface: true,
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

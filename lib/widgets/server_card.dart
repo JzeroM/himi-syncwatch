@@ -537,7 +537,7 @@ class _ServerActionPanelState extends State<_ServerActionPanel>
 
     final panel = SizedBox(
       width: _panelWidth,
-      child: GlassContainer(
+      child: GlassContainer(solidSurface: true,
         borderRadius: BorderRadius.circular(16),
         tint: GlassConfig.popupTint,
         fallbackColor: GlassConfig.popupFallback,
@@ -778,7 +778,7 @@ class ServerListCard extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: GlassContainer(
+      child: GlassContainer(solidSurface: true,
         borderRadius: BorderRadius.circular(18),
         // 激活态不着色（v1.1.246）：仅靠绿勾 + 加粗标识，玻璃保持中性
         tint: GlassConfig.panelTintOf(),
@@ -1000,7 +1000,7 @@ class ServerGridCard extends StatelessWidget {
     // 主体（左）+ 右边缘垂直居中的 ···：手机端与 TV 共用同一结构
     // （v1.2.16：手机端 ··· 由第 1 行移到此位；TV 下 ··· 为独立焦点项）。
     // 手机端「同步到 TV」图标固定在右下角、与 ··· 同一列（v1.2.18）。
-    return GlassContainer(
+    return GlassContainer(solidSurface: true,
       borderRadius: BorderRadius.circular(18),
       // 激活态不着色（v1.1.246）：仅靠绿勾 + 加粗标识，玻璃保持中性
       tint: GlassConfig.panelTintOf(),

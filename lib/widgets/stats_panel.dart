@@ -35,7 +35,7 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: GlassContainer(
+      child: GlassContainer(solidSurface: true,
         borderRadius: const BorderRadius.all(Radius.circular(14)),
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
         // 697：首页列表内的玻璃项——滚动中降级为纯色，停止后恢复

@@ -455,7 +455,7 @@ class _StreamCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (rows.isEmpty) return const SizedBox.shrink();
-    return GlassContainer(
+    return GlassContainer(solidSurface: true,
       borderRadius: const BorderRadius.all(Radius.circular(12)),
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -522,7 +522,7 @@ class _LinkChip extends StatelessWidget {
       onTap: () {
         launchUrl(Uri.parse(link.url), mode: LaunchMode.externalApplication);
       },
-      child: GlassContainer(
+      child: GlassContainer(solidSurface: true,
         borderRadius: const BorderRadius.all(Radius.circular(20)),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         child: Row(
@@ -546,7 +546,7 @@ class _GlassChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassContainer(
+    return GlassContainer(solidSurface: true,
       borderRadius: const BorderRadius.all(Radius.circular(20)),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Text(label,

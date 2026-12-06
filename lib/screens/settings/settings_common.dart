@@ -711,7 +711,7 @@ class SettingsGroupCard extends StatelessWidget {
               ),
             ),
           FocusTraversalGroup(
-            child: GlassContainer(
+            child: GlassContainer(solidSurface: true,
               borderRadius: BorderRadius.circular(16),
               showShadow: false,
               padding: const EdgeInsets.symmetric(vertical: 2),
@@ -778,7 +778,7 @@ class SettingsCategoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
-    final card = GlassContainer(
+    final card = GlassContainer(solidSurface: true,
       borderRadius: BorderRadius.circular(18),
       showShadow: false,
       padding: const EdgeInsets.all(16),
