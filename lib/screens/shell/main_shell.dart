@@ -15,6 +15,7 @@ import 'package:himi_syncwatch/screens/shell/shell_nav_visibility.dart';
 import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart';
 import 'package:himi_syncwatch/screens/shell/tv_top_nav_bar.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
+import 'package:himi_syncwatch/widgets/slide_hide.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 /// 697：是否**真桌面平台**（Windows / macOS / Linux）。
@@ -321,6 +322,30 @@ class _MainShellState extends ConsumerState<MainShell> {
     // 浮层玻璃（导航/顶栏玻璃条/页内小玻璃件）共享一次背景读取，
     // N+1 次全屏拷贝 → 2 次。按包文档「包一屏的 bars，勿包 Navigator」：
     // 弹层/菜单走 Overlay 路由、在本子树之外，自动不入组。
+    // 703e C4：①款导航整体缩小 0.85（含水滴）——FittedBox 等比缩，
+    // example 调校配方比例不动（规避 703b 单改几何教训）；②③款不动。
+    final navHost = NavBarStyleHost(
+      currentIndex: widget.shell.currentIndex,
+      onSelect: _goBranch,
+      // ②款「开房/加入」子滴直调房间流程面板（698 N28）。
+      onCreateRoom: () => RoomMenuButton.showCreateRoom(context, ref),
+      onJoinRoom: () => RoomMenuButton.showJoinRoomDialog(context, ref),
+    );
+    final navBody = navStyle == NavBarStyle.glassCapsule
+        ? SizedBox(
+            height: 102 * 0.85,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.bottomCenter,
+              child: SizedBox(
+                width: MediaQuery.sizeOf(context).width,
+                height: 102,
+                child: navHost,
+              ),
+            ),
+          )
+        : navHost;
+
     return lg.GlassBackdropGroup(
       child: Scaffold(
       extendBody: true,
@@ -329,32 +354,19 @@ class _MainShellState extends ConsumerState<MainShell> {
       //（698 N74b：玻璃采样面由 app builder 全局 GlassBackgroundSource
       // 提供[PosterBackdrop 背景层]，此处不再重复挂[GlobalKey 冲突]。）
       body: content,
-      // 703d：滚动全隐藏/停止显示——瞬时显隐（不淡化、不滑出）；
-      // maintainSize 保持占位防布局跳，隐藏期零绘制零采样。
-      bottomNavigationBar: Visibility(
+      // 703e A3：滑入滑出显隐（隐藏 180ms 干脆滑出 / 出现 220ms Q 弹滑入，
+      // 纯 transform 零淡化、维持占位防布局跳）。
+      bottomNavigationBar: SlideHide(
         key: const ValueKey('shellNavVisibility'),
         visible: navVisible,
-        maintainSize: true,
-        maintainAnimation: true,
-        maintainState: true,
-        child: IgnorePointer(
-          ignoring: !navVisible,
-          child: Padding(
+        child: Padding(
               key: const ValueKey('shellNavBarPadding'),
               // 698 N42：边距 12→18（条体 92%→90% 屏宽，贴酷安边距比）。
               // 702：①款改整宽（bar 自带 21 水平留白），②③款保持 18。
               padding: navSlotPadding,
-              child: NavBarStyleHost(
-                currentIndex: widget.shell.currentIndex,
-                onSelect: _goBranch,
-                // ②款「开房/加入」子滴直调房间流程面板（698 N28）。
-                onCreateRoom: () => RoomMenuButton.showCreateRoom(context, ref),
-                onJoinRoom: () =>
-                    RoomMenuButton.showJoinRoomDialog(context, ref),
-              ),
+              child: navBody,
           ),
         ),
-      ),
       ),
     );
   }

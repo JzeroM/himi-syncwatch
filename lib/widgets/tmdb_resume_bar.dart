@@ -18,7 +18,7 @@ class TmdbResumeBar extends StatelessWidget {
   /// 长按（触屏长按 / TV 长按 OK）：回调携带来源服务器与菜单锚点。
   final void Function(TmdbResumeEntry entry, Rect anchor)? onLongPress;
 
-  static const double _cardWidth = 200;
+  static const double _cardWidth = 170; // 703e B1：紧凑化 -15%（对标 SenPlayer）
 
   @override
   Widget build(BuildContext context) {

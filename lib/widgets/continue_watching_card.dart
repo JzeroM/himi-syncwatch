@@ -122,21 +122,34 @@ class ContinueWatchingCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  // 底部观看进度条
+                  // 底部观看进度条（703e C1：SenPlayer 风——圆头胶囊、
+                  // 内缩更可见；pct>0 才显示）。
                   if (pct > 0)
                     Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
+                      left: 5,
+                      right: 5,
+                      bottom: 5,
                       child: SizedBox(
-                        height: 4,
+                        height: 5,
                         child: Stack(
                           children: [
-                            const ColoredBox(color: Colors.white24),
+                            const DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Colors.white30,
+                                borderRadius:
+                                    BorderRadius.all(Radius.circular(2.5)),
+                              ),
+                            ),
                             FractionallySizedBox(
                               alignment: Alignment.centerLeft,
-                              widthFactor: pct / 100,
-                              child: ColoredBox(color: primary),
+                              widthFactor: (pct / 100).clamp(0.03, 1.0),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: primary,
+                                  borderRadius: const BorderRadius.all(
+                                      Radius.circular(2.5)),
+                                ),
+                              ),
                             ),
                           ],
                         ),

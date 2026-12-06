@@ -12,7 +12,7 @@ void main() {
           reason: '绕开 8000px/s 手势钳制');
     });
 
-    test('createBallisticSimulation 按增益放大初速', () {
+    test('createBallisticSimulation 按舒适曲线整形初速', () {
       const physics = HimiScrollPhysics();
       final metrics = FixedScrollMetrics(
         minScrollExtent: 0,
@@ -24,8 +24,20 @@ void main() {
       );
       final sim = physics.createBallisticSimulation(metrics, -1000);
       expect(sim, isNotNull);
-      // t=0 速度 = -1000 × 增益。
-      expect(sim!.dx(0), -1000 * HimiScrollPhysics.kVelocityGain);
+      // t=0 速度 = 舒适曲线整形值（小幅增益轻快）。
+      expect(sim!.dx(0), HimiScrollPhysics.shapeVelocity(-1000));
+      expect(sim.dx(0).abs(), greaterThan(1000), reason: '小幅甩动轻快（增益）');
+    });
+
+    test('F1 软顶格：大力甩动大幅收敛（不狂飙）', () {
+      final shaped = HimiScrollPhysics.shapeVelocity(-12000);
+      expect(shaped.abs(), lessThan(12000 * HimiScrollPhysics.kVelocityGain),
+          reason: '超出舒适顶格部分只保留 25%');
+      expect(
+        shaped.abs(),
+        lessThan(HimiScrollPhysics.kComfortCap * 1.2),
+        reason: '近顶格软收敛（不至于飞出去）',
+      );
     });
 
     test('零速度不产生弹道（与默认语义一致）', () {

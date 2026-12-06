@@ -12,13 +12,13 @@ class StatsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 3),
       child: Row(
         children: [
           _StatCard(label: '电影', value: counts.movies),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           _StatCard(label: '电视剧', value: counts.series),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           _StatCard(label: '集', value: counts.episodes),
         ],
       ),
@@ -37,7 +37,7 @@ class _StatCard extends StatelessWidget {
     return Expanded(
       child: GlassContainer(solidSurface: true,
         borderRadius: const BorderRadius.all(Radius.circular(14)),
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 7),
         // 697：首页列表内的玻璃项——滚动中降级为纯色，停止后恢复
         //（配合外层 ScrollGlassScope，滚动时不再每帧重采样背景纹理）。
         degradeWhileScrolling: true,
@@ -48,7 +48,7 @@ class _StatCard extends StatelessWidget {
               '$value',
               key: ValueKey('stat_$label'),
               style: TextStyle(
-                fontSize: 22,
+                fontSize: 19,
                 fontWeight: FontWeight.bold,
                 color: HimiText.primary(context),
               ),
@@ -57,7 +57,7 @@ class _StatCard extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 11,
                 // 698 N45：玻璃卡片承载 → 明亮版反转（onSurface + 灰阶平移）。
                 color: HimiText.t75(context),
               ),

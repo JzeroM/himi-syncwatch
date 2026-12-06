@@ -20,6 +20,7 @@ import 'package:himi_syncwatch/screens/settings/settings_screen.dart';
 import 'package:himi_syncwatch/screens/settings/tmdb_settings_screen.dart';
 import 'package:himi_syncwatch/screens/settings/trakt_settings_screen.dart';
 import 'package:himi_syncwatch/screens/shell/main_shell.dart';
+import 'package:himi_syncwatch/widgets/slide_hide.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_bar.dart';
 import 'package:himi_syncwatch/screens/tmdb/tmdb_grid_screen.dart';
 import 'package:himi_syncwatch/services/emby_service.dart';
@@ -140,14 +141,14 @@ FakeEmbyService _scrollableEmby() => FakeEmbyService(
     );
 
 double _navOpacity(WidgetTester tester) {
-  // 703d：瞬时显隐（Visibility + maintainSize 占位）——1 = 显示，0 = 隐藏。
-  final vis = tester.widget<Visibility>(
+  // 703e A3：滑入滑出显隐（SlideHide）——1 = 显示，0 = 隐藏。
+  final slide = tester.widget<SlideHide>(
     find.descendant(
       of: find.byType(MainShell),
       matching: find.byKey(const ValueKey('shellNavVisibility')),
     ),
   );
-  return vis.visible ? 1.0 : 0.0;
+  return slide.visible ? 1.0 : 0.0;
 }
 
 int _shellIndex(WidgetTester tester) {

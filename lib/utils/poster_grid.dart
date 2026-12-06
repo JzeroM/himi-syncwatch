@@ -9,9 +9,10 @@ int posterGridColumns({
   } else if (tvMode) {
     target = (width / 120).floor();
   } else if (width > 600) {
-    target = (width / 180).floor();
+    // 703e B1：卡片紧凑化 -15%（对标 SenPlayer）——列更密、格更小。
+    target = (width / 153).floor();
   } else {
-    target = 4;
+    target = (width / 78).floor();
   }
 
   final maxFit = (width / 80).floor();

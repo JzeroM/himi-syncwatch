@@ -32,6 +32,7 @@ import 'package:himi_syncwatch/widgets/home_hero_carousel.dart';
 import 'package:himi_syncwatch/widgets/continue_watching_card.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:himi_syncwatch/widgets/slide_hide.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassScrollEdgeEffect, GlassScrollEdgeStyle;
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
@@ -710,10 +711,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           : AppBar(
               // 698 N42：顶栏左胶囊与条体左缘对齐（18，与导航条边距同源）。
               titleSpacing: 0,
-              // 703e S3：大标题滚动收缩（Apple 风）——随滚动缩小上移、
-              // 收完保持紧凑态可见（替代旧淡化/隐藏）。
-              title: _TitleCollapse(
-                controller: _homeScrollController,
+              // 703e A2：左上标题胶囊随滚动隐藏（与右上搜索钮同行为）。
+              title: _CapsuleScrollVisibility(
+                visible: _capsulesVisible,
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Padding(
@@ -734,7 +734,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     // 698 N15-B：顶栏胶囊缩 ~10%（圆角 20、内边距 2）。
                     // 698 N28：②款水滴分裂导航——房间入口移至「开房/加入」
                     // 子滴，顶栏只留搜索，胶囊随单钮自适应收窄；①款不动。
-                    borderRadius: const BorderRadius.all(Radius.circular(20)),
+                    borderRadius: const BorderRadius.all(Radius.circular(17)),
                     padding: const EdgeInsets.symmetric(horizontal: 2),
                     showShadow: false,
                     child: Row(
@@ -806,7 +806,7 @@ class _ContinueWatchingBar extends StatelessWidget {
   final void Function(MediaItem item) onOpen;
   final void Function(MediaItem item, Rect anchor)? onItemLongPress;
 
-  static const double _cardWidth = 200;
+  static const double _cardWidth = 170; // 703e B1：紧凑化 -15%（对标 SenPlayer）
 
   @override
   Widget build(BuildContext context) {
@@ -854,8 +854,9 @@ class _LibraryBar extends StatelessWidget {
   final List<LibraryFolder> libraries;
   final void Function(LibraryFolder library) onOpen;
 
-  /// 媒体库卡图区（海报）高度：行高 126 = 图区 96 + 间距 6 + 标题。
-  static const double _posterHeight = 96;
+  /// 媒体库卡图区（海报）高度：行高 108 = 图区 82 + 间距 6 + 标题。
+  /// 703e B2：紧凑化 -15%（对标 SenPlayer；原 96/126）。
+  static const double _posterHeight = 82;
 
   @override
   Widget build(BuildContext context) {
@@ -867,9 +868,9 @@ class _LibraryBar extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
         ),
         SizedBox(
-          height: 126,
+          height: 108,
           child: HoverScrollRow(
-            height: 126,
+            height: 108,
             arrowAnchorHeight: _posterHeight,
             itemCount: libraries.length,
             itemBuilder: (context, index) {
@@ -1153,39 +1154,8 @@ class _RowHeaderState extends State<_RowHeader> {
   }
 }
 
-/// 703e S3：大标题滚动收缩（Apple 风）——0~120px 内缩小 18% 并上移 6px，
-/// 收完保持紧凑态。child 实例恒定（Transform 只重组外壳，玻璃层零重建）。
-class _TitleCollapse extends StatelessWidget {
-  const _TitleCollapse({required this.controller, required this.child});
-
-  final ScrollController controller;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) {
-        final offset = controller.hasClients ? controller.offset : 0.0;
-        final t = (offset / 120.0).clamp(0.0, 1.0);
-        return Transform.translate(
-          offset: Offset(0, -6 * t),
-          child: Transform.scale(
-            scale: 1.0 - 0.18 * t,
-            alignment: Alignment.centerLeft,
-            child: child,
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// 703d：顶栏胶囊滚动瞬时显隐——滚动即隐藏、停止 120ms 后显示。
-///
-/// 取代 700（批2-B）「轻微上移淡出」：旧实现每滚动像素重建子树
-/// （含玻璃胶囊重渲染）且 opacity 停 0.45 全程陪跑 = 滚动抖动源之一。
-/// 只作用于装饰性胶囊（标题/搜索钮），不挡手势。
+/// 703e A3：顶栏胶囊滑入滑出显隐（隐藏 180ms 上滑 / 出现 220ms Q 弹滑入，
+/// 纯 transform 零淡化）。只作用于装饰性胶囊（标题/搜索钮），不挡手势。
 class _CapsuleScrollVisibility extends StatelessWidget {
   const _CapsuleScrollVisibility({required this.visible, required this.child});
 
@@ -1196,15 +1166,10 @@ class _CapsuleScrollVisibility extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<bool>(
       valueListenable: visible,
-      builder: (context, show, _) => Visibility(
+      builder: (context, show, _) => SlideHide(
         visible: show,
-        maintainSize: true,
-        maintainAnimation: true,
-        maintainState: true,
-        child: IgnorePointer(
-          ignoring: !show,
-          child: child,
-        ),
+        hideOffset: const Offset(0, -1.2),
+        child: child,
       ),
     );
   }

@@ -146,11 +146,11 @@ void main() {
           reason: '超宽封顶 14 列');
     });
 
-    test('自动：非 TV 分支与旧逻辑一致（宽屏 /180，窄屏 4）', () {
-      expect(CategoryScreen.gridColumns(width: 960, tvMode: false), 5);
-      expect(CategoryScreen.gridColumns(width: 1800, tvMode: false), 10);
+    test('自动：非 TV 分支（703e B1 加密：宽屏 /153，窄屏 /78）', () {
+      expect(CategoryScreen.gridColumns(width: 960, tvMode: false), 6);
+      expect(CategoryScreen.gridColumns(width: 1800, tvMode: false), 11);
       expect(CategoryScreen.gridColumns(width: 601, tvMode: false), 3);
-      expect(CategoryScreen.gridColumns(width: 500, tvMode: false), 4);
+      expect(CategoryScreen.gridColumns(width: 500, tvMode: false), 6);
       expect(CategoryScreen.gridColumns(width: 380, tvMode: false), 4);
       expect(CategoryScreen.gridColumns(width: 9600, tvMode: false), 12,
           reason: '非 TV 宽屏封顶 12 列');

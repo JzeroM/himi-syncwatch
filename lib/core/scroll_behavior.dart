@@ -3,17 +3,35 @@ import 'package:flutter/material.dart';
 
 import 'package:himi_syncwatch/core/himi_platform.dart';
 
-/// 703e E1：对标 SenPlayer/UIScrollView 的甩动手感。
+/// 703e E1/F1：对标 SenPlayer/UIScrollView 的甩动手感 + 速度舒适曲线。
 ///
 /// 减速曲线无需改——[BouncingScrollSimulation] 内建就是
 /// `UIScrollView.decelerationRate normal`（0.998/帧）的精确模拟；
 /// 差距只在**甩动顶格**：Flutter 手势层把速度钳在 8000px/s
-/// （`kMaxFlingVelocity`），原生 UIScrollView 无此矮钳。初速增益等效放开。
+/// （`kMaxFlingVelocity`），原生 UIScrollView 无此矮钳。
+///
+/// F1 速度舒适化（拍板「不要太快」）：小幅/中幅甩动轻快（增益放大），
+/// 大力甩动**软顶格**（超出舒适顶格的速度只给 25%）——轻快但不狂飙。
 class HimiScrollPhysics extends BouncingScrollPhysics {
   const HimiScrollPhysics({super.parent});
 
-  /// 甩动初速增益（真机对照 SenPlayer 微调；>1 = 同力度滑得更快更远）。
-  static const double kVelocityGain = 1.15;
+  /// 甩动初速增益（轻快档；真机对照微调）。
+  static const double kVelocityGain = 1.08;
+
+  /// 舒适顶格（px/s）：增益后速度超过此值的部分只保留 25%。
+  static const double kComfortCap = 8200;
+
+  /// 超出舒适顶格部分的保留比例（0.25 = 大力甩动大幅收敛）。
+  static const double kOverflowFactor = 0.25;
+
+  /// 速度整形：增益 + 软顶格。
+  static double shapeVelocity(double v) {
+    final gained = v.abs() * kVelocityGain;
+    final capped = gained <= kComfortCap
+        ? gained
+        : kComfortCap + (gained - kComfortCap) * kOverflowFactor;
+    return v.sign * capped;
+  }
 
   @override
   Simulation? createBallisticSimulation(
@@ -22,7 +40,7 @@ class HimiScrollPhysics extends BouncingScrollPhysics {
   ) {
     return super.createBallisticSimulation(
       position,
-      velocity == 0 ? 0 : velocity * kVelocityGain,
+      velocity == 0 ? 0 : shapeVelocity(velocity),
     );
   }
 }

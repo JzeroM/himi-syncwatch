@@ -3,9 +3,9 @@ import 'package:himi_syncwatch/utils/poster_grid.dart';
 
 void main() {
   group('posterGridColumns', () {
-    test('自动模式：手机 4 列、宽屏按 180、TV 按 120', () {
-      expect(posterGridColumns(width: 400, tvMode: false), 4);
-      expect(posterGridColumns(width: 1000, tvMode: false), 5);
+    test('自动模式（703e B1 加密）：手机 /78、宽屏 /153、TV 按 120', () {
+      expect(posterGridColumns(width: 400, tvMode: false), 5);
+      expect(posterGridColumns(width: 1000, tvMode: false), 6);
       expect(posterGridColumns(width: 960, tvMode: true), 8);
     });
 

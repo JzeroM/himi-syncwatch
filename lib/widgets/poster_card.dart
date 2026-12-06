@@ -336,21 +336,37 @@ class SelectionBadge extends StatelessWidget {
 }
 
 /// 70X #4/#10：徽章出现时 spring pop-in（缩放 0.55→1，easeOutBack 轻微过冲）。
-class _PopInBadge extends StatelessWidget {
+/// 703e A1：一次性判定的 pop 入场（修复 703d「停止滚动集体跳动」——
+/// 旧实现按滚动态分支渲染，停止滚动时组件重建重播 0.55→1.0 弹跳）。
+/// 判定后渲染分支不再切换：滚动中挂载/减少动画 = 永久直出，否则永久播一次。
+class _PopInBadge extends StatefulWidget {
   const _PopInBadge({required this.child});
 
   final Widget child;
 
   @override
+  State<_PopInBadge> createState() => _PopInBadgeState();
+}
+
+class _PopInBadgeState extends State<_PopInBadge> {
+  /// 首帧一次性判定（null = 未判定）。
+  bool? _skipPop;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _skipPop ??= ScrollGlassIndicator.of(context) || Motion.reduced(context);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // 703d：滚动中直出终态（pop-in 不与滚动抢帧）。
-    if (ScrollGlassIndicator.of(context)) return child;
+    if (_skipPop ?? false) return widget.child;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0.55, end: 1.0),
       duration: const Duration(milliseconds: 320),
       curve: Curves.easeOutBack,
       builder: (context, t, child) => Transform.scale(scale: t, child: child),
-      child: child,
+      child: widget.child,
     );
   }
 }

@@ -12,6 +12,7 @@ import 'package:himi_syncwatch/providers/tv_sync_provider.dart';
 import 'package:himi_syncwatch/screens/agora/agora_config_screen.dart';
 import 'package:himi_syncwatch/screens/home/home_screen.dart';
 import 'package:himi_syncwatch/screens/shell/main_shell.dart';
+import 'package:himi_syncwatch/widgets/slide_hide.dart';
 import 'package:himi_syncwatch/screens/servers/server_manager_screen.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_bar.dart';
 import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart';
@@ -95,11 +96,11 @@ double contentWidth(WidgetTester tester) {
 
 /// 底部胶囊导航当前不透明度（1=显示，0=滑到底隐藏）。
 double navOpacity(WidgetTester tester) {
-  // 703d：瞬时显隐（Visibility + maintainSize 占位）——1 = 显示，0 = 隐藏。
-  final vis = tester.widget<Visibility>(
+  // 703e A3：滑入滑出显隐（SlideHide）——1 = 显示，0 = 隐藏。
+  final slide = tester.widget<SlideHide>(
     find.byKey(const ValueKey('shellNavVisibility')),
   );
-  return vis.visible ? 1.0 : 0.0;
+  return slide.visible ? 1.0 : 0.0;
 }
 
 void main() {

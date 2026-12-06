@@ -384,7 +384,8 @@ class _FavoritesAllScreenState extends ConsumerState<FavoritesAllScreen> {
   Widget _grid(List<FavoriteEntry> entries, {required bool aggregateMode}) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cardWidth = isEpisode ? 210.0 : 120.0;
+        // 703e B1：卡片紧凑化 -15%（对标 SenPlayer）。
+        final cardWidth = isEpisode ? 180.0 : 102.0;
         final cardHeight = isEpisode
             ? FavoriteEpisodeCard.heightFor(cardWidth)
             : PosterCard.heightFor(cardWidth);

@@ -645,7 +645,8 @@ class _SectionRow extends StatelessWidget {
             itemBuilder: (context, index) {
               final entry = section.items[index];
               return RepaintBoundary(child: SizedBox(
-                width: 110,
+                // 703e B1：卡片紧凑化 -15%（对标 SenPlayer）。
+                width: 94,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: TmdbPosterCard(
@@ -653,11 +654,11 @@ class _SectionRow extends StatelessWidget {
                         ValueKey('tmdbPoster_${section.key}_${entry.tmdb.key}'),
                     item: entry.tmdb,
                     imageBase: imageBase,
-                    width: 102,
+                    width: 88,
                     poster: TmdbAvailabilityImage(
                       entry: entry,
                       imageBase: imageBase,
-                      cacheWidth: (102 * MediaQuery.devicePixelRatioOf(context))
+                      cacheWidth: (88 * MediaQuery.devicePixelRatioOf(context))
                           .round(),
                       posterSize: 'w154',
                       fadeInDuration: const Duration(milliseconds: 120),

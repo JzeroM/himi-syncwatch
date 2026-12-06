@@ -28,6 +28,12 @@ class UiMotion {
   /// 停止后余晃衰减窗（酷安「沉浸光感」）。
   static const Duration settle = Duration(milliseconds: 500);
 
+  /// 滑入（出现，Q 弹）。
+  static const Duration slideIn = Duration(milliseconds: 220);
+
+  /// 滑出（隐藏，干脆）。
+  static const Duration slideOut = Duration(milliseconds: 180);
+
   /// 通用缓出。
   static const Curve easeOut = Curves.easeOut;
 
