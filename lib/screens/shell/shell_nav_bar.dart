@@ -12,15 +12,17 @@ const Color kNavBlobColor = Color(0xFF86E3D6);
 
 /// 五标签底部导航（①款「玻璃水滴」）。
 ///
-/// 702/703 **照搬官方 example iOS 27**（[lg.GlassTabBar.bottom] 全默认参数）：
-/// - 渲染 = [lg.GlassTabBar.bottom]，**只传** tabs / selectedIndex /
-///   onTabSelected（+ glassUi 双形态），其余光学/几何/配色**全部取包默认**
+/// 702/703 **照搬官方 example iOS 27 + 酷安形态对位**（[lg.GlassTabBar.bottom]）：
+/// - 渲染 = [lg.GlassTabBar.bottom]，几何/配色/光学**除酷安三件套外包默认**
 ///   （bar 62 / 内边距 21/20 / 真胶囊 / MaskingQuality.high 魔法放大镜 /
-///   果冻 native / pinch 0.4 / 默认选中色）——「零自研」由测试源码守卫断言；
-/// - **703 酷安五件事内建默认**：`indicatorLens` 不传 = [lg.IndicatorLensOptics.native]
-///   （原生抬起透镜：按住冒出 + 放大 1.16 + 双位移折射 + 彩边
-///   aberration 2.7/band 14 + 弹簧过冲吸附）——按住/拖动时 inflate+lift；
-///   生效前提 Impeller + premium + MaskingQuality.high（缺一静默退化单趟折射）
+///   果冻 native / pinch 0.4 / 默认选中色）；
+/// - **703 酷安三件套**（对位酷安 v16 液态玻璃底栏，参数经逆向规格表核对）：
+///   1. 形状 `indicatorExpansion (4,2)` → pill ≈ tabWidth×58 横向全圆胶囊
+///      （5 tab 默认 (12,8) 会成竖椭圆）；
+///   2. 静止收敛：抬起透镜位移/彩边减半（酷安 p=0 干净胶囊语义近似）；
+///   3. 放大 1.2（酷安按压图标 1→1.2）。
+///   彩边/双位移折射 = 原生抬起透镜（[lg.IndicatorLensOptics.native] 基底），
+///   **硬依赖 Impeller**（703 已全端开启；Skia 下整条静默跳过只剩淡椭圆）；
 /// - 703 去掉搜索钮（酷安 5 tab 无搜索槽）：用 .bottom 而非 .searchable
 /// - 壳层接线契约保留（`currentIndex`/`onSelect` + 共享常量，③款/注册表消费）
 /// - **切页延后**：点按/拖放时水滴立即滑行（照搬 example 的原生响应），
@@ -112,9 +114,13 @@ class _ShellNavBarState extends ConsumerState<ShellNavBar> {
   Widget build(BuildContext context) {
     final glassOn = ref.watch(settingsProvider.select((s) => s.glassUi));
 
-    // 702/703 照搬 example：三组之外一律不传（indicatorLens 不传 = 原生
-    // 抬起透镜默认开）。任何几何/颜色/光学实参都是回退自研，由
-    // shell_nav_bar_test 的源码守卫断言拦截。
+    // 703 酷安对位（三件套，除此外一律包默认）：
+    // - 形状：indicatorExpansion 收窄 → pill ≈ tabWidth×58 横向全圆胶囊
+    //   （默认 (12,8) 在 5 tab 下近方形 + 全圆角 = 竖椭圆，酷安是横向胶囊）；
+    // - 静止收敛：原生抬起透镜位移/彩边减半（酷安 p=0 干净胶囊语义的近似，
+    //   拖动仍保留透镜）；
+    // - 放大 1.2（对位酷安按压图标 1→1.2）。
+    // 抬起透镜（彩边/双位移折射）硬依赖 Impeller（703 已全端开启）。
     return lg.GlassTabBar.bottom(
       tabs: [
         for (var i = 0; i < ShellNavBar.tabCount; i++)
@@ -126,7 +132,15 @@ class _ShellNavBarState extends ConsumerState<ShellNavBar> {
       ],
       selectedIndex: _selectedIndex,
       onTabSelected: _handleSelect,
-      // glassUi 双形态（app 开关功能，开启时 = example 全默认）。
+      indicatorExpansion: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      indicatorLens: lg.IndicatorLensOptics.native.copyWith(
+        contentDisplacement: -8,
+        backdropDisplacement: 4,
+        aberration: 1.2,
+        aberrationBand: 8,
+      ),
+      magnification: 1.2,
+      // glassUi 双形态（app 开关功能，开启时 = 包默认质量）。
       quality: glassOn ? null : lg.GlassQuality.minimal,
       backgroundQuality: glassOn ? null : lg.GlassQuality.minimal,
     );

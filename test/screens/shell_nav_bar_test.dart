@@ -79,23 +79,33 @@ void main() {
     }
   });
 
-  test('酷安五件事守卫：原生抬起透镜默认开，禁覆盖（源码级）', () {
+  test('酷安三件套守卫：形状/静止收敛/放大（源码级）', () {
     final src = File('lib/screens/shell/shell_nav_bar.dart').readAsStringSync();
-    // 不传 indicatorLens = 包默认 IndicatorLensOptics.native：按住冒出 +
-    // 放大 1.16 + 双位移折射 + 彩边（aberration 2.7/band 14）+ 过冲吸附。
-    expect(src.contains('indicatorLens:'), isFalse,
-        reason: 'indicatorLens 不传 = 原生抬起透镜（酷安五件事）默认开');
+    // 1. 形状：横向全圆胶囊（对位酷安 56dp×tabWidth 全圆规格）
+    expect(
+      src,
+      contains(
+          'indicatorExpansion: const EdgeInsets.symmetric(horizontal: 4, vertical: 2)'),
+      reason: '默认 (12,8) 在 5 tab 下成竖椭圆，必须收窄成横向胶囊',
+    );
+    // 2. 静止收敛 + 彩边：抬起透镜以 native 为基底（禁 disabled），位移/彩边减半
+    expect(src, contains('IndicatorLensOptics.native.copyWith('),
+        reason: '彩边/双位移折射在抬起透镜里，必须显式保留（native 基底）');
     expect(src.contains('IndicatorLensOptics.disabled'), isFalse,
         reason: '严禁退回单趟折射（彩边/抬起会全无）');
+    expect(src, contains('contentDisplacement: -8'), reason: '静止收敛（位移减半）');
+    expect(src, contains('aberration: 1.2'), reason: '彩边收敛但保留');
+    // 3. 放大对位酷安 1.2
+    expect(src, contains('magnification: 1.2'));
+    // 仍禁覆盖：回弹物理/镜片材质（过冲吸附与 shader 色散保持包默认）
     for (final forbidden in [
-      'magnification:',
       'indicatorJelly:',
       'indicatorSettings:',
       'springDescription:',
       'indicatorPinchStrength:',
     ]) {
       expect(src.contains(forbidden), isFalse,
-          reason: '覆盖 $forbidden 会关掉酷安五件事（放大/过冲/彩边）');
+          reason: '覆盖 $forbidden 会破坏酷安过冲吸附/色散');
     }
   });
 
@@ -205,8 +215,14 @@ void main() {
     final bar = tester.widget<lg.GlassTabBar>(find.byType(lg.GlassTabBar));
     expect(bar.quality, isNull, reason: '玻璃开 = 包默认（Impeller premium）');
     expect(bar.backgroundQuality, isNull);
-    // 酷安五件事：抬起透镜（indicatorLens null = native）+ 魔法放大镜。
-    expect(bar.indicatorLens, isNull,
-        reason: '不传 = IndicatorLensOptics.native（彩边/抬起默认开）');
+    // 703 酷安三件套在位：抬起透镜（native 基底 + 静止收敛）、放大 1.2、
+    // 横向胶囊形状。
+    expect(bar.indicatorLens, isNotNull,
+        reason: '抬起透镜显式传（native 基底 + 静止收敛，彩边/折射保留）');
+    expect(bar.indicatorLens!.aberration, 1.2);
+    expect(bar.indicatorLens!.contentDisplacement, -8);
+    expect(bar.magnification, 1.2);
+    expect(bar.indicatorExpansion,
+        const EdgeInsets.symmetric(horizontal: 4, vertical: 2));
   });
 }

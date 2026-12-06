@@ -2,16 +2,17 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// 698 N77：Android 渲染后端守卫。
+/// 703 拍板：Android 渲染后端守卫（「都开 Impeller，播放器问题再解决」）。
 ///
-/// 需求：三端（安卓/iOS/鸿蒙）玻璃统一回 standard 着色器（v1.6.17 架构），
-/// 安卓引擎关闭 Impeller（Skia）。
+/// 需求：导航水滴的原生抬起透镜（彩边/双位移折射）硬依赖 Impeller 的
+/// `ImageFilter.isShaderFilterSupported`，Skia 下整条路径静默跳过。
+/// 故安卓开 Impeller（iOS 唯一后端、鸿蒙走 `--enable-impeller` 构建 flag）。
 ///
 /// 落地：Manifest meta-data 是**单一事实源**——
-/// - 引擎 `FlutterLoader` 读到 `false` → Skia；
-/// - fvp 插件 `FvpPlugin` 读同一 meta-data → `SurfaceTexture`（Skia）。
+/// - 引擎 `FlutterLoader` 读到 `true` → Impeller；
+/// - fvp 插件 `FvpPlugin` 读同一 meta-data → `SurfaceProducer`（Impeller）。
 /// 两边同源，杜绝「引擎 Impeller + 插件 SurfaceTexture」的黑屏错配
-/// （v1.1.61 RK3528 盒子回归的根因）。
+/// （v1.1.61 RK3528 盒子回归的根因）。播放器回归出问题再逐个解决（拍板）。
 void main() {
   const manifestPath = 'android/app/src/main/AndroidManifest.xml';
   const fvpPluginPath = 'third_party/fvp/android/src/main/java/'
@@ -35,9 +36,9 @@ void main() {
       );
       expect(
         match!.group(1),
-        'false',
-        reason: '698 N77：回到 v1.6.17——安卓关闭 Impeller（Skia），'
-            '三端玻璃统一 standard；fvp 读同一键走 SurfaceTexture，成对',
+        'true',
+        reason: '703 拍板「都开 Impeller」：水滴原生抬起透镜（彩边/双位移'
+            '折射）硬依赖 Impeller；fvp 读同一键走 SurfaceProducer，成对',
       );
     });
 

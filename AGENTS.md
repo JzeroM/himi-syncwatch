@@ -221,6 +221,23 @@ SPIR-V 编译器；**我们只把 vulkan 改成 enabled、没补 shaderc，就�
 ANativeWindow Surface，Vulkan 没有帧导入互操作 → 解码成功但出不了画面。
 `_sessionHwdec()` 因此收敛到 `mediacodec,mediacodec-copy,no`。
 
+### Impeller 全开拍板（703，勿回退）
+
+「都开 Impeller，播放器问题再解决」——**安卓 Manifest 的
+`io.flutter.embedding.android.EnableImpeller` = `true` 是单一事实源**，
+fvp（`FvpPlugin.java:57`）读同一 meta-data 成对注册 SurfaceProducer。
+动机：导航水滴的**原生抬起透镜**（彩边/双位移折射）硬依赖
+`ImageFilter.isShaderFilterSupported`（Impeller 专属），Skia 下整条路径
+静默跳过 → 水滴只剩淡椭圆。鸿蒙侧 `build_ohos_local.sh` 同步
+`--enable-impeller`。
+
+历史风险已拍板接受：v1.1.61 开 Impeller 曾在 RK3528 盒子黑屏有声
+（旧引擎外部纹理合成不出帧）；现 media_kit(vendored) 走
+`createSurfaceProducer`、fvp 自动成对、himi_mpv 走 PlatformView，三条
+链路均 Impeller 就绪。**播放器回归出问题再逐个解决，别把 Impeller 关回去**
+（守卫测试 `test/android/manifest_impeller_test.dart` 锁 `true`；XML 注释
+禁止连续 `--`，`ManifestMerger2` 会挂）。
+
 ### mpv 属性字段名必须查源码，不能凭印象
 
 697 真机回归：面板把杜比 P5 显示成「非 DV 内容」。根因是凭空写了

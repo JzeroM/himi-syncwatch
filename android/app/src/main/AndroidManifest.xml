@@ -206,20 +206,23 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
-        <!-- Impeller 显式关闭（不可删除本 meta-data）。
-             fvp 插件 FvpPlugin.java 读取本 meta-data 判断渲染后端，缺省
-             按 false（SurfaceTexture）注册，而引擎缺省开启 Impeller，
-             删除会重新错配。v1.1.61 曾显式 true（引擎与插件均 Impeller/
-             SurfaceProducer），盒子（RK3528/Mali, Android 13）实测仍黑屏
-             有声：纹理 0 | 3840x1598、c2.rk 硬解正常，即纹理已建、解码
-             正常但 Impeller 外部纹理合不出帧。改为显式 false → 引擎走
-             Skia + 插件走 SurfaceTexture（经典组合）。
-             698 N77：三端（安卓/iOS/鸿蒙）玻璃统一回 standard 着色器，
-             安卓保持 Skia，与 v1.6.17 一致；fvp 同源读本 meta-data 成对。
+        <!-- Impeller 显式开启（703 拍板「都开 Impeller，播放器问题再解决」，
+             不可删除本 meta-data）。fvp 插件 FvpPlugin.java 读取本 meta-data
+             成对注册：true → SurfaceProducer（Impeller）/ false →
+             SurfaceTexture（Skia），两边永远成对，杜绝「引擎 Impeller +
+             插件 SurfaceTexture」黑屏错配。
+             动机：导航水滴的原生抬起透镜（彩边/双位移折射）硬依赖
+             ImageFilter.isShaderFilterSupported（Impeller 专属），Skia 下
+             整条路径静默跳过 → 水滴只剩淡椭圆。
+             风险已拍板接受：v1.1.61 曾开 Impeller 在盒子（RK3528/Mali,
+             Android 13）黑屏有声（外部纹理合成不出帧），当时引擎/插件
+             均旧；现 media_kit(vendored) 走 createSurfaceProducer、fvp
+             自动成对、himi_mpv 走 PlatformView，三条链路均为 Impeller
+             就绪路径。播放器回归出问题再逐个解决（703 拍板）。
              参考 fvp#235、flutter#159503/#145531/#141636。 -->
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"
-            android:value="false" />
+            android:value="true" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

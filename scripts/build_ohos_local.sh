@@ -153,7 +153,9 @@ trap cleanup EXIT
 flutter pub get
 
 build_hap() {
-  flutter build hap --release --no-codesign \
+  # 703 拍板「都开 Impeller」：水滴原生抬起透镜（彩边/双位移折射）硬依赖
+  # Impeller。flutter_ohos 3.41.9+ 支持该 flag；播放器回归出问题再跟进。
+  flutter build hap --release --no-codesign --enable-impeller \
     --dart-define=TRAKT_CLIENT_ID="$TRAKT_CLIENT_ID"
 }
 
