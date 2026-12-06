@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
+import 'package:himi_syncwatch/utils/media_time.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
@@ -55,7 +56,6 @@ class ContinueWatchingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
     final pct = item.playedPercentage.clamp(0.0, 100.0);
     final subtitle = _subtitle;
     return TvFocusable(
@@ -122,35 +122,40 @@ class ContinueWatchingCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  // 底部观看进度条（703e C1：SenPlayer 风——圆头胶囊、
-                  // 内缩更可见；pct>0 才显示）。
+                  // 703e A1：贴底全宽平角进度条（照 SenPlayer：4px、
+                  // 深色轨道 + 白填充、零圆角零内缩）。
                   if (pct > 0)
                     Positioned(
-                      left: 5,
-                      right: 5,
-                      bottom: 5,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
                       child: SizedBox(
-                        height: 5,
+                        height: 4,
                         child: Stack(
                           children: [
-                            const DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Colors.white30,
-                                borderRadius:
-                                    BorderRadius.all(Radius.circular(2.5)),
-                              ),
-                            ),
+                            const ColoredBox(color: Colors.black38),
                             FractionallySizedBox(
                               alignment: Alignment.centerLeft,
-                              widthFactor: (pct / 100).clamp(0.03, 1.0),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: primary,
-                                  borderRadius: const BorderRadius.all(
-                                      Radius.circular(2.5)),
-                                ),
-                              ),
+                              widthFactor: (pct / 100).clamp(0.02, 1.0),
+                              child: const ColoredBox(color: Colors.white),
                             ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  // 703e A2：右下时间徽章「当前位置 / 总时长」（照 SenPlayer）。
+                  if (pct > 0 && item.runTimeTicks != null && item.runTimeTicks! > 0)
+                    Positioned(
+                      right: 6,
+                      bottom: 6,
+                      child: Text(
+                        '${formatWatchTime(item.playbackPositionMs)} / '
+                        '${formatWatchTime(item.runTimeTicks! ~/ 10000)}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.white,
+                          shadows: [
+                            Shadow(color: Colors.black54, blurRadius: 4),
                           ],
                         ),
                       ),

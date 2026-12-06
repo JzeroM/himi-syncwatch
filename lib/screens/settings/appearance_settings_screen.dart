@@ -4,7 +4,6 @@ import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/utils/asset_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/screens/shell/main_shell.dart';
 import 'package:himi_syncwatch/screens/shell/nav_bar_registry.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
@@ -13,7 +12,6 @@ import 'package:himi_syncwatch/screens/settings/version_preference_sheet.dart';
 import 'package:himi_syncwatch/services/app_icon_service.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_controls.dart';
-import 'package:himi_syncwatch/widgets/glass/glass_tuning.dart';
 
 /// 外观设置子页：主题色 / 首页轮播与 TMDB 入口 / 分类页每行海报数 /
 /// 液态玻璃（开关 + 参数）/ 视频版本偏好（v1.1.233 自「播放器」迁入）。
@@ -49,7 +47,6 @@ class AppearanceSettingsScreen extends ConsumerWidget {
               onChanged: (v) =>
                   ref.read(settingsProvider.notifier).update(glassUi: v),
             ),
-            const _GlassTuningSection(),
           ],
         ),
         SettingsGroupCard(
@@ -174,116 +171,6 @@ class _CategoryColumnsSection extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 8),
-      ],
-    );
-  }
-}
-
-/// 液态玻璃参数滑杆分组：参数实时写入设置 → glassTuningProvider →
-/// wrap(theme:) 重建，全 App 玻璃即时生效。
-class _GlassTuningSection extends ConsumerWidget {
-  const _GlassTuningSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tuning = ref.watch(glassTuningProvider);
-    final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Text(
-                '玻璃参数',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              ),
-              const Spacer(),
-              TextButton(
-                key: const ValueKey('glassResetDefaults'),
-                onPressed: tuning.isDefault
-                    ? null
-                    : () => ref.read(settingsProvider.notifier).update(
-                          glassBlur: null,
-                          glassThickness: null,
-                          glassEdgeZone: null,
-                          glassSaturation: null,
-                          glassChromatic: null,
-                          glassLightIntensity: null,
-                          glassRefractiveIndex: null,
-                        ),
-                child: const Text('恢复默认', style: TextStyle(fontSize: 13)),
-              ),
-            ],
-          ),
-          Text(
-            '实时调节磨砂与折射效果，拖动即生效',
-            style: TextStyle(fontSize: 12, color: HimiText.t62(context)),
-          ),
-          const SizedBox(height: 4),
-          for (final spec in glassParamSpecs)
-            if (spec.key != 'glassRefractiveIndex' ||
-                glassRefractiveIndexVisible(tvMode: tvMode))
-              _glassSliderRow(context, ref, spec, spec.read(tuning)),
-        ],
-      ),
-    );
-  }
-
-  Widget _glassSliderRow(
-    BuildContext context,
-    WidgetRef ref,
-    GlassParamSpec spec,
-    double value,
-  ) {
-    return Row(
-      key: ValueKey('glassParam_${spec.key}'),
-      children: [
-        SizedBox(
-          width: 72,
-          child: Text(
-            spec.label,
-            style: TextStyle(fontSize: 13, color: HimiText.secondary(context)),
-          ),
-        ),
-        Expanded(
-          child: GlassSlider(
-            key: ValueKey('${spec.key}Slider'),
-            label: value.toStringAsFixed(spec.decimals),
-            min: spec.min,
-            max: spec.max,
-            divisions: spec.divisions,
-            value: value.clamp(spec.min, spec.max),
-            onChanged: (v) => ref.read(settingsProvider.notifier).update(
-                  glassBlur:
-                      spec.key == 'glassBlur' ? v : AppSettings.unsetValue,
-                  glassThickness:
-                      spec.key == 'glassThickness' ? v : AppSettings.unsetValue,
-                  glassSaturation: spec.key == 'glassSaturation'
-                      ? v
-                      : AppSettings.unsetValue,
-                  glassChromatic:
-                      spec.key == 'glassChromatic' ? v : AppSettings.unsetValue,
-                  glassLightIntensity: spec.key == 'glassLightIntensity'
-                      ? v
-                      : AppSettings.unsetValue,
-                  glassRefractiveIndex: spec.key == 'glassRefractiveIndex'
-                      ? v
-                      : AppSettings.unsetValue,
-                ),
-          ),
-        ),
-        SizedBox(
-          width: 44,
-          child: Text(
-            value.toStringAsFixed(spec.decimals),
-            key: ValueKey('glassValue_${spec.key}'),
-            textAlign: TextAlign.right,
-            style: TextStyle(fontSize: 12, color: HimiText.secondary(context)),
-          ),
-        ),
       ],
     );
   }

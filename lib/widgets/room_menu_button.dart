@@ -56,10 +56,10 @@ class RoomMenuButton extends ConsumerWidget {
     }
     return IconButton(
       // 703e T2：对齐标题/搜索胶囊（36×36 + 图标 19 → 胶囊同高 40）。
-      icon: const Icon(Icons.meeting_room_outlined, size: 19),
+      icon: const Icon(Icons.meeting_room_outlined, size: 17),
       tooltip: '房间',
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
       onPressed: open,
     );
   }

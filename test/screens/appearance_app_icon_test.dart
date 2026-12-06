@@ -211,8 +211,8 @@ void main() {
 
     // 应用图标 在 主题色 之上
     expect(y('应用图标'), lessThan(y('主题色')));
-    // 分类页每行海报数 在 玻璃参数 之下
-    expect(y('分类页每行海报数'), greaterThan(y('玻璃参数')));
+    // 分类页每行海报数 在 液态玻璃（总开关）之下（703e B2 调参滑杆已移除）
+    expect(y('分类页每行海报数'), greaterThan(y('液态玻璃')));
     debugDefaultTargetPlatformOverride = null;
   });
 

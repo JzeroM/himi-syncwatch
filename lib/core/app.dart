@@ -7,7 +7,6 @@ import 'package:himi_syncwatch/core/scroll_behavior.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/tv_sync_provider.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_pipeline_warmup.dart';
-import 'package:himi_syncwatch/widgets/glass/glass_tuning.dart';
 import 'package:himi_syncwatch/widgets/glass/motion_light_driver.dart';
 import 'package:himi_syncwatch/widgets/trakt_deep_link_listener.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_remote_shell.dart';
@@ -23,8 +22,8 @@ class HimiSyncApp extends ConsumerWidget {
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
     //（698 N48：删亮版只留暗版——恒深色主题，现有暗版观感不变。）
 
-    // 玻璃参数实时调节：设置页滑杆改值 → theme 重建 → 全部玻璃面更新
-    final glassTuning = ref.watch(glassTuningProvider);
+    // 703e B2：玻璃主题固定默认（拍板「固定现默认参数」）——调参滑杆已移除，
+    // 恒定 iOS 27 原厂校准。
     // TV 端局域网同步常驻服务（tvMode 时启动 HTTP 配对/同步 + UDP 广播）
     ref.watch(tvSyncProvider);
 
@@ -32,7 +31,7 @@ class HimiSyncApp extends ConsumerWidget {
       // MaterialApp 必须桥接 ThemeMode 亮度，否则 OS 深浅色与
       // 应用主题不一致时玻璃描边/投影会消失（包文档要求）。
       brightnessResolver: Theme.maybeBrightnessOf,
-      theme: glassTuning.toThemeData(),
+      theme: const GlassThemeData.ios27(),
       // 703e R1：不开 adaptiveQuality（拍板移除热降档）——玻璃观感恒定，
       // 不随帧压力降档（降档会悄悄劣化水滴透镜）。
       // Skia/Web 兜底：给包内 GlassEffect 提供背景采样键（Impeller 不需要）。

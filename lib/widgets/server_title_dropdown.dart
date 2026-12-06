@@ -54,13 +54,13 @@ class ServerTitleDropdown extends ConsumerWidget {
             children: [
               Flexible(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.symmetric(vertical: 6),
                   child: _labelRow(context, label, icon),
                 ),
               ),
               // ▾ 为纯装饰（不再单独聚焦），点击落点由外层胶囊统一接管
               const Padding(
-                padding: EdgeInsets.all(8),
+                padding: EdgeInsets.all(6),
                 child: Icon(Icons.arrow_drop_down),
               ),
             ],
@@ -74,8 +74,8 @@ class ServerTitleDropdown extends ConsumerWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 16),
-        const SizedBox(width: 8),
+        Icon(icon, size: 14),
+        const SizedBox(width: 6),
         Flexible(
           child: Text(label, overflow: TextOverflow.ellipsis),
         ),

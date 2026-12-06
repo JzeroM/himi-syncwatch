@@ -35,9 +35,9 @@ class MediaSearchButton extends ConsumerWidget {
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
     if (!tvMode) {
       return IconButton(
-        icon: const Icon(Icons.search, size: 19),
+        icon: const Icon(Icons.search, size: 17),
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
         onPressed: () => _openSearch(context, tvMode: false),
       );
     }

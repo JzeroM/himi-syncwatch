@@ -67,4 +67,33 @@ void main() {
     expect(img.cacheWidth, isNotNull);
     expect(img.cacheWidth, lessThanOrEqualTo(540), reason: 'card 档上限 540');
   });
+
+  // 703e A1/A2：SenPlayer 式进度呈现守卫。
+  testWidgets('时间徽章「当前位置 / 总时长」+ 贴底进度条', (tester) async {
+    await tester.pumpWidget(wrap(MediaItem(
+      id: 'm9',
+      name: '测试片',
+      type: 'Movie',
+      posterUrl: poster,
+      playedPercentage: 50,
+      playbackPositionMs: 175000, // 02:55
+      runTimeTicks: 12770000000, // 21:17
+    )));
+    await tester.pumpAndSettle();
+
+    expect(find.text('02:55 / 21:17'), findsOneWidget, reason: '右下时间徽章');
+    expect(find.byType(FractionallySizedBox), findsWidgets, reason: '贴底进度条');
+  });
+
+  testWidgets('无进度不显示徽章/条', (tester) async {
+    await tester.pumpWidget(wrap(MediaItem(
+      id: 'm9',
+      name: '测试片',
+      type: 'Movie',
+      posterUrl: poster,
+    )));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('/'), findsNothing);
+  });
 }
+
