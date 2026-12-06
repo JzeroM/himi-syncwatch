@@ -210,6 +210,16 @@ class _MainShellState extends ConsumerState<MainShell> {
     // 三键贴其上沿 +12；手势条/无安全区统一 20（原 6/4，太贴屏底）
     final bottomGap = MainShell.navBottomGap(bottomInset);
 
+    // 702：①款照搬 example 几何——bar 自带 21/20 悬浮留白（水滴的表演
+    // 空间，_jellyClipExpansion 15/20px 预算靠它），壳层整宽、只垫安全区；
+    // ②③款维持 18 边距 + bottomGap（观感不动）。
+    final navStyle = NavBarStyle.parse(
+      ref.watch(settingsProvider.select((s) => s.navBarStyle)),
+    );
+    final navSlotPadding = navStyle == NavBarStyle.glassCapsule
+        ? EdgeInsets.fromLTRB(0, 0, 0, bottomInset)
+        : EdgeInsets.fromLTRB(18, 0, 18, bottomGap);
+
     //（698 N47：背景四合一提升 app builder 全局层——shell 内不再渲染，
     // 防双重叠加；页面 Scaffold 透明透出。）
 
@@ -305,7 +315,8 @@ class _MainShellState extends ConsumerState<MainShell> {
             child: Padding(
               key: const ValueKey('shellNavBarPadding'),
               // 698 N42：边距 12→18（条体 92%→90% 屏宽，贴酷安边距比）。
-              padding: EdgeInsets.fromLTRB(18, 0, 18, bottomGap),
+              // 702：①款改整宽（bar 自带 21 水平留白），②③款保持 18。
+              padding: navSlotPadding,
               child: NavBarStyleHost(
                 currentIndex: widget.shell.currentIndex,
                 onSelect: _goBranch,

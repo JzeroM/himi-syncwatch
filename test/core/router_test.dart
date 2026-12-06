@@ -359,36 +359,39 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
   });
 
-  testWidgets('底部导航胶囊上移，无安全区时留 20 间距', (tester) async {
+  testWidgets('①款整宽 + 只垫安全区（702 照搬 example：留白由 bar 自带）',
+      (tester) async {
     await _pumpApp(tester);
 
     final padding = tester.widget<Padding>(
       find.byKey(const ValueKey('shellNavBarPadding')),
     );
     final insets = padding.padding as EdgeInsets;
-    expect(insets.left, 18, reason: 'N42：边距 12→18（条体 90% 屏宽贴酷安）');
-    expect(insets.right, 18);
-    expect(insets.bottom, 20, reason: 'v1.1.84 胶囊再上移（原 4）');
+    expect(insets.left, 0, reason: '702：①款整宽（bar 自带 21 水平留白）');
+    expect(insets.right, 0);
+    expect(insets.bottom, 0,
+        reason: '702：bar 自带 20 悬浮留白（platter 距屏底 20 不贴边）');
   });
 
-  testWidgets('三键虚拟按键(48)时胶囊贴其上沿 +12，避免被遮挡', (tester) async {
+  testWidgets('三键虚拟按键(48)时①款垫安全区 48（platter 距系统栏 20）',
+      (tester) async {
     await _pumpApp(tester, viewPadding: const EdgeInsets.only(bottom: 48));
 
     final padding = tester.widget<Padding>(
       find.byKey(const ValueKey('shellNavBarPadding')),
     );
-    expect((padding.padding as EdgeInsets).bottom, 60,
-        reason: 'v1.1.83 上沿留白 +2 → +12');
+    expect((padding.padding as EdgeInsets).bottom, 48,
+        reason: '702：①款只垫安全区本体，bar 自带 20 留白继续上移');
   });
 
-  testWidgets('手势导航条(34)时胶囊留 20 间距（按无安全区处理）', (tester) async {
+  testWidgets('手势导航条(34)时①款垫安全区 34（bar 自带留白）', (tester) async {
     await _pumpApp(tester, viewPadding: const EdgeInsets.only(bottom: 34));
 
     final padding = tester.widget<Padding>(
       find.byKey(const ValueKey('shellNavBarPadding')),
     );
-    expect((padding.padding as EdgeInsets).bottom, 20,
-        reason: 'v1.1.84 手势条与无安全区统一 20');
+    expect((padding.padding as EdgeInsets).bottom, 34,
+        reason: '702：①款只垫安全区本体');
   });
 
   testWidgets('首页滑到底部导航胶囊淡出隐藏，回滚立即显示', (tester) async {
@@ -503,13 +506,14 @@ void main() {
     expect(find.byType(ShellNavBar), findsNothing); // 顶层路由覆盖导航
   });
 
-  testWidgets('壳层背景回退纯平色（N50 极简，无暗角聚光）', (
+  testWidgets('壳层背景回退带色渐变（N50 极简，无暗角聚光）', (
       tester,
     ) async {
       await _pumpApp(tester);
 
-      // 700（背景方案换代）：无色源 → 渐变三色同为纯底 #0B0B0D（视觉纯平），
-      // 只有 Linear 渐变（无暗角聚光）。
+      // 700（背景方案换代）：无色源 → 渐变走默认画布 kAmbientBase；
+      // 702 a′：对角三停靠 + 底部微光（明度 +0.05/色相 +12°），只有
+      // Linear 渐变（无暗角聚光）。
       final layers = tester
           .widgetList<DecoratedBox>(find.descendant(
             of: find.byKey(const ValueKey('shellBackground')),
@@ -519,12 +523,12 @@ void main() {
       expect(layers, isNotEmpty, reason: '回退态渲染');
 
       final base = layers.first.decoration! as BoxDecoration;
-      expect(base.gradient, isA<LinearGradient>(), reason: '纵向渐变容器（无径向暗角）');
+      expect(base.gradient, isA<LinearGradient>(), reason: '线性渐变容器（无径向暗角）');
       final g = base.gradient! as LinearGradient;
       expect(g.colors[0], ambientBoost(kAmbientBase), reason: '顶部加强区（带色提亮）');
       expect(g.colors[1], kAmbientBase);
-      expect(g.colors[2], kAmbientBase, reason: '画布色到底（回到色调不是纯黑）');
-      expect(g.stops, const [0.0, 0.35, 1.0], reason: '规格 stop（35% 处回到画布色）');
+      expect(g.colors[2], ambientGlow(kAmbientBase), reason: '底部微光（702 a′）');
+      expect(g.stops, const [0.0, 0.45, 1.0], reason: 'a′ stop（45% 处回画布色）');
     });
 
   testWidgets('主题色写入后壳层背景保持中性平色（N41 主题色退出背景）',

@@ -8,6 +8,9 @@
 ///    全页画布色——是回到色调，不是回到黑色；
 /// 3. **卡片浮起** = 比底色亮（明度 +4~6%），从底色上浮；
 /// 4. 取不到色 → 带色默认底（深灰蓝），不用纯黑。
+/// 5.（702 a′）渐变改 example 同构**对角三停靠**：顶部加强色 → 45% 画布色
+///    → 右下微光色（明度 +0.05 / 色相 +12°）。明暗与色相全程低频摆动，
+///    导航水滴的玻璃折射有内容可扭（原「底部 65% 纯平」是折射隐形根因）。
 library;
 
 import 'package:flutter/material.dart';
@@ -42,11 +45,22 @@ Color ambientCardColor(Color tint) {
   return hsl.withLightness((hsl.lightness + 0.05).clamp(0.0, 1.0)).toColor();
 }
 
-/// 背景渐变（规格 2）：顶部加强色 → 35% 处回到全页画布色 → 以下
-/// 保持画布色（回到色调，不是回到黑色）。
+/// 底部微光色（702 a′）：明度 +0.05、色相 +12°——给底部导航区的玻璃
+/// 折射/放大留低频光学变化（example 暗版渐变同构：明暗与色相全程摆动）。
+Color ambientGlow(Color tint) {
+  final hsl = HSLColor.fromColor(tint);
+  return hsl
+      .withLightness((hsl.lightness + 0.05).clamp(0.0, 1.0))
+      .withHue((hsl.hue + 12) % 360)
+      .toColor();
+}
+
+/// 背景渐变（702 a′，example 同构对角三停靠）：顶部加强色（规格 2 保留）
+/// → 45% 处回全页画布色 → 右下微光色。回到色调不是黑色；底部不再纯平，
+/// 玻璃折射（导航水滴）有明暗/色相可扭。
 Gradient ambientGradient(Color tint) => LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [ambientBoost(tint), tint, tint],
-      stops: const [0.0, 0.35, 1.0],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [ambientBoost(tint), tint, ambientGlow(tint)],
+      stops: const [0.0, 0.45, 1.0],
     );

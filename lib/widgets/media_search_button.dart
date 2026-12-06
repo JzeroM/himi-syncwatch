@@ -7,6 +7,17 @@ import 'package:himi_syncwatch/screens/search/global_search_screen.dart';
 import 'package:himi_syncwatch/screens/search/remote_search_screen.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
+/// 打开聚合搜索页（手机本机 / TV 远程）——首页顶栏搜索钮与①款导航栏
+/// 搜索钮共用的唯一入口（702：搜索界面留在现位，导航钮只做启动器）。
+void openMediaSearch(BuildContext context, {required bool tvMode}) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          tvMode ? const RemoteSearchScreen() : const GlobalSearchScreen(),
+    ),
+  );
+}
+
 /// 顶部「搜索」入口按钮：已认证服务器存在时可点，打开聚合搜索。
 ///
 /// 从首页 AppBar 迁出为共享组件：TV 顶栏与首页顶栏（非 TV）复用。
@@ -42,11 +53,6 @@ class MediaSearchButton extends ConsumerWidget {
   }
 
   void _openSearch(BuildContext context, {required bool tvMode}) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            tvMode ? const RemoteSearchScreen() : const GlobalSearchScreen(),
-      ),
-    );
+    openMediaSearch(context, tvMode: tvMode);
   }
 }

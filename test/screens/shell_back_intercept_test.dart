@@ -99,6 +99,10 @@ Future<ProviderContainer> _pumpShellOnServers(
   }
   expect(find.byType(ServerManagerScreen), findsOneWidget,
       reason: '应已进入 Emby 服务器页');
+  // 702 切页延后 280ms：新分支 initState 的网络 ping（Dio 零时长 Timer
+  // 链）在最后一帧才起飞——再推进一段让异步链落地，防收尾
+  // 「Timer is still pending」。
+  await tester.pump(const Duration(milliseconds: 500));
   return container;
 }
 

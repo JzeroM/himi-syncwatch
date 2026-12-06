@@ -46,14 +46,27 @@ void main() {
     });
   });
 
-  group('ambientGradient（规格 2：0~35% 加强区，向下回到画布色非纯黑）', () {
-    test('stop 固定 [0, 0.35, 1]，后两段同为画布色（回到色调不是黑色）', () {
+  group('ambientGradient（702 a′：对角三停靠，底部微光非纯平）', () {
+    test('stop 固定 [0, 0.45, 1]，末段微光色（明度 +0.05/色相 +12°）', () {
       const tint = Color(0xFF336699);
       final g = ambientGradient(tint) as LinearGradient;
-      expect(g.stops, const [0.0, 0.35, 1.0]);
+      expect(g.stops, const [0.0, 0.45, 1.0]);
+      expect(g.begin, Alignment.topLeft);
+      expect(g.end, Alignment.bottomRight);
       expect(g.colors[0], ambientBoost(tint));
       expect(g.colors[1], tint);
-      expect(g.colors[2], tint);
+      expect(g.colors[2], ambientGlow(tint));
+      expect(g.colors[2], isNot(tint), reason: '底部不再纯平——折射有内容可扭');
+    });
+
+    test('ambientGlow：明度 +0.05、色相 +12°（低频光学摆动）', () {
+      const tint = Color(0xFF336699);
+      final base = HSLColor.fromColor(tint);
+      final glow = HSLColor.fromColor(ambientGlow(tint));
+      expect(glow.lightness - base.lightness,
+          moreOrLessEquals(0.05, epsilon: 0.001));
+      // 8-bit RGBA 量化：回读色相有 ~0.3° 精度损失。
+      expect((glow.hue - base.hue) % 360, moreOrLessEquals(12, epsilon: 0.5));
     });
 
     test('默认底是带色深灰蓝 #14171C（规格 4：不用纯黑）', () {
@@ -95,13 +108,13 @@ void main() {
       fetchCount = 0;
     });
 
-    testWidgets('无色源 → 默认画布（加强区提亮 + 画布色，非纯黑）', (tester) async {
+    testWidgets('无色源 → 默认画布（加强区提亮 + 底部微光，非纯黑）', (tester) async {
       await pump(tester, f: fetcher());
       await tester.pumpAndSettle();
       final g = decoOf(tester).gradient! as LinearGradient;
       expect(g.colors[0], ambientBoost(kAmbientBase), reason: '顶部加强区');
       expect(g.colors[1], kAmbientBase);
-      expect(g.colors[2], kAmbientBase);
+      expect(g.colors[2], ambientGlow(kAmbientBase), reason: '底部微光（a′）');
     });
 
     testWidgets('取色成功 → 画布渐变（顶部加强色）；按 id 缓存（同图只算一次）',
@@ -133,7 +146,7 @@ void main() {
       await tester.pumpAndSettle();
       final g = decoOf(tester).gradient! as LinearGradient;
       expect(g.colors[1], kAmbientBase);
-      expect(g.colors[2], kAmbientBase);
+      expect(g.colors[2], ambientGlow(kAmbientBase), reason: '底部微光（a′）');
     });
 
     testWidgets('AnimatedContainer 400ms 过渡（不硬切）', (tester) async {

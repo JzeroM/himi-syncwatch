@@ -181,10 +181,30 @@ void main() {
     expect(find.byKey(const ValueKey('shellNavBarPadding')), findsOneWidget);
     expect(find.byKey(const ValueKey('drawerToggle')), findsNothing);
     expect(find.byKey(const ValueKey('shellContentArea')), findsNothing);
-    // 胶囊底距上移（v1.1.84）：测试环境无安全区 → 20（原 4）
+    // 702：①款照搬 example——壳层整宽、只垫安全区；bar 自带 21/20 悬浮
+    // 留白（水滴的表演空间），platter 仍距屏底约 20，不贴屏底。
     final padding = tester
         .widget<Padding>(find.byKey(const ValueKey('shellNavBarPadding')));
-    expect((padding.padding as EdgeInsets).bottom, 20, reason: '胶囊继续上移，不贴屏底');
+    expect(padding.padding, EdgeInsets.zero, reason: '①款整宽，留白由 bar 自带');
+    final barHeight = tester
+        .getSize(find.descendant(
+          of: find.byType(ShellNavBar),
+          matching: find.byType(lg.GlassTabBar),
+        ))
+        .height;
+    expect(barHeight, moreOrLessEquals(102, epsilon: 1),
+        reason: 'bar 自带 62+2×20 悬浮留白（example 默认几何）');
+  });
+
+  testWidgets('手机：②③款壳层边距保持 18+bottomGap（702 只迁就①款）',
+      (tester) async {
+    await pumpApp(tester, const Size(390, 844),
+        settings: const AppSettings(navBarStyle: 'squircle'));
+
+    final padding = tester
+        .widget<Padding>(find.byKey(const ValueKey('shellNavBarPadding')));
+    expect(padding.padding, const EdgeInsets.fromLTRB(18, 0, 18, 20),
+        reason: '③款观感不动：18 边距 + 胶囊上移 20');
   });
 
   testWidgets('手机：进入子页导航自动隐藏，返回设置首页恢复（v1.1.243）',
