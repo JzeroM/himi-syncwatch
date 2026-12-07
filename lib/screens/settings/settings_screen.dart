@@ -6,7 +6,6 @@ import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/settings_common.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
-import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 
 /// 设置主页（690 方案）：**六个分类玻璃卡片**。
 ///

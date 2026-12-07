@@ -15,10 +15,8 @@ import 'package:himi_syncwatch/providers/tmdb_provider.dart';
 import 'package:himi_syncwatch/services/tmdb_aggregate_service.dart';
 import 'package:himi_syncwatch/utils/poster_grid.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
-import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/tmdb_availability_image.dart';
 import 'package:himi_syncwatch/widgets/tmdb_poster_card.dart';
-import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 
 enum _PlatformFilter {
   all('全部', null),

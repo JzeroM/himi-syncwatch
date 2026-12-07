@@ -9,7 +9,6 @@ import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/providers/remote_search_provider.dart';
 import 'package:himi_syncwatch/screens/search/global_search_screen.dart';
-import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
