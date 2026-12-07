@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:himi_syncwatch/widgets/flow_border_header.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/settings_common.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
@@ -97,11 +99,11 @@ class SettingsScreen extends ConsumerWidget {
       key: const ValueKey('settingsPage'),
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: const Text('设置'),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        flexibleSpace: const GlassBackdrop(),
+      // 707：流光边框玻璃卡头（设置页按拍板无副标题；tab 页无返回）。
+      appBar: FlowBorderAppBar(
+        title: '设置',
+        icon: Icons.settings_outlined,
+        iconAsset: NavIcons.outlines[4],
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {

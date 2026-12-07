@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:himi_syncwatch/widgets/flow_border_header.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/providers/favorites_provider.dart';
@@ -34,14 +35,9 @@ void main() {
       settings: const AppSettings(glassUi: false),
     );
 
-    expect(find.byType(GlassBackdrop), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(AppBar),
-        matching: find.byType(BackdropFilter),
-      ),
-      findsOneWidget,
-    );
+    // 707：顶栏换成流光玻璃卡头（不再用通栏 GlassBackdrop）。
+    expect(find.byType(FlowBorderAppBar), findsOneWidget);
+    expect(find.byType(FlowBorderHeaderCard), findsOneWidget);
   });
 
   testWidgets('三分区：电影 / 电视剧 / 集，各自「查看所有」入口', (tester) async {

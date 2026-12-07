@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:himi_syncwatch/widgets/flow_border_header.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/providers/remote_search_provider.dart';
 import 'package:himi_syncwatch/screens/search/global_search_screen.dart';
@@ -65,9 +67,13 @@ class _RemoteSearchScreenState extends ConsumerState<RemoteSearchScreen> {
       child: Scaffold(
         // 698 N47：透明透出全局背景层。
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: const Text('手机扫码搜索'),
-          leading: const TvBackButton(),
+        // 707：流光边框玻璃卡头（手机扫码搜索页）。
+        appBar: FlowBorderAppBar(
+          title: '手机扫码搜索',
+          subtitle: '扫码后手机选片',
+          icon: Icons.qr_code_scanner,
+          iconAsset: ComponentIcons.roomScan,
+          onBack: () => context.pop(),
         ),
         body: SafeArea(
           child: Center(

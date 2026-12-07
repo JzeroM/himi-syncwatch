@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:himi_syncwatch/widgets/flow_border_header.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_refresh_indicator.dart';
 import 'package:himi_syncwatch/widgets/skeleton.dart';
 import 'package:himi_syncwatch/widgets/stagger_reveal.dart';
@@ -321,19 +323,18 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: const TvBackButton(),
-        title: Text(widget.libraryName ?? '分类'),
-        flexibleSpace: const GlassBackdrop(),
+      // 707：流光边框玻璃卡头（子页带返回钮）。
+      appBar: FlowBorderAppBar(
+        title: widget.libraryName ?? '分类',
+        icon: Icons.video_library,
+        iconAsset: NavIcons.outlines[2],
+        onBack: () => context.pop(),
         actions: [
-          TvAppBarIconButton(
+          FlowBorderAction(
             key: const Key('categoryFilterButton'),
             icon: Icons.filter_list,
-            color: _mediaFilter.isNotEmpty
-                ? Theme.of(context).colorScheme.primary
-                : null,
+            iconAsset: ComponentIcons.roomScan,
+            highlighted: _mediaFilter.isNotEmpty,
             tooltip: '筛选',
             // 打开期间置灰：配合防重入守卫，杜绝连点弹出两个面板
             onPressed: _filterOpening ? null : _openFilterPanel,

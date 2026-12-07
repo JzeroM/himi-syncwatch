@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:himi_syncwatch/widgets/flow_border_header.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_refresh_indicator.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 
@@ -235,12 +237,12 @@ class _TmdbGridScreenState extends ConsumerState<TmdbGridScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: const TvBackButton(),
-        title: _buildTitle(),
-        flexibleSpace: const GlassBackdrop(),
+      // 707：流光边框玻璃卡头（TMDB 页按拍板无副标题）。
+      appBar: FlowBorderAppBar(
+        titleWidget: _buildTitle(),
+        icon: Icons.local_movies_outlined,
+        iconAsset: NavIcons.outlines[0],
+        onBack: () => context.pop(),
       ),
       body: AnimatedContainer(
         duration: const Duration(milliseconds: 400),

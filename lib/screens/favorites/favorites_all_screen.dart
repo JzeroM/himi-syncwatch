@@ -12,10 +12,12 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/category/category_screen.dart'
     show SortOption;
 import 'package:himi_syncwatch/widgets/favorite_episode_card.dart';
+import 'package:himi_syncwatch/widgets/flow_border_header.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/stagger_reveal.dart';
 import 'package:himi_syncwatch/widgets/media_filter_panel.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
@@ -296,19 +298,18 @@ class _FavoritesAllScreenState extends ConsumerState<FavoritesAllScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: const TvBackButton(),
-        title: Text(widget.title),
-        flexibleSpace: const GlassBackdrop(),
+      // 707：流光边框玻璃卡头（子页带返回钮）。
+      appBar: FlowBorderAppBar(
+        title: widget.title,
+        icon: Icons.favorite,
+        iconAsset: NavIcons.selected[1],
+        onBack: () => context.pop(),
         actions: [
-          TvAppBarIconButton(
+          FlowBorderAction(
             key: const Key('favoritesFilterButton'),
             icon: Icons.filter_list,
-            color: _mediaFilter.isNotEmpty
-                ? Theme.of(context).colorScheme.primary
-                : null,
+            iconAsset: ComponentIcons.roomScan,
+            highlighted: _mediaFilter.isNotEmpty,
             tooltip: '筛选',
             onPressed: _filterOpening ? null : _openFilterPanel,
           ),

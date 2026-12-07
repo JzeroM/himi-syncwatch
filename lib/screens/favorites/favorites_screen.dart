@@ -7,10 +7,12 @@ import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/providers/favorites_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/widgets/favorite_episode_card.dart';
+import 'package:himi_syncwatch/widgets/flow_border_header.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 
 /// 收藏页（壳层分支，导航栏 index 1）：电影 / 电视剧 / 集 三分区，
 /// 每区全部铺开，右上「查看所有」为可选入口；数据源为当前服务器
@@ -33,14 +35,13 @@ class FavoritesScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
+      // 707：流光边框玻璃卡头（替代通栏 GlassBackdrop）；tab 页无返回钮。
       appBar: tvMode
           ? null
-          : AppBar(
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              automaticallyImplyLeading: false,
-              title: const Text('收藏'),
-              flexibleSpace: const GlassBackdrop(),
+          : FlowBorderAppBar(
+              title: '收藏',
+              icon: Icons.favorite,
+              iconAsset: NavIcons.selected[1],
             ),
       body: AnimatedContainer(
         key: const Key('favoritesBackground'),

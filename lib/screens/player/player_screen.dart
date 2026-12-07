@@ -10718,18 +10718,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   ///   surface buffer 固定为 creationParams 的视频分辨率，合成器按
   ///   视图矩形缩放）；_videoFit 的 fill/cover 裁剪在此档位不生效，
   ///   统一按 contain——platform view 不参与 Flutter Transform。
-  Widget _buildSurfaceViewVideo() {
+  Widget _buildSurfaceViewVideo({bool suppressSpinner = false}) {
     // 两阶段重建的 detach 窗口：旧 view 已卸下，等 settle 后 attach
     if (_surfaceDetached) {
-      return const Center(
-        child: CircularProgressIndicator(color: Colors.white54),
-      );
+      return suppressSpinner
+          ? const SizedBox.shrink()
+          : const Center(
+              child: CircularProgressIndicator(color: Colors.white54),
+            );
     }
     final size = _videoNativeSize;
     if (size == null || size.width <= 0 || size.height <= 0) {
-      return const Center(
-        child: CircularProgressIndicator(color: Colors.white54),
-      );
+      return suppressSpinner
+          ? const SizedBox.shrink()
+          : const Center(
+              child: CircularProgressIndicator(color: Colors.white54),
+            );
     }
     // 渲染尺寸夹紧（1.1.198 hdrGlWorkaround）：HDR 内容 + 开关开启时
     // SurfaceView buffer contain-fit 到显示器物理尺寸（fvp#379 size
@@ -10873,6 +10877,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       //（窗口由用户自由拖动/缩放，与 Flutter 布局无关）。
       return SizedBox.expand(key: _videoAreaKey);
     }
+    // 707：加载指示器**单一来源**——此前主遮罩（靛蓝+文案）与视频内容
+    // 占位（灰白 spinner，texture/size 未就绪）在起播期同时成立 → 两个
+    // 转圈叠加。此处算一次，内容层在主遮罩显示时不再画自己的 spinner。
+    final showLoading = PlayerScreen.shouldShowLoadingSpinner(
+      durationMs: _duration.inMilliseconds,
+      positionMs: _position.inMilliseconds,
+      playerReady: _isPlayerReady,
+      startedOnce: _hasStartedPlayback,
+      playing: _player.state == AdapterPlaybackState.playing,
+      buffering: _player.mediaStatus.test(AdapterMediaStatus.buffering),
+    );
     final videoAreaTvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
     final clockFormat = ref.watch(
       settingsProvider.select((s) => s.topBarClockFormat),
@@ -10906,15 +10921,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     : _usesMpvNativeSurface
                             ? _buildMpvNativeVideo()
                             : _usesSurfaceView
-                                ? _buildSurfaceViewVideo()
+                                ? _buildSurfaceViewVideo(
+                                    suppressSpinner: showLoading)
                                 : ValueListenableBuilder<int?>(
                                     valueListenable: _player.textureId,
                                     builder: (context, textureId, child) {
                                       if (textureId == null) {
-                                        return const Center(
-                                          child: CircularProgressIndicator(
-                                              color: Colors.white54),
-                                        );
+                                        // 707：主遮罩显示时不再画内容层 spinner。
+                                        return showLoading
+                                            ? const SizedBox.shrink()
+                                            : const Center(
+                                                child: CircularProgressIndicator(
+                                                    color: Colors.white54),
+                                              );
                                       }
                                       // 无视频尺寸时先按原尺寸渲染，拿到尺寸后 setState 重新渲染
                                       if (_videoNativeSize == null) {
@@ -11074,14 +11093,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           // 时长未知的转码/直播流在起播后必须隐藏，不能只看 duration==0。
           // 586：改为「首帧未出 **或** 缓冲中」统一规则（[shouldShowLoadingSpinner]），
           // 与安卓/鸿蒙原生侧读同一个判定（快照字段 `showLoading`）。
-          if (PlayerScreen.shouldShowLoadingSpinner(
-            durationMs: _duration.inMilliseconds,
-            positionMs: _position.inMilliseconds,
-            playerReady: _isPlayerReady,
-            startedOnce: _hasStartedPlayback,
-            playing: _player.state == AdapterPlaybackState.playing,
-            buffering: _player.mediaStatus.test(AdapterMediaStatus.buffering),
-          ))
+          // 707：复用本方法顶部算出的 showLoading——全屏唯一加载指示器。
+          if (showLoading)
             Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
