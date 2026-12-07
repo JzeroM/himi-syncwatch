@@ -85,7 +85,7 @@ void main() {
     expect(find.byType(FractionallySizedBox), findsWidgets, reason: '贴底进度条');
   });
 
-  testWidgets('704+：进度条真实铺满（轨道高 4、宽=卡宽；填充≈卡宽×pct）',
+  testWidgets('704+：进度条真实铺满（轨道高 4、两端留距 6；填充≈宽×pct）',
       (tester) async {
     await tester.pumpWidget(wrap(MediaItem(
       id: 'm12',
@@ -104,16 +104,22 @@ void main() {
         tester.getSize(find.byType(ContinueWatchingCard)).width;
     expect(cardWidth, greaterThan(0));
 
-    final track =
-        tester.getSize(find.byKey(const ValueKey('watchProgressTrack')));
-    expect(track.height, 4, reason: '轨道高 4px');
-    expect(track.width, moreOrLessEquals(cardWidth, epsilon: 0.5),
-        reason: '轨道全宽 = 卡宽');
+    // 705：上移 + 两端留距（贴边到头观感糙）——锚点 = 图区（条贴图区底）。
+    final imageRect = tester.getRect(find.byType(EmbyImage).first);
+    final trackRect =
+        tester.getRect(find.byKey(const ValueKey('watchProgressTrack')));
+    expect(trackRect.height, 4, reason: '轨道高 4px');
+    expect(trackRect.width, moreOrLessEquals(cardWidth - 12, epsilon: 0.5),
+        reason: '轨道两端各留 6');
+    expect(imageRect.bottom - trackRect.bottom, moreOrLessEquals(6, epsilon: 0.5),
+        reason: '距图区底 6（上移）');
+    expect(trackRect.left - imageRect.left, moreOrLessEquals(6, epsilon: 0.5),
+        reason: '左端留距 6');
 
     final fill = tester.getSize(find.byKey(const ValueKey('watchProgressFill')));
     expect(fill.height, 4, reason: '填充同高');
-    expect(fill.width, moreOrLessEquals(cardWidth * 0.5, epsilon: 1.0),
-        reason: '填充宽度 = 卡宽 × 百分比');
+    expect(fill.width, moreOrLessEquals((cardWidth - 12) * 0.5, epsilon: 1.0),
+        reason: '填充宽度 = 轨道宽 × 百分比');
   });
 
   testWidgets('无进度不显示徽章/条', (tester) async {

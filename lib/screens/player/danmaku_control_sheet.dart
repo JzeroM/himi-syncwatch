@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
+
 import '../../services/danmaku/dandanplay_client.dart';
 import '../../services/danmaku/danmaku_matcher.dart';
 import '../../services/danmaku/danmaku_search_controller.dart';
@@ -172,7 +174,12 @@ class _DanmakuControlSheetState extends State<DanmakuControlSheet> {
       mainAxisSize: MainAxisSize.min,
       children: [
         ListTile(
-          leading: const Icon(Icons.search, color: Colors.white70),
+          // 705：换自绘 search PNG（Material 放大镜兜底）。
+          leading: const TintableIcon(
+            ComponentIcons.search,
+            color: Colors.white70,
+            fallback: Icons.search,
+          ),
           title: const Text('搜索 / 换绑', style: TextStyle(color: Colors.white)),
           subtitle: Text(
             controller.bindingLabel,

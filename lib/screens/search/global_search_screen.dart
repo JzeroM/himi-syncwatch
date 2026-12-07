@@ -12,6 +12,7 @@ import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/services/global_search_service.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_exclude_editable.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
@@ -177,7 +178,12 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                   children: [
                     IconButton(
                       key: const ValueKey('globalSearchBack'),
-                      icon: Icon(Icons.arrow_back, color: HimiText.primary(context)),
+                      // 705：换自绘 back PNG（Material 箭头兜底）。
+                      icon: TintableIcon(
+                        ComponentIcons.back,
+                        color: HimiText.primary(context),
+                        fallback: Icons.arrow_back,
+                      ),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                     const SizedBox(width: 4),

@@ -132,43 +132,48 @@ class ContinueWatchingCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  // 704+：贴底全宽平角进度条（照 SenPlayer）。
+                  // 704+：贴底进度条（照 SenPlayer）。
                   // 【布局坑】Stack 默认 loose 下 ColoredBox 无子=最小尺寸 0×0
                   // → 条从 700 起从未渲染过；必须 StackFit.expand +
                   // heightFactor 1 才能真正铺满。
+                  // 705：上移 + 两端留距 + 小圆角收口（贴边到头观感糙）。
                   if (pct > 0)
                     Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
+                      left: 6,
+                      right: 6,
+                      bottom: 6,
                       child: SizedBox(
                         height: 4,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            const ColoredBox(
-                              key: ValueKey('watchProgressTrack'),
-                              color: Colors.black38,
-                            ),
-                            FractionallySizedBox(
-                              alignment: Alignment.centerLeft,
-                              widthFactor: (pct / 100).clamp(0.02, 1.0),
-                              heightFactor: 1,
-                              child: const ColoredBox(
-                                key: ValueKey('watchProgressFill'),
-                                color: Colors.white,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              const ColoredBox(
+                                key: ValueKey('watchProgressTrack'),
+                                color: Colors.black38,
                               ),
-                            ),
-                          ],
+                              FractionallySizedBox(
+                                alignment: Alignment.centerLeft,
+                                widthFactor: (pct / 100).clamp(0.02, 1.0),
+                                heightFactor: 1,
+                                child: const ColoredBox(
+                                  key: ValueKey('watchProgressFill'),
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   // 704 A2：右下时间徽章（照 SenPlayer）——有位置即显示，
                   // 有时长显「02:55 / 21:17」，无时长显「02:55」。
+                  // 705：上移到 14——进度条上移 6 后徽章悬在条上方不打架。
                   if (posMs > 0)
                     Positioned(
                       right: 6,
-                      bottom: 6,
+                      bottom: 14,
                       child: Text(
                         runMs > 0
                             ? '${formatWatchTime(posMs)} / ${formatWatchTime(runMs)}'

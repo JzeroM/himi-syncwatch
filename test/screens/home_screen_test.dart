@@ -23,6 +23,7 @@ import 'package:himi_syncwatch/widgets/home_hero_carousel.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 import '../helpers/test_fakes.dart';
+import '../helpers/tintable_finder.dart';
 
 Map<String, dynamic> _sessionJson({
   required String id,
@@ -84,10 +85,16 @@ BoxDecoration _bgDecoration(WidgetTester tester) {
 }
 
 /// 包裹指定图标的玻璃容器（椭圆胶囊）。
-Finder _capsuleOf(IconData icon) => find.ancestor(
-      of: find.byIcon(icon),
-      matching: find.byType(GlassContainer),
-    );
+/// 705：图标换自绘 PNG 后 Material Icon / TintableIcon 双模定位。
+Finder _capsuleOf(IconData icon) {
+  final target = find.byIcon(icon).evaluate().isNotEmpty
+      ? find.byIcon(icon)
+      : findTintableIcon(icon);
+  return find.ancestor(
+    of: target,
+    matching: find.byType(GlassContainer),
+  );
+}
 
 /// 手工构造可被 `RoomCode.decode` 解析的合法房间码（不依赖 token 生成）。
 String _validRoomCode() => 'HIMI:${base64Url.encode(utf8.encode(jsonEncode({
@@ -315,7 +322,7 @@ void main() {
     expect(container.read(embyConfigProvider)?.serverName, '家庭NAS');
     expect(find.byType(RefreshIndicator), findsOneWidget);
     expect(find.text('重试'), findsNothing);
-    expect(find.byIcon(Icons.search), findsOneWidget);
+    expect(findTintableIcon(Icons.search), findsOneWidget);
   });
 
   testWidgets('TMDB 首页启动时不预加载 Emby 媒体', (tester) async {

@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
+import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_bar.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 /// 桌面宽度断点：≥ 此宽度走左侧 Dock 导航，否则回退底部胶囊导航。
@@ -278,15 +282,37 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
     );
   }
 
+  /// 705：导航图标（自绘 PNG，Material 兜底）。
+  Widget _navIcon(int index, {required bool selected, required Color color}) {
+    return TintableIcon(
+      selected ? NavIcons.selected[index] : NavIcons.outlines[index],
+      size: 22,
+      fallback: selected
+          ? kShellNavSelectedIcons[index]
+          : kShellNavIcons[index],
+      color: color,
+    );
+  }
+
   /// 687：单个导航方块（玻璃 + 选中发光 + 悬停浮起）。
   Widget _buildTile(int index, double curve) {
     final selected = index == widget.currentIndex;
     final hovered = _hoverIndex == index;
     final showLabel = curve > 0.5;
 
-    final iconColor = selected
-        ? kNavBlobColor
-        : (hovered ? HimiText.primary(context) : HimiText.secondary(context));
+    // 705：图标换自绘 PNG——选中态颜色跟随主题（Consumer 取 themeColor）。
+    final navIcon = selected
+        ? Consumer(builder: (context, ref, _) {
+            final accent = UiTokens.navAccent(
+                ref.watch(settingsProvider.select((s) => s.themeColor)));
+            return _navIcon(index, selected: true, color: accent);
+          })
+        : _navIcon(
+            index,
+            selected: false,
+            color:
+                hovered ? HimiText.primary(context) : HimiText.secondary(context),
+          );
 
     // ── 底色：选中主色渐变玻璃 / 悬停淡玻璃 / 常态透明 ──
     final BoxDecoration decoration;
@@ -357,13 +383,7 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
               duration: const Duration(milliseconds: 140),
               curve: Curves.easeOut,
               scale: hovered ? 1.08 : 1.0,
-              child: Icon(
-                selected
-                    ? kShellNavSelectedIcons[index]
-                    : kShellNavIcons[index],
-                size: 22,
-                color: iconColor,
-              ),
+              child: navIcon,
             ),
           ),
           if (showLabel) ...[

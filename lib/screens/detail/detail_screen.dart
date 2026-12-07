@@ -45,6 +45,7 @@ import 'package:himi_syncwatch/utils/room_code.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_option_dialog.dart';
 
@@ -1648,7 +1649,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.arrow_back),
+                      // 705：换自绘 back PNG（Material 箭头兜底）。
+                      icon: const TintableIcon(
+                        ComponentIcons.back,
+                        fallback: Icons.arrow_back,
+                      ),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                     const SizedBox(height: 16),
@@ -2001,7 +2006,12 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
               // 贴边小按钮不用面板级悬浮投影，避免返回键外一圈黑影。
               showShadow: false,
               child: IconButton(
-                icon: Icon(Icons.arrow_back, color: HimiText.primary(context)),
+                // 705：换自绘 back PNG（Material 箭头兜底）。
+                icon: TintableIcon(
+                  ComponentIcons.back,
+                  color: HimiText.primary(context),
+                  fallback: Icons.arrow_back,
+                ),
                 onPressed: () {
                   // 698 N85：单人 Qt 双窗口播放中，播放器路由「隐身存活」
                   // 压在详情之上。连弹两层（player + detail）回上一级

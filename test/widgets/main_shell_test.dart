@@ -20,6 +20,7 @@ import 'package:himi_syncwatch/screens/shell/tv_top_nav_bar.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../helpers/test_fakes.dart';
+import '../helpers/tintable_finder.dart';
 
 /// 捕获 SystemChannels.platform 调用（断言 SystemNavigator.pop 是否触发）。
 List<MethodCall> _mockPlatform(WidgetTester tester) {
@@ -340,7 +341,7 @@ void main() {
     );
 
     // 点顶部导航切分支（纯图标导航项按图标定位）
-    await tester.tap(find.byIcon(kShellNavIcons[4]));
+    await tester.tap(findTintableIcon(kShellNavIcons[4]).last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const ValueKey('settingsPage')), findsOneWidget);
@@ -369,7 +370,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byIcon(kShellNavIcons[4]));
+    await tester.tap(findTintableIcon(kShellNavIcons[4]).last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(HomeScreen), findsNothing);
@@ -430,7 +431,7 @@ void main() {
     // 底部胶囊 5 个图标，收藏是第 2 个
     final navIcons = find.descendant(
       of: find.byKey(const ValueKey('shellNavBarPadding')),
-      matching: find.byIcon(kShellNavIcons[1]),
+      matching: findTintableIcon(kShellNavIcons[1]).last,
     );
     await tester.tap(navIcons);
     await tester.pump();
@@ -453,7 +454,7 @@ void main() {
     // 切到设置 tab
     final navIcons = find.descendant(
       of: find.byKey(const ValueKey('shellNavBarPadding')),
-      matching: find.byIcon(kShellNavIcons[4]),
+      matching: findTintableIcon(kShellNavIcons[4]).last,
     );
     await tester.tap(navIcons);
     await tester.pump();
@@ -477,7 +478,7 @@ void main() {
     // 切到设置 tab
     final navIcons = find.descendant(
       of: find.byKey(const ValueKey('shellNavBarPadding')),
-      matching: find.byIcon(kShellNavIcons[4]),
+      matching: findTintableIcon(kShellNavIcons[4]).last,
     );
     await tester.tap(navIcons);
     await tester.pump();

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:himi_syncwatch/screens/player/widgets/player_glass_tiers.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 /// 播放页顶栏：返回 + 左上角影视信息 + 网速 + 解码胶囊 + 分享。
@@ -203,7 +204,12 @@ class PlayerTopBar extends StatelessWidget {
           if (showBack)
             IconButton(
               key: const ValueKey('playerBackButton'),
-              icon: const Icon(Icons.arrow_back, color: Colors.white),
+              // 705：换自绘 back PNG（折线返回，Material 箭头兜底）。
+              icon: const TintableIcon(
+                ComponentIcons.back,
+                color: Colors.white,
+                fallback: Icons.arrow_back,
+              ),
               onPressed: onBack,
             ),
           if (title.isNotEmpty) ...[

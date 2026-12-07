@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 /// 选中态品牌色（柔和薄荷青，沿用应用品牌语言）。
@@ -114,8 +116,20 @@ class _ShellNavBarState extends ConsumerState<ShellNavBar> {
       tabs: [
         for (var i = 0; i < ShellNavBar.tabCount; i++)
           lg.GlassTab(
-            icon: Icon(ShellNavBar.tabIcons[i]),
-            activeIcon: Icon(ShellNavBar.tabSelectedIcons[i]),
+            // 705：自绘 PNG 图标（TintableIcon 跟随包 IconTheme 着色）。
+            // activeIcon 自带主题色（选中态跟随主题）——不传
+            // selectedIconColor（example 全默认守卫禁传）。
+            icon: TintableIcon(
+              NavIcons.outlines[i],
+              fallback: ShellNavBar.tabIcons[i],
+            ),
+            activeIcon: TintableIcon(
+              NavIcons.selected[i],
+              fallback: ShellNavBar.tabSelectedIcons[i],
+              color: UiTokens.navAccent(
+                ref.watch(settingsProvider.select((s) => s.themeColor)),
+              ),
+            ),
             label: ShellNavBar.tabLabels[i],
           ),
       ],

@@ -4,9 +4,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_bar.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 /// 流体液态导航（698 N17-N22，样式注册表第②款）：Dribbble「Bottom
@@ -285,10 +287,18 @@ class FluidGlassNavBar extends ConsumerStatefulWidget {
   ];
 
   /// 子滴图标（N28）：开房（摄像机＋）/ 设置（沿用①款设置图标）/ 加入（进门）。
+  /// 705：开房/加入换自绘 PNG（room_create/room_join），设置保持 Material。
   static const List<IconData> dropActionIcons = [
     Icons.video_call_outlined,
     Icons.settings_outlined,
     Icons.login,
+  ];
+
+  /// 705：子滴 PNG 资产（null = 仍用 [dropActionIcons] 的 Material 图标）。
+  static const List<String?> dropActionIconAssets = [
+    ComponentIcons.roomCreate,
+    null,
+    ComponentIcons.roomJoin,
   ];
 
   /// 子滴文案（N28 用户拍板：「开房」「加入」）。
@@ -757,13 +767,20 @@ class _FluidGlassNavBarState extends ConsumerState<FluidGlassNavBar>
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
+              // 705：tab 图标换自绘 PNG（选中态跟随主题色）。
+              TintableIcon(
                 selected
-                    ? ShellNavBar.tabSelectedIcons[i]
-                    : ShellNavBar.tabIcons[i],
+                    ? NavIcons.selected[i]
+                    : NavIcons.outlines[i],
                 // N28：两钮并排缩比（22→20 / 11→10）。
                 size: 20,
-                color: selected ? Colors.white : Colors.white70,
+                fallback: selected
+                    ? ShellNavBar.tabSelectedIcons[i]
+                    : ShellNavBar.tabIcons[i],
+                color: selected
+                    ? UiTokens.navAccent(
+                        ref.watch(settingsProvider.select((s) => s.themeColor)))
+                    : Colors.white70,
               ),
               const SizedBox(height: 2),
               Text(
@@ -839,17 +856,29 @@ class _FluidGlassNavBarState extends ConsumerState<FluidGlassNavBar>
           child: IgnorePointer(
             child: Opacity(
               opacity: opacity,
-              child: Icon(
-                FluidGlassNavBar.dropActionIcons[i],
-                size: 24,
-                // N28：开房/加入无选中态；设置子滴跟随设置分支高亮。
-                color: i == 1 &&
-                        widget.currentIndex ==
-                            FluidGlassNavBar.settingsBranch
-                    ? Colors.white
-                    : Colors.white70,
-                shadows: _iconShadows,
-              ),
+              // N28：开房/加入无选中态；设置子滴跟随设置分支高亮。
+              // 705：开房/加入换自绘 PNG（设置保持 Material）。
+              child: FluidGlassNavBar.dropActionIconAssets[i] == null
+                  ? Icon(
+                      FluidGlassNavBar.dropActionIcons[i],
+                      size: 24,
+                      color: i == 1 &&
+                              widget.currentIndex ==
+                                  FluidGlassNavBar.settingsBranch
+                          ? Colors.white
+                          : Colors.white70,
+                      shadows: _iconShadows,
+                    )
+                  : TintableIcon(
+                      FluidGlassNavBar.dropActionIconAssets[i]!,
+                      size: 24,
+                      fallback: FluidGlassNavBar.dropActionIcons[i],
+                      color: i == 1 &&
+                              widget.currentIndex ==
+                                  FluidGlassNavBar.settingsBranch
+                          ? Colors.white
+                          : Colors.white70,
+                    ),
             ),
           ),
         ),

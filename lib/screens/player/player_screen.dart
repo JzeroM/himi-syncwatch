@@ -95,6 +95,7 @@ import 'package:himi_syncwatch/utils/playback_gesture.dart';
 import 'package:himi_syncwatch/utils/room_code.dart';
 import 'package:himi_syncwatch/utils/segment_mark_rules.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/room/room_share_dialog.dart';
@@ -14019,8 +14020,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         _sendAddResourceRTM(resourceData);
                       }
                     },
-                    child: const Icon(Icons.search,
-                        color: Colors.white70, size: 20),
+                    // 705：换自绘 search PNG（Material 放大镜兜底）。
+                    child: const TintableIcon(
+                      ComponentIcons.search,
+                      size: 20,
+                      color: Colors.white70,
+                      fallback: Icons.search,
+                    ),
                   ),
                   const SizedBox(width: 12),
                 ],

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:himi_syncwatch/screens/shell/shell_nav_bar.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
+import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart';
 import 'package:himi_syncwatch/widgets/media_search_button.dart';
 import 'package:himi_syncwatch/widgets/server_title_dropdown.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 /// TV 模式专属顶部横排导航栏（固定常驻，不随滚动隐藏）。
@@ -82,7 +85,20 @@ class _TvTopNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? kNavBlobColor : Colors.white70;
+    // 705：图标换自绘 PNG，选中态颜色跟随主题。
+    final icon = Consumer(builder: (context, ref, _) {
+      final accent = selected
+          ? UiTokens.navAccent(
+              ref.watch(settingsProvider.select((s) => s.themeColor)))
+          : Colors.white70;
+      return TintableIcon(
+        selected ? NavIcons.selected[index] : NavIcons.outlines[index],
+        size: 20,
+        fallback:
+            selected ? kShellNavSelectedIcons[index] : kShellNavIcons[index],
+        color: accent,
+      );
+    });
     // 纯图标（文字仅经 Semantics 供屏幕阅读器读出）：
     // 固定 44×44 方块便于 D-pad 焦点对齐
     return Padding(
@@ -103,11 +119,7 @@ class _TvTopNavItem extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
             alignment: Alignment.center,
-            child: Icon(
-              selected ? kShellNavSelectedIcons[index] : kShellNavIcons[index],
-              size: 20,
-              color: color,
-            ),
+            child: icon,
           ),
         ),
       ),

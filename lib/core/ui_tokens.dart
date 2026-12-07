@@ -83,6 +83,14 @@ class UiTokens {
   /// 胶囊内图标尺寸（按钮 40 的 1/2，视觉密度与标题胶囊一致）。
   static const double topCapsuleIconSize = 20;
 
+  /// 导航选中态/组件图标主题色回退（705）：未设主题色时的薄荷绿。
+  static const Color navFallbackAccent = Color(0xFF86E3D6);
+
+  /// 705：选中态图标颜色**跟随主题色**（外观页「主题色」），未设回薄荷绿。
+  /// 五个导航面（①玻璃水滴/②流体/③悬浮方块/桌面侧栏/TV 顶栏）统一走此口。
+  static Color navAccent(int? themeColorValue) =>
+      themeColorValue != null ? Color(themeColorValue) : navFallbackAccent;
+
   // ═══════════════════════════════════════════════════════════════
   // 圆角
   // ═══════════════════════════════════════════════════════════════

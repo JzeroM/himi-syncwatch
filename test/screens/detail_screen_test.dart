@@ -27,6 +27,7 @@ import 'package:himi_syncwatch/widgets/ratings_badge_row.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 import '../helpers/test_fakes.dart';
+import '../helpers/tintable_finder.dart';
 
 const _posterUrl = 'https://emby.test/Items/m1/Images/Primary';
 
@@ -201,7 +202,7 @@ void main() {
     await _pumpDetail(tester);
 
     final backCapsule = find.ancestor(
-      of: find.byIcon(Icons.arrow_back),
+      of: findTintableIcon(Icons.arrow_back),
       matching: find.byType(GlassContainer),
     );
     expect(backCapsule, findsOneWidget,

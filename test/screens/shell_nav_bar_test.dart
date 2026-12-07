@@ -9,6 +9,7 @@ import 'package:himi_syncwatch/screens/shell/shell_nav_bar.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../helpers/test_fakes.dart';
+import '../helpers/tintable_finder.dart';
 
 /// 703c **回归官方 example 全默认**：①款渲染核心 = [lg.GlassTabBar.bottom]，
 /// 形态/镜缘/彩边/放大/果冻全部取包默认配套值（example 的实测配方是
@@ -130,7 +131,7 @@ void main() {
     final selected = <int>[];
     await _pumpNav(tester, initial: 0, onSelect: selected.add);
 
-    await tester.tap(find.byIcon(Icons.home_outlined));
+    await tester.tap(findTintableIcon(Icons.home_outlined));
     await tester.pumpAndSettle();
     expect(selected, isEmpty, reason: '点当前格（首页）不重复回调');
   });

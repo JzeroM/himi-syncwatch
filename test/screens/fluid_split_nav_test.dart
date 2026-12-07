@@ -9,6 +9,7 @@ import 'package:himi_syncwatch/screens/shell/fluid_glass_nav_bar.dart';
 import 'package:liquid_glass_widgets/widgets/shared/glass_effect.dart';
 
 import '../helpers/test_fakes.dart';
+import '../helpers/tintable_finder.dart';
 
 /// 698 N17-N19「水滴分裂」动效守卫（jurajkusnier/fluid-bottom-navigation
 /// 机制 1:1 + 用户上传视频观感）：三滴常驻融合/裂开、blur+硬阈值液桥、
@@ -199,10 +200,10 @@ void main() {
       expect(l.dx, lessThan(c.dx));
       expect(r.dx, greaterThan(c.dx));
       // 图标渐显完成（Opacity ≈ 1，jurajkusnier 线性错峰 0.2/0.3/0.4 起）。
-      // N28：子滴图标 = 开房（video_call_outlined），随滴飞层定位。
+      // N28：子滴图标 = 开房（705 起自绘 room_create PNG），随滴飞层定位。
       final iconOpacity = tester.widget<Opacity>(find
           .ancestor(
-            of: find.byIcon(FluidGlassNavBar.dropActionIcons[0]),
+            of: findTintableIcon(FluidGlassNavBar.dropActionIcons[0]),
             matching: find.byType(Opacity),
           )
           .first);

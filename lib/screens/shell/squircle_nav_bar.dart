@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_bar.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:liquid_glass_widgets/widgets/shared/glass_effect.dart';
@@ -484,11 +486,14 @@ class _SquircleNavBarState extends ConsumerState<SquircleNavBar>
       pos = slotPos;
       morph = 0;
     }
-    // 颜色：填充（块内）白；描边（槽位）白70；拖动预览点亮白。
+    // 颜色：填充（块内）选中态跟随主题（705）；描边（槽位）白70；
+    // 拖动预览点亮白。
     final previewLit = _dragSlot == slot;
+    final themeAccent = UiTokens.navAccent(
+        ref.watch(settingsProvider.select((s) => s.themeColor)));
     final color = Color.lerp(
       previewLit ? HimiText.primary(context) : HimiText.secondary(context),
-      HimiText.primary(context),
+      themeAccent,
       morph,
     )!;
     return Positioned(
@@ -500,15 +505,25 @@ class _SquircleNavBarState extends ConsumerState<SquircleNavBar>
         child: Stack(
           alignment: Alignment.center,
           children: [
+            // 705：tab 图标换自绘 PNG。
             Opacity(
               opacity: 1 - morph,
-              child: Icon(ShellNavBar.tabIcons[branch], size: 22, color: color),
+              child: TintableIcon(
+                NavIcons.outlines[branch],
+                size: 22,
+                fallback: ShellNavBar.tabIcons[branch],
+                color: color,
+              ),
             ),
             if (morph > 0)
               Opacity(
                 opacity: morph,
-                child: Icon(ShellNavBar.tabSelectedIcons[branch],
-                    size: 22, color: color),
+                child: TintableIcon(
+                  NavIcons.selected[branch],
+                  size: 22,
+                  fallback: ShellNavBar.tabSelectedIcons[branch],
+                  color: color,
+                ),
               ),
           ],
         ),

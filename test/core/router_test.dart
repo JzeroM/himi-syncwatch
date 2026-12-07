@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/tintable_finder.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/core/router.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
@@ -644,7 +646,7 @@ void main() {
     );
 
     // 首页搜索入口（需要已认证的当前服务器）
-    await tester.tap(find.byIcon(Icons.search));
+    await tester.tap(findTintableIcon(Icons.search));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '影片');
     await tester.pump(const Duration(milliseconds: 320)); // 搜索防抖到期

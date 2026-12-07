@@ -6,6 +6,7 @@ import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/search/global_search_screen.dart';
 import 'package:himi_syncwatch/screens/search/remote_search_screen.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 /// 打开聚合搜索页（手机本机 / TV 远程）——首页顶栏搜索钮与①款导航栏
@@ -36,7 +37,12 @@ class MediaSearchButton extends ConsumerWidget {
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
     if (!tvMode) {
       return IconButton(
-        icon: const Icon(Icons.search, size: UiTokens.topCapsuleIconSize),
+        // 705：换自绘 search PNG（Material 放大镜兜底）。
+        icon: const TintableIcon(
+          ComponentIcons.search,
+          size: UiTokens.topCapsuleIconSize,
+          fallback: Icons.search,
+        ),
         padding: EdgeInsets.zero,
         // 704：tapTargetSize shrinkWrap——否则 Material 48×48 触控垫把
         // 胶囊撑大（constraints 只是下限，视觉缩不动的根因）。
@@ -58,7 +64,10 @@ class MediaSearchButton extends ConsumerWidget {
       child: const SizedBox(
         width: 44,
         height: 44,
-        child: Icon(Icons.search),
+        child: TintableIcon(
+          ComponentIcons.search,
+          fallback: Icons.search,
+        ),
       ),
     );
   }

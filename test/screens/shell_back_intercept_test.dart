@@ -13,6 +13,7 @@ import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart';
 import 'package:himi_syncwatch/screens/servers/server_manager_screen.dart';
 
 import '../helpers/test_fakes.dart';
+import '../helpers/tintable_finder.dart';
 
 Map<String, dynamic> _sessionJson({
   required String id,
@@ -86,11 +87,11 @@ Future<ProviderContainer> _pumpShellOnServers(
     await tester.pump(const Duration(milliseconds: 300));
     final embyIcon = find.descendant(
       of: find.byKey(const ValueKey('shellNavBarPadding')),
-      matching: find.byIcon(kShellNavIcons[2]),
+      matching: findTintableIcon(kShellNavIcons[2]).last,
     );
     final embyIconSelected = find.descendant(
       of: find.byKey(const ValueKey('shellNavBarPadding')),
-      matching: find.byIcon(kShellNavSelectedIcons[2]),
+      matching: findTintableIcon(kShellNavSelectedIcons[2]).last,
     );
     await tester
         .tap(embyIcon.evaluate().isNotEmpty ? embyIcon : embyIconSelected);

@@ -9,6 +9,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:liquid_glass_widgets/widgets/shared/glass_effect.dart';
 
 import '../helpers/test_fakes.dart';
+import '../helpers/tintable_finder.dart';
 
 /// 698 N32「悬浮方块」导航守卫（视频动效 1:1）：跳槽弹滑、图标接力、
 /// 标签胶囊跟随、主题色渐变、深图标压亮底、命中区满槽宽。
@@ -122,7 +123,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200)); // 升起中段
       // 中段：描边图标在槽位↔浮块之间（位移接力，非瞬移）。
       final midRect =
-          tester.getRect(find.byIcon(ShellNavBar.tabIcons[3]).last);
+          tester.getRect(findTintableIcon(ShellNavBar.tabIcons[3]).last);
       final blockCxMid =
           tester.getRect(find.byKey(SquircleNavBar.blockKey)).center.dx;
       expect(midRect.center.dx, greaterThan(slot3Cx - 2),
@@ -130,27 +131,27 @@ void main() {
       expect(midRect.center.dx, lessThan(blockCxMid + 40),
           reason: '升起中（未瞬移到位）');
       await tester.pump(const Duration(milliseconds: 300)); // 切填充段
-      expect(find.byIcon(ShellNavBar.tabSelectedIcons[3]), findsWidgets,
+      expect(findTintableIcon(ShellNavBar.tabSelectedIcons[3]), findsWidgets,
           reason: '到达浮块（lift 0.85+）切填充形态');
       await tester.pump(const Duration(milliseconds: 100)); // 拉满
       // 落位：浮块位 = 填充形态（tabSelectedIcons）。
       final blockRect =
           tester.getRect(find.byKey(SquircleNavBar.blockKey));
       final filled = tester.getRect(
-          find.byIcon(ShellNavBar.tabSelectedIcons[3]).last);
+          findTintableIcon(ShellNavBar.tabSelectedIcons[3]).last);
       expect((filled.center - blockRect.center).distance, lessThan(2),
           reason: '落位后填充图标在浮块中心');
       // 旧图标降落回槽（描边形态常驻于槽位层）。
       // 初始 _to = 分支 0（首页），在视觉槽 slotBranches.indexOf(0) = 2。
       final homeSlotCx = SquircleNavBar.slotCx(2, 800);
-      expect(find.byIcon(ShellNavBar.tabIcons[0]), findsWidgets,
+      expect(findTintableIcon(ShellNavBar.tabIcons[0]), findsWidgets,
           reason: '首页分支描边图标回槽（降落完成）');
       // 图标 y = 盒顶 + barTop + 条中线（宿主 400 高、盒 88 贴底）。
       final iconY = (400 - SquircleNavBar.boxHeight) +
           SquircleNavBar.barTop +
           SquircleNavBar.navHeight / 2;
       final homeOutline =
-          tester.getRect(find.byIcon(ShellNavBar.tabIcons[0]).last).center;
+          tester.getRect(findTintableIcon(ShellNavBar.tabIcons[0]).last).center;
       expect((homeOutline - Offset(homeSlotCx, iconY)).distance, lessThan(60),
           reason: '描边图标在视觉槽 2 附近（降落回槽）');
     });

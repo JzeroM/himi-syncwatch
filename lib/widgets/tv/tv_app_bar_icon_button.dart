@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:himi_syncwatch/providers/settings_provider.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 
 /// TV 模式下的顶栏图标按钮：聚焦时显示与 [TvFocusable] 一致的主色焦点环
 /// （3px 描边 + 光晕）。
@@ -14,6 +15,7 @@ class TvAppBarIconButton extends ConsumerWidget {
   const TvAppBarIconButton({
     super.key,
     required this.icon,
+    this.iconWidget,
     this.onPressed,
     this.tooltip,
     this.iconSize = 24,
@@ -21,6 +23,9 @@ class TvAppBarIconButton extends ConsumerWidget {
   });
 
   final IconData icon;
+
+  /// 705：自定义图标组件（如 TintableIcon PNG）覆盖 [icon] 的 Material 渲染。
+  final Widget? iconWidget;
   final VoidCallback? onPressed;
   final String? tooltip;
   final double iconSize;
@@ -33,13 +38,14 @@ class TvAppBarIconButton extends ConsumerWidget {
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
     if (!tvMode) {
       return IconButton(
-        icon: Icon(icon, size: iconSize, color: color),
+        icon: iconWidget ?? Icon(icon, size: iconSize, color: color),
         tooltip: tooltip,
         onPressed: onPressed,
       );
     }
     return _TvAppBarIconButtonActive(
       icon: icon,
+      iconWidget: iconWidget,
       iconSize: iconSize,
       tooltip: tooltip,
       onPressed: onPressed,
@@ -52,6 +58,7 @@ class TvAppBarIconButton extends ConsumerWidget {
 class _TvAppBarIconButtonActive extends StatefulWidget {
   const _TvAppBarIconButtonActive({
     required this.icon,
+    required this.iconWidget,
     required this.iconSize,
     required this.tooltip,
     required this.onPressed,
@@ -60,6 +67,7 @@ class _TvAppBarIconButtonActive extends StatefulWidget {
   });
 
   final IconData icon;
+  final Widget? iconWidget;
   final double iconSize;
   final String? tooltip;
   final VoidCallback? onPressed;
@@ -138,11 +146,13 @@ class _TvAppBarIconButtonActiveState extends State<_TvAppBarIconButtonActive> {
                       )
                     : null,
                 child: Center(
-                  child: Icon(
-                    widget.icon,
-                    size: widget.iconSize,
-                    color: widget.color ?? (enabled ? null : Colors.white38),
-                  ),
+                  child: widget.iconWidget ??
+                      Icon(
+                        widget.icon,
+                        size: widget.iconSize,
+                        color:
+                            widget.color ?? (enabled ? null : Colors.white38),
+                      ),
                 ),
               ),
             ),
@@ -163,6 +173,11 @@ class TvBackButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return TvAppBarIconButton(
       icon: Icons.arrow_back,
+      // 705：换自绘 back PNG（折线返回，Material 箭头兜底）。
+      iconWidget: const TintableIcon(
+        ComponentIcons.back,
+        fallback: Icons.arrow_back,
+      ),
       tooltip: MaterialLocalizations.of(context).backButtonTooltip,
       onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
     );

@@ -16,6 +16,7 @@ import 'package:himi_syncwatch/services/room/qr_image_decoder.dart';
 import 'package:himi_syncwatch/utils/gallery_picker.dart';
 import 'package:himi_syncwatch/utils/room_code.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_exclude_editable.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
@@ -110,6 +111,7 @@ class RoomMenuButton extends ConsumerWidget {
                 _roomOption(
                   dialogContext: dialogContext,
                   icon: Icons.add_circle_outline,
+                  iconAsset: ComponentIcons.roomCreate,
                   title: '创建房间',
                   subtitle: '开一局同步观影',
                   enabled: hasServer,
@@ -118,6 +120,7 @@ class RoomMenuButton extends ConsumerWidget {
                 _roomOption(
                   dialogContext: dialogContext,
                   icon: Icons.group_add,
+                  iconAsset: ComponentIcons.roomJoin,
                   title: '加入房间',
                   subtitle: '粘贴或扫码加入',
                   enabled: true,
@@ -135,6 +138,7 @@ class RoomMenuButton extends ConsumerWidget {
   Widget _roomOption({
     required BuildContext dialogContext,
     required IconData icon,
+    String? iconAsset,
     required String title,
     required String subtitle,
     required bool enabled,
@@ -154,7 +158,16 @@ class RoomMenuButton extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           child: Row(
             children: [
-              Icon(icon, size: 24, color: HimiText.secondary(dialogContext)),
+              // 705：换自绘 PNG（room_create/room_join），Material 兜底。
+              if (iconAsset != null)
+                TintableIcon(
+                  iconAsset,
+                  size: 24,
+                  fallback: icon,
+                  color: HimiText.secondary(dialogContext),
+                )
+              else
+                Icon(icon, size: 24, color: HimiText.secondary(dialogContext)),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -265,12 +278,15 @@ class RoomMenuButton extends ConsumerWidget {
                       '/player/_?roomCode=${Uri.encodeComponent(result)}&isHost=false&name=${Uri.encodeComponent(name)}',
                     );
                   },
-                  icon: Icon(
-                    defaultTargetPlatform == TargetPlatform.windows ||
+                  // 705：扫码/相册钮换自绘 room_scan（平台条件图标保留作
+                  // Material 兜底）。
+                  icon: TintableIcon(
+                    ComponentIcons.roomScan,
+                    size: 18,
+                    fallback: defaultTargetPlatform == TargetPlatform.windows ||
                             GalleryPicker.isOhos
                         ? Icons.image_outlined
                         : Icons.qr_code_scanner,
-                    size: 18,
                   ),
                   label: Text(
                     defaultTargetPlatform == TargetPlatform.windows ||

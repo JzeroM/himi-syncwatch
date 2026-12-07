@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 class RoomShareDialog extends StatefulWidget {
@@ -215,7 +216,12 @@ class _RoomShareDialogState extends State<RoomShareDialog> {
           child: OutlinedButton.icon(
             key: const ValueKey('roomShareCopy'),
             onPressed: _busy ? null : () => _run(widget.onCopyCode),
-            icon: const Icon(Icons.copy, size: 18),
+            // 705：换自绘 room_code（Material 复制图标兜底）。
+            icon: const TintableIcon(
+              ComponentIcons.roomCode,
+              size: 18,
+              fallback: Icons.copy,
+            ),
             label: const Text('复制房间码'),
             style: _secondaryStyle,
           ),
