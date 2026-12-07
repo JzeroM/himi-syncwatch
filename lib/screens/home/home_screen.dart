@@ -285,6 +285,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       // 继续观看（不阻塞首屏）
       unawaited(embyService.getResumeItems().then((items) {
         if (!mounted || seq != _loadSeq) return;
+        _logResumeProgress(items);
         setState(() => _resumeItems = items);
       }).catchError((_) {}));
       final libs = await libsFuture;
@@ -337,8 +338,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     try {
       final items = await ref.read(mediaServerProvider).getResumeItems();
       if (!mounted || seq != _loadSeq) return;
+      _logResumeProgress(items);
       setState(() => _resumeItems = items);
     } catch (_) {}
+  }
+
+  /// 704：续看进度诊断（debug 包输出——真机跑一次即知 pct/pos/run 三元组
+  /// 实况；release 零开销）。
+  void _logResumeProgress(List<MediaItem> items) {
+    assert(() {
+      for (final it in items) {
+        debugPrint(
+            'RSM ${it.id} pct=${it.playedPercentage} posMs=${it.playbackPositionMs} '
+            'runTicks=${it.runTimeTicks} '
+            'srcRun=${it.mediaSources.isEmpty ? null : it.mediaSources.first.runTimeTicks}');
+      }
+      return true;
+    }());
   }
 
   /// 按当前已返回的 [slots] 重建分类与媒体库栏（过滤空库、保持服务端排序），

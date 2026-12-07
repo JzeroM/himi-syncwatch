@@ -37,6 +37,11 @@ class MediaSearchButton extends ConsumerWidget {
       return IconButton(
         icon: const Icon(Icons.search, size: 17),
         padding: EdgeInsets.zero,
+        // 704：tapTargetSize shrinkWrap——否则 Material 48×48 触控垫把
+        // 胶囊撑大（constraints 只是下限，视觉缩不动的根因）。
+        style: IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
         onPressed: () => _openSearch(context, tvMode: false),
       );

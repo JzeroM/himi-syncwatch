@@ -562,8 +562,9 @@ class MediaItem {
     this.lastPlayedDate,
   });
 
-  /// 703e T4：观看百分比——服务端缺 `UserData.PlayedPercentage` 时用
-  /// `PlaybackPositionTicks / RunTimeTicks` 自算（继续观看进度条数据兜底）。
+  /// 703e T4/704：观看百分比——服务端缺 `UserData.PlayedPercentage` 时自算。
+  /// 时长三源取值：`RunTimeTicks` → `MediaSources[0].RunTimeTicks`（部分
+  /// 续看接口缺根级时长，导致进度条整体不显示的根因）。
   static double _playedPercentageOf(
     Map<String, dynamic> json,
     Map<String, dynamic>? userData,
@@ -572,9 +573,20 @@ class MediaItem {
     if (p != null && p > 0) return p.clamp(0.0, 100.0);
     final posMs =
         ((userData?['PlaybackPositionTicks'] as num?)?.toInt() ?? 0) ~/ 10000;
-    final runTicks = (json['RunTimeTicks'] as num?)?.toInt() ?? 0;
-    if (posMs > 0 && runTicks > 0) {
-      return (posMs / (runTicks / 10000) * 100).clamp(0.0, 100.0);
+    final durTicks = _runTimeTicksOf(json);
+    if (posMs > 0 && durTicks > 0) {
+      return (posMs / (durTicks / 10000) * 100).clamp(0.0, 100.0);
+    }
+    return 0;
+  }
+
+  /// 时长（ticks）：根级 `RunTimeTicks` → `MediaSources[0].RunTimeTicks`。
+  static int _runTimeTicksOf(Map<String, dynamic> json) {
+    final root = (json['RunTimeTicks'] as num?)?.toInt() ?? 0;
+    if (root > 0) return root;
+    final sources = json['MediaSources'] as List<dynamic>?;
+    if (sources != null && sources.isNotEmpty) {
+      return ((sources.first as Map)['RunTimeTicks'] as num?)?.toInt() ?? 0;
     }
     return 0;
   }

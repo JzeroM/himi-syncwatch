@@ -55,10 +55,14 @@ class RoomMenuButton extends ConsumerWidget {
       );
     }
     return IconButton(
-      // 703e T2：对齐标题/搜索胶囊（36×36 + 图标 19 → 胶囊同高 40）。
+      // 703e T2：对齐标题/搜索胶囊（32×32 + 图标 17）。
+      // 704：tapTargetSize shrinkWrap——48 触控垫会把胶囊撑大。
       icon: const Icon(Icons.meeting_room_outlined, size: 17),
       tooltip: '房间',
       padding: EdgeInsets.zero,
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
       constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
       onPressed: open,
     );

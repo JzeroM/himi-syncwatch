@@ -95,5 +95,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('/'), findsNothing);
   });
+
+  testWidgets('704：playedPercentage=0 但有位置/时长 → 条+徽章仍显示（自算）',
+      (tester) async {
+    await tester.pumpWidget(wrap(MediaItem(
+      id: 'm10',
+      name: '测试片2',
+      type: 'Movie',
+      posterUrl: poster,
+      playbackPositionMs: 60000, // 01:00
+      runTimeTicks: 12000000000, // 20:00
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('01:00 / 20:00'), findsOneWidget, reason: '时间徽章');
+    expect(find.byType(FractionallySizedBox), findsWidgets, reason: '进度条');
+  });
+
+  testWidgets('704：仅有位置无时长 → 徽章显示「01:00」（无斜杠）', (tester) async {
+    await tester.pumpWidget(wrap(MediaItem(
+      id: 'm11',
+      name: '测试片3',
+      type: 'Movie',
+      posterUrl: poster,
+      playbackPositionMs: 60000,
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('01:00'), findsOneWidget);
+    expect(find.textContaining('/'), findsNothing);
+  });
 }
+
 

@@ -56,7 +56,17 @@ class ContinueWatchingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pct = item.playedPercentage.clamp(0.0, 100.0);
+    // 704：进度三源兜底（上游构造路径丢字段也不影响显示）——
+    // 百分比 → 位置/时长自算 → 时长再兜底 MediaSources[0]。
+    final posMs = item.playbackPositionMs;
+    final runTicks = item.runTimeTicks ??
+        (item.mediaSources.isNotEmpty ? item.mediaSources.first.runTimeTicks : null);
+    final runMs = (runTicks ?? 0) > 0 ? runTicks! ~/ 10000 : 0;
+    final computed = (posMs > 0 && runMs > 0)
+        ? (posMs / runMs * 100).clamp(0.0, 100.0)
+        : 0.0;
+    final basePct = item.playedPercentage.clamp(0.0, 100.0);
+    final pct = basePct > 0 ? basePct : computed;
     final subtitle = _subtitle;
     return TvFocusable(
       radius: 12,
@@ -143,14 +153,16 @@ class ContinueWatchingCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  // 703e A2：右下时间徽章「当前位置 / 总时长」（照 SenPlayer）。
-                  if (pct > 0 && item.runTimeTicks != null && item.runTimeTicks! > 0)
+                  // 704 A2：右下时间徽章（照 SenPlayer）——有位置即显示，
+                  // 有时长显「02:55 / 21:17」，无时长显「02:55」。
+                  if (posMs > 0)
                     Positioned(
                       right: 6,
                       bottom: 6,
                       child: Text(
-                        '${formatWatchTime(item.playbackPositionMs)} / '
-                        '${formatWatchTime(item.runTimeTicks! ~/ 10000)}',
+                        runMs > 0
+                            ? '${formatWatchTime(posMs)} / ${formatWatchTime(runMs)}'
+                            : formatWatchTime(posMs),
                         style: const TextStyle(
                           fontSize: 11,
                           color: Colors.white,

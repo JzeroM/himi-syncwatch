@@ -376,5 +376,18 @@ void main() {
       });
       expect(direct.playedPercentage, 30);
     });
+
+    test('704：时长三源——根级缺失时用 MediaSources[0].RunTimeTicks', () {
+      final item = MediaItem.fromJson({
+        'Id': 'm3',
+        'Name': '电影3',
+        'Type': 'Movie',
+        'MediaSources': [
+          {'RunTimeTicks': 200000000}, // 20s
+        ],
+        'UserData': {'PlaybackPositionTicks': 50000000}, // 5s → 25%
+      });
+      expect(item.playedPercentage, moreOrLessEquals(25, epsilon: 0.1));
+    });
   });
 }

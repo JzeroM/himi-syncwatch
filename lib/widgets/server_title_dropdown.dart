@@ -54,7 +54,8 @@ class ServerTitleDropdown extends ConsumerWidget {
             children: [
               Flexible(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  // 704：两胶囊统一 36 高（内容 ~22 + 7×2）。
+                  padding: const EdgeInsets.symmetric(vertical: 7),
                   child: _labelRow(context, label, icon),
                 ),
               ),
