@@ -8,41 +8,31 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-/// 687：页面转场（697 补鸿蒙）。
+import 'package:himi_syncwatch/core/transitions/depth_push_transition.dart';
+
+/// 706：页面转场——**全平台统一景深推移**（[DepthPushPageTransitionsBuilder]）。
 ///
-/// ## 分档
+/// ## 分档历史
 ///
-/// | 平台 | 转场 | 理由 |
+/// | 版本 | 方案 | 弃用原因 |
 /// |---|---|---|
-/// | Android / iOS / **鸿蒙** | `CupertinoPageTransitionsBuilder` | 从右侧滑入，比 Android 默认 Zoom 自然 |
-/// | Windows / macOS / Linux | `FadeUpwardsPageTransitionsBuilder` | 淡入上移，不抢眼 |
+/// | 687 | 触屏 Cupertino 横滑 / 桌面 FadeUpwards | — |
+/// | **706** | 全平台景深推移 | 横滑是「双层同平面反向位移」→ 新旧页重叠感（真机反馈） |
 ///
-/// ## 为什么不能写成常量 map（697 修复点）
+/// 景深推移：新页 `0.94→1.0` 浮到前景、旧页 `1.0→1.06` 推远压暗且**不位移**
+/// ——两层只在 Z 轴分层，没有平面重叠。详见
+/// `lib/core/transitions/depth_push_transition.dart`。
 ///
-/// 项目用两套 SDK 构建：
-/// - 鸿蒙用 `flutter_ohos`，`TargetPlatform` 里有 `ohos`；
-/// - 其它平台用 stock Flutter，**枚举里没有 `ohos`**。
+/// ## 为什么必须运行时构建（697 修复点，勿回退）
 ///
-/// 因此 `const PageTransitionsTheme(builders: {TargetPlatform.ohos: ...})`
-/// 会让 stock SDK 直接编译失败。687 当时只列了 5 个平台，鸿蒙于是走框架
-/// 兜底 `ZoomPageTransitionsBuilder`（缩放），不是设计的横滑。
-///
-/// 这里改为**运行时按 `TargetPlatform.values` 构建**：遇到 `name == 'ohos'`
-/// 就按手机档处理，两套 SDK 都能编译。
+/// 项目用两套 SDK 构建：鸿蒙用 `flutter_ohos`（`TargetPlatform` 有 `ohos`），
+/// 其它平台用 stock Flutter（枚举里**没有** `ohos`）。写常量 map 里的
+/// `TargetPlatform.ohos` 会让 stock SDK 编译失败，故按
+/// `TargetPlatform.values` 运行时遍历构建。
 PageTransitionsTheme buildHimiPageTransitions() {
   final builders = <TargetPlatform, PageTransitionsBuilder>{};
   for (final platform in TargetPlatform.values) {
-    builders[platform] = _isTouchFirst(platform)
-        ? const CupertinoPageTransitionsBuilder()
-        : const FadeUpwardsPageTransitionsBuilder();
+    builders[platform] = const DepthPushPageTransitionsBuilder();
   }
   return PageTransitionsTheme(builders: builders);
-}
-
-/// 是否触屏手机形态（Android / iOS / 鸿蒙）。
-///
-/// 鸿蒙按 `name` 判定——stock Flutter 没有 `TargetPlatform.ohos`。
-bool _isTouchFirst(TargetPlatform platform) {
-  if (platform.name == 'ohos') return true;
-  return platform == TargetPlatform.android || platform == TargetPlatform.iOS;
 }

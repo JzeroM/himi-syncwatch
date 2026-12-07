@@ -61,7 +61,8 @@ class ServerTitleDropdown extends ConsumerWidget {
                 // ▾ 为纯装饰（不再单独聚焦），点击落点由外层胶囊统一接管
                 const Padding(
                   padding: EdgeInsets.only(left: 2, right: 6),
-                  child: Icon(Icons.arrow_drop_down),
+                  // 706：24 → 20（与 15px 标题配重，不再喧宾夺主）。
+                  child: Icon(Icons.arrow_drop_down, size: 20),
                 ),
               ],
             ),
@@ -78,7 +79,17 @@ class ServerTitleDropdown extends ConsumerWidget {
         Icon(icon, size: 14),
         const SizedBox(width: 6),
         Flexible(
-          child: Text(label, overflow: TextOverflow.ellipsis),
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            // 706：显式 15px——此前不设字号继承 AppBarTheme.titleTextStyle
+            // （Material 默认 titleLarge = 22px），塞进 44 高胶囊明显过大。
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              height: 1.2,
+            ),
+          ),
         ),
       ],
     );

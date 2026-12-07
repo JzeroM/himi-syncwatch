@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 
-import 'package:himi_syncwatch/screens/player/widgets/player_glass_tiers.dart';
-
-/// 9-动效：播放器入场转场——从详情页进入播放器「缩放淡入」
-/// （0.92→1.0 scale + 淡入，~250ms easeOutCubic）。
+/// 9-动效 / 706：播放器入场——**纯淡入**（0→1，220ms easeOutCubic）。
 ///
-/// - **纯播放器侧实现**：只包本页根节点（Scaffold），不改详情页、不用 Hero；
+/// ## 为什么去掉缩放（706 拍板）
+///
+/// 旧实现是 0.92→1.0 缩放淡入，与路由层转场叠加：路由在位移的同时画面又
+/// 在局部缩放，两层动画互相干扰（用户真机反馈「入场不好看」）。且播放器
+/// 初始化时视频区尺寸在变，缩放会让画面二次变形。
+///
+/// 706 起播放器路由本身走 CRT 老电视特效（`CrtTransition.open`），本组件
+/// 只负责**画面内容的柔和淡入**（避免视频首帧生硬跳出），不再缩放。
+///
 /// - 只播一次（initState 起跑），中途 rebuild 不重播；
-/// - TV 模式动效幅度自动减弱（[PlayerGlassTiers.entranceBeginScale]）；
-/// - 只用 [FadeTransition]/[ScaleTransition] 驱动，动画帧不重建子树。
+/// - 系统「减少动画」→ 直出（零动画）。
 class PlayerEntranceTransition extends StatefulWidget {
   const PlayerEntranceTransition({
     super.key,
@@ -18,8 +22,11 @@ class PlayerEntranceTransition extends StatefulWidget {
 
   final Widget child;
 
-  /// TV 模式动效幅度减弱。
+  /// TV 模式（保留参数以兼容调用点；淡入时长一致）。
   final bool tvMode;
+
+  /// 淡入时长。
+  static const Duration fadeDuration = Duration(milliseconds: 220);
 
   @override
   State<PlayerEntranceTransition> createState() =>
@@ -35,7 +42,7 @@ class _PlayerEntranceTransitionState extends State<PlayerEntranceTransition>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: PlayerGlassTiers.entranceDuration,
+      duration: PlayerEntranceTransition.fadeDuration,
     )..forward();
   }
 
@@ -47,21 +54,18 @@ class _PlayerEntranceTransitionState extends State<PlayerEntranceTransition>
 
   @override
   Widget build(BuildContext context) {
-    final Animation<double> curved = CurvedAnimation(
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final curved = CurvedAnimation(
       parent: _controller,
       curve: Curves.easeOutCubic,
     );
     return FadeTransition(
       key: const ValueKey('playerEntranceFade'),
-      opacity: curved,
-      child: ScaleTransition(
-        key: const ValueKey('playerEntranceScale'),
-        scale: Tween<double>(
-          begin: PlayerGlassTiers.entranceBeginScale(tvMode: widget.tvMode),
-          end: 1,
-        ).animate(curved),
-        child: widget.child,
-      ),
+      // 无障碍：减少动画时直接 1（不闪）。
+      opacity: reduce
+          ? const AlwaysStoppedAnimation<double>(1)
+          : curved,
+      child: widget.child,
     );
   }
 }

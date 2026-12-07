@@ -1,11 +1,11 @@
 import 'dart:io';
 
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:himi_syncwatch/core/himi_platform.dart';
+import 'package:himi_syncwatch/core/transitions/depth_push_transition.dart';
 import 'package:himi_syncwatch/core/page_transitions.dart';
 import 'package:himi_syncwatch/core/scroll_behavior.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
@@ -160,27 +160,30 @@ void main() {
   // ═══════════════════════════════════════════════════════════════
 
   group('B 页面转场', () {
-    test('B1 手机（含鸿蒙）用 Cupertino 横滑', () {
+    // 706：全平台统一景深推移（Cupertino 横滑双层重叠已弃用）。
+    test('B1 手机（含鸿蒙）用景深推移', () {
       final transitions = buildHimiPageTransitions();
       expect(transitions.builders[TargetPlatform.android],
-          isA<CupertinoPageTransitionsBuilder>());
+          isA<DepthPushPageTransitionsBuilder>());
       expect(transitions.builders[TargetPlatform.iOS],
-          isA<CupertinoPageTransitionsBuilder>());
-      // 697：鸿蒙必须也是横滑（此前漏配 → 走框架兜底 Zoom 缩放）
+          isA<DepthPushPageTransitionsBuilder>());
       expect(transitions.builders[TargetPlatform.values.firstWhere(
               (p) => p.name == 'ohos',
               orElse: () => TargetPlatform.android)],
-          isA<CupertinoPageTransitionsBuilder>());
+          isA<DepthPushPageTransitionsBuilder>());
     });
 
-    test('B2 桌面用 FadeUpwards', () {
+    test('B2 桌面同样景深推移（706 全平台统一）', () {
       final transitions = buildHimiPageTransitions();
-      expect(transitions.builders[TargetPlatform.windows],
-          isA<FadeUpwardsPageTransitionsBuilder>());
-      expect(transitions.builders[TargetPlatform.linux],
-          isA<FadeUpwardsPageTransitionsBuilder>());
-      expect(transitions.builders[TargetPlatform.macOS],
-          isA<FadeUpwardsPageTransitionsBuilder>());
+      for (final platform in [
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+        TargetPlatform.macOS,
+      ]) {
+        expect(transitions.builders[platform],
+            isA<DepthPushPageTransitionsBuilder>(),
+            reason: '706：全平台统一，不再分触屏/桌面两档');
+      }
     });
 
     test('B3 每个平台都有显式 builder（不依赖框架兜底）', () {

@@ -41,19 +41,27 @@ Finder _badgeOf(String text) => find.ancestor(
 
 void main() {
   group('70X #4 海报徽章', () {
-    testWidgets('年份/评分徽章为半透明圆角胶囊（radiusPill）', (tester) async {
+    // 706：年份改纯文字副标题（用户拍板「不要胶囊」），评分仍为胶囊徽章。
+    testWidgets('评分徽章仍为半透明圆角胶囊；年份为纯文字（无胶囊）',
+        (tester) async {
       await tester.pumpWidget(_wrap(PosterCard(item: _item(), width: 122)));
       await tester.pumpAndSettle();
 
-      for (final text in ['2026', '8.5']) {
-        final badge = tester.widget<Container>(_badgeOf(text));
-        final deco = badge.decoration! as BoxDecoration;
-        expect(
-          deco.borderRadius,
-          BorderRadius.circular(UiTokens.radiusPill),
-          reason: '「$text」应为胶囊徽章',
-        );
-        expect(deco.color!.a, lessThan(1.0), reason: '半透明底');
+      final badge = tester.widget<Container>(_badgeOf('8.5'));
+      final deco = badge.decoration! as BoxDecoration;
+      expect(deco.borderRadius, BorderRadius.circular(UiTokens.radiusPill),
+          reason: '评分徽章保持胶囊');
+      expect(deco.color!.a, lessThan(1.0), reason: '半透明底');
+
+      // 年份不应再被带底色的胶囊 Container 包裹。
+      final yearContainers = find.ancestor(
+        of: find.text('2026'),
+        matching: find.byType(Container),
+      );
+      for (final e in yearContainers.evaluate()) {
+        final d = (e.widget as Container).decoration;
+        expect(d is BoxDecoration && d.color != null, isFalse,
+            reason: '706：年份不要胶囊（纯文字）');
       }
     });
 
@@ -69,13 +77,13 @@ void main() {
       expect(find.text(''), findsNothing, reason: '空串不产生空徽章');
     });
 
-    testWidgets('徽章出现时 spring pop-in（缩放 + 轻微过冲）', (tester) async {
+    // 706：pop-in 仍作用于胶囊徽章（评分）；年份已不走徽章。
+    testWidgets('评分徽章出现时 spring pop-in（缩放 + 轻微过冲）', (tester) async {
       await tester.pumpWidget(_wrap(PosterCard(item: _item(), width: 122)));
 
-      // 首帧：TweenAnimationBuilder 从 begin(0.55) 起跳
-      final before = tester.getRect(find.text('2026'));
+      final before = tester.getRect(find.text('8.5'));
       await tester.pumpAndSettle();
-      final after = tester.getRect(find.text('2026'));
+      final after = tester.getRect(find.text('8.5'));
 
       expect(after.height, greaterThan(before.height),
           reason: '徽章从小放大（pop-in）');

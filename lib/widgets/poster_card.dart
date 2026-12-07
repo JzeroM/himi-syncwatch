@@ -263,20 +263,21 @@ class PosterCard extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          // 70X #4：年份改半透明圆角胶囊徽章（有值才显示）。
+          // 706：年份改**纯文字副标题**（用户拍板「不要胶囊」）——
+          // 无底无框、11px 白 62% 居中，与标题形成主/副层级。
+          // `_PosterBadge` 保持原样（集数/评分角标仍用它）。
           if (item.year?.isNotEmpty == true)
             Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Center(
-                child: _PosterBadge(
-                  child: Text(
-                    item.year!,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(
+                item.year!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.62),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/core/no_barrier_page.dart';
+import 'package:himi_syncwatch/core/transitions/crt_transition.dart';
 import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
 import 'package:himi_syncwatch/screens/home/home_screen.dart';
 import 'package:himi_syncwatch/screens/detail/detail_screen.dart';
@@ -287,9 +288,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return CustomTransitionPage<void>(
             key: state.pageKey,
             opaque: false,
-            transitionDuration: Duration.zero,
-            reverseTransitionDuration: Duration.zero,
-            transitionsBuilder: (_, __, ___, ch) => ch,
+            // 706：CRT 老电视特效——开机 520ms（亮点→亮线→上下拉开→余辉），
+            // 关机 380ms（压扁→聚线→收灭）。减少动画时组件内部降级纯淡入。
+            transitionDuration: CrtTransition.openDuration,
+            reverseTransitionDuration: CrtTransition.closeDuration,
+            transitionsBuilder: (_, animation, __, ch) => CrtTransition.open(
+              child: ch,
+            ),
             child: child,
           );
         },

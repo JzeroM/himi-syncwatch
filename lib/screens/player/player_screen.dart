@@ -95,6 +95,7 @@ import 'package:himi_syncwatch/utils/playback_gesture.dart';
 import 'package:himi_syncwatch/utils/room_code.dart';
 import 'package:himi_syncwatch/utils/segment_mark_rules.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
+import 'package:himi_syncwatch/core/transitions/crt_transition.dart';
 import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
@@ -10337,6 +10338,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   ///
   /// [popUntilFirst] 为 true 时用 `popUntil((r) => r.isFirst)`
   /// （房间解散场景需要一次退回根路由）。
+  /// 706：CRT 关机动画播放中（点返回后先播完再 pop）。
+  bool _crtClosing = false;
+
   Future<void> _safePopPlayerPage({bool popUntilFirst = false}) async {
     if (!mounted) return;
     // 649：退出前先复位全局标志，避免详情页误判「窗口还开着」。
@@ -10356,6 +10360,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
     if (!mounted) return;
+    // 706：CRT 关机——先播 380ms「压扁→聚线→收灭」，播完再 pop
+    //（用户拍板「等播完再 pop」）。减少动画时降级为淡入时长。
+    if (!_crtClosing) {
+      setState(() => _crtClosing = true);
+      final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      await Future<void>.delayed(
+        reduce ? CrtTransition.reducedDuration : CrtTransition.closeDuration,
+      );
+      if (!mounted) return;
+    }
     if (popUntilFirst) {
       Navigator.of(context).popUntil((route) => route.isFirst);
     } else {
@@ -10610,21 +10624,34 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               ? _nextEpisodeFocusNode
               : _playPauseFocusNode,
         ),
-        // 9-动效：播放器入场「缩放淡入」（纯播放器侧，不改详情页/不用 Hero）
-        child: PlayerEntranceTransition(
-          tvMode: ref.watch(settingsProvider.select((s) => s.tvMode)),
-          child: Scaffold(
-            // 694：不透明黑底。旧 transparent（Windows 649「详情页透出」语义）
-            // 在安卓原生接管瞬间/视频边距处透出下层详情页——「进播放器→跳
-            // 详情页→跳回播放器」闪烁与 TV 右侧透详情页的共同根因。Windows
-            // 走整页 SizedBox.shrink（背景无关），不受影响。
-            backgroundColor: Colors.black,
-            // 视频手势（点屏/双击/拖动 seek/音量亮度）在 _buildVideoArea
-            // 内只包视频层：若放 body 层做浮层/控制条的祖先，拖动起点在
-            // 字幕/音轨/倍速面板内时祖先 drag recognizer 先进手势竞技场
-            // 并抢走拖动，面板 ListView 滚不动（且误触音量/亮度）。
-            body: _buildResponsiveLayout(),
-          ),
+        // 9-动效：播放器入场「淡入」（706 去缩放——路由层走 CRT 老电视特效）
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            PlayerEntranceTransition(
+              tvMode: ref.watch(settingsProvider.select((s) => s.tvMode)),
+              child: Scaffold(
+                // 694：不透明黑底。旧 transparent（Windows 649「详情页透出」语义）
+                // 在安卓原生接管瞬间/视频边距处透出下层详情页——「进播放器→跳
+                // 详情页→跳回播放器」闪烁与 TV 右侧透详情页的共同根因。Windows
+                // 走整页 SizedBox.shrink（背景无关），不受影响。
+                backgroundColor: Colors.black,
+                // 视频手势（点屏/双击/拖动 seek/音量亮度）在 _buildVideoArea
+                // 内只包视频层：若放 body 层做浮层/控制条的祖先，拖动起点在
+                // 字幕/音轨/倍速面板内时祖先 drag recognizer 先进手势竞技场
+                // 并抢走拖动，面板 ListView 滚不动（且误触音量/亮度）。
+                body: _buildResponsiveLayout(),
+              ),
+            ),
+            // 706：CRT 关机叠层——点返回时先播 380ms「压扁→聚线→收灭」，
+            // 播完才真正 pop（回到详情页）。
+            if (_crtClosing)
+              const Positioned.fill(
+                child: CrtTransition.close(
+                  child: ColoredBox(color: Colors.black),
+                ),
+              ),
+          ],
         ),
       ),
     );
