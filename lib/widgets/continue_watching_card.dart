@@ -132,8 +132,10 @@ class ContinueWatchingCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  // 703e A1：贴底全宽平角进度条（照 SenPlayer：4px、
-                  // 深色轨道 + 白填充、零圆角零内缩）。
+                  // 704+：贴底全宽平角进度条（照 SenPlayer）。
+                  // 【布局坑】Stack 默认 loose 下 ColoredBox 无子=最小尺寸 0×0
+                  // → 条从 700 起从未渲染过；必须 StackFit.expand +
+                  // heightFactor 1 才能真正铺满。
                   if (pct > 0)
                     Positioned(
                       left: 0,
@@ -142,12 +144,20 @@ class ContinueWatchingCard extends StatelessWidget {
                       child: SizedBox(
                         height: 4,
                         child: Stack(
+                          fit: StackFit.expand,
                           children: [
-                            const ColoredBox(color: Colors.black38),
+                            const ColoredBox(
+                              key: ValueKey('watchProgressTrack'),
+                              color: Colors.black38,
+                            ),
                             FractionallySizedBox(
                               alignment: Alignment.centerLeft,
                               widthFactor: (pct / 100).clamp(0.02, 1.0),
-                              child: const ColoredBox(color: Colors.white),
+                              heightFactor: 1,
+                              child: const ColoredBox(
+                                key: ValueKey('watchProgressFill'),
+                                color: Colors.white,
+                              ),
                             ),
                           ],
                         ),

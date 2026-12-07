@@ -31,16 +31,13 @@ import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/home_hero_carousel.dart';
 import 'package:himi_syncwatch/widgets/continue_watching_card.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
-import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/slide_hide.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/hover_scroll_row.dart';
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
-import 'package:himi_syncwatch/widgets/media_search_button.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
-import 'package:himi_syncwatch/screens/shell/nav_bar_registry.dart';
-import 'package:himi_syncwatch/widgets/room_menu_button.dart';
 import 'package:himi_syncwatch/widgets/server_title_dropdown.dart';
+import 'package:himi_syncwatch/widgets/top_capsule_actions.dart';
 import 'package:himi_syncwatch/widgets/stats_panel.dart';
 import 'package:himi_syncwatch/widgets/update/update_prompt.dart';
 
@@ -737,27 +734,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   padding: const EdgeInsets.only(right: 18),
                   child: _CapsuleScrollVisibility(
                     visible: _capsulesVisible,
-                    child: GlassContainer(
-                    // 703e T2：对齐标题胶囊——全圆 24、同高 40（图标钮 36+内距 4）。
-                    // 698 N28：②款水滴分裂导航——房间入口移至「开房/加入」
-                    // 子滴，顶栏只留搜索，胶囊随单钮自适应收窄；①款不动。
-                    borderRadius: const BorderRadius.all(Radius.circular(24)),
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    showShadow: false,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // 698 N28：②款房间入口移至「开房/加入」子滴 →
-                        // 顶栏只留搜索（胶囊自适应收窄）。
-                        if (NavBarStyle.shouldShowRoomMenu(ref.watch(
-                            settingsProvider.select((s) => s.navBarStyle))))
-                          RoomMenuButton(
-                            qrScan: widget.qrScan,
-                            imageScan: widget.imageScan,
-                          ),
-                        const MediaSearchButton(),
-                      ],
-                    ),
+                    // 704+：右上胶囊（房间+搜索）——高度与标题胶囊统一 44。
+                    child: TopCapsuleActions(
+                      qrScan: widget.qrScan,
+                      imageScan: widget.imageScan,
                     ),
                   ),
                 ),

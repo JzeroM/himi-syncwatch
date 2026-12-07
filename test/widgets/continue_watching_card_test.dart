@@ -85,6 +85,37 @@ void main() {
     expect(find.byType(FractionallySizedBox), findsWidgets, reason: '贴底进度条');
   });
 
+  testWidgets('704+：进度条真实铺满（轨道高 4、宽=卡宽；填充≈卡宽×pct）',
+      (tester) async {
+    await tester.pumpWidget(wrap(MediaItem(
+      id: 'm12',
+      name: '测试片4',
+      type: 'Movie',
+      posterUrl: poster,
+      playedPercentage: 50,
+      playbackPositionMs: 175000,
+      runTimeTicks: 12770000000,
+    )));
+    await tester.pumpAndSettle();
+
+    // 回归守卫：Stack 默认 loose 下 ColoredBox 会塌成 0×0（700–704 条
+    // 一直「存在但不渲染」的真因）——必须断言真实渲染尺寸。
+    final cardWidth =
+        tester.getSize(find.byType(ContinueWatchingCard)).width;
+    expect(cardWidth, greaterThan(0));
+
+    final track =
+        tester.getSize(find.byKey(const ValueKey('watchProgressTrack')));
+    expect(track.height, 4, reason: '轨道高 4px');
+    expect(track.width, moreOrLessEquals(cardWidth, epsilon: 0.5),
+        reason: '轨道全宽 = 卡宽');
+
+    final fill = tester.getSize(find.byKey(const ValueKey('watchProgressFill')));
+    expect(fill.height, 4, reason: '填充同高');
+    expect(fill.width, moreOrLessEquals(cardWidth * 0.5, epsilon: 1.0),
+        reason: '填充宽度 = 卡宽 × 百分比');
+  });
+
   testWidgets('无进度不显示徽章/条', (tester) async {
     await tester.pumpWidget(wrap(MediaItem(
       id: 'm9',

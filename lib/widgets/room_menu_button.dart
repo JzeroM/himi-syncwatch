@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/providers/agora_provider.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
@@ -55,15 +56,21 @@ class RoomMenuButton extends ConsumerWidget {
       );
     }
     return IconButton(
-      // 703e T2：对齐标题/搜索胶囊（32×32 + 图标 17）。
+      // 703e T2/704+：对齐标题胶囊（40×40 钮 + 图标 20 → 胶囊同高 44）。
       // 704：tapTargetSize shrinkWrap——48 触控垫会把胶囊撑大。
-      icon: const Icon(Icons.meeting_room_outlined, size: 17),
+      icon: const Icon(
+        Icons.meeting_room_outlined,
+        size: UiTokens.topCapsuleIconSize,
+      ),
       tooltip: '房间',
       padding: EdgeInsets.zero,
       style: IconButton.styleFrom(
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      constraints: const BoxConstraints(
+        minWidth: UiTokens.topCapsuleButtonSize,
+        minHeight: UiTokens.topCapsuleButtonSize,
+      ),
       onPressed: open,
     );
   }

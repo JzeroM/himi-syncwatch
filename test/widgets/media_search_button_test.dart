@@ -9,7 +9,7 @@ import 'package:himi_syncwatch/widgets/media_search_button.dart';
 import '../helpers/test_fakes.dart';
 
 void main() {
-  testWidgets('704 shrinkWrap：触控垫归零，渲染盒 ≤32（防 48 垫撑大胶囊）',
+  testWidgets('704 shrinkWrap：触控垫归零，渲染盒 40×40（防 48 垫撑大胶囊）',
       (tester) async {
     final container = ProviderContainer(
       overrides: [
@@ -38,8 +38,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final size = tester.getSize(find.byType(IconButton));
-    expect(size.width, lessThanOrEqualTo(34),
-        reason: 'shrinkWrap 后按钮盒即 32×32（48 触控垫不再撑大）');
-    expect(size.height, lessThanOrEqualTo(34));
+    // 704+：40×40（48 触控垫已 shrinkWrap 归零），配父级 44 胶囊。
+    expect(size.width, 40, reason: 'shrinkWrap 后渲染盒即 40×40');
+    expect(size.height, 40);
   });
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
@@ -49,22 +50,21 @@ class ServerTitleDropdown extends ConsumerWidget {
           borderRadius: const BorderRadius.all(Radius.circular(24)),
           padding: const EdgeInsets.only(left: 10, right: 2),
           showShadow: false,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Padding(
-                  // 704：两胶囊统一 36 高（内容 ~22 + 7×2）。
-                  padding: const EdgeInsets.symmetric(vertical: 7),
-                  child: _labelRow(context, label, icon),
+          // 704+：两胶囊统一显式 44 高（不靠内容撑——左标题字号与右图标
+          // 钮尺寸不同，靠内容撑必然一高一矮）。
+          child: SizedBox(
+            height: UiTokens.topCapsuleHeight,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: _labelRow(context, label, icon)),
+                // ▾ 为纯装饰（不再单独聚焦），点击落点由外层胶囊统一接管
+                const Padding(
+                  padding: EdgeInsets.only(left: 2, right: 6),
+                  child: Icon(Icons.arrow_drop_down),
                 ),
-              ),
-              // ▾ 为纯装饰（不再单独聚焦），点击落点由外层胶囊统一接管
-              const Padding(
-                padding: EdgeInsets.all(6),
-                child: Icon(Icons.arrow_drop_down),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

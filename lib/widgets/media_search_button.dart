@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/search/global_search_screen.dart';
@@ -35,14 +36,19 @@ class MediaSearchButton extends ConsumerWidget {
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
     if (!tvMode) {
       return IconButton(
-        icon: const Icon(Icons.search, size: 17),
+        icon: const Icon(Icons.search, size: UiTokens.topCapsuleIconSize),
         padding: EdgeInsets.zero,
         // 704：tapTargetSize shrinkWrap——否则 Material 48×48 触控垫把
         // 胶囊撑大（constraints 只是下限，视觉缩不动的根因）。
         style: IconButton.styleFrom(
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
-        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+        // 704+：渲染盒 40×40（父级 SizedBox 44 内垂直居中），与标题胶囊
+        // 同高同视觉密度。
+        constraints: const BoxConstraints(
+          minWidth: UiTokens.topCapsuleButtonSize,
+          minHeight: UiTokens.topCapsuleButtonSize,
+        ),
         onPressed: () => _openSearch(context, tvMode: false),
       );
     }
