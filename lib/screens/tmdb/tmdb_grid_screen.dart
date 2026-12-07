@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:himi_syncwatch/widgets/flow_border_header.dart';
-import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_refresh_indicator.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 
@@ -15,8 +13,10 @@ import 'package:himi_syncwatch/providers/tmdb_provider.dart';
 import 'package:himi_syncwatch/services/tmdb_aggregate_service.dart';
 import 'package:himi_syncwatch/utils/poster_grid.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
+import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/tmdb_availability_image.dart';
 import 'package:himi_syncwatch/widgets/tmdb_poster_card.dart';
+import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 
 enum _PlatformFilter {
   all('全部', null),
@@ -235,12 +235,12 @@ class _TmdbGridScreenState extends ConsumerState<TmdbGridScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
-      // 707：流光边框玻璃卡头（TMDB 页按拍板无副标题）。
-      appBar: FlowBorderAppBar(
-        titleWidget: _buildTitle(),
-        icon: Icons.local_movies_outlined,
-        iconAsset: NavIcons.outlines[0],
-        onBack: () => context.pop(),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: const TvBackButton(),
+        title: _buildTitle(),
+        flexibleSpace: const GlassBackdrop(),
       ),
       body: AnimatedContainer(
         duration: const Duration(milliseconds: 400),

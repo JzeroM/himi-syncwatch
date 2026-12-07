@@ -6,8 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:himi_syncwatch/widgets/flow_border_header.dart';
-import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/services/fntv/fntv_client.dart';
@@ -326,12 +324,12 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         extendBodyBehindAppBar: true,
-        // 707：流光边框玻璃卡头（子页带返回钮；actions 原样保留）。
-        appBar: FlowBorderAppBar(
-          title: '资源',
-          icon: Icons.dns_outlined,
-          iconAsset: NavIcons.outlines[2],
-          onBack: () => context.pop(),
+        appBar: AppBar(
+          title: const Text('资源'),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          flexibleSpace: const GlassBackdrop(),
+          // 布局模式下第二行按钮不参与焦点：避免方向键移动卡片时焦点逃逸到顶栏
           actions: <Widget>[
             TvAppBarIconButton(
               key: const ValueKey('serverViewToggle'),

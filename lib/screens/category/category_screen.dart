@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:himi_syncwatch/widgets/flow_border_header.dart';
-import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_refresh_indicator.dart';
 import 'package:himi_syncwatch/widgets/skeleton.dart';
 import 'package:himi_syncwatch/widgets/stagger_reveal.dart';
@@ -14,6 +12,7 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/services/server_error_text.dart';
 import 'package:himi_syncwatch/utils/poster_grid.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
+import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
 import 'package:himi_syncwatch/widgets/media_filter_panel.dart';
@@ -322,18 +321,19 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
-      // 707：流光边框玻璃卡头（子页带返回钮）。
-      appBar: FlowBorderAppBar(
-        title: widget.libraryName ?? '分类',
-        icon: Icons.video_library,
-        iconAsset: NavIcons.outlines[2],
-        onBack: () => context.pop(),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: const TvBackButton(),
+        title: Text(widget.libraryName ?? '分类'),
+        flexibleSpace: const GlassBackdrop(),
         actions: [
-          FlowBorderAction(
+          TvAppBarIconButton(
             key: const Key('categoryFilterButton'),
             icon: Icons.filter_list,
-            iconAsset: ComponentIcons.roomScan,
-            highlighted: _mediaFilter.isNotEmpty,
+            color: _mediaFilter.isNotEmpty
+                ? Theme.of(context).colorScheme.primary
+                : null,
             tooltip: '筛选',
             // 打开期间置灰：配合防重入守卫，杜绝连点弹出两个面板
             onPressed: _filterOpening ? null : _openFilterPanel,

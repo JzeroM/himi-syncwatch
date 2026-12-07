@@ -1,21 +1,27 @@
-/// 707：页面转场。
-///
-/// 鸿蒙 SDK 把 `CupertinoPageTransitionsBuilder` 放在 `material.dart`，
-/// stock Flutter 把它放在 `cupertino.dart`——两个都 import，两套 SDK 才能
-/// 各自解析到同一个类名（现已不用 Cupertino，但保留双导入兼容注释惯例）。
+// 鸿蒙 SDK 把 `CupertinoPageTransitionsBuilder` 放在 `material.dart`，
+// stock Flutter 把它放在 `cupertino.dart`——两个都 import，两套 SDK 才能
+// 各自解析到同一个类名。
+//
+// 两套 SDK 会各报一个不同的「冗余导入」提示（stock 说 cupertino 没被用到，
+// 鸿蒙说 material 已包含），都属于跨 SDK 兼容的必然产物，一并忽略。
 // ignore: unused_import, unnecessary_import
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-import 'package:himi_syncwatch/core/transitions/liquid_wipe_transition.dart';
+import 'package:himi_syncwatch/core/transitions/depth_push_transition.dart';
 
-/// 707：**全平台统一**——前进液态擦除 / 返回玻璃融化（CRT 仅播放器）。
+/// 706：页面转场——**全平台统一景深推移**（[DepthPushPageTransitionsBuilder]）。
+///
+/// ## 分档历史
 ///
 /// | 版本 | 方案 | 弃用原因 |
 /// |---|---|---|
 /// | 687 | 触屏 Cupertino 横滑 / 桌面 FadeUpwards | — |
-/// | 706 | 景深推移 | 双层同平面/同时缩放 → 晃感、重叠感 |
-/// | **707** | 液态擦除 + 玻璃融化 | 单层动、进退方向语义清晰 |
+/// | **706** | 全平台景深推移 | 横滑是「双层同平面反向位移」→ 新旧页重叠感（真机反馈） |
+///
+/// 景深推移：新页 `0.94→1.0` 浮到前景、旧页 `1.0→1.06` 推远压暗且**不位移**
+/// ——两层只在 Z 轴分层，没有平面重叠。详见
+/// `lib/core/transitions/depth_push_transition.dart`。
 ///
 /// ## 为什么必须运行时构建（697 修复点，勿回退）
 ///
@@ -26,7 +32,7 @@ import 'package:himi_syncwatch/core/transitions/liquid_wipe_transition.dart';
 PageTransitionsTheme buildHimiPageTransitions() {
   final builders = <TargetPlatform, PageTransitionsBuilder>{};
   for (final platform in TargetPlatform.values) {
-    builders[platform] = const LiquidWipePageTransitionsBuilder();
+    builders[platform] = const DepthPushPageTransitionsBuilder();
   }
   return PageTransitionsTheme(builders: builders);
 }

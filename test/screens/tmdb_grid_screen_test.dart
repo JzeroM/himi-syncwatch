@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:himi_syncwatch/widgets/flow_border_header.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
@@ -138,9 +137,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 707：顶栏换成流光玻璃卡头（不再用通栏 GlassBackdrop）。
-    expect(find.byType(FlowBorderAppBar), findsOneWidget);
-    expect(find.byType(FlowBorderHeaderCard), findsOneWidget);
+    expect(find.byType(GlassBackdrop), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('TMDB 网格跟随分类页每行海报数，并保留服务器角标', (tester) async {

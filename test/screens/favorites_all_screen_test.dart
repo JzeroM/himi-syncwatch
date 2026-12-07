@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:himi_syncwatch/widgets/flow_border_header.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/models/category_filter.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
@@ -49,9 +48,14 @@ void main() {
       settings: const AppSettings(glassUi: false),
     );
 
-    // 707：顶栏换成流光玻璃卡头（不再用通栏 GlassBackdrop）。
-    expect(find.byType(FlowBorderAppBar), findsOneWidget);
-    expect(find.byType(FlowBorderHeaderCard), findsOneWidget);
+    expect(find.byType(GlassBackdrop), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsOneWidget,
+    );
   });
 
   final movieItems = [
@@ -203,8 +207,7 @@ void main() {
         reason: '可选项未就绪时显示加载提示');
 
     // 防重入：面板打开期间按钮置灰，杜绝二次 _openFilterPanel
-    // 707：按钮换 FlowBorderAction（onPressed=null 即置灰/防重入）。
-      expect(tester.widget<FlowBorderAction>(btn).onPressed, isNull);
+    expect(tester.widget<IconButton>(find.descendant(of: btn, matching: find.byType(IconButton))).onPressed, isNull);
 
     // 可选项就绪 → 补上年份分组，加载提示消失
     gate.complete(const MediaFilterOptions(years: [2024]));
@@ -215,7 +218,7 @@ void main() {
     // 关闭后按钮恢复可点
     await tester.tap(find.byKey(const Key('filterCancelButton')));
     await tester.pumpAndSettle();
-    expect(tester.widget<FlowBorderAction>(btn).onPressed, isNotNull);
+    expect(tester.widget<IconButton>(find.descendant(of: btn, matching: find.byType(IconButton))).onPressed, isNotNull);
   });
 }
 

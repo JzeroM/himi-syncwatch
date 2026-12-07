@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:himi_syncwatch/widgets/flow_border_header.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/models/category_filter.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
@@ -55,9 +54,14 @@ void main() {
       settings: const AppSettings(glassUi: false),
     );
 
-    // 707：顶栏换成流光玻璃卡头（不再用通栏 GlassBackdrop）。
-    expect(find.byType(FlowBorderAppBar), findsOneWidget);
-    expect(find.byType(FlowBorderHeaderCard), findsOneWidget);
+    expect(find.byType(GlassBackdrop), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('最近添加排序：SortBy=DateLastContentAdded 下传服务端', (tester) async {
@@ -260,13 +264,14 @@ void main() {
           reason: '可选项限定当前分类库');
       expect(emby.lastFilterOptionsIncludeItemTypes, 'Movie',
           reason: '电影库可选项按 Movie 限定');
-      // 707：筛选钮换 FlowBorderAction（highlighted = 主题色着色）。
       expect(
         tester
-            .widget<FlowBorderAction>(
-                find.byKey(const Key('categoryFilterButton')))
-            .highlighted,
-        isTrue,
+            .widget<IconButton>(find.descendant(
+              of: find.byKey(const Key('categoryFilterButton')),
+              matching: find.byType(IconButton),
+            ))
+            .icon,
+        isA<Icon>().having((i) => i.color, 'color', isNotNull),
         reason: '筛选激活时按钮着色',
       );
     });
@@ -339,8 +344,7 @@ void main() {
           reason: '可选项未就绪时显示加载提示');
 
       // 防重入：面板打开期间按钮置灰，杜绝二次 _openFilterPanel
-      // 707：按钮换 FlowBorderAction（onPressed=null 即置灰/防重入）。
-      expect(tester.widget<FlowBorderAction>(btn).onPressed, isNull);
+      expect(tester.widget<IconButton>(find.descendant(of: btn, matching: find.byType(IconButton))).onPressed, isNull);
 
       // 可选项就绪 → 补上年份分组，加载提示消失
       gate.complete(const MediaFilterOptions(years: [2024]));
@@ -351,7 +355,7 @@ void main() {
       // 关闭后按钮恢复可点
       await tester.tap(find.byKey(const Key('filterCancelButton')));
       await tester.pumpAndSettle();
-      expect(tester.widget<FlowBorderAction>(btn).onPressed, isNotNull,
+      expect(tester.widget<IconButton>(find.descendant(of: btn, matching: find.byType(IconButton))).onPressed, isNotNull,
           reason: '面板关闭后按钮恢复可点');
     });
 
