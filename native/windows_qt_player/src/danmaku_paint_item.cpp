@@ -1,5 +1,7 @@
 #include "danmaku_paint_item.h"
 
+#include <iterator>
+
 #include <QFont>
 #include <QFontMetrics>
 #include <QPainter>
@@ -30,9 +32,12 @@ void DanmakuPaintItem::setItems(const QVariantList& items)
     QSet<QString> alive;
     for (const QVariant& v : items_) {
         const QVariantMap m = v.toMap();
+        // key 必须与 paint() 侧逐字一致：timeMs 统一走 toLongLong →
+        // QString::number（ QVariant::toString 对 double/int 的格式可能
+        // 不同 → key 对不上 → 淡入静默失效）。
         const QString key =
-            m.value(QStringLiteral("timeMs")).toString() + QLatin1Char(':') +
-            m.value(QStringLiteral("text")).toString();
+            QString::number(m.value(QStringLiteral("timeMs")).toLongLong()) +
+            QLatin1Char(':') + m.value(QStringLiteral("text")).toString();
         alive.insert(key);
         if (!firstSeenMs_.contains(key)) firstSeenMs_.insert(key, now);
     }
