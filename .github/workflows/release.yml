@@ -204,27 +204,40 @@ jobs:
           # splits.abi.include 由 target-platform 推导）。
           #   phone → 仅 android-arm64（1 包）
           #   tv    → android-arm + android-arm64（2 包，32+64 双发）
+          # 711：构建循环——成功必须继续走到后面的产物重命名/校验，
+          # 只有真失败才打印诊断并 exit 1（原单次版靠 exit 0 短路，
+          # 循环化后成功路径会掉进无条件 exit 1 → 构建全成功仍红）。
+          build_failed=0
           for spec in "phone:android-arm64" "tv:android-arm,android-arm64"; do
             flavor="${spec%%:*}"
             platforms="${spec#*:}"
+            ok=0
             for i in 1 2 3; do
               if flutter build apk --flavor "$flavor" --release --split-per-abi \
                 --target-platform "$platforms" \
                 --dart-define=EDITION="$flavor" \
                 --dart-define=TRAKT_CLIENT_ID="$TRAKT_CLIENT_ID" 2>&1 | tee /tmp/android-app-build-$flavor.log; then
+                ok=1
                 break
               fi
               if [ "$i" = "3" ]; then
-                echo "❌ Android 构建失败（$flavor），15 秒后重试（$i/3）"
-                exit 1
+                echo "❌ Android 构建失败（$flavor），已重试 3 次"
+                break
               fi
               echo "❌ Android 构建失败（$flavor），15 秒后重试（$i/3）"
               sleep 15
             done
+            if [ "$ok" != "1" ]; then
+              build_failed=1
+              break
+            fi
           done
-          grep -hnE 'FAILURE|What went wrong|Execution failed|error:|Error:|Exception|Caused by|Unable|failed' /tmp/android-app-build-phone.log /tmp/android-app-build-tv.log 2>/dev/null | tail -40 |
-            while IFS= read -r line; do echo "::error::$line"; done
-          exit 1
+          if [ "$build_failed" = "1" ]; then
+            grep -hnE 'FAILURE|What went wrong|Execution failed|error:|Error:|Exception|Caused by|Unable|failed' /tmp/android-app-build-phone.log /tmp/android-app-build-tv.log 2>/dev/null | tail -40 |
+              while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
+          echo "✅ 双 flavor 构建完成（phone=arm64 / tv=arm+arm64）"
 
       - name: 验证 APK 签名
         run: |

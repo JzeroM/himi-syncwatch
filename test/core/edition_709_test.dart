@@ -96,6 +96,25 @@ void main() {
           reason: 'abiFilters 条件化——split 构建否则报 Conflicting configuration');
     });
 
+    test('构建成功必须继续走产物校验（不掉进无条件 exit 1）', () {
+      // 711 真机回归：循环化后成功路径 break 出来直接落到 `exit 1`，
+      // 双 flavor 全构建成功（phone 377s / tv 87s）整步仍红。
+      // 原单次版靠 `exit 0` 短路，循环版必须显式 build_failed 分支。
+      final idx = ci.indexOf('- name: Run flutter build apk');
+      final end = ci.indexOf('- name: 验证 APK 签名');
+      final block = ci.substring(idx, end);
+      expect(block, contains('build_failed=0'));
+      expect(block, contains(r'if [ "$build_failed" = "1" ]; then'),
+          reason: 'exit 1 必须包在失败分支里');
+      expect(block, contains('✅ 双 flavor 构建完成'),
+          reason: '成功路径要落到后续重命名/校验');
+      // 成功时不得无条件 exit（找到诊断 grep 后的裸 exit 1 = 回归）
+      final diagIdx = block.lastIndexOf('exit 1');
+      final okMsgIdx = block.indexOf('✅ 双 flavor 构建完成');
+      expect(diagIdx, lessThan(okMsgIdx),
+          reason: '唯一的 exit 1 应在失败分支内、成功打印之前');
+    });
+
     test('产物带 edition 命名 + 三包校验 + 32 位 libmpv 校验', () {
       expect(ci, contains(r'himi-sync-${VERSION}-${edition}-${abi}.apk'));
       expect(ci, contains('phone-arm64-v8a'));
