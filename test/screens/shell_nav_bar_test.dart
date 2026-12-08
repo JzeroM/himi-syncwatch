@@ -71,7 +71,6 @@ void main() {
       'maskingQuality:',
       'selectedIconColor:',
       'unselectedIconColor:',
-      'selectedLabelColor:',
       'unselectedLabelColor:',
       'labelFontSize:',
       'iconSize:',
@@ -86,7 +85,9 @@ void main() {
       'indicatorPinchStrength:',
     ]) {
       expect(src.contains(forbidden), isFalse,
-          reason: '出现自研实参 $forbidden —— example 配套配方禁改');
+          reason: forbidden == 'unselectedLabelColor'
+              ? '708 拍板：选中标签跟随主题色；unselectedLabelColor 仍禁传'
+              : '出现自研实参 $forbidden —— example 配套配方禁改');
     }
   });
 

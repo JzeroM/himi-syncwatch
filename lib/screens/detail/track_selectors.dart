@@ -61,12 +61,17 @@ class TrackActionRow extends ConsumerWidget {
     this.isWatched,
     this.onToggleWatched,
     this.onPlayFromBeginning,
+    this.hideTrackSelectors = false,
   });
+
+  /// 708 桌面：隐藏字幕/音轨图标钮（职责交给右侧下拉框）；
+  /// 从头播放/收藏/已观看仍在本行。
+  final bool hideTrackSelectors;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final showSubtitle = subtitleStreams.isNotEmpty;
-    final showAudio = audioStreams.length > 1;
+    final showSubtitle = subtitleStreams.isNotEmpty && !hideTrackSelectors;
+    final showAudio = audioStreams.length > 1 && !hideTrackSelectors;
     final showFavorite = onToggleFavorite != null;
     final showWatched = onToggleWatched != null;
     final showFromBeginning = onPlayFromBeginning != null;

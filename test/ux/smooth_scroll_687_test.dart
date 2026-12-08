@@ -549,7 +549,8 @@ void main() {
       final s = File('lib/widgets/glass/glass_refresh_indicator.dart')
           .readAsStringSync();
       expect(s, contains('class GlassRefreshIndicator'));
-      expect(s, contains('color: kNavBlobColor'));
+      // 708：主色弧跟随主题色（navAccent）。
+      expect(s, contains('color: accent'));
       expect(s, contains('backgroundColor: const Color(0xCC1A1D23)'));
     });
 

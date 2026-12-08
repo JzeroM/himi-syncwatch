@@ -18,6 +18,8 @@ import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_exclude_editable.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/widgets/home_hero_carousel.dart';
+import 'package:himi_syncwatch/screens/shell/main_shell.dart';
+import 'package:himi_syncwatch/screens/detail/desktop_select_box.dart';
 import 'package:himi_syncwatch/widgets/dots_ellipsis_text.dart';
 import 'package:himi_syncwatch/widgets/ratings_badge_row.dart';
 import 'package:himi_syncwatch/providers/agora_provider.dart';
@@ -1706,6 +1708,228 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   /// 天然同色同调、无色相跳变；模糊尺度大也避免了硬接缝。顶部海报仍用清晰
 
 
+  /// 708 桌面 lead：hero 下一行布局——
+  /// 左列 [操作行 / 徽章+类型合一行 / 简介 / 评分行]，
+  /// 右列 [版本/音轨/字幕 三下拉框]（纵向等距，总高对齐左列）。
+  Widget _buildDesktopLead(MediaItem item, {required bool tv}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  KeyedSubtree(
+                    key: _actionRowKey,
+                    child: _buildActionRow(),
+                  ),
+                  const SizedBox(height: 12),
+                  // 徽章行 + 类型行合成一行（用户拍板）。
+                  if (item.communityRating != null ||
+                      item.year != null ||
+                      item.runtimeText != null ||
+                      _metaSize(item) != null ||
+                      item.genres.isNotEmpty)
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 16,
+                      runSpacing: 6,
+                      children: [
+                        if (_metaRowHasChips(item)) _buildMetaRow(item),
+                        if (item.genres.isNotEmpty)
+                          Text(
+                            item.genres.join(' / '),
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: HimiText.secondary(context),
+                            ),
+                          ),
+                      ],
+                    ),
+                  _buildOverviewLine(item, tv: tv),
+                  _buildRatingsLine(item),
+                ],
+              ),
+            ),
+            const SizedBox(width: 20),
+            SizedBox(
+              width: 280,
+              child: _buildDesktopSelectColumn(item),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 708 桌面：三下拉框纵向等距（首贴顶、末贴底）。
+  Widget _buildDesktopSelectColumn(MediaItem item) {
+    final ep = item.isSeries ? _targetEpisode() : null;
+    final showVersions = !item.isSeries
+        ? item.hasMultipleVersions
+        : (ep != null && _epHasVersions(ep));
+
+    // 版本当前值：电影=主条目生效源；剧集=当前集生效源。
+    final MediaSource? effectiveSource =
+        ep != null ? _episodeEffectiveSource(ep) : _effectiveSource(item);
+
+    final audioStreams = _currentAudioStreams();
+    final subtitleStreams = _currentSubtitleStreams();
+    final providerSelection = ref.watch(pendingTrackSelectionProvider);
+    final selection = item.isSeries
+        ? (_episodeSelections[ep?.id] ?? providerSelection)
+        : providerSelection;
+
+    final audioIndex = selection?.audioIndex;
+    final subtitleIndex = selection?.subtitleIndex;
+
+    String audioLabel = '跟随默认';
+    for (final a in audioStreams.where((s) => s.type == 'Audio')) {
+      if (a.index == audioIndex) audioLabel = a.displayInfo;
+    }
+    String subtitleLabel = '跟随默认';
+    if (subtitleIndex == -1) {
+      subtitleLabel = '关闭字幕';
+    } else {
+      for (final sub
+          in subtitleStreams.where((s) => s.type == 'Subtitle')) {
+        if (sub.index == subtitleIndex) subtitleLabel = sub.displayInfo;
+      }
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (showVersions)
+          DesktopSelectBox(
+            label: '版本',
+            value: effectiveSource?.name ?? '',
+            onTap: () async {
+              final ep2 = item.isSeries ? _targetEpisode() : null;
+              final sources = _sortedSources(
+                  ep2 != null ? _sourcesOf(ep2) : item.mediaSources);
+              final currentId = effectiveSource?.id ?? '';
+              final picked = await showAnchorMenu(
+                context,
+                anchor: _boxAnchor(context),
+                entries: [
+                  for (final src in sources)
+                    (src.name, src.id == currentId),
+                ],
+              );
+              if (picked == null || !mounted) return;
+              final source = sources[picked];
+              if (ep2 != null) {
+                _onEpisodeVersionSelected(ep2, source);
+              } else {
+                _onVersionSelected(source);
+              }
+            },
+          ),
+        if (showVersions) const SizedBox(height: 16),
+        if (audioStreams.length > 1)
+          DesktopSelectBox(
+            label: '音轨',
+            value: audioLabel,
+            onTap: () async {
+              final options = audioStreams
+                  .where((s) => s.type == 'Audio')
+                  .toList();
+              final picked = await showAnchorMenu(
+                context,
+                anchor: _boxAnchor(context),
+                entries: [
+                  ('跟随默认', audioIndex == null),
+                  for (final a in options)
+                    (a.displayInfo, a.index == audioIndex),
+                ],
+              );
+              if (picked == null || !mounted) return;
+              final value = picked == 0 ? null : options[picked - 1].index;
+              _applyDesktopTrackSelection(
+                item, audio: value, subtitle: subtitleIndex);
+            },
+          ),
+        if (audioStreams.length > 1) const SizedBox(height: 16),
+        if (subtitleStreams.isNotEmpty)
+          DesktopSelectBox(
+            label: '字幕',
+            value: subtitleLabel,
+            onTap: () async {
+              final options = subtitleStreams
+                  .where((s) => s.type == 'Subtitle')
+                  .toList();
+              final picked = await showAnchorMenu(
+                context,
+                anchor: _boxAnchor(context),
+                entries: [
+                  ('跟随默认', subtitleIndex == null),
+                  ('关闭字幕', subtitleIndex == -1),
+                  for (final sub in options)
+                    (sub.displayInfo, sub.index == subtitleIndex),
+                ],
+              );
+              if (picked == null || !mounted) return;
+              final value = picked == 0
+                  ? null
+                  : picked == 1
+                      ? -1
+                      : options[picked - 2].index;
+              _applyDesktopTrackSelection(
+                item, audio: audioIndex, subtitle: value);
+            },
+          ),
+      ],
+    );
+  }
+
+  /// 桌面下拉框就地菜单锚点：取当前点击的框（最近点击矩形）。
+  /// 简化实现：以屏幕中心偏右下展开（框列固定右侧280 宽）。
+  Rect _boxAnchor(BuildContext ctx) {
+    final box = ctx.findRenderObject();
+    if (box is RenderBox && box.attached) {
+      final origin = box.localToGlobal(Offset.zero);
+      // 框列在右侧 280 宽内：锚到该列中上部。
+      return Rect.fromLTWH(
+          origin.dx + box.size.width - 280, origin.dy, 280, 56);
+    }
+    return Rect.fromLTWH(
+        MediaQuery.sizeOf(ctx).width - 300, 120, 280, 56);
+  }
+
+  /// 桌面音轨/字幕选择写入（与 showAudioSelector/showSubtitleSelector 同源）。
+  void _applyDesktopTrackSelection(
+    MediaItem item, {
+    required int? audio,
+    required int? subtitle,
+  }) {
+    final next = TrackSelection(audioIndex: audio, subtitleIndex: subtitle);
+    if (item.isSeries) {
+      final ep = _targetEpisode();
+      if (ep != null) {
+        _setEpisodeSelection(ep.id, next);
+        return;
+      }
+    }
+    ref.read(pendingTrackSelectionProvider.notifier).state = next;
+  }
+
+  /// meta 行是否有内容（无徽章时合行只留类型）。
+  bool _metaRowHasChips(MediaItem item) {
+    final video =
+        _metaStreams(item).where((s) => s.type == 'Video').firstOrNull;
+    return item.communityRating != null ||
+        (item.year != null && item.year!.isNotEmpty) ||
+        item.runtimeText != null ||
+        (video?.resolutionShortLabel != null) ||
+        ((video?.hdrShortLabel ?? '').isNotEmpty) ||
+        (_metaSize(item) != null && _metaSize(item)! > 0);
+  }
+
   /// 操作区（简介上方）：
   /// - 非 TV：第一行播放/建房主按钮（玻璃质感、各占约半行），第二行
   ///   字幕/音轨选择器图标行（[TrackActionRow] 内部按轨道有无自适应显隐）
@@ -1719,6 +1943,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     final item = _item!;
     final scheme = Theme.of(context).colorScheme;
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
+    // 708 桌面：按钮行不拉伸（Expanded → min + 播放钮限宽 260）。
+    final isDesk = isDesktopLayout(context);
     var isFirst = true;
 
     // 玻璃按钮统一外观：透明底、白字、主色图标；TV 合行时紧凑
@@ -1872,7 +2098,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
       }
     }
 
-    final trackRow = _buildTrackActionRow(item);
+    // 708 桌面：字幕/音轨图标钮隐藏（右侧下拉框接管）。
+    final trackRow = _buildTrackActionRow(item, hideTrackSelectors: isDesk);
 
     // TV：单行合排——播放（缩小）居行首，版本/字幕/音轨图标行紧随；
     // 无可播放项（剧集无集数据 / TV 房间模式无入口）时仅图标行。
@@ -1891,6 +2118,29 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
       );
     }
 
+    if (isDesk) {
+      // 708 桌面：单行左对齐、不拉伸（播放钮限宽 260），收藏/观看等
+      // 圆钮随行（字幕/音轨已隐藏，交给右侧下拉框）。
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const SizedBox(width: 12),
+            if (i == 0)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260),
+                child: children[i],
+              )
+            else
+              children[i],
+          ],
+          if (trackRow is Row) ...[
+            const SizedBox(width: 12),
+            trackRow,
+          ],
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -1913,11 +2163,13 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   /// 选择器图标行：电影绑主条目（全局预选 provider）；剧集绑选中集
   /// （方案 A：每集独立的版本/预选，见 [_episodeSelections]/
   /// [_episodeSourceIds]，互不覆盖）。
-  Widget _buildTrackActionRow(MediaItem item) {
+  Widget _buildTrackActionRow(MediaItem item,
+      {bool hideTrackSelectors = false}) {
     final target = item.isSeries ? _targetEpisode() : null;
     if (target == null) {
       return TrackActionRow(
         item: item,
+        hideTrackSelectors: hideTrackSelectors,
         subtitleStreams: _currentSubtitleStreams(),
         audioStreams: _currentAudioStreams(),
         // 主爱心：电影收藏电影、电视剧收藏整部剧（与选中集无关）
@@ -1930,6 +2182,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     }
     return TrackActionRow(
       item: target,
+      hideTrackSelectors: hideTrackSelectors,
       subtitleStreams: _episodeSubtitleStreams(target),
       audioStreams: _episodeAudioStreams(target),
       // 非 null（可能是空选择）以区别于电影模式的「读全局 provider」
@@ -1978,12 +2231,17 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     final tv = ref.watch(settingsProvider.select((s) => s.tvMode));
     // 「可用版本」栏数据源：电影=主条目；剧集=当前选中集（多版本才显示）
     final targetEp = item.isSeries ? _targetEpisode() : null;
-    final showMovieVersions = !item.isSeries && item.hasMultipleVersions;
+    // 708 桌面：版本职责由右侧下拉框接管，正文不再渲染「可用版本」区块。
+    final isDesk = isDesktopLayout(context);
+    final showMovieVersions =
+        !item.isSeries && item.hasMultipleVersions && !isDesk;
     // 700：可见条件走 _epHasVersions（含 _episodeSources 批量补齐缓存）——
     // 此前直读 targetEp.hasMultipleVersions（MediaItem getter 只看
     // ep.mediaSources，飞牛集行恒空）→ 补齐了版本也不显示。
-    final showSeriesVersions =
-        item.isSeries && targetEp != null && _epHasVersions(targetEp);
+    final showSeriesVersions = item.isSeries &&
+        targetEp != null &&
+        _epHasVersions(targetEp) &&
+        !isDesk;
 
     return CustomScrollView(
       slivers: [
@@ -2110,14 +2368,23 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                           // 698 N5-A：Logo 槽位不抠质量（cap 800/q100）；原图
                           // 常为数 MB 透明 PNG，按显示需要追加尺寸提示 + 同宽
                           // 解码。
-                          url: embyImageUrlForSlot(item.logoUrl,
-                                  EmbyImageSlot.logo, 180, MediaQuery.devicePixelRatioOf(context)) ??
+                          // 708：Windows logo 放大（360 宽/120 高），其余 180/60。
+                          url: embyImageUrlForSlot(
+                                  item.logoUrl,
+                                  EmbyImageSlot.logo,
+                                  HomeHeroCarousel.logoWidthOf(),
+                                  MediaQuery.devicePixelRatioOf(context)) ??
                               item.logoUrl,
-                          height: tv ? 44 : 60,
+                          height: tv
+                              ? 44
+                              : (HomeHeroCarousel.logoWidthOf() > 180
+                                  ? 120
+                                  : 60),
                           fit: BoxFit.contain,
                           // logo 多为大尺寸透明 PNG，按显示需要限解码宽
                           cacheWidth: embyImageSlotWidth(
-                              EmbyImageSlot.logo, 180,
+                              EmbyImageSlot.logo,
+                              HomeHeroCarousel.logoWidthOf(),
                               MediaQuery.devicePixelRatioOf(context)),
                           placeholder: const SizedBox.shrink(),
                           errorWidget: Text(
@@ -2140,68 +2407,14 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                             shadows: DetailScreen.heroTextShadows,
                           ),
                         ),
-                      const SizedBox(height: 8),
-                      _buildMetaRow(item),
-                      if (item.overview != null &&
-                          item.overview!.isNotEmpty) ...[
+                      // 708 桌面：meta/简介/评分行移到 hero 下的 lead 区
+                      //（操作行→徽章类型→简介→评分行），hero 只留 logo+标题。
+                      if (!isDesktopLayout(context)) ...[
                         const SizedBox(height: 8),
-                        // 698 N13/N16/N24/N26/N27/N31：简介 2 行居中
-                        // （TV 1 行防溢出），三点省略号仅末行行尾；图标胶囊
-                        // 由 trailing **紧跟第二行文字结尾 +6px**（N31
-                        // 用户拍板「不靠右」），末行右避让 48 防长文溢出；
-                        // 点开浮层展开全部简介。
-                        DotsEllipsisText(
-                          item.overview!,
-                          maxLines: tv ? 1 : 2,
-                          textAlign: TextAlign.center,
-                          lastLineInset: 48,
-                          trailing: TvFocusable(
-                            onTap: _toggleOverview,
-                            child: GlassContainer(
-                              borderRadius: const BorderRadius.all(
-                                  Radius.circular(10)),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 3),
-                              child: Semantics(
-                                button: true,
-                                label:
-                                    _overviewVisible ? '收起简介' : '展开简介',
-                                child: Icon(
-                                  _overviewVisible
-                                      ? Icons.unfold_less
-                                      : Icons.subject,
-                                  size: 14,
-                                  color: HimiText.secondary(context),
-                                ),
-                              ),
-                            ),
-                          ),
-                          style: TextStyle(
-                            color: HimiText.secondary(context),
-                            fontSize: 13,
-                            height: 1.5,
-                            shadows: DetailScreen.heroTextShadows,
-                          ),
-                        ),
+                        _buildMetaRow(item),
+                        _buildOverviewLine(item, tv: tv),
+                        _buildRatingsLine(item),
                       ],
-                      // 多平台评分行（698，N13 移位到简介行下方）：与首页
-                      // 轮播同款「品牌图标 + 分数」，缺哪枚隐藏哪枚；异步补位
-                      // （种子分首帧即出，网络源渐进到达）。
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: HeroRatingsLoader(
-                          query: HeroRatingQuery.fromMediaItem(item),
-                          service: ref.watch(heroRatingsServiceProvider),
-                          iconSize: 15,
-                          alignment: WrapAlignment.center,
-                          textStyle: TextStyle(
-                            color: HimiText.primary(context),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            shadows: DetailScreen.heroTextShadows,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -2289,35 +2502,42 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (item.genres.isNotEmpty) ...[
-                  // 类型流水文本（最终拍板：无胶囊、不可点击跳转）。
-                  Center(
-                    key: const ValueKey('genreRow'),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final g in item.genres)
-                          Text(
-                            g,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: HimiText.secondary(context),
+                // 708 桌面：lead 单块（操作行+右三下拉框 / 徽章类型 / 简介 /
+                // 评分行），替代 genres 行 + 操作行的旧排布。
+                if (isDesk)
+                  _buildDesktopLead(item, tv: tv)
+                else ...[
+                  if (item.genres.isNotEmpty) ...[
+                    // 类型流水文本（最终拍板：无胶囊、不可点击跳转）。
+                    Center(
+                      key: const ValueKey('genreRow'),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final g in item.genres)
+                            Text(
+                              g,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: HimiText.secondary(context),
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  SizedBox(height: tv ? 12 : 16),
-                ],
-                // 非 TV roomMode 的入口统一走底部胶囊（避免双入口）
-                if (!(widget.roomMode &&
-                    !ref.watch(settingsProvider.select((s) => s.tvMode)))) ...[
-                  KeyedSubtree(
-                    key: _actionRowKey,
-                    child: _buildActionRow(),
-                  ),
-                  SizedBox(height: tv ? 12 : 16),
+                    SizedBox(height: tv ? 12 : 16),
+                  ],
+                  // 非 TV roomMode 的入口统一走底部胶囊（避免双入口）
+                  if (!(widget.roomMode &&
+                      !ref.watch(
+                          settingsProvider.select((s) => s.tvMode)))) ...[
+                    KeyedSubtree(
+                      key: _actionRowKey,
+                      child: _buildActionRow(),
+                    ),
+                    SizedBox(height: tv ? 12 : 16),
+                  ],
                 ],
                 if (widget.aggregate && (item.isMovie || item.isSeries)) ...[
                   TmdbServerSourcesSection(
@@ -2552,6 +2772,68 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   ///
   /// 电影取主条目（选中版本优先）；剧集的分辨率/范围/大小取当前选中集
   /// （选中版本优先）的视频流与大小，评分/年份仍取剧集本身。
+  /// 708：简介行（2 行 + 展开钮，与 hero 内同款；桌面从 hero 移入 lead）。
+  Widget _buildOverviewLine(MediaItem item, {required bool tv}) {
+    if (item.overview == null || item.overview!.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(height: 8),
+        // 698 N13/N16/N24/N26/N27/N31：简介 2 行居中（TV 1 行防溢出），
+        // 三点省略号仅末行行尾；点开浮层展开全部简介。
+        DotsEllipsisText(
+          item.overview!,
+          maxLines: tv ? 1 : 2,
+          textAlign: TextAlign.center,
+          lastLineInset: 48,
+          trailing: TvFocusable(
+            onTap: _toggleOverview,
+            child: GlassContainer(
+              borderRadius: const BorderRadius.all(Radius.circular(10)),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              child: Semantics(
+                button: true,
+                label: _overviewVisible ? '收起简介' : '展开简介',
+                child: Icon(
+                  _overviewVisible ? Icons.unfold_less : Icons.subject,
+                  size: 14,
+                  color: HimiText.secondary(context),
+                ),
+              ),
+            ),
+          ),
+          style: TextStyle(
+            color: HimiText.secondary(context),
+            fontSize: 13,
+            height: 1.5,
+            shadows: DetailScreen.heroTextShadows,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 708：多平台评分行（与首页轮播同款；桌面从 hero 移入 lead）。
+  Widget _buildRatingsLine(MediaItem item) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: HeroRatingsLoader(
+        query: HeroRatingQuery.fromMediaItem(item),
+        service: ref.watch(heroRatingsServiceProvider),
+        iconSize: 15,
+        alignment: WrapAlignment.center,
+        textStyle: TextStyle(
+          color: HimiText.primary(context),
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          shadows: DetailScreen.heroTextShadows,
+        ),
+      ),
+    );
+  }
+
   Widget _buildMetaRow(MediaItem item) {
     final chips = <Widget>[];
     void gap() {

@@ -787,7 +787,11 @@ class _FluidGlassNavBarState extends ConsumerState<FluidGlassNavBar>
                 ShellNavBar.tabLabels[i],
                 style: TextStyle(
                   fontSize: 10,
-                  color: selected ? Colors.white : Colors.white70,
+                  // 708：选中态文字跟随主题色（与图标同口）。
+                  color: selected
+                      ? UiTokens.navAccent(ref.watch(
+                          settingsProvider.select((s) => s.themeColor)))
+                      : Colors.white70,
                   fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                 ),
               ),

@@ -201,7 +201,8 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('globalSearchClear')));
     await tester.pumpAndSettle();
-    expect(find.text('输入关键词，搜索所有服务器'), findsOneWidget);
+    // 708：搜过的词进了历史 → 空态显示历史芯片（不再只剩提示文案）。
+    expect(find.text('搜索历史'), findsOneWidget);
     expect(find.text('甲的影片'), findsNothing);
   });
 

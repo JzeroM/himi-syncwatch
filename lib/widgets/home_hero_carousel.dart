@@ -142,11 +142,25 @@ class HomeHeroCarousel extends StatefulWidget {
   static const double heroHeightMax = 640;
 
   /// 698 N78：桌面（Windows/macOS/Linux）改用 16:9 横图 + 更矮的护栏。
+  /// 708：按参考图实测比例——`min(宽×0.5625, 屏高×0.70)`，上限 480→720
+  ///（旧 0.5/480 双钳制让 16:9 目标永不生效，实际 4:1 窄条被裁）。
   static const double desktopCarouselHeightRatio = 0.5625; // 16:9
   static const double desktopDetailHeightRatio = 0.5625;    // 16:9
-  static const double desktopViewportCapRatio = 0.5;
+  static const double desktopViewportCapRatio = 0.70;
   static const double desktopHeroHeightMin = 240;
-  static const double desktopHeroHeightMax = 480;
+  static const double desktopHeroHeightMax = 720;
+
+  /// 708：Windows 标题 logo 显示宽（参考图 logo 约占 hero 宽 30%）。
+  /// 仅 Windows 放大；macOS/Linux/手机/TV 保持 180。
+  static const double windowsLogoWidth = 360;
+  static const double logoWidth = 180;
+
+  /// 708：Windows 才放大 logo（macOS/Linux 不动）。
+  static bool get _isWindowsLogo =>
+      defaultTargetPlatform == TargetPlatform.windows;
+
+  /// 当前平台的 logo 显示宽。
+  static double logoWidthOf() => _isWindowsLogo ? windowsLogoWidth : logoWidth;
 
   /// 桌面形态（Windows/macOS/Linux）。
   static bool get _isDesktop =>
@@ -392,8 +406,9 @@ class _HeroSlide extends StatelessWidget {
     // 封 3 用满物理像素）、Logo 不抠质量（cap 800/q100）。
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final width = MediaQuery.sizeOf(context).width;
-    // Logo 显示高仅 ~54px，按 180 逻辑宽估目标宽（槽位钳 300~800）。
-    final logoW = embyImageSlotWidth(EmbyImageSlot.logo, 180, dpr);
+    // 708：Logo 目标宽按平台（Windows 360 / 其余 180），槽位钳 300~800。
+    final logoDisplayW = HomeHeroCarousel.logoWidthOf();
+    final logoW = embyImageSlotWidth(EmbyImageSlot.logo, logoDisplayW, dpr);
     final heroW = embyImageSlotWidth(EmbyImageSlot.hero, width, dpr);
     // 700（动效）：图/文差速视差——图层全量、文字层 0.35 倍，翻页纵深。
     final dx = _ParallaxScope.maybeOf(context);
@@ -450,11 +465,13 @@ class _HeroSlide extends StatelessWidget {
               children: [
                 if (logo != null && logo.isNotEmpty)
                   SizedBox(
-                    height: 54,
+                    // 708：高度随平台宽（180→54 / 360→108），contain 保比例。
+                    height: logoDisplayW > 180 ? 108 : 54,
                     child: imageBuilder(
                       // 698 N5-A：Logo 槽位不抠质量（cap 800/q100）；原图常为
                       // 数 MB 透明 PNG，按显示需要追加尺寸提示 + 同宽解码。
-                      embyImageUrlForSlot(logo, EmbyImageSlot.logo, 180, dpr) ??
+                      embyImageUrlForSlot(
+                              logo, EmbyImageSlot.logo, logoDisplayW, dpr) ??
                           logo,
                       fit: BoxFit.contain,
                       cacheWidth: logoW,

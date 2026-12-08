@@ -39,13 +39,14 @@ void main() {
   group('698 N78：桌面 16:9 横图分支（Windows/macOS/Linux）', () {
     tearDown(() => debugDefaultTargetPlatformOverride = null);
 
-    test('桌面轮播/详情高度 = 宽×0.5625（16:9）+ 更矮护栏', () {
+    test('桌面轮播/详情高度 = 宽×0.5625（16:9）+ 视口护栏 0.70（708 按参考图）',
+        () {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      // 1280×800 窗口：1280×0.5625=720 → 护栏 0.5×800=400 → 400。
-      expect(HomeHeroCarousel.carouselHeightFor(1280, 800), 400);
-      expect(HomeHeroCarousel.detailHeightFor(1280, 800), 400);
-      // 1920×1080：1920×0.5625=1080 → 护栏 0.5×1080=540 → 夹紧上限 480。
-      expect(HomeHeroCarousel.carouselHeightFor(1920, 1080), 480);
+      // 1280×800：min(720, 800×0.7=560) → 560（旧 0.5/480 只有 400）。
+      expect(HomeHeroCarousel.carouselHeightFor(1280, 800), 560);
+      expect(HomeHeroCarousel.detailHeightFor(1280, 800), 560);
+      // 1920×1080：min(1080, 756) → 钳上限 720（旧 480）。
+      expect(HomeHeroCarousel.carouselHeightFor(1920, 1080), 720);
       // 桌面钳位下限 240。
       expect(HomeHeroCarousel.carouselHeightFor(300, 800), 240);
     });

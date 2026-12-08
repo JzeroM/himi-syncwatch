@@ -389,16 +389,23 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
           if (showLabel) ...[
             const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                kShellNavLabels[index],
-                style: TextStyle(
-                  color: selected ? HimiText.primary(context) : HimiText.secondary(context),
-                  fontSize: 14,
-                  fontWeight:
-                      selected ? FontWeight.bold : FontWeight.normal,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: Consumer(builder: (context, ref, _) {
+                // 708：选中态文字跟随主题色（与图标同口）。
+                final accent = UiTokens.navAccent(ref.watch(
+                    settingsProvider.select((s) => s.themeColor)));
+                return Text(
+                  kShellNavLabels[index],
+                  style: TextStyle(
+                    color: selected
+                        ? accent
+                        : HimiText.secondary(context),
+                    fontSize: 14,
+                    fontWeight:
+                        selected ? FontWeight.bold : FontWeight.normal,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                );
+              }),
             ),
           ],
         ],

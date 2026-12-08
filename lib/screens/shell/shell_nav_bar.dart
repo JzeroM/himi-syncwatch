@@ -108,6 +108,9 @@ class _ShellNavBarState extends ConsumerState<ShellNavBar> {
   @override
   Widget build(BuildContext context) {
     final glassOn = ref.watch(settingsProvider.select((s) => s.glassUi));
+    // 708：选中态图标 + 标签文字统一跟随主题色。
+    final accent =
+        UiTokens.navAccent(ref.watch(settingsProvider.select((s) => s.themeColor)));
 
     // 703c example 全默认：tabs/selectedIndex/onTabSelected 之外一律不传
     // （glassUi 双形态除外）。任何形态/光学/几何实参都会破坏 example 的
@@ -126,15 +129,15 @@ class _ShellNavBarState extends ConsumerState<ShellNavBar> {
             activeIcon: TintableIcon(
               NavIcons.selected[i],
               fallback: ShellNavBar.tabSelectedIcons[i],
-              color: UiTokens.navAccent(
-                ref.watch(settingsProvider.select((s) => s.themeColor)),
-              ),
+              color: accent,
             ),
             label: ShellNavBar.tabLabels[i],
           ),
       ],
       selectedIndex: _selectedIndex,
       onTabSelected: _handleSelect,
+      // 708：选中标签文字跟随主题色（守卫对 selectedLabelColor 放行）。
+      selectedLabelColor: accent,
       // glassUi 双形态（app 开关功能，开启时 = 包默认质量）。
       quality: glassOn ? null : lg.GlassQuality.minimal,
       backgroundQuality: glassOn ? null : lg.GlassQuality.minimal,

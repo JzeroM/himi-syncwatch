@@ -668,7 +668,9 @@ class _SquircleNavBarState extends ConsumerState<SquircleNavBar>
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
-                            color: HimiText.primary(context),
+                            // 708：选中标签文字跟随主题色。
+                            color: UiTokens.navAccent(ref.watch(
+                                settingsProvider.select((s) => s.themeColor))),
                           ),
                         ),
                       ),
@@ -679,7 +681,9 @@ class _SquircleNavBarState extends ConsumerState<SquircleNavBar>
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
-                          color: HimiText.primary(context),
+                          // 708：选中标签文字跟随主题色。
+                          color: UiTokens.navAccent(ref.watch(
+                              settingsProvider.select((s) => s.themeColor))),
                         ),
                       ),
                     ),

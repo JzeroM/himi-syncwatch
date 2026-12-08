@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:himi_syncwatch/screens/shell/shell_nav_bar.dart' show kNavBlobColor;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:himi_syncwatch/core/ui_tokens.dart';
+import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
 
 /// 687：玻璃质感下拉刷新指示器。
@@ -15,7 +18,7 @@ import 'package:himi_syncwatch/utils/motion.dart';
 ///
 /// 系统开启「减少动画」时仍保留旋转（这是**加载进度指示**，属于必要
 /// 反馈，不属于装饰性动画）。
-class GlassRefreshIndicator extends StatelessWidget {
+class GlassRefreshIndicator extends ConsumerWidget {
   const GlassRefreshIndicator({
     super.key,
     required this.onRefresh,
@@ -34,7 +37,10 @@ class GlassRefreshIndicator extends StatelessWidget {
   final double displacement;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 708：下拉刷新主色弧跟随主题色。
+    final accent = UiTokens.navAccent(
+        ref.watch(settingsProvider.select((s) => s.themeColor)));
     return RefreshIndicator(
       onRefresh: onRefresh,
       edgeOffset: edgeOffset,
@@ -46,7 +52,7 @@ class GlassRefreshIndicator extends StatelessWidget {
       // 【为什么不用 indicatorBuilder】当前 Flutter 版本（3.47）的
       // `RefreshIndicator` 尚未提供该参数；用 color/backgroundColor
       // 配色即可达到「不突兀」的效果。
-      color: kNavBlobColor,
+      color: accent,
       backgroundColor: const Color(0xCC1A1D23),
       strokeWidth: 2.5,
       child: child,

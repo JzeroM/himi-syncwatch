@@ -82,8 +82,13 @@ class CategoryScreen extends ConsumerStatefulWidget {
     required double width,
     required bool tvMode,
     int? columns,
+    bool? desktop,
   }) =>
-      posterGridColumns(width: width, tvMode: tvMode, columns: columns);
+      posterGridColumns(
+          width: width,
+          tvMode: tvMode,
+          columns: columns,
+          desktop: desktop ?? isDesktopPlatform);
 
   @override
   ConsumerState<CategoryScreen> createState() => _CategoryScreenState();

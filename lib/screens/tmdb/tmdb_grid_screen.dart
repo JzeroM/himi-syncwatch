@@ -256,6 +256,7 @@ class _TmdbGridScreenState extends ConsumerState<TmdbGridScreen> {
                 width: constraints.maxWidth,
                 tvMode: tvMode,
                 columns: columnsSetting,
+                desktop: isDesktopPlatform,
               );
               final cellWidth =
                   (constraints.maxWidth - 16 - 8 * (columns - 1)) / columns;

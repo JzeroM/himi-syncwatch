@@ -7,6 +7,7 @@ import 'package:fvp/fvp.dart' as fvp;
 import 'package:fvp/mdk.dart' as mdk;
 import 'package:media_kit/media_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:himi_syncwatch/services/window_bounds_store.dart';
 import 'package:himi_syncwatch/core/app.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/providers/device_profile_provider.dart';
@@ -198,6 +199,22 @@ Future<void> _bootstrap() async {
   if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
     try {
       await windowManager.ensureInitialized();
+      // 708：最小窗口尺寸（防拖太小布局崩坏）。
+      await windowManager.setMinimumSize(const Size(960, 600));
+      // 708：恢复上次窗口几何（尺寸/位置/最大化）。
+      final bounds = await WindowBoundsStore().load();
+      if (bounds != null) {
+        if (bounds.maximized) {
+          await windowManager.setBounds(
+              Rect.fromLTWH(bounds.x, bounds.y, bounds.width, bounds.height));
+          await windowManager.maximize();
+        } else {
+          await windowManager.setBounds(Rect.fromLTWH(
+              bounds.x, bounds.y, bounds.width, bounds.height));
+        }
+      }
+      // 708：窗口关闭时保存几何（fire-and-forget，不阻塞退出）。
+      windowManager.addListener(_WindowBoundsListener());
     } catch (_) {}
   }
   // 676：主窗口关闭 → Qt 播放窗**跟随退出**。
@@ -366,6 +383,24 @@ void main() async {
 /// - 房间播放中（[RoomExitRequest.hasRoomListener]）→ 只发退出请求，
 ///   **不关 Qt**；由播放页弹确认框决定后续
 /// - 单人播放 → 直接关 Qt（保持原语义）
+/// 708：窗口关闭时保存几何（fire-and-forget）。
+class _WindowBoundsListener with WindowListener {
+  @override
+  void onWindowClose() async {
+    try {
+      final rect = await windowManager.getBounds();
+      final maximized = await windowManager.isMaximized();
+      await WindowBoundsStore().save(WindowBounds(
+        x: rect.left,
+        y: rect.top,
+        width: rect.width,
+        height: rect.height,
+        maximized: maximized,
+      ));
+    } catch (_) {}
+  }
+}
+
 class _QtPlayerWindowCloseListener with WindowListener {
   @override
   void onWindowClose() {

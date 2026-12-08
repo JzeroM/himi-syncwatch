@@ -20,6 +20,9 @@ class HimiSyncApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
+    // 708：主题色接入 ColorScheme（未设 = 靛蓝，视觉零变化）。
+    final themeColor =
+        ref.watch(settingsProvider.select((s) => s.themeColor));
     //（698 N48：删亮版只留暗版——恒深色主题，现有暗版观感不变。）
 
     // 703e B2：玻璃主题固定默认（拍板「固定现默认参数」）——调参滑杆已移除，
@@ -88,17 +91,34 @@ class HimiSyncApp extends ConsumerWidget {
           },
           // 698 N48：删亮版只留暗版——恒深色。
           themeMode: ThemeMode.dark,
-          darkTheme: _buildHimiTheme(Brightness.dark),
+          darkTheme: _buildHimiTheme(Brightness.dark, themeColor),
           routerConfig: router,
         ),
       ),
     );
   }
 
-  /// 698 N43：明暗双套主题（seed 恒 #6366F1）——明主题前景语义色反转
-  ///（onSurface 近黑、灰阶平移、AppBar/导航文字随明度），海报叠字恒白
-  /// 由各图片层自管（不受此影响）。
-  static ThemeData _buildHimiTheme(Brightness brightness) {
+  /// 698 N43：明暗双套主题——明主题前景语义色反转（onSurface 近黑、
+  /// 灰阶平移、AppBar/导航文字随明度），海报叠字恒白由各图片层自管。
+  ///
+  /// 708：seed 接**主题色**（`themeColor ?? #6366F1`）——未设置主题色时
+  /// 视觉与旧版零变化；设置后 `primary` 用主题原色（不被 fromSeed 色调
+  /// 映射洗掉），`onPrimary` 按亮度选深/浅字保证对比度（浅色主题配深字）。
+  /// 708：主题色 → ColorScheme。primary 保主题原色（绕过 fromSeed 的色调
+  /// 映射——浅色主题如薄荷会被映成近白），onPrimary 按亮度选深/浅字。
+  static ColorScheme _accentColorScheme(Brightness brightness, int? themeColor) {
+    final accent =
+        themeColor != null ? Color(themeColor) : const Color(0xFF6366F1);
+    return ColorScheme.fromSeed(seedColor: accent, brightness: brightness)
+        .copyWith(
+      primary: accent,
+      onPrimary: accent.computeLuminance() > 0.55
+          ? const Color(0xFF1A1C1E)
+          : Colors.white,
+    );
+  }
+
+  static ThemeData _buildHimiTheme(Brightness brightness, int? themeColor) {
     final isDark = brightness == Brightness.dark;
     return ThemeData(
             // 698 N10-A：全应用默认字体 MiSans（子集四字重，四端观感一致；
@@ -112,10 +132,7 @@ class HimiSyncApp extends ConsumerWidget {
               'Noto Sans SC',
               'sans-serif',
             ],
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF6366F1),
-              brightness: brightness,
-            ),
+            colorScheme: _accentColorScheme(brightness, themeColor),
             scaffoldBackgroundColor:
                 isDark ? const Color(0xFF0F1116) : const Color(0xFFF4F5F7),
             useMaterial3: true,

@@ -1274,7 +1274,11 @@ void main() {
       // IsPreventClose()」——所以 onWindowClose 在拦截态也会触发。
       // 旧实现无条件 closeQtPlayer() → 点 X 直接关掉 Qt 窗、房间悬空。
       final mainSrc = read('lib/main.dart');
-      final listener = _extract(mainSrc, 'void onWindowClose()');
+      // 708：main.dart 现有两个 onWindowClose（新增窗口几何保存 listener）
+      // ——取 _QtPlayerWindowCloseListener 类之后的那份。
+      final qtPart =
+          mainSrc.substring(mainSrc.indexOf('class _QtPlayerWindowCloseListener'));
+      final listener = _extract(qtPart, 'void onWindowClose()');
       expect(listener, contains('RoomExitRequest.hasRoomListener'));
       expect(listener, contains('RoomExitRequest.request()'));
       // 房间分支必须在 closeQtPlayer 之前 return

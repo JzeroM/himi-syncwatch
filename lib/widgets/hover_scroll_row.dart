@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/horizontal_row_coordinator.dart';
 
@@ -186,7 +188,25 @@ class _HoverScrollRowState extends State<HoverScrollRow> {
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
+    // 708 桌面：竖滚轮映射为横向滚动（触控板横扫 dx 优先）。
+    return Listener(
+      onPointerSignal: (signal) {
+        if (signal is! PointerScrollEvent) return;
+        if (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS) {
+          return;
+        }
+        final delta = signal.scrollDelta.dx != 0
+            ? signal.scrollDelta.dx
+            : signal.scrollDelta.dy;
+        if (delta == 0) return;
+        final max = _controller.position.maxScrollExtent;
+        final next = (_controller.offset + delta).clamp(0.0, max);
+        if (next != _controller.offset) {
+          _controller.jumpTo(next);
+        }
+      },
+      child: MouseRegion(
       onEnter: (_) => _onHover(true),
       onExit: (_) => _onHover(false),
       child: SizedBox(
@@ -215,6 +235,7 @@ class _HoverScrollRowState extends State<HoverScrollRow> {
             if (_showRight) _arrow(left: false),
           ],
         ),
+      ),
       ),
     );
   }

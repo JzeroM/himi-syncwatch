@@ -11,6 +11,7 @@ import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/services/global_search_service.dart';
+import 'package:himi_syncwatch/services/search_history_store.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
 import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_exclude_editable.dart';
@@ -51,12 +52,23 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
   Timer? _debounceTimer;
   StreamSubscription<List<GlobalSearchResult>>? _subscription;
 
+  /// 707：本地搜索历史（防抖后实际搜索的词才记）。
+  final SearchHistoryStore _history = SearchHistoryStore();
+
   /// 最近一批结果（null = 尚无）；换词期间保留旧果不闪空。
   List<GlobalSearchResult>? _results;
   bool _loading = false;
 
   /// 左栏选中服务器（null = 全部）。
   String? _selectedServerId;
+
+  @override
+  void initState() {
+    super.initState();
+    _history.load().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
 
   @override
   void dispose() {
@@ -122,6 +134,10 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
       setState(() {
         _debouncedQuery = q;
         _startSearch(q);
+      });
+      // 707：只记录真正发起搜索的词（去重置顶，上限 10）。
+      _history.add(q).then((_) {
+        if (mounted) setState(() {});
       });
     });
   }
@@ -236,10 +252,101 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
     );
   }
 
+  /// 707：历史芯片——主体填入并搜索，× 单条删除（不触发搜索）。
+  Widget _historyChip(String term) {
+    return Container(
+      key: ValueKey('searchHistory_$term'),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: () {
+              _controller.text = term;
+              _liveQuery.value = term;
+              setState(() {
+                _hasInput = true;
+                _debouncedQuery = term;
+                _startSearch(term);
+              });
+            },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+              child: Text(
+                term,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.87),
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ),
+          InkWell(
+            key: ValueKey('searchHistoryRemove_$term'),
+            onTap: () async {
+              await _history.remove(term);
+              if (mounted) setState(() {});
+            },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 10, 8),
+              child: Icon(Icons.close, size: 14, color: HimiText.t62(context)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBody() {
     if (!_hasInput) {
-      return Center(
-        child: Text('输入关键词，搜索所有服务器', style: TextStyle(color: HimiText.secondary(context))),
+      // 707：空态 = 搜索历史芯片网格（无历史时保留原提示）。
+      final history = _history.entries;
+      if (history.isEmpty) {
+        return Center(
+          child: Text('输入关键词，搜索所有服务器',
+              style: TextStyle(color: HimiText.secondary(context))),
+        );
+      }
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        children: [
+          Row(
+            children: [
+              Text(
+                '搜索历史',
+                style: TextStyle(
+                  color: HimiText.primary(context),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+              TextButton(
+                key: const ValueKey('searchHistoryClearAll'),
+                onPressed: () async {
+                  await _history.clear();
+                  if (mounted) setState(() {});
+                },
+                child: Text('全部清空',
+                    style: TextStyle(color: HimiText.t62(context), fontSize: 12)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final term in history)
+                _historyChip(term),
+            ],
+          ),
+        ],
       );
     }
     final results = _results;
