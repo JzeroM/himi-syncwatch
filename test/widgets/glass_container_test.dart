@@ -25,7 +25,7 @@ Widget _wrap(Widget child, AppSettings settings) {
 
 void main() {
   group('GlassContainer', () {
-    testWidgets('开启玻璃时渲染包折射玻璃底与子组件', (tester) async {
+    testWidgets('开启玻璃时渲染玻璃底与子组件（桌面=原生磨砂 / 手机=真折射）', (tester) async {
       await tester.pumpWidget(
         _wrap(
           const GlassContainer(child: Text('面板内容')),
@@ -33,8 +33,16 @@ void main() {
         ),
       );
 
-      // 真折射由 liquid_glass_widgets 承担（v1.1.84 起取代 BackdropFilter）
-      expect(find.byType(lg.GlassContainer), findsOneWidget);
+      // 714（W3）：桌面三端改走原生 BackdropFilter 磨砂（v1.6.33 同款，
+      // 零 FragmentProgram 编译）；手机/TV 仍由 liquid_glass_widgets 真折射。
+      final desktopNative = GlassContainer.useDesktopNativeGlass();
+      if (desktopNative) {
+        expect(find.byType(lg.GlassContainer), findsNothing,
+            reason: '桌面端不得再走 1.25.2 折射管线（FXC 编译 ~10 秒）');
+        expect(find.byType(BackdropFilter), findsOneWidget);
+      } else {
+        expect(find.byType(lg.GlassContainer), findsOneWidget);
+      }
       expect(find.text('面板内容'), findsOneWidget);
       // 701：1.25.2 原厂 GlassContainer 内渲染多层 ClipRRect（结构变化）→
       // 断言「至少存在裁切层」，不再精确 1 个（与旧 1.8.1 的差异）。
@@ -134,15 +142,22 @@ void main() {
           .map((d) => d.decoration)
           .whereType<BoxDecoration>()
           .toList();
-      expect(boxes.any((b) => b.border != null), isFalse,
-          reason: '包折射自带菲涅尔边缘，本层白描边压灰观感');
-      expect(
-        tester
-            .widgetList<CustomPaint>(find.byType(CustomPaint))
-            .any((p) => p.foregroundPainter is GlassRimPainter),
-        isFalse,
-        reason: '玻璃开启不再叠 GlassRimPainter 双描边',
-      );
+      // 714（W3）：桌面端走原生 BackdropFilter 磨砂（无包的菲涅尔边缘），
+      // 文本对比度需要本层边线兜底——该断言仅适用于真折射路径。
+      if (!GlassContainer.useDesktopNativeGlass()) {
+        expect(boxes.any((b) => b.border != null), isFalse,
+            reason: '包折射自带菲涅尔边缘，本层白描边压灰观感');
+        expect(
+          tester
+              .widgetList<CustomPaint>(find.byType(CustomPaint))
+              .any((p) => p.foregroundPainter is GlassRimPainter),
+          isFalse,
+          reason: '玻璃开启不再叠 GlassRimPainter 双描边',
+        );
+      } else {
+        // 桌面磨砂：不再有玻璃 shader，白描边作为纹理边界保留/或允许存在。
+        expect(find.byType(BackdropFilter), findsOneWidget);
+      }
     });
 
     testWidgets('纯色降级态保留 rim 边线定界', (tester) async {
@@ -167,20 +182,27 @@ void main() {
   });
 
   group('GlassBackdrop', () {
-    testWidgets('开启玻璃时渲染包真折射玻璃条', (tester) async {
+    testWidgets('开启玻璃时渲染玻璃条（桌面=原生磨砂 / 手机=真折射）', (tester) async {
       await tester.pumpWidget(
         _wrap(
           const GlassBackdrop(),
           const AppSettings(glassUi: true),
         ),
       );
-      expect(find.byType(lg.GlassContainer), findsOneWidget);
       expect(find.byType(ClipRect), findsOneWidget);
-      expect(
-        find.byType(BackdropFilter),
-        findsNothing,
-        reason: 'v1.1.85 起顶栏由包折射管线取代 BackdropFilter',
-      );
+      // 714（W3）：桌面三端回退原生 BackdropFilter 磨砂（零 shader 编译）；
+      // 手机/TV 仍走包真折射管线。
+      if (GlassContainer.useDesktopNativeGlass()) {
+        expect(find.byType(lg.GlassContainer), findsNothing);
+        expect(find.byType(BackdropFilter), findsOneWidget);
+      } else {
+        expect(find.byType(lg.GlassContainer), findsOneWidget);
+        expect(
+          find.byType(BackdropFilter),
+          findsNothing,
+          reason: 'v1.1.85 起顶栏由包折射管线取代 BackdropFilter',
+        );
+      }
     });
 
     testWidgets('关闭玻璃时保留普通磨砂模糊与渐变高光边', (tester) async {

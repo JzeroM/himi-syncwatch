@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
@@ -12,6 +15,19 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 /// 参数由设置页滑杆经 GlassTheme 全局调节），叠加本层的半透明着色渐变、
 /// 高光描边与悬浮投影；设置中关闭 `glassUi` 后降级为约 90% 透明的
 /// 着色底（无模糊/折射），调用方 API 与旧版保持一致。
+///
+/// 714（W3）：**桌面端改回原生磨砂玻璃**。
+///
+/// 背景（真机 713/714 取证）：「窗口秒出但内容等 ~10 秒」的黑箱 =
+/// Windows 首帧光栅化时 FXC 现场编译 liquid_glass_widgets 1.25.2 的
+/// FragmentProgram（GLSL→HLSL→DXBC 两段翻译，单核打满、GPU 0%、每次
+/// 冷启动重编）。而这套真折射管线在桌面端并**不是必需**——
+/// v1.6.33（用户确认「首启很快」）的桌面玻璃本就是
+/// [BackdropFilter] 模糊 + 饱和度矩阵（零 shader、驱动原生、瞬时就绪）。
+///
+/// 现在桌面三端回到那条路径：观感 = 原版磨砂玻璃（模糊 σ=20 + 饱和
+/// 1.6，见 [GlassConfig.filter]），代价从「~10 秒编译」降到「0」。
+/// 手机/TV/鸿蒙保持 1.25.2 真折射（酷安式水滴只在那里需要）。
 class GlassContainer extends ConsumerWidget {
   const GlassContainer({
     super.key,
@@ -26,6 +42,18 @@ class GlassContainer extends ConsumerWidget {
     this.degradeWhileScrolling = false,
     this.solidSurface = false,
   });
+
+  /// 桌面端是否改用原生磨砂玻璃（跳过 1.25.2 折射管线 = 零着色器编译）。
+  ///
+  /// 注入点（测试用）；缺省按平台判定——桌面三端 true，手机/TV false。
+  static bool Function()? desktopNativeGlassOverride;
+
+  static bool useDesktopNativeGlass() {
+    final override = desktopNativeGlassOverride;
+    if (override != null) return override();
+    if (kIsWeb) return false;
+    return Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+  }
 
   final Widget child;
   final EdgeInsetsGeometry? padding;
@@ -78,7 +106,10 @@ class GlassContainer extends ConsumerWidget {
     final glassEnabled = settingsGlass && !scrollingDegrade;
     // 703b：真折射 = 玻璃开 && 非滚动降级 && 非实底（内容层 solidSurface
     // 跳过包折射管线 = 零 shader，观感由本层渐变/白纱/描边/投影承担）。
-    final useRefraction = glassEnabled && !solidSurface;
+    // 714（W3）：桌面端一律跳过折射管线——改用下方原生磨砂分支。
+    final useDesktopNative = GlassContainer.useDesktopNativeGlass();
+    final useRefraction =
+        glassEnabled && !solidSurface && !useDesktopNative;
     // iOS 用更淡的默认着色（自定义 tint 不覆盖）→ 背景更透。
     final effectiveTint =
         tint == GlassConfig.panelTint ? GlassConfig.panelTintOf() : tint;
@@ -146,6 +177,14 @@ class GlassContainer extends ConsumerWidget {
         ),
         child: content,
       );
+    } else if (useDesktopNative && glassEnabled) {
+      // 714（W3）：桌面端原生磨砂玻璃——v1.6.33 同款路径。
+      // [BackdropFilter] 模糊 + 饱和度矩阵由驱动原生完成（零 FragmentProgram
+      // 编译），启动即就绪；观感 = Cocoa 风格毛玻璃（σ=20 / 饱和 1.6）。
+      content = BackdropFilter(
+        filter: GlassConfig.filter(),
+        child: content,
+      );
     }
 
     content = ClipRRect(borderRadius: borderRadius, child: content);
@@ -195,7 +234,9 @@ class GlassBackdrop extends ConsumerWidget {
           child: const SizedBox.expand(),
         );
 
-    if (!glassEnabled) {
+    if (!glassEnabled || GlassContainer.useDesktopNativeGlass()) {
+      // 714（W3）：桌面端走原生磨砂（同 GlassContainer）；关闭玻璃时
+      // 也保留磨砂（该组件关闭后本就与面板的实色降级不同）。
       return ClipRect(
         child: BackdropFilter(
           filter: GlassConfig.filter(),
