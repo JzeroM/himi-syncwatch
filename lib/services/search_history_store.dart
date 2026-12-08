@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:himi_syncwatch/services/himi_secure_storage.dart';
 
 /// 707：全局搜索历史（本地持久化，不上传）。
 ///
@@ -10,7 +11,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// - 损坏 JSON / 存储异常一律容错为空，绝不让搜索页崩。
 class SearchHistoryStore {
   SearchHistoryStore({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+      // 713（G1）：搜索历史非机密 → 普通 JSON 文件。
+      : _storage = storage ?? HimiSecureStorage(plainKeys: {storageKey});
 
   final FlutterSecureStorage _storage;
 

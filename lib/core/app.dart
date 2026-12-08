@@ -6,6 +6,7 @@ import 'package:himi_syncwatch/core/router.dart';
 import 'package:himi_syncwatch/core/scroll_behavior.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/tv_sync_provider.dart';
+import 'package:himi_syncwatch/widgets/boot_skeleton_gate.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_pipeline_warmup.dart';
 import 'package:himi_syncwatch/widgets/glass/motion_light_driver.dart';
 import 'package:himi_syncwatch/widgets/trakt_deep_link_listener.dart';
@@ -65,25 +66,30 @@ class HimiSyncApp extends ConsumerWidget {
                 // 698 N74d：玻璃采样源——背景层纳入 scope（Windows Skia
                 // standard 只采样背景[不卡]；Impeller premium 真透底不截帧，
                 // 透视全内容零开销）。
-                child: Stack(
-                  fit: StackFit.passthrough,
-                  children: [
-                    // 703d I4：启动期管线预热（先绘制、被下方不透明色场
-                    // 盖住 → 用户不可见；Impeller 首用管线编译提前到启动期，
-                    // 消第一次滑动的编译抖动）。
-                    const Positioned.fill(child: GlassPipelineWarmup()),
-                    Positioned.fill(
-                      child: GlassBackgroundSource(
-                        child: KeyedSubtree(
-                          key: posterBackdropKey,
-                          // 700（背景方案换代）：沉浸式氛围背景——全站唯一
-                          // 背景层（轮播/详情色源驱动，所有页面透出）。
-                          child: const ArtworkAmbientBackground(),
+                child: BootSkeletonGate(
+                  // 713（R2）：Windows 首帧只画纯色骨架（零玻璃），着色器
+                  // 编译挪到窗口已可见之后——窗口 Show 不再被编译风暴拖 13s。
+                  child: Stack(
+                    fit: StackFit.passthrough,
+                    children: [
+                      // 703d I4：启动期管线预热（先绘制、被下方不透明色场
+                      // 盖住 → 用户不可见；Impeller 首用管线编译提前到启动期，
+                      // 消第一次滑动的编译抖动）。713 起随真树一起挂载（骨架门
+                      // 之后），不再落进首帧。
+                      const Positioned.fill(child: GlassPipelineWarmup()),
+                      Positioned.fill(
+                        child: GlassBackgroundSource(
+                          child: KeyedSubtree(
+                            key: posterBackdropKey,
+                            // 700（背景方案换代）：沉浸式氛围背景——全站唯一
+                            // 背景层（轮播/详情色源驱动，所有页面透出）。
+                            child: const ArtworkAmbientBackground(),
+                          ),
                         ),
                       ),
-                    ),
-                    modeSubtree,
-                  ],
+                      modeSubtree,
+                    ],
+                  ),
                 ),
               ),
               ),

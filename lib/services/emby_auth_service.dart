@@ -7,12 +7,15 @@ import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'dart:io';
 
+import 'package:himi_syncwatch/services/himi_secure_storage.dart';
+
 class EmbyAuthService {
   final FlutterSecureStorage _secureStorage;
   String? _deviceId;
 
   EmbyAuthService({FlutterSecureStorage? secureStorage})
-      : _secureStorage = secureStorage ?? const FlutterSecureStorage();
+      // 713（G2）：token/密码留 secure storage，读写经门面单飞串行化。
+      : _secureStorage = secureStorage ?? HimiSecureStorage();
 
   String get deviceId => _deviceId ?? 'unknown';
 

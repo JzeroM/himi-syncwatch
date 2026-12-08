@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:himi_syncwatch/models/trakt_models.dart';
+import 'package:himi_syncwatch/services/himi_secure_storage.dart';
 
 class TraktTokenStore {
   static const tokensKey = 'himi_trakt_tokens';
@@ -11,7 +12,8 @@ class TraktTokenStore {
   final FlutterSecureStorage _storage;
 
   TraktTokenStore({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+      // 713（G2）：OAuth 令牌留 secure storage，读写经门面单飞串行化。
+      : _storage = storage ?? HimiSecureStorage();
 
   Future<TraktTokens?> readTokens() async {
     final raw = await _storage.read(key: tokensKey);

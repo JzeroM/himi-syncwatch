@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:himi_syncwatch/models/hero_rating.dart';
+import 'package:himi_syncwatch/services/himi_secure_storage.dart';
 
 /// 评分徽章缓存条目（698 N7-I）：结果 + 写入时间 + 是否有数据。
 class RatingsCacheEntry {
@@ -76,11 +77,14 @@ class MemoryRatingsCacheStore implements RatingsCacheStore {
 /// 持久实现（698 N7-I）：沿用仓内设置持久化惯例（FlutterSecureStorage
 /// 单键 JSON）。跨启动复用评分结果——重启后徽章行瞬时出全，豆瓣/Letterboxd
 /// 不再重复爬。条目超 [maxEntries] 淘汰最旧。
+/// 713（G1）：评分缓存非机密 → 门面路由普通 JSON 文件——此前它正是
+/// .dat 损坏 FATAL 风暴的高频写入方（HeroRatingsService 启动即写）。
 class SecureRatingsCacheStore implements RatingsCacheStore {
   SecureRatingsCacheStore({
     FlutterSecureStorage? storage,
     this.maxEntries = 400,
-  }) : _storage = storage ?? const FlutterSecureStorage();
+  }) : _storage =
+            storage ?? HimiSecureStorage(plainKeys: {_storageKey});
 
   static const String _storageKey = 'himi_ratings_cache';
 

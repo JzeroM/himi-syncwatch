@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:agora_rtm/agora_rtm.dart';
+import 'package:himi_syncwatch/core/app_close_gate.dart';
 import 'package:himi_syncwatch/services/log_service.dart';
 import 'package:himi_syncwatch/services/rtm/rtm_backend.dart';
 import 'package:himi_windows_rtm/himi_windows_rtm.dart';
@@ -9,6 +10,10 @@ import 'package:himi_windows_rtm/himi_windows_rtm.dart';
 ///
 /// presence 的 type 在 C++ 侧为 int（RTM_PRESENCE_EVENT_TYPE），
 /// 与 RtmPresenceEventType 枚举索引一一对应（@JsonValue 同序）。
+///
+/// 713（H2）：所有出站调用过 [AppCloseGate] 闸——关闭开始后不再发起
+/// 任何 RTM 通道调用（应答会撞上引擎拆除 → flutter_windows.dll 崩溃），
+/// dispose 只做本地收尾、不发 release 通道。
 class WindowsRtmBackend implements RtmBackend {
   bool _ready = false;
   // 查询失败时保留上次成功值，避免一次失败把正确人数清成 0
@@ -68,6 +73,7 @@ class WindowsRtmBackend implements RtmBackend {
 
   @override
   Future<void> initialize({required String appId, required String userId}) async {
+    if (AppCloseGate.isSealed) return;
     _ensureListening();
     final ok = await WindowsRtmClient.initialize(appId: appId, userId: userId);
     _ready = ok;
@@ -80,7 +86,7 @@ class WindowsRtmBackend implements RtmBackend {
 
   @override
   Future<bool> login(String appId, {String? token}) async {
-    if (!_ready) return false;
+    if (!_ready || AppCloseGate.isSealed) return false;
     final result =
         await WindowsRtmClient.invokeForResult('login', {'token': token ?? ''});
     final ok = result['ok'] == true;
@@ -90,14 +96,14 @@ class WindowsRtmBackend implements RtmBackend {
 
   @override
   Future<void> logout() async {
-    if (!_ready) return;
+    if (!_ready || AppCloseGate.isSealed) return;
     await WindowsRtmClient.logout();
     LogService().log('RTM', '登出完成');
   }
 
   @override
   Future<bool> subscribe(String channel) async {
-    if (!_ready) return false;
+    if (!_ready || AppCloseGate.isSealed) return false;
     var result =
         await WindowsRtmClient.invokeForResult('subscribe', {'channel': channel});
     if (result['ok'] != true) {
@@ -119,20 +125,20 @@ class WindowsRtmBackend implements RtmBackend {
 
   @override
   Future<void> unsubscribe(String channel) async {
-    if (!_ready) return;
+    if (!_ready || AppCloseGate.isSealed) return;
     await WindowsRtmClient.unsubscribe(channel);
     LogService().log('RTM', '取消订阅: $channel');
   }
 
   @override
   Future<bool> publish(String channel, String message) async {
-    if (!_ready) return false;
+    if (!_ready || AppCloseGate.isSealed) return false;
     return WindowsRtmClient.publish(channel, message);
   }
 
   @override
   Future<int> getOnlineCount(String channel) async {
-    if (!_ready) return _lastOnlineCount;
+    if (!_ready || AppCloseGate.isSealed) return _lastOnlineCount;
     final result = await WindowsRtmClient.invokeForResult(
         'getOnlineUsers', {'channel': channel});
     if (result['ok'] != true) {
@@ -146,7 +152,7 @@ class WindowsRtmBackend implements RtmBackend {
 
   @override
   Future<List<String>> getOnlineIds(String channel) async {
-    if (!_ready) return _lastOnlineIds;
+    if (!_ready || AppCloseGate.isSealed) return _lastOnlineIds;
     final result = await WindowsRtmClient.invokeForResult(
         'getOnlineUsers', {'channel': channel});
     if (result['ok'] != true) {
@@ -163,7 +169,7 @@ class WindowsRtmBackend implements RtmBackend {
     required String channelName,
     required Map<String, String> metadata,
   }) async {
-    if (!_ready) return 'storage_null';
+    if (!_ready || AppCloseGate.isSealed) return 'storage_null';
     return WindowsRtmClient.setChannelMetadata(
       channel: channelName,
       metadata: metadata,
@@ -173,7 +179,9 @@ class WindowsRtmBackend implements RtmBackend {
   @override
   Future<(Map<String, String>, String)> getChannelMetadata(
       String channelName) async {
-    if (!_ready) return (const <String, String>{}, 'storage_null');
+    if (!_ready || AppCloseGate.isSealed) {
+      return (const <String, String>{}, 'storage_null');
+    }
     return WindowsRtmClient.getChannelMetadata(channelName);
   }
 
@@ -182,7 +190,15 @@ class WindowsRtmBackend implements RtmBackend {
     _ready = false;
     await _eventSubscription?.cancel();
     _eventSubscription = null;
-    await WindowsRtmClient.release();
+    // 713（H2）：关闭期不发 release 通道（应答撞引擎拆除即崩），
+    // 原生侧资源随进程退出回收；非关闭路径（房间退出）正常释放。
+    if (!AppCloseGate.isSealed) {
+      try {
+        await WindowsRtmClient.release();
+      } catch (e) {
+        LogService().log('RTM', 'release 失败（容错）: $e');
+      }
+    }
     await _messageController.close();
     await _presenceController.close();
   }

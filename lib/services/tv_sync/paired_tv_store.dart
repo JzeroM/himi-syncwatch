@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:himi_syncwatch/models/tv_device.dart';
+import 'package:himi_syncwatch/services/himi_secure_storage.dart';
 
 /// 手机端已配对 TV 持久化（secure storage 单键 JSON）。
 class PairedTvStore {
   PairedTvStore({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+      // 713（G2）：机密留 secure storage，读写经门面单飞串行化。
+      : _storage = storage ?? HimiSecureStorage();
 
   static const _key = 'himi_paired_tv';
 

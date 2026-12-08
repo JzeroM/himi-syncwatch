@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:himi_syncwatch/services/himi_secure_storage.dart';
 import 'package:himi_syncwatch/services/trakt/trakt_sync_models.dart';
 
 class TraktSyncStore {
@@ -9,7 +10,8 @@ class TraktSyncStore {
   final FlutterSecureStorage _storage;
 
   TraktSyncStore({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+      // 713（G1）：同步状态（时间戳/游标）非机密 → 普通 JSON 文件。
+      : _storage = storage ?? HimiSecureStorage(plainKeys: {stateKey});
 
   Future<TraktSyncState> read() async {
     final raw = await _storage.read(key: stateKey);

@@ -10,6 +10,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:himi_syncwatch/services/window_bounds_store.dart';
 import 'package:himi_syncwatch/core/edition.dart';
 import 'package:himi_syncwatch/core/app.dart';
+import 'package:himi_syncwatch/core/app_close_gate.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/providers/device_profile_provider.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
@@ -18,7 +19,7 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/services/device_profile.dart';
 import 'package:himi_syncwatch/services/emby_auth_service.dart';
 import 'package:himi_syncwatch/services/egl_fault_detector.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:himi_syncwatch/services/himi_secure_storage.dart';
 import 'package:himi_syncwatch/services/app_icon_service.dart';
 import 'package:himi_syncwatch/services/cache/himi_image_cache_manager.dart';
 import 'package:himi_syncwatch/services/cache/image_cache_tuning.dart';
@@ -226,7 +227,8 @@ Future<void> _bootstrap() async {
     try {
       // 712：旧 secure storage 几何一次性迁移（读失败静默；引擎活着时
       // 读通道安全，关闭链上已不再碰 secure storage）。
-      const legacy = FlutterSecureStorage();
+      // 713（G2）：迁移读也走门面串行队列（全项目零裸插件调用）。
+      final legacy = HimiSecureStorage();
       WindowBoundsStore.legacyRead =
           (key) => legacy.read(key: key);
       final bounds =
@@ -385,6 +387,25 @@ Future<void> _bootstrap() async {
   }
 
   bootStage('runApp 前置（Qt 预热派发等）');
+
+  // 713（P0）：帧级打点——addPostFrameCallback 的「首帧完成」只是 UI 线程
+  // 提交绘制指令；**像素上屏**耗时在 raster 线程（着色器编译就发生在这）。
+  // 逐帧落 build/raster 耗时（前 12 帧），启动黑箱直接看 rasterDuration。
+  {
+    var frameNo = 0;
+    WidgetsBinding.instance.addTimingsCallback((timings) {
+      for (final t in timings) {
+        if (frameNo >= 12) return;
+        frameNo++;
+        LogService().log(
+            'Boot',
+            '帧#$frameNo build=${t.buildDuration.inMilliseconds}ms '
+            'raster=${t.rasterDuration.inMilliseconds}ms '
+            'total=${t.totalSpan.inMilliseconds}ms');
+      }
+    });
+  }
+
   runApp(
     ProviderScope(
       overrides: [
@@ -397,10 +418,11 @@ Future<void> _bootstrap() async {
     ),
   );
 
-  // 711：首帧完成打点——「双击 → 界面可见」的终点（窗口 Show 挂在
-  // 首帧回调上，见 flutter_window.cpp SetNextFrameCallback → Show()）。
+  // 711：首帧完成打点。713 勘误：addPostFrameCallback = UI 线程**提交**
+  // 绘制指令，不代表像素上屏（窗口 Show 已在 713 与首帧解耦，见
+  // flutter_window.cpp；上屏耗时看上面的帧级 rasterDuration）。
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    bootStage('首帧渲染完成（runApp → 可见）');
+    bootStage('首帧提交完成（UI 线程绘制指令已提交）');
   });
 
   // 应用图标启动自愈：已存设置与系统当前图标不一致时重应用
@@ -540,6 +562,9 @@ class _QtPlayerWindowCloseListener with WindowListener {
       RoomExitRequest.request();
       return;
     }
+    // 713（H1）：真走关闭 → 第一件事落闩——此后 secure storage/RTM 一律
+    // 不再发起通道类调用（应答撞引擎拆除即 flutter_windows.dll 崩溃）。
+    AppCloseGate.seal();
     unawaited(MpvSessionPlatform.closeQtPlayer());
   }
 }

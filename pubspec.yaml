@@ -1,7 +1,7 @@
 name: himi_syncwatch
 description: "HIMI - 私密多人异地同步观影客户端"
 publish_to: 'none'
-version: 1.6.55+735
+version: 1.6.56+736
 
 environment:
   sdk: ^3.6.0
@@ -63,7 +63,10 @@ dependencies:
   shimmer: ^3.0.0
   go_router: ^14.8.1
   # 液态玻璃（pub.dev 原厂，与官方 example 同一依赖——701 撤下 vendored
-  # + [PATCH himi] 自研 shader 补丁，照搬 iOS 27 原厂观感）
+  # + [PATCH himi] 自研 shader 补丁，照搬 iOS 27 原厂观感）。
+  # 包更新需手动重新同步并重打补丁：① pubspec flutter 下限放宽 >=3.35.0；
+  # ② shaders/progressive_blur.frag kMaxTaps=64（713 启动着色器编译轻量档，
+  # 见 shader 内 [PATCH himi 713] 注释）。
   liquid_glass_widgets:
     path: third_party/liquid_glass_widgets
   # QR Code

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/models/top_bar_clock_format.dart';
+import 'package:himi_syncwatch/services/himi_secure_storage.dart';
 
 const _storageKey = 'himi_app_settings';
 
@@ -15,7 +16,9 @@ final settingsProvider =
 
 class SettingsNotifier extends StateNotifier<AppSettings> {
   SettingsNotifier({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage(),
+      // 713（G1）：设置非机密 → 门面路由普通 JSON 文件（原子写），
+      // 免疫 .dat 损坏风暴；旧值经门面一次性迁移。
+      : _storage = storage ?? HimiSecureStorage(plainKeys: {_storageKey}),
         super(const AppSettings());
 
   final FlutterSecureStorage _storage;

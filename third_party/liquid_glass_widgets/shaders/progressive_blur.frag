@@ -42,7 +42,14 @@ out vec4 fragColor;
 // sharp edge also get cheaper. Only sigmas above kMaxTaps * kMaxStride / 3
 // device px (85 px, for example maxSigma 28 on a 3x screen) widen the stride
 // again.
-const int kMaxTaps = 128;
+//
+// [PATCH himi 713] kMaxTaps 128 → 64：该循环是全包最大的 FXC 展开块
+// （每迭代 2 次 texture()，128 迭代 = 256 采样位点内联展开），Windows 冷启动
+// 首帧光栅化时现场编译拖了 ~13s（真机取证：单核 CPU 打满、GPU 0%、每次
+// 冷启动重编）。权重按 IIR 递推对任意 stride 精确成立，64 只是让超高 σ
+// （>42.7 设备px）的采样间距从 2px 拓宽到 ≤3.94px——σ=84 的高斯带宽
+// 远低于该采样率的奈奎斯特极限，视觉零差异。
+const int kMaxTaps = 64;
 const float kMaxStride = 2.0;
 
 void main() {

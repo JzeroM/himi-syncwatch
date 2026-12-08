@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:himi_syncwatch/models/agora_config_model.dart';
+import 'package:himi_syncwatch/services/himi_secure_storage.dart';
 
 const _storageKey = 'himi_agora_config';
 
@@ -12,7 +13,8 @@ final agoraConfigProvider =
 
 class AgoraConfigNotifier extends StateNotifier<AgoraConfigModel?> {
   AgoraConfigNotifier({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage(),
+      // 713（G2）：机密留 secure storage，读写经门面单飞串行化。
+      : _storage = storage ?? HimiSecureStorage(),
         super(null);
 
   final FlutterSecureStorage _storage;
