@@ -46,6 +46,13 @@ void main() {
       );
     });
 
+    test('1.1b 712：GetProcessTimes 进程创建墙钟（测 DLL 加载/杀软段）', () {
+      final cpp = codeOnly(read('windows/runner/main.cpp'));
+      expect(cpp, contains('GetProcessTimes'),
+          reason: '进程创建时刻是「双击 → wWinMain」耗时的唯一进程内基线');
+      expect(cpp, contains('SetEnvironmentVariableW(L"HIMI_BOOT_PROC_CREATE_MS"'));
+    });
+
     test('1.2 Dart main 首行读环境变量打点（其他平台静默）', () {
       final main = codeOnly(read('lib/main.dart'));
       final idx = main.indexOf('void main() async');
@@ -55,7 +62,21 @@ void main() {
           reason: 'main() 第一件事就是打点');
       expect(main, contains("Platform.environment['HIMI_BOOT_WALL_MS']"));
       // 防误报：负值/超 120s 不打
-      expect(main, contains('elapsed > 120000'));
+      expect(
+        main,
+        anyOf(contains('elapsed > 120000'), contains('toMain > 120000')),
+        reason: '超界值不打（防时钟异常误导）',
+      );
+    });
+
+    test('1.2b 712：三段拆分（进程创建→wWinMain→Dart main）', () {
+      final main = codeOnly(read('lib/main.dart'));
+      expect(main, contains("Platform.environment['HIMI_BOOT_PROC_CREATE_MS']"),
+          reason: '进程创建墙钟要读');
+      expect(main, contains('进程创建 → wWinMain'),
+          reason: '13.6s 黑箱段（EXE/DLL 加载+杀软）要单独一行');
+      expect(main, contains('进程入口 → Dart main'),
+          reason: 'wWinMain → Dart main 段保留');
     });
   });
 

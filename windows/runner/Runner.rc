@@ -89,13 +89,15 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "{{organization}}" "\0"
-            VALUE "FileDescription", "{{projectName}}" "\0"
+            // 712：替换 Flutter 模板占位符（原样提交导致任务管理器/事件
+            // 查看器显示字面 "{{projectName}}"，误导排障）。
+            VALUE "CompanyName", "HIMI" "\0"
+            VALUE "FileDescription", "HIMI" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "{{projectName}}" "\0"
-            VALUE "LegalCopyright", "Copyright (C) {{year}} {{organization}}. All rights reserved." "\0"
-            VALUE "OriginalFilename", "{{projectName}}.exe" "\0"
-            VALUE "ProductName", "{{projectName}}" "\0"
+            VALUE "InternalName", "himi_syncwatch" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 HIMI. All rights reserved." "\0"
+            VALUE "OriginalFilename", "himi_syncwatch.exe" "\0"
+            VALUE "ProductName", "HIMI" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

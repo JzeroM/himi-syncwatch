@@ -4,15 +4,23 @@
 
 #include <string>
 
+#include "crash_handler.h"
 #include "flutter_window.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  // 712：崩溃取证——第一件事装 minidump 钩子（此后任何崩溃都留现场）。
+  InstallCrashHandler();
   // 711：启动耗时取证——把**进程入口墙钟**塞进环境变量，Dart main() 首行
   // 读它算出「双击 → Dart VM 起来」的耗时。此前这段完全无日志（真机
   // 160552 日志首条已是 bootstrap 末段 21.755，前面 1~N 秒黑箱），
   // 「打开软件要等好久」无从定位。
+  //
+  // 712（真机 183740 实测）：Dart 侧全程只 ~1.4s，「等 15 秒」的 ~13.6s
+  // 在**进程创建 → wWinMain**（EXE/DLL 映像加载 + 杀软扫描 + CRT 初始化）。
+  // 这段要靠 GetProcessTimes 的**进程创建墙钟**才能测到——补第二个
+  // 环境变量，Dart 侧拆三段：进程创建→wWinMain→Dart main→首帧。
   {
     FILETIME ft;
     ::GetSystemTimeAsFileTime(&ft);
@@ -24,6 +32,19 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
         static_cast<long long>(uli.QuadPart / 10000ULL) - 11644473600000LL;
     ::SetEnvironmentVariableW(L"HIMI_BOOT_WALL_MS",
                               std::to_wstring(unixMs).c_str());
+    // 712：进程创建墙钟（GetProcessTimes 的 creation 即进程对象创建时刻，
+    // 早于任何用户代码/DLL 用户初始化——「双击 → 本函数」的总耗时基线）。
+    FILETIME creation, exitT, kernel, user;
+    if (::GetProcessTimes(::GetCurrentProcess(), &creation, &exitT, &kernel,
+                          &user)) {
+      ULARGE_INTEGER culi;
+      culi.LowPart = creation.dwLowDateTime;
+      culi.HighPart = creation.dwHighDateTime;
+      const long long procUnixMs =
+          static_cast<long long>(culi.QuadPart / 10000ULL) - 11644473600000LL;
+      ::SetEnvironmentVariableW(L"HIMI_BOOT_PROC_CREATE_MS",
+                                std::to_wstring(procUnixMs).c_str());
+    }
   }
 
   // Attach to console when present (e.g., 'flutter run') or create a

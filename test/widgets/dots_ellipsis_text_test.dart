@@ -102,6 +102,49 @@ void main() {
       expect(x, greaterThanOrEqualTo(0));
     });
 
+    test('712：末行按 textAlign 定位（修第二行不左对齐）', () {
+      // start/left → x=0（真机 221：第二行居中左边界 x=320，应为 0）。
+      expect(
+        DotsEllipsisText.lastLineX(
+          maxWidth: 300,
+          lineWidth: 60,
+          lastLineInset: 92,
+          textAlign: TextAlign.start,
+        ),
+        0.0,
+        reason: 'start 末行左对齐',
+      );
+      expect(
+        DotsEllipsisText.lastLineX(
+          maxWidth: 300,
+          lineWidth: 60,
+          lastLineInset: 92,
+          textAlign: TextAlign.left,
+        ),
+        0.0,
+      );
+      // right/end → 右对齐但钳位不进避让区。
+      expect(
+        DotsEllipsisText.lastLineX(
+          maxWidth: 300,
+          lineWidth: 60,
+          lastLineInset: 92,
+          textAlign: TextAlign.end,
+        ),
+        300 - 92 - 60,
+        reason: 'end 末行右对齐且不进胶囊区',
+      );
+      // center 默认值保持旧行为（hero/TV 不受影响）。
+      expect(
+        DotsEllipsisText.lastLineX(
+          maxWidth: 300,
+          lineWidth: 60,
+          lastLineInset: 92,
+        ),
+        120.0,
+      );
+    });
+
     testWidgets('渲染：双行时首行满宽、末行截断在 inset 前；语义全文', (tester) async {
       const text =
           '八仙在成仙和成功之间选择了成团，在搞钱和搞事业之间选择了搞事情，八个身份各异的凡人最终携手';

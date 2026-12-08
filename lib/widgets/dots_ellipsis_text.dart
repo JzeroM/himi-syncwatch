@@ -97,16 +97,28 @@ class DotsEllipsisText extends StatelessWidget {
     return (text.substring(0, cut), rest);
   }
 
-  /// 末行绘制 x（698 N16）：居中钳位——先按满宽居中，若进入右侧避让区
-  /// （宽 − lastLineInset 以右）则左推到避让区外；超宽行从 0 起画。
+  /// 末行绘制 x（698 N16 / 712 修对齐）：按 [textAlign] 在满宽内定位，
+  /// 并钳位不进右侧避让区（宽 − lastLineInset 以右）。
+  ///
+  /// 712：此前恒居中（`((maxWidth - lineWidth) / 2)`），不看 textAlign——
+  /// 桌面详情页简介传 TextAlign.start 时首行左对齐、末行却居中（真机
+  /// 截图 221：第二行左边界 x=320 vs 首行 x=41）。现与 [firstLineX] 同款
+  /// 按对齐语义取 x，超宽行从 0 起画。
   @visibleForTesting
   static double lastLineX({
     required double maxWidth,
     required double lineWidth,
     required double lastLineInset,
+    TextAlign textAlign = TextAlign.center,
   }) {
-    final maxX = (maxWidth - lastLineInset - lineWidth).clamp(0.0, double.infinity);
-    return ((maxWidth - lineWidth) / 2).clamp(0.0, maxX);
+    final maxX =
+        (maxWidth - lastLineInset - lineWidth).clamp(0.0, double.infinity);
+    final x = switch (textAlign) {
+      TextAlign.center || TextAlign.justify => (maxWidth - lineWidth) / 2,
+      TextAlign.right || TextAlign.end => maxWidth - lineWidth,
+      _ => 0.0,
+    };
+    return x.clamp(0.0, maxX);
   }
 
   /// 首行绘制 x（按 [textAlign] 在满宽内定位；698 N24 钳位不进左侧
@@ -176,7 +188,8 @@ class DotsEllipsisText extends StatelessWidget {
           offsetX: firstLineX(
             maxWidth: w,
             lineWidth: painter.width,
-            textAlign: TextAlign.center,
+            // 712：跟随调用方对齐（原硬编码 center——桌面短简介单行会居中）。
+            textAlign: textAlign,
             firstLineInset: firstLineInset,
           ).clamp(
             firstLineInset.clamp(0.0, double.infinity),
@@ -218,6 +231,7 @@ class DotsEllipsisText extends StatelessWidget {
           maxWidth: w,
           lineWidth: painterB.width,
           lastLineInset: lastLineInset,
+          textAlign: textAlign,
         ),
         offsetY2: painterA.height,
       );

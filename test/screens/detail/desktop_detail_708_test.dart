@@ -6,8 +6,6 @@ import 'package:himi_syncwatch/services/window_bounds_store.dart';
 import 'package:himi_syncwatch/utils/poster_grid.dart';
 import 'package:himi_syncwatch/widgets/home_hero_carousel.dart';
 
-import '../../helpers/fake_secure_storage.dart';
-
 /// 708：桌面比例 / logo / 网格 / 窗口记忆守卫。
 void main() {
   group('背景图比例（按参考图 min(宽×0.5625, 屏高×0.70)）', () {
@@ -73,8 +71,10 @@ void main() {
   });
 
   group('窗口几何记忆', () {
-    test('save → load 往返', () async {
-      final store = WindowBoundsStore(storage: FakeSecureStorage());
+    test('save → load 往返（711 普通 JSON 文件）', () async {
+      final dir = await Directory.systemTemp.createTemp('wb_test');
+      addTearDown(() => dir.delete(recursive: true));
+      final store = WindowBoundsStore(file: File('${dir.path}/wb.json'));
       await store.save(const WindowBounds(
           x: 10, y: 20, width: 1440, height: 900));
       final b = await store.load();
@@ -86,14 +86,50 @@ void main() {
     });
 
     test('小于最小尺寸不恢复 / 损坏 JSON 容错', () async {
-      final m = FakeSecureStorage();
-      final store = WindowBoundsStore(storage: m);
+      final dir = await Directory.systemTemp.createTemp('wb_test2');
+      addTearDown(() => dir.delete(recursive: true));
+      final f = File('${dir.path}/wb.json');
+      final store = WindowBoundsStore(file: f);
       await store.save(
           const WindowBounds(x: 0, y: 0, width: 800, height: 500));
       expect(await store.load(), isNull, reason: '800<960 不恢复');
 
-      m.data[WindowBoundsStore.storageKey] = 'broken{';
+      f.writeAsStringSync('broken{');
       expect(await store.load(), isNull, reason: '损坏容错');
+    });
+
+    test('saveSync 同步原子写（tmp+rename，关闭链零 await）', () async {
+      final dir = await Directory.systemTemp.createTemp('wb_test3');
+      addTearDown(() => dir.delete(recursive: true));
+      final f = File('${dir.path}/wb.json');
+      final store = WindowBoundsStore(file: f);
+      // 同步写：不 await 也已落盘（关闭链语义）。
+      store.saveSync(
+          const WindowBounds(x: 1, y: 2, width: 1280, height: 800));
+      expect(f.existsSync(), isTrue);
+      expect(f.readAsStringSync(), contains('"w":1280'));
+      // 原子写不留 tmp 残留
+      expect(File('${dir.path}/wb.json.tmp').existsSync(), isFalse);
+    });
+
+    test('711 关闭链零异步（onWindowClose 只 saveSync）', () {
+      final src = File('lib/main.dart').readAsStringSync();
+      final i = src.indexOf('void onWindowClose() {\n    // 711');
+      expect(i, greaterThan(0),
+          reason: '关闭回调必须是同步版（零 await）');
+      final body = src.substring(i, i + 400);
+      expect(body, contains('saveSync(b)'));
+      expect(body, isNot(contains('await ')),
+          reason: '关闭回调里不得出现 await（引擎拆除竞态根因）');
+      expect(body, isNot(contains('getBounds')),
+          reason: '关闭时不得调通道 getBounds（应答打到已释放引擎）');
+    });
+
+    test('运行期事件节流缓存（onWindowMoved/Resized 更新）', () {
+      final src = File('lib/main.dart').readAsStringSync();
+      expect(src, contains('void onWindowMoved()'));
+      expect(src, contains('void onWindowResized()'));
+      expect(src, contains('_refreshCache()'));
     });
 
     test('main.dart 挂了最小尺寸与恢复（源码守卫）', () {
@@ -127,6 +163,9 @@ void main() {
 
     test('徽章+类型合一行 / 评分行下移 / 简介复用方法', () {
       expect(src, contains('_buildOverviewLine'));
+      // 712：桌面 lead 简介必须左对齐（末行跟随）——真机 221 第二行居中。
+      expect(src, contains('_buildOverviewLine(item, tv: tv, alignStart: true)'));
+      expect(src, contains('textAlign: alignStart ? TextAlign.start : TextAlign.center'));
       expect(src, contains('_buildRatingsLine'));
       expect(src, contains('item.genres.join'));
     });

@@ -18,6 +18,7 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/services/device_profile.dart';
 import 'package:himi_syncwatch/services/emby_auth_service.dart';
 import 'package:himi_syncwatch/services/egl_fault_detector.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:himi_syncwatch/services/app_icon_service.dart';
 import 'package:himi_syncwatch/services/cache/himi_image_cache_manager.dart';
 import 'package:himi_syncwatch/services/cache/image_cache_tuning.dart';
@@ -223,6 +224,11 @@ Future<void> _bootstrap() async {
   // 710 启动提速：几何恢复与下面的加载项并行（原串行拖首帧数秒）。
   Future<void> restoreWindowBounds() async {
     try {
+      // 712：旧 secure storage 几何一次性迁移（读失败静默；引擎活着时
+      // 读通道安全，关闭链上已不再碰 secure storage）。
+      const legacy = FlutterSecureStorage();
+      WindowBoundsStore.legacyRead =
+          (key) => legacy.read(key: key);
       final bounds =
           await WindowBoundsStore().load().timeout(const Duration(seconds: 3));
       if (bounds == null) return;
@@ -423,15 +429,32 @@ void main() async {
 
 /// 711：进程入口 → Dart main() 耗时打点（仅 Windows 写了该环境变量；
 /// 其他平台静默跳过）。负值/超 120s 视为时钟异常不打，避免误导。
+///
+/// 712：拆**三段**——真机 183740 实测 Dart 侧全程只 ~1.4s，「等 15 秒」
+/// 的 ~13.6s 落在「进程创建 → wWinMain」（EXE/DLL 映像加载 + 杀软扫描），
+/// 要靠 GetProcessTimes 的进程创建墙钟才能看见：
+///   ① 进程创建 → wWinMain 入口（HIMI_BOOT_PROC_CREATE_MS → WALL）
+///   ② wWinMain 入口 → Dart main（WALL → now）
+///   （③ Dart main → 首帧在 _bootstrap 的 bootStage 里）
 void _logBootEntry() {
   try {
-    final raw = Platform.environment['HIMI_BOOT_WALL_MS'];
-    if (raw == null) return;
-    final bootMs = int.tryParse(raw);
-    if (bootMs == null || bootMs <= 0) return;
-    final elapsed = DateTime.now().millisecondsSinceEpoch - bootMs;
-    if (elapsed < 0 || elapsed > 120000) return;
-    LogService().log('Boot', '进程入口 → Dart main: ${elapsed}ms');
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final wallRaw = Platform.environment['HIMI_BOOT_WALL_MS'];
+    final wallMs = wallRaw == null ? null : int.tryParse(wallRaw);
+    if (wallMs == null || wallMs <= 0) return;
+    final toMain = now - wallMs;
+    if (toMain < 0 || toMain > 120000) return;
+
+    final procRaw = Platform.environment['HIMI_BOOT_PROC_CREATE_MS'];
+    final procMs = procRaw == null ? null : int.tryParse(procRaw);
+    if (procMs != null && procMs > 0) {
+      final loadImage = wallMs - procMs;
+      if (loadImage >= 0 && loadImage <= 120000) {
+        LogService().log('Boot',
+            '进程创建 → wWinMain: ${loadImage}ms（EXE/DLL 加载+杀软扫描段）');
+      }
+    }
+    LogService().log('Boot', '进程入口 → Dart main: ${toMain}ms');
   } catch (_) {}
 }
 
@@ -446,21 +469,66 @@ void _logBootEntry() {
 /// - 房间播放中（[RoomExitRequest.hasRoomListener]）→ 只发退出请求，
 ///   **不关 Qt**；由播放页弹确认框决定后续
 /// - 单人播放 → 直接关 Qt（保持原语义）
+///
 /// 708：窗口关闭时保存几何（fire-and-forget）。
+///
+/// 711（关闭崩溃根治）：**关闭链零异步、零通道调用**——
+/// 旧实现在 onWindowClose 里 `await windowManager.getBounds()` +
+/// secure storage 写盘，与引擎拆除（WM_DESTROY → flutter_controller_
+/// 销毁）赛跑，通道应答打到已释放引擎 → flutter_windows.dll
+/// 0xc0000005（真机 1000 事件 ×2，固定偏移 0x1551f）。
+/// 现改为：**移动/缩放/最大化事件里节流缓存**几何（运行期调用，引擎活着），
+/// onWindowClose 只做一次**同步**文件写（零 await）。
 class _WindowBoundsListener with WindowListener {
-  @override
-  void onWindowClose() async {
+  _WindowBoundsListener();
+
+  /// 运行期缓存的几何（事件里更新，关闭时同步写出）。
+  WindowBounds? _cached;
+  DateTime _lastPersist = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// 运行期事件里更新缓存 + 节流落盘（2s）。
+  Future<void> _refreshCache() async {
     try {
       final rect = await windowManager.getBounds();
       final maximized = await windowManager.isMaximized();
-      await WindowBoundsStore().save(WindowBounds(
+      _cached = WindowBounds(
         x: rect.left,
         y: rect.top,
         width: rect.width,
         height: rect.height,
         maximized: maximized,
-      ));
+      );
+      final now = DateTime.now();
+      if (now.difference(_lastPersist) > const Duration(seconds: 2)) {
+        _lastPersist = now;
+        await WindowBoundsStore().save(_cached!);
+      }
     } catch (_) {}
+  }
+
+  @override
+  void onWindowMoved() => unawaited(_refreshCache());
+
+  @override
+  void onWindowResized() => unawaited(_refreshCache());
+
+  @override
+  void onWindowMaximize() => unawaited(_refreshCache());
+
+  @override
+  void onWindowUnmaximize() => unawaited(_refreshCache());
+
+  @override
+  void onWindowRestore() => unawaited(_refreshCache());
+
+  @override
+  void onWindowClose() {
+    // 711：同步写出（零 await/零通道）——绝不与引擎拆除竞态。
+    // 没缓存（未移动过窗口）→ 直接跳过，下次用默认几何，无损失。
+    final b = _cached;
+    if (b != null) {
+      WindowBoundsStore().saveSync(b);
+    }
   }
 }
 
