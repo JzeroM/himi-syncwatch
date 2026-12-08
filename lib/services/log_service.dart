@@ -16,6 +16,10 @@ class LogService {
   final List<String> _logs = [];
   final DateFormat _fmt = DateFormat('HH:mm:ss.SSS');
 
+  /// 711：stdout 是否可用（首次写失败后永久关掉，避免每条日志都去撞
+  /// 无效句柄）。
+  bool _stdoutUsable = true;
+
   // 实时落盘：进程闪退时内存日志丢失，追加写入 himi_runtime.log 保留现场
   File? _runtimeFile;
   Future<void>? _runtimeInit;
@@ -42,11 +46,17 @@ class LogService {
     if (_logs.length > _maxLogs) _logs.removeAt(0);
     // 用 stdout 而非 print：print 会被 _installErrorHooks 的兜底覆写回
     // LogService.log → 死循环；stdout.writeln 直写控制台不回环。
+    // 698 N80 / 711：Windows GUI 无控制台时 stdout 句柄无效，
+    // writeln 的错误走**异步**通道冒进 Zone → 每条日志刷一屏
+    // 「FileSystemException: writeFrom failed 句柄无效」FATAL 栈
+    // （真机 160552 日志开头即此）。用 hasTerminal 判定后跳过；
+    // 判定本身抛错也吞掉。
     try {
-      stdout.writeln(entry);
+      if (_stdoutUsable && stdout.hasTerminal) {
+        stdout.writeln(entry);
+      }
     } catch (_) {
-      // 698 N80：Windows GUI 无控制台/句柄无效时 stdout.writeln 抛
-      // 「句柄无效」，不能因此刷 FATAL。
+      _stdoutUsable = false;
     }
     _appendToRuntime(entry);
     if (sync) flushSync();

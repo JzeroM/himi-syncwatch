@@ -196,9 +196,20 @@ jobs:
           # 与 iOS 一致增加 3 次重试，避免单次抖动阻断整条发布链。
           # 709：TV/手机分离——双 flavor 各构一次：
           # phone（arm64 + Impeller 开）/ tv（32+64 + Impeller 关→Skia）
-          for flavor in phone tv; do
+          #
+          # 711：abiFilters 不能与 --split-per-abi 共存（AGP 直接报
+          # "Conflicting configuration ... cannot be present when splits
+          # abi filters are set"），故 flavor 里已条件化掉 abiFilters，
+          # ABI 改由 --target-platform 控制（Flutter 官方推荐路径：
+          # splits.abi.include 由 target-platform 推导）。
+          #   phone → 仅 android-arm64（1 包）
+          #   tv    → android-arm + android-arm64（2 包，32+64 双发）
+          for spec in "phone:android-arm64" "tv:android-arm,android-arm64"; do
+            flavor="${spec%%:*}"
+            platforms="${spec#*:}"
             for i in 1 2 3; do
               if flutter build apk --flavor "$flavor" --release --split-per-abi \
+                --target-platform "$platforms" \
                 --dart-define=EDITION="$flavor" \
                 --dart-define=TRAKT_CLIENT_ID="$TRAKT_CLIENT_ID" 2>&1 | tee /tmp/android-app-build-$flavor.log; then
                 break
@@ -276,10 +287,18 @@ jobs:
           echo "版本号: $VERSION"
           shopt -s nullglob
           # 709：产物带 edition——himi-sync-<ver>-<phone|tv>-<abi>.apk。
-          # flutter --flavor 输出 app-<flavor>-release-<abi>.apk。
+          # flutter --flavor 输出 `app-<abi>-<flavor>-<mode>.apk`（abi 在前，
+          # FlutterPlugin.kt 的 filename 拼接顺序 + listApkPaths 双重确认；
+          # 711 修正：旧正则按 flavor 在前写，匹配不上会掉进无 flavor 分支
+          # 产出错误命名 → 三产物矩阵校验报「缺产物」）。
           for f in build/app/outputs/flutter-apk/*-release.apk; do
             base=$(basename "$f")
-            if [[ "$base" =~ ^app-(phone|tv)-(.+)-release\.apk$ ]]; then
+            if [[ "$base" =~ ^app-(armeabi-v7a|arm64-v8a|x86_64)-(phone|tv)-release\.apk$ ]]; then
+              abi="${BASH_REMATCH[1]}"
+              edition="${BASH_REMATCH[2]}"
+              mv "$f" "build/app/outputs/flutter-apk/himi-sync-${VERSION}-${edition}-${abi}.apk"
+            elif [[ "$base" =~ ^app-(phone|tv)-(.+)-release\.apk$ ]]; then
+              # 兼容 flavor 在前的命名（不同 Flutter 版本可能互换顺序）
               edition="${BASH_REMATCH[1]}"
               abi="${BASH_REMATCH[2]}"
               mv "$f" "build/app/outputs/flutter-apk/himi-sync-${VERSION}-${edition}-${abi}.apk"
@@ -293,12 +312,24 @@ jobs:
           # 709 产物矩阵校验：恰好 3 包（phone-64 / tv-64 / tv-32），
           # 且 TV 32 位包必须含 armeabi-v7a 的 libmpv（32 位依赖链断则 CI 红），
           # phone 包不得含 v7a（手机版只要 64 位）。
+          # 711：同时拒绝多余产物（--target-platform 没生效时会多出
+          # x86_64 等包，混进 Release 就是发错包）。
           fail=0
           for want in "phone-arm64-v8a" "tv-arm64-v8a" "tv-armeabi-v7a"; do
             if [ ! -f "build/app/outputs/flutter-apk/himi-sync-${VERSION}-${want}.apk" ]; then
               echo "❌ 缺产物: himi-sync-${VERSION}-${want}.apk"
               fail=1
             fi
+          done
+          for got in build/app/outputs/flutter-apk/himi-sync-*.apk; do
+            [ -e "$got" ] || continue
+            name=$(basename "$got")
+            case "$name" in
+              himi-sync-${VERSION}-phone-arm64-v8a.apk|\
+              himi-sync-${VERSION}-tv-arm64-v8a.apk|\
+              himi-sync-${VERSION}-tv-armeabi-v7a.apk) ;;
+              *) echo "❌ 多余产物: $name（应只有 3 包）"; fail=1 ;;
+            esac
           done
           [ "$fail" = "0" ] || { ls -la build/app/outputs/flutter-apk/; exit 1; }
           unzip -l "build/app/outputs/flutter-apk/himi-sync-${VERSION}-tv-armeabi-v7a.apk" | grep -q "lib/armeabi-v7a/libmpv.so" \

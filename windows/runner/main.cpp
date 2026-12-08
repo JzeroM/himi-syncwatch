@@ -2,11 +2,30 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <string>
+
 #include "flutter_window.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  // 711：启动耗时取证——把**进程入口墙钟**塞进环境变量，Dart main() 首行
+  // 读它算出「双击 → Dart VM 起来」的耗时。此前这段完全无日志（真机
+  // 160552 日志首条已是 bootstrap 末段 21.755，前面 1~N 秒黑箱），
+  // 「打开软件要等好久」无从定位。
+  {
+    FILETIME ft;
+    ::GetSystemTimeAsFileTime(&ft);
+    ULARGE_INTEGER uli;
+    uli.LowPart = ft.dwLowDateTime;
+    uli.HighPart = ft.dwHighDateTime;
+    // FILETIME 是 1601 起的 100ns；转 Unix 毫秒与 Dart DateTime.now() 同源。
+    const long long unixMs =
+        static_cast<long long>(uli.QuadPart / 10000ULL) - 11644473600000LL;
+    ::SetEnvironmentVariableW(L"HIMI_BOOT_WALL_MS",
+                              std::to_wstring(unixMs).c_str());
+  }
+
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {

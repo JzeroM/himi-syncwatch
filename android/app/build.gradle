@@ -38,20 +38,31 @@ android {
     // - tv：32+64 双 ABI、Impeller 关（EnableImpeller=false → 回落 Skia，
     //   703 前的老后端，盒子上有历史验证）
     // 本地构建：flutter build apk --flavor phone|tv（缺省 run 需带 flavor）。
+    //
+    // 711：abiFilters 必须**条件化**——`--split-per-abi` 会启用 Gradle
+    // splits.abi，与 ndk.abiFilters 互斥（AGP 直接报
+    // "Conflicting configuration ... cannot be present when splits abi
+    // filters are set"）。Flutter 官方也是这么处理的（FlutterPlugin.
+    // configureAbis：split 时不碰 abiFilters）。所以 split 构建（CI）改由
+    // `--target-platform` 控制 ABI，非 split 构建（本地）才用 abiFilters。
     flavorDimensions = ["edition"]
     productFlavors {
         phone {
             dimension "edition"
             manifestPlaceholders = [enableImpeller: "true"]
-            ndk {
-                abiFilters "arm64-v8a"
+            if (!project.hasProperty("split-per-abi")) {
+                ndk {
+                    abiFilters "arm64-v8a"
+                }
             }
         }
         tv {
             dimension "edition"
             manifestPlaceholders = [enableImpeller: "false"]
-            ndk {
-                abiFilters "armeabi-v7a", "arm64-v8a"
+            if (!project.hasProperty("split-per-abi")) {
+                ndk {
+                    abiFilters "armeabi-v7a", "arm64-v8a"
+                }
             }
         }
     }

@@ -180,11 +180,22 @@ Future<void> _cleanupInstalledUpdatePackages() async {
 }
 
 Future<void> _bootstrap() async {
+  // 711：启动分段计时——每段耗时落日志，「等好久」直接看哪段最贵。
+  final bootWatch = Stopwatch()..start();
+  int bootMarkMs = 0;
+  void bootStage(String name) {
+    final now = bootWatch.elapsedMilliseconds;
+    LogService()
+        .log('Boot', '$name +${now - bootMarkMs}ms（累计 ${now}ms）');
+    bootMarkMs = now;
+  }
+
   if (Platform.isWindows &&
       Platform.environment.containsKey('HIMI_RTM_SMOKE')) {
     final smokeCode = await _runRtmSmoke();
     exit(smokeCode);
   }
+  bootStage('基础初始化（缓存/代理/更新清理已派发）');
   HimiImageCacheManager.install();
   // 700（流畅度）：图片内存缓存按设备内存分档放宽（海报墙滚动少驱逐少重解码，
   // 见 image_cache_tuning.dart）。探测失败传 0 → 最低档。
@@ -269,6 +280,7 @@ Future<void> _bootstrap() async {
     }),
     if (isDesktopHost) restoreWindowBounds(),
   ]);
+  bootStage('并行启动项（auth/agora/settings/probe/窗口几何）');
   // EGL 故障跨重启持久化（H96_Max_RK3528）：已确认故障的设备启动即
   // 置位检测器 → 首次进片走 SurfaceView 直写，跳过 texture GL 创建，
   // 根除「3004 → 自愈 stop 与 EGL 创建并发 → native crash」链路。
@@ -344,6 +356,8 @@ Future<void> _bootstrap() async {
     });
   }
 
+  bootStage('fvp/media_kit 初始化' + (_isOhos ? '（鸿蒙跳过）' : ''));
+
   // 液态玻璃 shader 预热——710 移出阻塞链（原注释即承诺「不阻塞窗口
   // 首帧」，实现却在 runApp 前 await）：首帧画完立即后台跑，首次出现
   // 玻璃面板时大概率已就绪（未就绪则占位帧/白闪一次，与旧版最坏一致）。
@@ -364,6 +378,7 @@ Future<void> _bootstrap() async {
     LogService().log('Diag', 'Qt 播放器预热已触发（隐藏待命）');
   }
 
+  bootStage('runApp 前置（Qt 预热派发等）');
   runApp(
     ProviderScope(
       overrides: [
@@ -376,6 +391,12 @@ Future<void> _bootstrap() async {
     ),
   );
 
+  // 711：首帧完成打点——「双击 → 界面可见」的终点（窗口 Show 挂在
+  // 首帧回调上，见 flutter_window.cpp SetNextFrameCallback → Show()）。
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    bootStage('首帧渲染完成（runApp → 可见）');
+  });
+
   // 应用图标启动自愈：已存设置与系统当前图标不一致时重应用
   // （首帧后执行，确保插件 Activity 已附着）。
   WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -384,6 +405,10 @@ Future<void> _bootstrap() async {
 }
 
 void main() async {
+  // 711：启动耗时取证首行——native wWinMain 已把进程入口墙钟写进
+  // HIMI_BOOT_WALL_MS。此前日志首条就是 bootstrap 中段，「双击 →
+  // Dart VM」这段黑箱（真机 160552：首条 21.755，前面无从判断）。
+  _logBootEntry();
   WidgetsFlutterBinding.ensureInitialized();
   _installErrorHooks();
   runZonedGuarded(_bootstrap, (error, stack) {
@@ -394,6 +419,20 @@ void main() async {
       LogService().log('print', line);
     },
   ));
+}
+
+/// 711：进程入口 → Dart main() 耗时打点（仅 Windows 写了该环境变量；
+/// 其他平台静默跳过）。负值/超 120s 视为时钟异常不打，避免误导。
+void _logBootEntry() {
+  try {
+    final raw = Platform.environment['HIMI_BOOT_WALL_MS'];
+    if (raw == null) return;
+    final bootMs = int.tryParse(raw);
+    if (bootMs == null || bootMs <= 0) return;
+    final elapsed = DateTime.now().millisecondsSinceEpoch - bootMs;
+    if (elapsed < 0 || elapsed > 120000) return;
+    LogService().log('Boot', '进程入口 → Dart main: ${elapsed}ms');
+  } catch (_) {}
 }
 
 /// 676：主窗口关闭事件 → 收掉 Qt 播放器进程（幂等）。

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:himi_syncwatch/services/log_service.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/widgets/empty_state.dart';
@@ -160,9 +161,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _init() async {
+    // 711：首屏耗时打点——「打开软件等好久」的终点通常是首页数据到位。
+    final w = Stopwatch()..start();
     try {
       final authService = ref.read(embyAuthServiceProvider);
       final serverIds = await authService.listServerIds();
+      LogService().log(
+          'Boot', '首页 _init：读服务器列表 +${w.elapsedMilliseconds}ms'
+              '（${serverIds.length} 个）');
 
       if (serverIds.isEmpty) {
         setState(() {
@@ -214,6 +220,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ..addAll(sorted);
       }
 
+      LogService().log('Boot',
+          '首页 _init：会话/排序加载 +${w.elapsedMilliseconds}ms');
       ref.read(embyServerListProvider.notifier).setList(configs);
 
       if (activeConfig != null) {
@@ -225,6 +233,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           _initialized = true;
           if (tmdbMode) _isLoading = false;
         });
+        LogService().log(
+            'Boot', '首页 _init 完成 +${w.elapsedMilliseconds}ms');
         if (!tmdbMode) unawaited(_loadMedia());
       } else {
         setState(() {

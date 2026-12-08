@@ -81,9 +81,19 @@ void main() {
     final ci = File('.github/workflows/release.yml').readAsStringSync();
 
     test('双 flavor 构建 + EDITION dart-define', () {
-      expect(ci, contains('for flavor in phone tv'));
       expect(ci, contains(r'--flavor "$flavor"'));
       expect(ci, contains(r'--dart-define=EDITION="$flavor"'));
+      // 711：phone 仅 arm64 / tv 32+64 由 --target-platform 控制
+      //（flavor 的 abiFilters 与 --split-per-abi 互斥，已条件化）。
+      expect(ci, contains('phone:android-arm64'),
+          reason: '手机版只构 arm64');
+      expect(ci, contains('tv:android-arm,android-arm64'),
+          reason: 'TV 版构 32+64 双 ABI');
+      expect(ci, contains(r'--target-platform "$platforms"'));
+      // flavor 必须在 split-per-abi 时让出 abiFilters（AGP 互斥硬检查）
+      final gradle = File('android/app/build.gradle').readAsStringSync();
+      expect(gradle, contains('project.hasProperty("split-per-abi")'),
+          reason: 'abiFilters 条件化——split 构建否则报 Conflicting configuration');
     });
 
     test('产物带 edition 命名 + 三包校验 + 32 位 libmpv 校验', () {
@@ -93,6 +103,13 @@ void main() {
       expect(ci, contains('tv-armeabi-v7a'));
       expect(ci, contains('lib/armeabi-v7a/libmpv.so'),
           reason: 'TV 32 位包必须含 32 位 libmpv（依赖链断裂即 CI 红）');
+      // 711：重命名正则必须先认 abi 在前的官方命名
+      //（app-<abi>-<flavor>-release.apk），否则掉进无 flavor 分支 →
+      // 产物名错 → 三包校验报「缺产物」。
+      expect(ci, contains(r'^app-(armeabi-v7a|arm64-v8a|x86_64)-(phone|tv)-release\.apk$'),
+          reason: 'abi 在前的命名是 Flutter 官方顺序');
+      // 多余产物（target-platform 没生效多出的 x86_64）也要拦
+      expect(ci, contains('多余产物'), reason: '产物数必须恰好 3');
     });
   });
 

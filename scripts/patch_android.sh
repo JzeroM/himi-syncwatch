@@ -108,34 +108,46 @@ def patch_app(path):
     # 模板覆盖后靠这里补回，Manifest 的 ${enableImpeller} 占位符由它解析。
     if 'flavorDimensions' not in t and 'flavorDimensions' not in t.replace(' ', ''):
         flavor_groovy = '''
-    // [himi] 709 TV/手机分离：phone=arm64+Impeller开；tv=32+64+Impeller关(Skia)
+    # [himi] 709 TV/手机分离：phone=arm64+Impeller开；tv=32+64+Impeller关(Skia)
+    # [himi] 711 abiFilters 条件化：--split-per-abi 的 splits.abi 与
+    # ndk.abiFilters 互斥（AGP Conflicting configuration 报错），split 时
+    # 改由 flutter 的 --target-platform 控制 ABI。
     flavorDimensions = ["edition"]
     productFlavors {
         phone {
             dimension "edition"
             manifestPlaceholders = [enableImpeller: "true"]
-            ndk { abiFilters "arm64-v8a" }
+            if (!project.hasProperty("split-per-abi")) {
+                ndk { abiFilters "arm64-v8a" }
+            }
         }
         tv {
             dimension "edition"
             manifestPlaceholders = [enableImpeller: "false"]
-            ndk { abiFilters "armeabi-v7a", "arm64-v8a" }
+            if (!project.hasProperty("split-per-abi")) {
+                ndk { abiFilters "armeabi-v7a", "arm64-v8a" }
+            }
         }
     }
 '''
         flavor_kts = '''
     // [himi] 709 TV/手机分离：phone=arm64+Impeller开；tv=32+64+Impeller关(Skia)
+    // [himi] 711 abiFilters 条件化：split-per-abi 时禁用（splits 互斥）
     flavorDimensions += "edition"
     productFlavors {
         create("phone") {
             dimension = "edition"
             manifestPlaceholders["enableImpeller"] = "true"
-            ndk { abiFilters += listOf("arm64-v8a") }
+            if (!project.hasProperty("split-per-abi")) {
+                ndk { abiFilters += listOf("arm64-v8a") }
+            }
         }
         create("tv") {
             dimension = "edition"
             manifestPlaceholders["enableImpeller"] = "false"
-            ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+            if (!project.hasProperty("split-per-abi")) {
+                ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+            }
         }
     }
 '''
