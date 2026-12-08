@@ -16,8 +16,9 @@ import 'package:flutter_test/flutter_test.dart';
 /// 1. `Boot 进程入口 → Dart main`：native `wWinMain` 把进程入口墙钟写进
 ///    环境变量 `HIMI_BOOT_WALL_MS`，Dart `main()` 首行读取算差值；
 /// 2. `Boot <阶段> +Xms（累计 Yms）`：bootstrap 内 4 个分段；
-/// 3. `Boot 首帧渲染完成`：runApp 后 post-frame（窗口 Show 就挂在首帧
-///    回调上，见 `flutter_window.cpp SetNextFrameCallback → Show()`）；
+/// 3. `Boot 首帧提交完成`：runApp 后 post-frame（713 勘误：打点语义是
+///    「UI 线程提交绘制指令」，窗口 Show 已与首帧渲染解耦，见
+///    `flutter_window.cpp SetNextFrameCallback → Show()`）；
 /// 4. `Boot 首页 _init ...`：首页数据到位（用户感知「能用了」的终点）。
 void main() {
   String read(String p) => File(p).readAsStringSync();
@@ -97,13 +98,15 @@ void main() {
       expect(main, contains('并行启动项'));
       expect(main, contains('fvp/media_kit 初始化'));
       expect(main, contains('runApp 前置'));
-      expect(main, contains('首帧渲染完成'));
+      // 713 勘误后打点名：「首帧提交」≠「可见」（上屏在 raster 之后，
+      // 窗口 Show 已与首帧渲染解耦，见 flutter_window.cpp）。
+      expect(main, contains('首帧提交完成'));
     });
 
     test('2.3 首帧打点在 runApp 之后注册', () {
       final main = codeOnly(read('lib/main.dart'));
       final runIdx = main.indexOf('runApp(');
-      final frameIdx = main.indexOf('首帧渲染完成');
+      final frameIdx = main.indexOf('首帧提交完成');
       expect(runIdx, greaterThan(0));
       expect(frameIdx, greaterThan(runIdx),
           reason: '首帧回调必须在 runApp 后注册才有意义');
