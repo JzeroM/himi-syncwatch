@@ -665,6 +665,29 @@ class PlayerScreen extends ConsumerStatefulWidget {
   /// - [seekCooldownActive]：seek 完成后冷却期内不触发；
   /// - 正在播放且位置进入结尾窗口（距时长 ≤500ms）才触发。
   @visibleForTesting
+  /// 710：eof 判「自然播完可跳集」的硬判据（纯函数，供测试）。
+  ///
+  /// 背景（真机 12:04:23 现场）：暂停在片尾附近 + 长时间断流，mpv
+  /// `eof-reached` 翻真 → [EofPolicy] 只看位置就判 finish → 自动跳
+  /// 下一集（用户主诉「突然自动跳下一集」）。三道判据：
+  ///
+  /// 1. **必须正在播放**——暂停中的 eof 一律不采信（断流/挂起假 EOF，
+  ///    不跳集也不动画面）；
+  /// 2. **时长已知时位置必须真到片尾**（≥ duration-2s）——在播但位置
+  ///    远离片尾的 finish = 中途断流假 EOF → 转恢复重载，不跳集；
+  /// 3. 时长未知（duration≤0）且在播 → 无法验位置，按播完处理（否则
+  ///    真播完会永远定格不前进）。
+  @visibleForTesting
+  static bool shouldAdvanceOnEof({
+    required int positionMs,
+    required int durationMs,
+    required bool playing,
+  }) {
+    if (!playing) return false;
+    if (durationMs <= 0) return true;
+    return positionMs >= durationMs - 2000;
+  }
+
   static bool shouldAutoNextEpisode({
     required int positionMs,
     required int durationMs,
@@ -5147,7 +5170,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (_qtDanmakuPushedKeys.length > 4000) _qtDanmakuPushedKeys.clear();
     final fresh = <NativeDanmakuItem>[];
     for (final e in window) {
-      if (_qtDanmakuPushedKeys.add('${e.timeMs}:${e.text}')) fresh.add(e);
+      if (!_qtDanmakuPushedKeys.add('${e.timeMs}:${e.text}')) continue;
+      // 710：首推/reset 过滤已飞太久的过期条目——弹幕加载晚（真机：开播
+      // 67s 才 loaded）或 reset 重推时，窗口里含 timeMs < pos-1s 的在飞
+      // 条目，Qt 侧按 elapsed 算 x → 直接落在屏幕中段「凭空蹦出」。
+      // 丢掉这些条目（只丢 >1s 的，1s 内的仍在右边缘附近，从右进自然）。
+      if (reset && e.timeMs < posMs - 1000) continue;
+      fresh.add(e);
     }
     if (fresh.isEmpty && !reset) {
       // 条目无新增：只推统计（「在屏」等仍要跟手），全都没变才跳过。
@@ -8611,10 +8640,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
     if (!mounted || seq != _skipLoadSeq) return;
 
+    // 709：片头片尾数据源换 Emby Segments API（开关默认关；手动永远优先）。
+    final useServer = ref.read(settingsProvider).useServerSegments;
+    var serverSegs = const <ServerMediaSegment>[];
+    if (useServer && item.id.isNotEmpty) {
+      try {
+        serverSegs = await ref.read(mediaServerProvider).getItemSegments(item.id);
+      } catch (_) {}
+      if (!mounted || seq != _skipLoadSeq) return;
+    }
     final segments = MediaSegmentResolver.resolve(
-      chapters: item.chapters,
       manual: manual,
       durationMs: durationMs,
+      useServerSegments: useServer,
+      serverSegments: serverSegs,
     );
     if (resetController) _skipController.reset();
     if (suppressAtCurrent) {
@@ -9418,6 +9457,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 699：真假 EOF 分流与恢复统一走 [_onEngineEofEdge]（[EofRecoveryPolicy]）。
   void _handleQtPlaybackEnded() {
     if (!mounted || _disposed) return;
+    // 709：触发源打点——「突然跳集」排查时日志必须能锁定谁触发的 eof。
+    LogService().log(
+        'Player',
+        'Qt playbackEnded 边沿 pos=${_reportPosition}ms '
+        'dur=${_duration.inMilliseconds}ms state=${_reportEngine.state}');
     _onEngineEofEdge('Qt');
   }
 
@@ -9429,6 +9473,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 防抖期内位置仍在推进 = 假尖峰，忽略；真 eof 保持定格，2s 后照常采信。
   void _onEngineEofEdge(String source) {
     if (!mounted || _disposed) return;
+    // 709：边沿起点打点（2s 防抖前）——定位 eof 来源与防抖窗口。
+    LogService().log('Player',
+        'eof 边沿($source) pos=${_reportPosition}ms → 2s 防抖采信中');
     _eofEdgePosMs = _reportPosition;
     _eofDebounceTimer?.cancel();
     _eofDebounceTimer = Timer(const Duration(seconds: 2), () {
@@ -9475,6 +9522,37 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
     switch (action) {
       case EofAction.finish:
+        // 709/710：跳集硬校验——EofPolicy 的 finish 只看位置（贴近片尾
+        // 即判），不看播放态。真机：**暂停中** + 42 分钟后断流，mpv
+        // `eof-reached` 翻真 → 被当「自然播完」自动跳下一集（用户主诉
+        // 「突然自动跳下一集」，日志 12:04:23 现场）。
+        //
+        // 判据收敛进 [PlayerScreen.shouldAdvanceOnEof]（纯函数可测）：
+        // ① 必须正在播放——暂停中的 eof 一律不跳集（断流/挂起假 EOF）；
+        // ② 位置必须真到片尾（≥ dur-2s）——在播但位置远离片尾的 finish
+        //    = 断流假 EOF → 转恢复重载，不跳集；
+        // ③ 时长未知（dur≤0）且在播 → 无法验位置，保持旧行为按播完处理
+        //    （否则真播完会定格不前进）。
+        if (!PlayerScreen.shouldAdvanceOnEof(
+          positionMs: pos,
+          durationMs: _duration.inMilliseconds,
+          playing: _reportEngine.state == AdapterPlaybackState.playing,
+        )) {
+          if (_reportEngine.state != AdapterPlaybackState.playing) {
+            LogService().log(
+                'Player',
+                '$source eof 判播完但未在播放（pos=${pos}ms '
+                'dur=${_duration.inMilliseconds}ms '
+                'state=${_reportEngine.state}）→ 暂停中断流，忽略不跳集');
+          } else {
+            LogService().log(
+                'Player',
+                '$source eof 判播完但位置未到片尾（pos=${pos}ms '
+                'dur=${_duration.inMilliseconds}ms）→ 断流假 EOF，转恢复');
+            _maybeStreamReload('eof 位置未到片尾（断流）');
+          }
+          return;
+        }
         LogService().log('Player', '$source eof → 按播完处理（自动下一集）');
         unawaited(_handleEpisodeFinished(
           completedAtMs:

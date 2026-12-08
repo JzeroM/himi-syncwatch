@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,7 +26,9 @@ class GeneralSettingsScreen extends ConsumerWidget {
   /// 鸿蒙 / iOS 显示它只会把布局切成 TV 观感却无法用遥控操作。
   @visibleForTesting
   static bool showTvModeSwitch() =>
-      debugPlatformIsAndroidOverride ?? Platform.isAndroid;
+      // 709：TV/手机彻底分离——模式由安装包决定（kTvEdition/kPhoneEdition
+      // 启动时强制写入），设置页不再提供运行时开关（两包都不显示）。
+      false;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

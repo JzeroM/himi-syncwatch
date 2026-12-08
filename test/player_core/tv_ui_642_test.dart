@@ -21,18 +21,20 @@ import '../helpers/test_fakes.dart';
 /// 3. **TV 顶栏时钟移到左侧留白、网速移到原时钟位置（最右）**。
 void main() {
   group('① TV 模式开关只在安卓（642）', () {
-    test('通用设置页用 showTvModeSwitch（内部 Platform.isAndroid）', () {
+    test('709：通用设置页 TV 开关恒隐藏（模式由安装包决定）', () {
       final src =
           File('lib/screens/settings/general_settings_screen.dart')
               .readAsStringSync();
-      // 旧实现：if (!Platform.isWindows) → 鸿蒙/iOS 仍显示开关。
-      expect(src, contains('if (showTvModeSwitch())'));
-      expect(src, contains('debugPlatformIsAndroidOverride ?? Platform.isAndroid'));
+      // 709：TV/手机分离——showTvModeSwitch 恒 false（两包都不显示开关），
+      // Platform.isAndroid 运行时判定已删（模式由 kTvEdition 启动强制）。
+      expect(src, contains('static bool showTvModeSwitch() =>'));
+      expect(src, contains('false;'));
       expect(
         src,
-        isNot(contains('if (!Platform.isWindows)')),
-        reason: '鸿蒙/iOS 无遥控，不应显示 TV 模式开关',
+        isNot(contains('debugPlatformIsAndroidOverride ?? Platform.isAndroid')),
+        reason: '709 删运行时判定：包即模式',
       );
+      expect(src, isNot(contains('if (!Platform.isWindows)')));
     });
 
     test('applyTvAutoDetection 对非安卓强制关闭并标记 userSet', () {

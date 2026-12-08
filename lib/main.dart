@@ -8,6 +8,7 @@ import 'package:fvp/mdk.dart' as mdk;
 import 'package:media_kit/media_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:himi_syncwatch/services/window_bounds_store.dart';
+import 'package:himi_syncwatch/core/edition.dart';
 import 'package:himi_syncwatch/core/app.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/providers/device_profile_provider.dart';
@@ -26,7 +27,6 @@ import 'package:himi_syncwatch/services/local_media_proxy.dart';
 import 'package:himi_syncwatch/services/log_service.dart';
 import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
 import 'package:himi_syncwatch/services/room/room_exit_request.dart';
-import 'package:himi_syncwatch/services/tv_detection_service.dart';
 import 'package:himi_syncwatch/services/update/update_package_cleaner.dart';
 import 'package:himi_windows_rtm/himi_windows_rtm.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -196,26 +196,36 @@ Future<void> _bootstrap() async {
   unawaited(LocalMediaProxy.instance.start());
   unawaited(_cleanupInstalledUpdatePackages());
   // 桌面三端：窗口管理（播放器窗口全屏）依赖
-  if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
+  final isDesktopHost = Platform.isWindows ||
+      Platform.isMacOS ||
+      Platform.isLinux;
+  if (isDesktopHost) {
     try {
       await windowManager.ensureInitialized();
       // 708：最小窗口尺寸（防拖太小布局崩坏）。
       await windowManager.setMinimumSize(const Size(960, 600));
-      // 708：恢复上次窗口几何（尺寸/位置/最大化）。
-      final bounds = await WindowBoundsStore().load();
-      if (bounds != null) {
-        if (bounds.maximized) {
-          await windowManager.setBounds(
-              Rect.fromLTWH(bounds.x, bounds.y, bounds.width, bounds.height));
-          await windowManager.maximize();
-        } else {
-          await windowManager.setBounds(Rect.fromLTWH(
-              bounds.x, bounds.y, bounds.width, bounds.height));
-        }
-      }
       // 708：窗口关闭时保存几何（fire-and-forget，不阻塞退出）。
       windowManager.addListener(_WindowBoundsListener());
     } catch (_) {}
+  }
+
+  // 710 启动提速：几何恢复与下面的加载项并行（原串行拖首帧数秒）。
+  Future<void> restoreWindowBounds() async {
+    try {
+      final bounds =
+          await WindowBoundsStore().load().timeout(const Duration(seconds: 3));
+      if (bounds == null) return;
+      if (bounds.maximized) {
+        await windowManager.setBounds(
+            Rect.fromLTWH(bounds.x, bounds.y, bounds.width, bounds.height));
+        await windowManager.maximize();
+      } else {
+        await windowManager.setBounds(Rect.fromLTWH(
+            bounds.x, bounds.y, bounds.width, bounds.height));
+      }
+    } catch (e) {
+      LogService().log('Diag', '窗口几何恢复失败/超时（用默认位置）: $e');
+    }
   }
   // 676：主窗口关闭 → Qt 播放窗**跟随退出**。
   //
@@ -231,32 +241,34 @@ Future<void> _bootstrap() async {
   HttpOverrides.global = _SelfSignedHttpOverrides();
 
   final authService = EmbyAuthService();
-  try {
-    await authService.init();
-  } catch (e, st) {
-    LogService().log('FATAL', 'EmbyAuthService.init 失败（继续启动）: $e\n$st');
-  }
-
   final agoraNotifier = AgoraConfigNotifier();
-  try {
-    await agoraNotifier.load();
-  } catch (e, st) {
-    LogService().log('FATAL', 'AgoraConfigNotifier.load 失败（继续启动）: $e\n$st');
+  final settingsNotifier = SettingsNotifier();
+  DeviceProfile deviceProfile = const DeviceProfile();
+
+  // 709 白屏加固 + 710 启动提速：启动项**并行**执行——
+  // ① 每项独立 try + 3s 超时（低端盒子 KeyStore 阉割 → secure storage
+  //    可能挂起，无超时则 runApp 永不执行 → 纯白屏）；
+  // ② 原先 auth → agora → settings → probe 四段串行累加秒级延迟，
+  //    互不依赖的四段改 Future.wait 并行，首帧显著提前。
+  Future<void> guard(String name, Future<void> Function() run) async {
+    try {
+      await run().timeout(const Duration(seconds: 3));
+    } catch (e, st) {
+      LogService().log('FATAL', '$name 失败/超时（降级继续）: $e\n$st');
+    }
   }
 
-  final settingsNotifier = SettingsNotifier();
-  try {
-    await settingsNotifier.load();
-  } catch (e, st) {
-    LogService().log('FATAL', 'SettingsNotifier.load 失败（继续启动）: $e\n$st');
-  }
-  DeviceProfile deviceProfile = const DeviceProfile();
-  try {
-    deviceProfile = await DeviceProfileService.instance.probe();
-    LogService().log('Diag', '设备能力评估: ${deviceProfile.summary}');
-  } catch (e, st) {
-    LogService().log('FATAL', '设备能力评估失败（用默认值继续）: $e\n$st');
-  }
+  await Future.wait([
+    guard('EmbyAuthService.init', () => authService.init()),
+    guard('AgoraConfigNotifier.load', () => agoraNotifier.load()),
+    guard('SettingsNotifier.load', () => settingsNotifier.load()),
+    guard('设备能力评估', () async {
+      final p = await DeviceProfileService.instance.probe();
+      deviceProfile = p;
+      LogService().log('Diag', '设备能力评估: ${p.summary}');
+    }),
+    if (isDesktopHost) restoreWindowBounds(),
+  ]);
   // EGL 故障跨重启持久化（H96_Max_RK3528）：已确认故障的设备启动即
   // 置位检测器 → 首次进片走 SurfaceView 直写，跳过 texture GL 创建，
   // 根除「3004 → 自愈 stop 与 EGL 创建并发 → native crash」链路。
@@ -271,12 +283,21 @@ Future<void> _bootstrap() async {
     LogService().log('Diag',
         '启动能力评估: EGL 不可用（${deviceProfile.gl.error ?? deviceProfile.gl.windowError ?? "?"}）→ 已持久化直写标记');
   }
-  // TV 自动识别（策略 A）：用户手动设置过则内部直接跳过，不覆盖
+  // 709：TV/手机彻底分离——模式由安装包决定，不再运行时自动识别：
+  // tv 包恒 TV 模式、phone 包恒非 TV（含旧存档迁移，标 userSet 防翻回）。
   try {
-    final isTv = await const TvDetectionService().isTelevision();
-    await settingsNotifier.applyTvAutoDetection(isTelevision: isTv);
+    // update(tvMode:) 内部自动置 tvModeUserSet=true（防旧自动识别翻回）。
+    if (kTvEdition && !settingsNotifier.snapshot.tvMode) {
+      await settingsNotifier
+          .update(tvMode: true)
+          .timeout(const Duration(seconds: 3));
+    } else if (kPhoneEdition && settingsNotifier.snapshot.tvMode) {
+      await settingsNotifier
+          .update(tvMode: false)
+          .timeout(const Duration(seconds: 3));
+    }
   } catch (e, st) {
-    LogService().log('FATAL', 'TV 识别失败（继续启动）: $e\n$st');
+    LogService().log('FATAL', 'EDITION 模式写入失败（继续启动）: $e\n$st');
   }
 
   // fvp/mdk 全局选项：registerWith 全局生效一次且须在首个播放器创建
@@ -323,13 +344,16 @@ Future<void> _bootstrap() async {
     });
   }
 
-  // 液态玻璃 shader 预热（纯异步磁盘 I/O，不阻塞窗口首帧；
-  // 不预热则首次出现玻璃面板时有占位帧/白闪）。
-  try {
-    await LiquidGlassWidgets.initialize();
-  } catch (e, st) {
-    LogService().log('FATAL', '液态玻璃预热失败（继续启动）: $e\n$st');
-  }
+  // 液态玻璃 shader 预热——710 移出阻塞链（原注释即承诺「不阻塞窗口
+  // 首帧」，实现却在 runApp 前 await）：首帧画完立即后台跑，首次出现
+  // 玻璃面板时大概率已就绪（未就绪则占位帧/白闪一次，与旧版最坏一致）。
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    try {
+      await LiquidGlassWidgets.initialize().timeout(const Duration(seconds: 3));
+    } catch (e, st) {
+      LogService().log('FATAL', '液态玻璃预热失败/超时（降级继续）: $e\n$st');
+    }
+  });
 
   // 670：Qt 播放器**启动即预热**（隐藏待命）——冷启动的数秒被完全
   // 掩盖，起播窗口秒出。失败静默（起播时再试/回退 646）。

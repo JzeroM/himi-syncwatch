@@ -19,7 +19,7 @@ void main() {
       'com/mediadevkit/fvp/FvpPlugin.java';
 
   group('AndroidManifest Impeller 配置（单一事实源）', () {
-    test('EnableImpeller meta-data 显式声明且为 true（全端 Impeller）', () {
+    test('EnableImpeller meta-data = flavor 占位符（709 双包事实源）', () {
       final xml = File(manifestPath).readAsStringSync();
       final match = RegExp(
         '<meta-data\\s+'
@@ -36,10 +36,22 @@ void main() {
       );
       expect(
         match!.group(1),
-        'true',
-        reason: '703 拍板「都开 Impeller」：水滴原生抬起透镜（彩边/双位移'
-            '折射）硬依赖 Impeller；fvp 读同一键走 SurfaceProducer，成对',
+        r'${enableImpeller}',
+        reason: '709：TV/手机分离——按 flavor 解析（phone=true/Impeller、'
+            'tv=false/回落 Skia）。fvp 读同一键 → 两边一起翻转，成对不'
+            '错配（v1.1.61 RK3528 黑屏的根因就是两边不一致）',
       );
+    });
+
+    test('Gradle 双 flavor 占位符与 ABI（phone=开/仅64；tv=关/32+64）', () {
+      final g = File('android/app/build.gradle').readAsStringSync();
+      expect(g, contains('manifestPlaceholders = [enableImpeller: "true"]'),
+          reason: 'phone 包 Impeller 开（703 拍板保持）');
+      expect(g, contains('manifestPlaceholders = [enableImpeller: "false"]'),
+          reason: 'tv 包关 Impeller 回落 Skia（703 前老后端，盒子有验证）');
+      expect(g, contains('abiFilters "armeabi-v7a", "arm64-v8a"'),
+          reason: 'TV 版 32+64 双包');
+      expect(g, contains('flavorDimensions = ["edition"]'));
     });
 
     test('fvp 插件从 meta-data 读取 Impeller（与引擎同源）', () {

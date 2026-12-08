@@ -5,6 +5,9 @@
 #include <QColor>
 #include <QQuickPaintedItem>
 #include <QVariantList>
+#include <QHash>
+#include <QSet>
+#include <QDateTime>
 
 /// 695：弹幕自绘渲染（单画布 QPainter，对齐安卓 DanmakuLayerView.kt 的
 /// Canvas.drawText 模式）——Windows 弹幕掉帧根治：
@@ -112,6 +115,14 @@ signals:
 private:
     /// 固定弹幕淡入淡出（首尾各 10% 生命周期，对齐安卓 fixedFade）。
     static double fixedFade(double progress);
+
+    /// 709：条目首见时间（key = "timeMs:text"）——新上屏条目 300ms 淡入。
+    /// 治「凭空蹦出」：弹幕加载晚/重置重推时，大量已在飞的条目同时出现，
+    /// 无淡入即瞬时全屏蹦出（真机：中途凭空跳出来）。
+    QHash<QString, qint64> firstSeenMs_;
+
+    /// 首见淡入时长（ms）。
+    static constexpr qint64 kFadeInMs = 300;
 
     QVariantList items_;
     qlonglong positionMs_ = 0;

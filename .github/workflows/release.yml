@@ -194,15 +194,24 @@ jobs:
           df -h /
           # 发布构建偶发 runner 网络/缓存抖动（v1.2.57 首轮曾整步失败），
           # 与 iOS 一致增加 3 次重试，避免单次抖动阻断整条发布链。
-          for i in 1 2 3; do
-            if flutter build apk --release --split-per-abi \
-              --dart-define=TRAKT_CLIENT_ID="$TRAKT_CLIENT_ID" 2>&1 | tee /tmp/android-app-build.log; then
-              exit 0
-            fi
-            echo "❌ Android 构建失败，15 秒后重试（$i/3）"
-            sleep 15
+          # 709：TV/手机分离——双 flavor 各构一次：
+          # phone（arm64 + Impeller 开）/ tv（32+64 + Impeller 关→Skia）
+          for flavor in phone tv; do
+            for i in 1 2 3; do
+              if flutter build apk --flavor "$flavor" --release --split-per-abi \
+                --dart-define=EDITION="$flavor" \
+                --dart-define=TRAKT_CLIENT_ID="$TRAKT_CLIENT_ID" 2>&1 | tee /tmp/android-app-build-$flavor.log; then
+                break
+              fi
+              if [ "$i" = "3" ]; then
+                echo "❌ Android 构建失败（$flavor），15 秒后重试（$i/3）"
+                exit 1
+              fi
+              echo "❌ Android 构建失败（$flavor），15 秒后重试（$i/3）"
+              sleep 15
+            done
           done
-          grep -nE 'FAILURE|What went wrong|Execution failed|error:|Error:|Exception|Caused by|Unable|failed' /tmp/android-app-build.log | tail -40 |
+          grep -hnE 'FAILURE|What went wrong|Execution failed|error:|Error:|Exception|Caused by|Unable|failed' /tmp/android-app-build-phone.log /tmp/android-app-build-tv.log 2>/dev/null | tail -40 |
             while IFS= read -r line; do echo "::error::$line"; done
           exit 1
 
@@ -266,25 +275,37 @@ jobs:
           VERSION=$(grep '^version:' pubspec.yaml | sed -n 's/^version: \([0-9.]*\).*/\1/p')
           echo "版本号: $VERSION"
           shopt -s nullglob
+          # 709：产物带 edition——himi-sync-<ver>-<phone|tv>-<abi>.apk。
+          # flutter --flavor 输出 app-<flavor>-release-<abi>.apk。
           for f in build/app/outputs/flutter-apk/*-release.apk; do
             base=$(basename "$f")
-            if [[ "$base" =~ ^app-(.+)-release\.apk$ ]]; then
+            if [[ "$base" =~ ^app-(phone|tv)-(.+)-release\.apk$ ]]; then
+              edition="${BASH_REMATCH[1]}"
+              abi="${BASH_REMATCH[2]}"
+              mv "$f" "build/app/outputs/flutter-apk/himi-sync-${VERSION}-${edition}-${abi}.apk"
+            elif [[ "$base" =~ ^app-(.+)-release\.apk$ ]]; then
+              # 无 flavor 回退（不应出现，出现即构建配置回退）
               abi="${BASH_REMATCH[1]}"
               mv "$f" "build/app/outputs/flutter-apk/himi-sync-${VERSION}-${abi}.apk"
-            elif [[ "$base" == "app-release.apk" ]]; then
-              mv "$f" "build/app/outputs/flutter-apk/himi-sync-${VERSION}-universal.apk"
             fi
           done
           ls -la build/app/outputs/flutter-apk/*.apk
-          # 防回归：--split-per-abi 应产出 armeabi-v7a/arm64-v8a/x86_64 三份；
-          # 若重命名正则漏掉含短横线的 ABI，会静默丢包（曾致只发布 x86_64）。
-          count=$(ls build/app/outputs/flutter-apk/himi-sync-*.apk 2>/dev/null | wc -l)
-          if [ "$count" -lt 3 ]; then
-            echo "❌ 期望至少 3 个 ABI 的 APK，实际 $count 个；检查重命名正则是否遗漏 ABI"
-            ls -la build/app/outputs/flutter-apk/
-            exit 1
-          fi
-          echo "✅ APK 数量校验通过：$count"
+          # 709 产物矩阵校验：恰好 3 包（phone-64 / tv-64 / tv-32），
+          # 且 TV 32 位包必须含 armeabi-v7a 的 libmpv（32 位依赖链断则 CI 红），
+          # phone 包不得含 v7a（手机版只要 64 位）。
+          fail=0
+          for want in "phone-arm64-v8a" "tv-arm64-v8a" "tv-armeabi-v7a"; do
+            if [ ! -f "build/app/outputs/flutter-apk/himi-sync-${VERSION}-${want}.apk" ]; then
+              echo "❌ 缺产物: himi-sync-${VERSION}-${want}.apk"
+              fail=1
+            fi
+          done
+          [ "$fail" = "0" ] || { ls -la build/app/outputs/flutter-apk/; exit 1; }
+          unzip -l "build/app/outputs/flutter-apk/himi-sync-${VERSION}-tv-armeabi-v7a.apk" | grep -q "lib/armeabi-v7a/libmpv.so" \
+            || { echo "❌ TV 32 位包缺 lib/armeabi-v7a/libmpv.so（32 位依赖链断裂）"; exit 1; }
+          unzip -l "build/app/outputs/flutter-apk/himi-sync-${VERSION}-phone-arm64-v8a.apk" | grep -q "lib/armeabi-v7a/" \
+            && { echo "❌ 手机版不应含 armeabi-v7a"; exit 1; }
+          echo "✅ 三产物矩阵 + ABI 校验通过"
 
       - uses: actions/upload-artifact@v4
         with:

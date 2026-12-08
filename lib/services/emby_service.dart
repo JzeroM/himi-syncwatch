@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:flutter/foundation.dart';
+import 'package:himi_syncwatch/models/media_segment.dart';
 import 'package:himi_syncwatch/models/category_filter.dart';
 import 'package:himi_syncwatch/models/emby_playback_settings.dart';
 import 'package:himi_syncwatch/models/library_counts.dart';
@@ -374,6 +375,23 @@ class EmbyService implements MediaServerService {
   /// `posterUrl` 来自 `ImageTags.Primary`（季海报）。非 401 失败抛
   /// [EmbyException]（v1.2.19）；401 照旧 rethrow。调用方可从已有集按
   /// `parentIndexNumber` 分组兜底。
+  /// 709：服务器官方片头片尾标记（Emby/Jellyfin `GET /Items/{id}/Segments`）。
+  ///
+  /// 返回 `Type=Intro/Credits` 的段；API 不存在（旧服务器）/失败一律返回
+  /// 空表静默降级，绝不阻塞播放链路。
+  @override
+  Future<List<ServerMediaSegment>> getItemSegments(String itemId) async {
+    try {
+      final response = await _dio.get(
+        '/Items/$itemId/Segments',
+        queryParameters: {'userId': _userId},
+      );
+      return ServerMediaSegment.listFromJson(response.data);
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<List<MediaItem>> getSeasons(String seriesId) async {
     try {
       final response = await _dio.get(

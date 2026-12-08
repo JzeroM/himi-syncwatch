@@ -24,6 +24,21 @@ void DanmakuPaintItem::setItems(const QVariantList& items)
 {
     if (items_ == items) return;
     items_ = items;
+    // 709：新增条目记首见墙钟（300ms 淡入）——弹幕加载晚/重置重推时
+    // 大量已在飞条目同时上屏，无淡入会「凭空蹦出」（真机现象）。
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    QSet<QString> alive;
+    for (const QVariant& v : items_) {
+        const QVariantMap m = v.toMap();
+        const QString key =
+            m.value(QStringLiteral("timeMs")).toString() + QLatin1Char(':') +
+            m.value(QStringLiteral("text")).toString();
+        alive.insert(key);
+        if (!firstSeenMs_.contains(key)) firstSeenMs_.insert(key, now);
+    }
+    for (auto it = firstSeenMs_.begin(); it != firstSeenMs_.end();) {
+        it = alive.contains(it.key()) ? std::next(it) : firstSeenMs_.erase(it);
+    }
     emit itemsChanged();
     update();
 }
@@ -152,6 +167,16 @@ void DanmakuPaintItem::paint(QPainter* painter)
             y = edgePadding_ + lane * lineHeight_;
         }
         double alpha = contentOpacity_ * (isFixed ? fixedFade(progress) : 1.0);
+        // 709：新上屏条目 300ms 淡入（首见墙钟）——治「凭空蹦出」。
+        {
+            const QString key = QString::number(timeMs) + QLatin1Char(':') + text;
+            const auto seen = firstSeenMs_.constFind(key);
+            if (seen != firstSeenMs_.constEnd()) {
+                const qint64 age =
+                    QDateTime::currentMSecsSinceEpoch() - seen.value();
+                if (age < kFadeInMs) alpha *= double(age) / double(kFadeInMs);
+            }
+        }
         if (alpha < 0) alpha = 0;
         if (alpha > 1) alpha = 1;
 

@@ -41,6 +41,16 @@ class IntroOutroSettingsScreen extends ConsumerWidget {
               value: settings.autoSkipIntroOutroEnabled,
               onChanged: (v) => notifier.update(autoSkipIntroOutroEnabled: v),
             ),
+            settingsSwitchRow(
+              key: const ValueKey('useServerSegmentsSwitch'),
+              tvMode: settings.tvMode,
+              icon: Icons.dns_outlined,
+              title: '读取服务器片头片尾标记',
+              subtitle:
+                  '使用 Emby 官方标记（需服务器支持）；手动设置始终优先。默认关闭',
+              value: settings.useServerSegments,
+              onChanged: (v) => notifier.update(useServerSegments: v),
+            ),
           ],
         ),
         SettingsGroupCard(

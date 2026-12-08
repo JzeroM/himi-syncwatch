@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.himi.syncwatch"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -32,8 +32,34 @@ android {
         versionName = flutter.versionName
     }
 
+    // 709：TV / 手机彻底分离——两 flavor 共用 applicationId（设备互不
+    // 冲突，签名一致可覆盖升级），差别只在渲染后端与 ABI：
+    // - phone：仅 arm64、Impeller 开（manifestPlaceholders → EnableImpeller=true）
+    // - tv：32+64 双 ABI、Impeller 关（EnableImpeller=false → 回落 Skia，
+    //   703 前的老后端，盒子上有历史验证）
+    // 本地构建：flutter build apk --flavor phone|tv（缺省 run 需带 flavor）。
+    flavorDimensions = ["edition"]
+    productFlavors {
+        phone {
+            dimension "edition"
+            manifestPlaceholders = [enableImpeller: "true"]
+            ndk {
+                abiFilters "arm64-v8a"
+            }
+        }
+        tv {
+            dimension "edition"
+            manifestPlaceholders = [enableImpeller: "false"]
+            ndk {
+                abiFilters "armeabi-v7a", "arm64-v8a"
+            }
+        }
+    }
+
     buildTypes {
         release {
+            minifyEnabled false
+            shrinkResources false
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.debug

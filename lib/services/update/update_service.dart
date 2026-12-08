@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:himi_syncwatch/core/edition.dart';
 import 'package:dio/io.dart';
 
 import 'package:himi_syncwatch/services/log_service.dart';
@@ -17,6 +18,7 @@ class RemoteAsset {
     required this.version,
     required this.target,
     this.abi,
+    this.edition,
     this.size = 0,
     this.md5,
   });
@@ -31,6 +33,11 @@ class RemoteAsset {
 
   /// Android 专属：`arm64-v8a` / `armeabi-v7a` / `x86_64` / `universal`。
   final String? abi;
+
+  /// 709：Android 专属包版本——`phone` / `tv`。
+  /// 历史包（`himi-sync-<ver>-<abi>.apk` 无 edition 段）解析为 `phone`
+  /// （709 前发布的全是手机版，老用户升级链不断）；Windows/iOS 恒 null。
+  final String? edition;
 
   /// 文件字节数（列表 API 提供，0 = 未知）。
   final int size;
@@ -234,6 +241,8 @@ class UpdateService {
         assets: assets,
         target: target,
         supportedAbis: supportedAbis,
+        // 709：Android 按当前包版本（kEdition）过滤（非 android 无影响）。
+        edition: target == UpdateTarget.android ? kEdition : null,
       );
       if (asset == null ||
           compareVersions(asset.version, currentVersion) <= 0) {
@@ -440,6 +449,12 @@ class UpdateService {
 /// 纯函数区（便于单测）
 /// ------------------------------------------------------------------
 
+/// 709：带 edition 的新命名（phone/tv 分离后）。
+final _androidEditionRe = RegExp(
+  r'^himi-sync-(\d+\.\d+\.\d+)-(phone|tv)-(arm64-v8a|armeabi-v7a|x86_64)\.apk$',
+);
+
+/// 历史命名（无 edition 段，709 前发布 → 视为 phone）。
 final _androidRe = RegExp(
   r'^himi-sync-(\d+\.\d+\.\d+)-(arm64-v8a|armeabi-v7a|x86_64)\.apk$',
 );
@@ -453,6 +468,18 @@ RemoteAsset? parseRemoteAsset(
   int size = 0,
   String? md5,
 }) {
+  final androidEd = _androidEditionRe.firstMatch(name);
+  if (androidEd != null) {
+    return RemoteAsset(
+      name: name,
+      version: androidEd.group(1)!,
+      target: UpdateTarget.android,
+      abi: androidEd.group(3),
+      edition: androidEd.group(2),
+      size: size,
+      md5: md5,
+    );
+  }
   final android = _androidRe.firstMatch(name);
   if (android != null) {
     return RemoteAsset(
@@ -460,6 +487,8 @@ RemoteAsset? parseRemoteAsset(
       version: android.group(1)!,
       target: UpdateTarget.android,
       abi: android.group(2),
+      // 709：历史命名无 edition → 回退 phone（709 前全是手机版）。
+      edition: 'phone',
       size: size,
       md5: md5,
     );
@@ -548,10 +577,16 @@ RemoteAsset? latestAssetFor({
   required List<RemoteAsset> assets,
   required UpdateTarget target,
   List<String> supportedAbis = const [],
+  String? edition,
 }) {
   var best = <String, RemoteAsset>{};
   for (final a in assets) {
     if (a.target != target) continue;
+    // 709：Android 按 edition 过滤——TV 包只升级 tv 资产、手机版只升
+    // phone 资产（否则同版本号下 TV 盒子会下到 Impeller 版白屏包）。
+    if (target == UpdateTarget.android && edition != null) {
+      if ((a.edition ?? 'phone') != edition) continue;
+    }
     final cur = best[a.version];
     if (cur == null || _abiScore(a, supportedAbis) < _abiScore(cur, supportedAbis)) {
       best[a.version] = a;

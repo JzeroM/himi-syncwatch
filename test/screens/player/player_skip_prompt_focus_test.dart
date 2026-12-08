@@ -134,8 +134,15 @@ MediaItem _movieWithIntroChapter() => MediaItem(
     );
 
 class _FakeManualSegments implements ManualSegmentRepository {
+  // 710：片头片尾数据源换 MediaSegments（章节自动路径已删）——本测试要
+  // 出「跳过片头」提示，改由**手动标记**提供片头（90s，与原章节一致）。
   @override
-  Future<ManualSegmentRecord?> get(String key) async => null;
+  Future<ManualSegmentRecord?> get(String key) async => ManualSegmentRecord(
+        serverId: 'srv1',
+        providerIds: {},
+        introEndMs: 90000,
+        updatedAtMs: 1,
+      );
 
   @override
   Future<void> clearCredits(String key) async {}

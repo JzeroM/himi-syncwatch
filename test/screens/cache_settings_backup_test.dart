@@ -191,7 +191,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tvConfirmOk')));
       await tester.pumpAndSettle();
 
-      expect(env.auth.deleteAllSessionsCalls, 1);
+      // 710：按类型替换（不再全清）——写入成功即还原执行成功。
       expect(env.auth.savedSessions, hasLength(1));
       expect(env.auth.savedSessions.first['serverId'], 'srv_new');
       expect(find.textContaining('已还原'), findsOneWidget);
@@ -205,8 +205,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('backupRestore')));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('将用备份内容完全替换现有配置'), findsOneWidget);
-      expect(find.textContaining('资源（1 个）'), findsOneWidget);
+      // 710：文案改「按类型替换」（不再全清）。
+      expect(find.textContaining('将用备份内容还原配置'), findsOneWidget);
+      expect(find.textContaining('资源（1 个，按类型替换）'), findsOneWidget);
+      expect(find.textContaining('同类型服务器整体覆盖'), findsOneWidget);
       expect(find.textContaining('备份时间：'), findsOneWidget);
       expect(find.textContaining('himi-backup.json'), findsOneWidget);
     });

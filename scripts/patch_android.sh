@@ -103,6 +103,55 @@ def patch_app(path):
         t = t[:line_end] + inner + t[line_end:]
         changed = True
 
+    # 709：注入 TV/手机 flavor（幂等）——phone=arm64+Impeller、
+    # tv=32+64+Impeller 关（回落 Skia）。仓库 build.gradle 被 flutter create
+    # 模板覆盖后靠这里补回，Manifest 的 ${enableImpeller} 占位符由它解析。
+    if 'flavorDimensions' not in t and 'flavorDimensions' not in t.replace(' ', ''):
+        flavor_groovy = '''
+    // [himi] 709 TV/手机分离：phone=arm64+Impeller开；tv=32+64+Impeller关(Skia)
+    flavorDimensions = ["edition"]
+    productFlavors {
+        phone {
+            dimension "edition"
+            manifestPlaceholders = [enableImpeller: "true"]
+            ndk { abiFilters "arm64-v8a" }
+        }
+        tv {
+            dimension "edition"
+            manifestPlaceholders = [enableImpeller: "false"]
+            ndk { abiFilters "armeabi-v7a", "arm64-v8a" }
+        }
+    }
+'''
+        flavor_kts = '''
+    // [himi] 709 TV/手机分离：phone=arm64+Impeller开；tv=32+64+Impeller关(Skia)
+    flavorDimensions += "edition"
+    productFlavors {
+        create("phone") {
+            dimension = "edition"
+            manifestPlaceholders["enableImpeller"] = "true"
+            ndk { abiFilters += listOf("arm64-v8a") }
+        }
+        create("tv") {
+            dimension = "edition"
+            manifestPlaceholders["enableImpeller"] = "false"
+            ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+        }
+    }
+'''
+        flavor = flavor_kts if is_kts else flavor_groovy
+        # 插到 buildTypes { 之前（defaultConfig 之后）
+        anchor = 'buildTypes {'
+        pos = t.find(anchor)
+        if pos == -1:
+            print(f'{path}: 未找到 buildTypes 锚点，flavor 注入跳过', file=sys.stderr)
+        else:
+            line_start = t.rfind('\n', 0, pos) + 1
+            indent = t[line_start:pos]
+            block = '\n'.join((indent + ln if ln.strip() else ln) for ln in flavor.strip('\n').split('\n'))
+            t = t[:line_start] + block + '\n' + t[line_start:]
+            changed = True
+
     with open(path, 'w') as f:
         f.write(t)
     print(f'{path}: {"已修改" if changed else "no-op"}')

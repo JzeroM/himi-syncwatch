@@ -328,33 +328,16 @@ void main() {
     expect(container.read(settingsProvider).glassUi, isTrue);
   });
 
-  testWidgets('通用子页：TV 模式开关默认关，切换后 tvMode 为 true', (tester) async {
-    // 642：TV 模式开关仅安卓可见；测试跑在 Linux 上需显式打开覆盖。
-    GeneralSettingsScreen.debugPlatformIsAndroidOverride = true;
-    addTearDown(() => GeneralSettingsScreen.debugPlatformIsAndroidOverride = null);
+  testWidgets('通用子页：TV 模式开关已删（709 包即模式，任何包不显示）',
+      (tester) async {
+    // 709：TV/手机分离——运行时开关移除，模式由 kTvEdition 启动强制。
     final container = await _pumpScreen(tester, category: '通用');
-    await tester.scrollUntilVisible(
-      find.text('TV 模式'),
-      250,
-      scrollable: _subScrollable(),
-    );
     await tester.pumpAndSettle();
 
-    expect(find.text('TV 模式'), findsOneWidget);
-    expect(container.read(settingsProvider).tvMode, isFalse);
-
-    final tvSwitch = find.descendant(
-      of: find.ancestor(
-        of: find.text('TV 模式'),
-        matching: find.byType(SettingsRow),
-      ),
-      matching: find.byType(Switch),
-    );
-    expect(tester.widget<Switch>(tvSwitch).value, isFalse);
-
-    await tester.tap(tvSwitch);
-    await tester.pumpAndSettle();
-    expect(container.read(settingsProvider).tvMode, isTrue);
+    expect(find.text('TV 模式'), findsNothing,
+        reason: '709：开关不再渲染（两包都靠安装包决定模式）');
+    expect(container.read(settingsProvider).tvMode, isFalse,
+        reason: '手机版默认非 TV');
   });
 
   testWidgets('通用子页：同步到 TV 开关默认开，切换后 tvSyncEnabled 为 false', (tester) async {
@@ -411,21 +394,21 @@ void main() {
     expect(container.read(settingsProvider).tvSyncEnabled, isTrue);
   });
 
-  testWidgets('通用子页：TV 模式开启时不显示同步到 TV 开关', (tester) async {
-    // 642：TV 模式开关仅安卓可见。
-    GeneralSettingsScreen.debugPlatformIsAndroidOverride = true;
-    addTearDown(() => GeneralSettingsScreen.debugPlatformIsAndroidOverride = null);
+  testWidgets('通用子页：TV 模式（tvMode=true，TV 包）时不显示同步到 TV 开关',
+      (tester) async {
+    // 709：开关已删；TV 包启动强制 tvMode=true，此处直接注入该状态
+    // 验证「TV 是被推送方，隐藏同步到 TV」的行为仍成立。
     await _pumpScreen(tester,
         initial: const AppSettings(tvMode: true), category: '通用');
     await tester.scrollUntilVisible(
-      find.text('TV 模式'),
+      find.text('Trakt 同步'),
       250,
       scrollable: _subScrollable(),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('TV 模式'), findsOneWidget);
     expect(find.text('同步到 TV'), findsNothing, reason: 'TV 是被推送方，无需此开关');
+    expect(find.text('TV 模式'), findsNothing, reason: '709：开关已删');
   });
 
   testWidgets('通用子页：非 TV 隐藏顶栏时间设置', (tester) async {

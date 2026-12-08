@@ -213,9 +213,12 @@
              动机：导航水滴的原生抬起透镜（彩边/双位移折射）硬依赖
              ImageFilter.isShaderFilterSupported（Impeller 专属）。
              参考 fvp#235、flutter#159503/#145531/#141636。 -->
+        <!-- 709：占位符按 flavor 注入（phone=true/Impeller、tv=false/回落
+             Skia）。fvp 插件读同一键（单一事实源）：tv 包两边一起翻转
+             （引擎 Skia + 插件 SurfaceTexture 成对），不会错配黑屏。 -->
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"
-            android:value="true" />
+            android:value="${enableImpeller}" />
         <!-- Impeller 后端选择（703d：安卓卡/鸿蒙顺 → 后端开销主因，切
              opengles 对齐鸿蒙体感；引擎 switch_defs.h 实证取值 opengles/
              vulkan，FlutterEngineFlags 明言 release 允许、仅 manifest 可设）。 -->

@@ -31,7 +31,7 @@ class _SeededSettingsNotifier extends SettingsNotifier {
 /// 1. **只备份用户填写的配置**（服务器 / 声网 / TMDB / 弹幕 / Trakt 登录）；
 /// 2. **不备份** Trakt Client ID·Secret、字幕样式、片头片尾标记、TV 配对、
 ///    底层引擎参数、开关与外观偏好；
-/// 3. 还原是**完全替换**（先清空服务器再写入）；
+/// 3. 还原是**按类型替换**（710：同类型整体覆盖，未涉及类型保留）；
 /// 4. 校验失败时**不写入任何数据**（原子性）。
 void main() {
   /// 一份典型会话（`EmbyServerConfig.fromJson` 可解析）。
@@ -414,7 +414,7 @@ void main() {
     });
   });
 
-  group('还原（完全替换）', () {
+  group('还原（按类型替换）', () {
     Map<String, Object?> backupJson({
       List<Map<String, dynamic>>? servers,
       String? selectedServerId,
@@ -443,7 +443,7 @@ void main() {
           },
         };
 
-    test('清空旧服务器后写入备份里的服务器', () async {
+    test('按类型替换：旧同类型服务器删除后写入（710 分类型）', () async {
       final env = build(
         serverIds: ['srv_old'],
         sessions: {'srv_old': session(id: 'cfg_old', serverId: 'srv_old')},
@@ -453,7 +453,12 @@ void main() {
       final result = await env.service.restore(backupJson());
 
       expect(result.ok, isTrue, reason: result.error);
-      expect(env.auth.deleteAllSessionsCalls, 1, reason: '必须先清空旧会话');
+      // 710：不再全清——只删备份中出现的类型（旧会话无 serverType → emby，
+      // 备份也无 → emby → 命中删除）。
+      expect(env.auth.deletedSessionIds, ['srv_old'],
+          reason: '同类型（emby）旧会话被按类型删除');
+      expect(env.auth.deleteAllSessionsCalls, 0,
+          reason: '710 不再全清（混装时未涉及类型要保留）');
       expect(env.auth.savedSessions, hasLength(1));
       expect(env.auth.savedSessions.first['serverId'], 'srv_new');
       expect(env.auth.savedSessions.first['accessToken'], 'tok_new');
@@ -573,7 +578,7 @@ void main() {
       expect(s.hdrGlWorkaround, isTrue);
     });
 
-    test('空服务器列表也能还原（清空后不写）', () async {
+    test('空服务器列表还原：未涉及任何类型 → 现有全部保留（710）', () async {
       final env = build(
         serverIds: ['srv_old'],
         sessions: {'srv_old': session(id: 'cfg_old', serverId: 'srv_old')},
@@ -581,7 +586,8 @@ void main() {
       final result = await env.service.restore(backupJson(servers: []));
 
       expect(result.ok, isTrue, reason: result.error);
-      expect(env.auth.deleteAllSessionsCalls, 1);
+      expect(env.auth.deletedSessionIds, isEmpty,
+          reason: '备份为空 = 未涉及任何类型 → 不动现有服务器');
       expect(env.auth.savedSessions, isEmpty);
       expect(result.servers, isEmpty);
     });

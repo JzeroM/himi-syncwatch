@@ -1,3 +1,4 @@
+import 'package:himi_syncwatch/models/media_segment.dart';
 import 'package:himi_syncwatch/models/category_filter.dart';
 import 'package:himi_syncwatch/models/emby_playback_settings.dart';
 import 'package:himi_syncwatch/models/library_counts.dart';
@@ -121,6 +122,11 @@ abstract class MediaServerService {
 
   /// 「继续观看」条目。
   Future<List<MediaItem>> getResumeItems({int limit = 12});
+
+  /// 709：服务器官方片头片尾标记（Emby `GET /Items/{id}/Segments`）。
+  /// 默认空表——飞牛影视等无此 API 的服务端静默降级（开关打开也无段）。
+  Future<List<ServerMediaSegment>> getItemSegments(String itemId) async =>
+      const [];
 
   // ── 播放阈值（Emby 语义；飞牛返回默认值）──────────────────
 

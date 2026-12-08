@@ -170,8 +170,13 @@ class FakeEmbyAuthService extends EmbyAuthService {
   String? lastSavedActiveRouteUrl;
   bool? lastSavedStrmDirectPlay;
 
+  /// 710：deleteSession 删除记录（按类型替换断言）。
+  final List<String> deletedSessionIds = [];
+
   @override
-  Future<void> deleteSession(String serverId) async {}
+  Future<void> deleteSession(String serverId) async {
+    deletedSessionIds.add(serverId);
+  }
 
   /// 最近一次 updateSessionRoutes 参数（多线路落盘断言）。
   List<Map<String, dynamic>>? lastSessionRoutes;

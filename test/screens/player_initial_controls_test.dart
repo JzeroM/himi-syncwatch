@@ -559,6 +559,61 @@ void main() {
     });
   });
 
+  // ---- 710：eof 跳集硬校验（「突然自动跳下一集」根治） ----
+
+  group('shouldAdvanceOnEof（eof 判播完硬判据）', () {
+    test('播放中 + 位置到片尾 → 可跳集（真播完）', () {
+      expect(
+        PlayerScreen.shouldAdvanceOnEof(
+            positionMs: 60000, durationMs: 60000, playing: true),
+        isTrue,
+      );
+      expect(
+        PlayerScreen.shouldAdvanceOnEof(
+            positionMs: 59500, durationMs: 60000, playing: true),
+        isTrue,
+        reason: '距片尾 500ms（<2s 容差）仍算真播完',
+      );
+    });
+
+    test('暂停中 eof（真机 12:04:23 现场：暂停 42 分钟后断流）→ 不跳集', () {
+      expect(
+        PlayerScreen.shouldAdvanceOnEof(
+            positionMs: 59900, durationMs: 60000, playing: false),
+        isFalse,
+        reason: '暂停中断流 eof 被 EofPolicy 判 finish → 必须拦下',
+      );
+      expect(
+        PlayerScreen.shouldAdvanceOnEof(
+            positionMs: 10000, durationMs: 60000, playing: false),
+        isFalse,
+      );
+    });
+
+    test('在播但位置远离片尾（中途断流假 EOF）→ 不跳集（转恢复）', () {
+      expect(
+        PlayerScreen.shouldAdvanceOnEof(
+            positionMs: 381240, durationMs: 2700000, playing: true),
+        isFalse,
+        reason: '位置差 40 分钟，finish 是断流误判 → 转 recover 重载',
+      );
+      expect(
+        PlayerScreen.shouldAdvanceOnEof(
+            positionMs: 57000, durationMs: 60000, playing: true),
+        isFalse,
+        reason: '距片尾 3s（>2s 容差）→ 仍未到片尾',
+      );
+    });
+
+    test('时长未知 + 在播 → 按播完处理（否则真播完定格不前进）', () {
+      expect(
+        PlayerScreen.shouldAdvanceOnEof(
+            positionMs: 100000, durationMs: 0, playing: true),
+        isTrue,
+      );
+    });
+  });
+
   // ---- mdk end 事件可信度门（v1.1.240 拖进度条误切集修复） ----
 
   group('shouldHandleEngineEnd（引擎 end 事件可信度判定）', () {

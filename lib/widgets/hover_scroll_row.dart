@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/horizontal_row_coordinator.dart';
 
@@ -188,25 +186,10 @@ class _HoverScrollRowState extends State<HoverScrollRow> {
 
   @override
   Widget build(BuildContext context) {
-    // 708 桌面：竖滚轮映射为横向滚动（触控板横扫 dx 优先）。
-    return Listener(
-      onPointerSignal: (signal) {
-        if (signal is! PointerScrollEvent) return;
-        if (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS) {
-          return;
-        }
-        final delta = signal.scrollDelta.dx != 0
-            ? signal.scrollDelta.dx
-            : signal.scrollDelta.dy;
-        if (delta == 0) return;
-        final max = _controller.position.maxScrollExtent;
-        final next = (_controller.offset + delta).clamp(0.0, max);
-        if (next != _controller.offset) {
-          _controller.jumpTo(next);
-        }
-      },
-      child: MouseRegion(
+    // 709：滚轮横滚已移除（用户拍板「滚轮横滚我不要」）——708 加的手动
+    // 横滚与框架默认滚动双份叠加，再触发 688 互斥回正 → 真机「滚轮一滚
+    // 海报右移」。恢复 1.6.52 行为：横排只拖动/箭头/焦点滚动。
+    return MouseRegion(
       onEnter: (_) => _onHover(true),
       onExit: (_) => _onHover(false),
       child: SizedBox(
@@ -235,7 +218,6 @@ class _HoverScrollRowState extends State<HoverScrollRow> {
             if (_showRight) _arrow(left: false),
           ],
         ),
-      ),
       ),
     );
   }

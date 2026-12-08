@@ -1353,8 +1353,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                 ),
                 title: Text(
                   source.name,
+                  // 710 用户拍板：可用版本文字固定白色（不跟随主题色）；
+                  // leading 对勾保留主题色作选中指示。
                   style: selected
-                      ? TextStyle(color: primary, fontWeight: FontWeight.w600)
+                      ? const TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.w600)
                       : null,
                 ),
                 subtitle: Text(source.displayLabel),
@@ -1739,7 +1742,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                       spacing: 16,
                       runSpacing: 6,
                       children: [
-                        if (_metaRowHasChips(item)) _buildMetaRow(item),
+                        if (_metaRowHasChips(item))
+                          _buildMetaRow(item, alignCenter: false),
                         if (item.genres.isNotEmpty)
                           Text(
                             item.genres.join(' / '),
@@ -1750,7 +1754,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                           ),
                       ],
                     ),
-                  _buildOverviewLine(item, tv: tv),
+                  _buildOverviewLine(item, tv: tv, alignStart: true),
                   _buildRatingsLine(item),
                 ],
               ),
@@ -1808,14 +1812,14 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           DesktopSelectBox(
             label: '版本',
             value: effectiveSource?.name ?? '',
-            onTap: () async {
+            onTap: (anchor) async {
               final ep2 = item.isSeries ? _targetEpisode() : null;
               final sources = _sortedSources(
                   ep2 != null ? _sourcesOf(ep2) : item.mediaSources);
               final currentId = effectiveSource?.id ?? '';
               final picked = await showAnchorMenu(
                 context,
-                anchor: _boxAnchor(context),
+                anchor: anchor,
                 entries: [
                   for (final src in sources)
                     (src.name, src.id == currentId),
@@ -1835,13 +1839,13 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           DesktopSelectBox(
             label: '音轨',
             value: audioLabel,
-            onTap: () async {
+            onTap: (anchor) async {
               final options = audioStreams
                   .where((s) => s.type == 'Audio')
                   .toList();
               final picked = await showAnchorMenu(
                 context,
-                anchor: _boxAnchor(context),
+                anchor: anchor,
                 entries: [
                   ('跟随默认', audioIndex == null),
                   for (final a in options)
@@ -1859,13 +1863,13 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           DesktopSelectBox(
             label: '字幕',
             value: subtitleLabel,
-            onTap: () async {
+            onTap: (anchor) async {
               final options = subtitleStreams
                   .where((s) => s.type == 'Subtitle')
                   .toList();
               final picked = await showAnchorMenu(
                 context,
-                anchor: _boxAnchor(context),
+                anchor: anchor,
                 entries: [
                   ('跟随默认', subtitleIndex == null),
                   ('关闭字幕', subtitleIndex == -1),
@@ -1885,20 +1889,6 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           ),
       ],
     );
-  }
-
-  /// 桌面下拉框就地菜单锚点：取当前点击的框（最近点击矩形）。
-  /// 简化实现：以屏幕中心偏右下展开（框列固定右侧280 宽）。
-  Rect _boxAnchor(BuildContext ctx) {
-    final box = ctx.findRenderObject();
-    if (box is RenderBox && box.attached) {
-      final origin = box.localToGlobal(Offset.zero);
-      // 框列在右侧 280 宽内：锚到该列中上部。
-      return Rect.fromLTWH(
-          origin.dx + box.size.width - 280, origin.dy, 280, 56);
-    }
-    return Rect.fromLTWH(
-        MediaQuery.sizeOf(ctx).width - 300, 120, 280, 56);
   }
 
   /// 桌面音轨/字幕选择写入（与 showAudioSelector/showSubtitleSelector 同源）。
@@ -1941,7 +1931,6 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   /// 触摸走按钮 onPressed，两处引用同一方法，各只触发一次）。
   Widget _buildActionRow() {
     final item = _item!;
-    final scheme = Theme.of(context).colorScheme;
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
     // 708 桌面：按钮行不拉伸（Expanded → min + 播放钮限宽 260）。
     final isDesk = isDesktopLayout(context);
@@ -1954,10 +1943,12 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           backgroundColor: Colors.transparent,
           foregroundColor: HimiText.primary(context),
           minimumSize: Size(0, compact ? 40 : 48),
-          // TV 紧凑态补水平内边距：否则图标+文字贴到玻璃胶囊边缘，
-          // 文字看起来"溢出"胶囊；非 TV 靠 Expanded 撑宽居中，无需内边距
+          // TV 紧凑态补水平内边距：否则图标+文字贴到玻璃胶囊边缘。
+          // 非 TV 手机靠 Expanded 撑宽居中，无需内边距；**桌面（708 去
+          // Expanded 改 min 不拉伸）必须自带内距**，否则文字贴边、
+          // 胶囊「没包住内容」（真机反馈）。
           padding: EdgeInsets.symmetric(
-            horizontal: compact ? 16 : 0,
+            horizontal: compact || isDesk ? 16 : 0,
             vertical: compact ? 10 : 14,
           ),
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
@@ -2000,7 +1991,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     }) {
       // 698 N77：onPressed == null 即禁用态（同资源播放中）——图标/文字灰化。
       final disabled = onPressed == null;
-      final accent = scheme.primary.withValues(alpha: disabled ? 0.35 : 1.0);
+      // 710 用户拍板：播放/建房图标固定白色（不跟随主题色）。
+      final accent = Colors.white.withValues(alpha: disabled ? 0.35 : 1.0);
       final labelColor = HimiText.primary(context)
           .withValues(alpha: disabled ? 0.35 : 1.0);
       final button = FilledButton(
@@ -2504,9 +2496,13 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
               children: [
                 // 708 桌面：lead 单块（操作行+右三下拉框 / 徽章类型 / 简介 /
                 // 评分行），替代 genres 行 + 操作行的旧排布。
-                if (isDesk)
-                  _buildDesktopLead(item, tv: tv)
-                else ...[
+                if (isDesk) ...[
+                  _buildDesktopLead(item, tv: tv),
+                  // 710：评分行与正文（相似推荐等）保持距离——
+                  // 708 替换时丢了原 actionRow 后的 SizedBox，评分行
+                  // 紧贴正文（真机反馈「会覆盖」）。
+                  const SizedBox(height: 16),
+                ] else ...[
                   if (item.genres.isNotEmpty) ...[
                     // 类型流水文本（最终拍板：无胶囊、不可点击跳转）。
                     Center(
@@ -2733,8 +2729,10 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                 ),
                 title: Text(
                   source.name,
+                  // 710 用户拍板：可用版本文字固定白色（不跟随主题色）。
                   style: selected
-                      ? TextStyle(color: primary, fontWeight: FontWeight.w600)
+                      ? const TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.w600)
                       : null,
                 ),
                 subtitle: Text(source.displayLabel),
@@ -2773,7 +2771,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   /// 电影取主条目（选中版本优先）；剧集的分辨率/范围/大小取当前选中集
   /// （选中版本优先）的视频流与大小，评分/年份仍取剧集本身。
   /// 708：简介行（2 行 + 展开钮，与 hero 内同款；桌面从 hero 移入 lead）。
-  Widget _buildOverviewLine(MediaItem item, {required bool tv}) {
+  Widget _buildOverviewLine(
+    MediaItem item, {
+    required bool tv,
+    bool alignStart = false,
+  }) {
     if (item.overview == null || item.overview!.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -2786,7 +2788,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
         DotsEllipsisText(
           item.overview!,
           maxLines: tv ? 1 : 2,
-          textAlign: TextAlign.center,
+          // 710 桌面 lead：左对齐（hero 内保持居中原样）。
+          textAlign: alignStart ? TextAlign.start : TextAlign.center,
           lastLineInset: 48,
           trailing: TvFocusable(
             onTap: _toggleOverview,
@@ -2834,7 +2837,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     );
   }
 
-  Widget _buildMetaRow(MediaItem item) {
+  Widget _buildMetaRow(MediaItem item, {bool alignCenter = true}) {
     final chips = <Widget>[];
     void gap() {
       if (chips.isNotEmpty) chips.add(const SizedBox(width: 16));
@@ -2892,9 +2895,10 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     }
 
     if (chips.isEmpty) return const SizedBox.shrink();
-    return Center(
-      child: Row(mainAxisSize: MainAxisSize.min, children: chips),
-    );
+    final row = Row(mainAxisSize: MainAxisSize.min, children: chips);
+    // 710 桌面 lead：左对齐（hero 内保持居中原样）。
+    if (!alignCenter) return row;
+    return Center(child: row);
   }
 
   /// 附加信息行取数的流：电影=主条目（选中源优先）；剧集=当前选中集。

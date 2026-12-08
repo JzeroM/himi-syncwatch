@@ -186,10 +186,10 @@ class _CacheSettingsScreenState extends ConsumerState<CacheSettingsScreen> {
     final confirmed = await showTvConfirmDialog(
       context: context,
       title: '还原配置？',
-      message: '将用备份内容完全替换现有配置：\n'
-          '· 资源（${validation.serverCount} 个）\n'
+      message: '将用备份内容还原配置：\n'
+          '· 资源（${validation.serverCount} 个，按类型替换）\n'
           '· 声网、TMDB、弹幕、Trakt 登录\n\n'
-          '现有服务器列表会被清空（只保留备份里的）。\n'
+          '同类型服务器整体覆盖；备份未涉及的类型保留。\n'
           '${when == null ? '' : '备份时间：${_formatTime(when)}\n'}'
           '${validation.appVersion == null || validation.appVersion!.isEmpty ? '' : '备份版本：${validation.appVersion}\n'}'
           '文件：${picked.name}',

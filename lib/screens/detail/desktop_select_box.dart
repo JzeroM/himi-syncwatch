@@ -21,8 +21,9 @@ class DesktopSelectBox extends StatelessWidget {
   /// 当前选中值（空串 → 显示占位）。
   final String value;
 
-  /// 点击展开就地菜单。
-  final VoidCallback onTap;
+  /// 点击展开就地菜单；回调携带**本框的全局矩形**（菜单锚点）——
+  /// 710 修复：此前用详情页 build context 取 rect，锚点跑到页面顶部。
+  final ValueChanged<Rect> onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +31,15 @@ class DesktopSelectBox extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
+        onTap: () {
+          // 取**本框**的全局矩形（DesktopSelectBox 的 build context →
+          // 自身 RenderBox），菜单从这个框下方展开。
+          final box = context.findRenderObject();
+          final rect = box is RenderBox && box.attached
+              ? box.localToGlobal(Offset.zero) & box.size
+              : Rect.zero;
+          onTap(rect);
+        },
         child: GlassContainer(
           borderRadius: const BorderRadius.all(Radius.circular(14)),
           showShadow: false,

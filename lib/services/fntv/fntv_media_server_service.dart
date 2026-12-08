@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:himi_syncwatch/models/media_segment.dart';
 import 'package:himi_syncwatch/models/category_filter.dart';
 import 'package:himi_syncwatch/models/emby_playback_settings.dart';
 import 'package:himi_syncwatch/models/library_counts.dart';
@@ -1127,6 +1128,11 @@ class FnTvMediaServerService implements MediaServerService {
         .take(limit)
         .toList();
   }
+
+  /// 709：飞牛影视无片头片尾标记 API（接口占位，恒空降级）。
+  @override
+  Future<List<ServerMediaSegment>> getItemSegments(String itemId) async =>
+      const [];
 
   // ── 播放阈值（无服务端配置 → Emby 默认）────────────────────
 

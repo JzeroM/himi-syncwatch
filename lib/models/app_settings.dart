@@ -142,6 +142,11 @@ class AppSettings {
   /// 跳过片头/片尾总开关（默认关；关闭时不检测、不提示、不显示手动标记）。
   final bool skipIntroOutroEnabled;
 
+  /// 709：读取服务器官方片头片尾标记（Emby Segments API）。
+  /// 默认关闭——手动设置始终优先；开启后仅在手动未设置的类型上采用
+  ///（与同类软件同源：Emby/Jellyfin/Infuse 官方客户端读的即此标记）。
+  final bool useServerSegments;
+
   /// 检测到片头/片尾后自动跳过（默认关；需总开关同时开启）。
   final bool autoSkipIntroOutroEnabled;
 
@@ -535,6 +540,7 @@ class AppSettings {
     this.showSyncDebug = false,
     this.showNetworkSpeed = true,
     this.skipIntroOutroEnabled = false,
+    this.useServerSegments = false,
     this.autoSkipIntroOutroEnabled = false,
     this.topBarClockFormat = TopBarClockFormat.off,
     this.playbackSpeed = 1.0,
@@ -682,6 +688,7 @@ class AppSettings {
     bool? showSyncDebug,
     bool? showNetworkSpeed,
     bool? skipIntroOutroEnabled,
+    bool? useServerSegments,
     bool? autoSkipIntroOutroEnabled,
     TopBarClockFormat? topBarClockFormat,
     double? playbackSpeed,
@@ -776,6 +783,7 @@ class AppSettings {
       showNetworkSpeed: showNetworkSpeed ?? this.showNetworkSpeed,
       skipIntroOutroEnabled:
           skipIntroOutroEnabled ?? this.skipIntroOutroEnabled,
+      useServerSegments: useServerSegments ?? this.useServerSegments,
       autoSkipIntroOutroEnabled:
           autoSkipIntroOutroEnabled ?? this.autoSkipIntroOutroEnabled,
       topBarClockFormat: topBarClockFormat ?? this.topBarClockFormat,
@@ -897,6 +905,7 @@ class AppSettings {
         'showSyncDebug': showSyncDebug,
         'showNetworkSpeed': showNetworkSpeed,
         'skipIntroOutroEnabled': skipIntroOutroEnabled,
+        'useServerSegments': useServerSegments,
         'autoSkipIntroOutroEnabled': autoSkipIntroOutroEnabled,
         'topBarClockFormat': topBarClockFormat.storageValue,
         'playbackSpeed': playbackSpeed,
@@ -1113,6 +1122,7 @@ class AppSettings {
       showSyncDebug: json['showSyncDebug'] as bool? ?? false,
       showNetworkSpeed: json['showNetworkSpeed'] as bool? ?? true,
       skipIntroOutroEnabled: json['skipIntroOutroEnabled'] as bool? ?? false,
+      useServerSegments: json['useServerSegments'] as bool? ?? false,
       autoSkipIntroOutroEnabled:
           json['autoSkipIntroOutroEnabled'] as bool? ?? false,
       topBarClockFormat:
