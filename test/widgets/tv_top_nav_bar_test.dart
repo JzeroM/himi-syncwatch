@@ -32,16 +32,16 @@ EmbyServerConfig _server(String id, String name) => EmbyServerConfig(
 /// 顶栏导航项图标 finder：标题胶囊同用 `dns_outlined`（size 18），
 /// 按导航项图标尺寸限定，避免撞图标歧义。
 /// 705：图标换自绘 PNG 后双模定位（Material Icon / TintableIcon）。
-/// 716：尺寸统一走 UiTokens.tvTopIconSize（22——此前字面量 20 与搜索的
-/// 隐式 24 不一致）。
+/// 716/717：尺寸统一走 UiTokens（搜索 26 / 导航 23——照手机端
+/// 「搜索略大」比例整体放大以适配 TV 观看距离）。
 Finder _navIcon(IconData icon) => find.byWidgetPredicate(
       (w) =>
           (w is Icon &&
               w.icon == icon &&
-              w.size == UiTokens.tvTopIconSize) ||
+              w.size == UiTokens.tvTopNavIconSize) ||
           (w is TintableIcon &&
               w.fallback == icon &&
-              w.size == UiTokens.tvTopIconSize),
+              w.size == UiTokens.tvTopNavIconSize),
     );
 
 Widget _host({

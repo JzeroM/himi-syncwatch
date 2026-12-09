@@ -68,8 +68,9 @@ class MediaSearchButton extends ConsumerWidget {
           ComponentIcons.search,
           fallback: Icons.search,
           // 716：显式尺寸——此前不传走隐式 IconTheme 默认 24，与导航项
-          // 的 20 不一致（「搜索偏大」根因）；统一 UiTokens.tvTopIconSize。
-          size: UiTokens.tvTopIconSize,
+          // 的 20 不一致（「搜索偏大」根因）。
+          // 717：照手机端比例（搜索比导航大 2）整体放大 → 26。
+          size: UiTokens.tvTopSearchIconSize,
         ),
       ),
     );

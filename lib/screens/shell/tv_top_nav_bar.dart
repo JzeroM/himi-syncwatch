@@ -94,7 +94,8 @@ class _TvTopNavItem extends StatelessWidget {
       return TintableIcon(
         selected ? NavIcons.selected[index] : NavIcons.outlines[index],
         // 716：与搜索图标同源（此前字面量 20 vs 搜索隐式 24 → 大小不一）。
-        size: UiTokens.tvTopIconSize,
+        // 717：照手机端比例整体放大 → 23（搜索 26，保持大 3 的主次感）。
+        size: UiTokens.tvTopNavIconSize,
         fallback:
             selected ? kShellNavSelectedIcons[index] : kShellNavIcons[index],
         color: accent,

@@ -83,10 +83,18 @@ class UiTokens {
   /// 胶囊内图标尺寸（按钮 40 的 1/2，视觉密度与标题胶囊一致）。
   static const double topCapsuleIconSize = 20;
 
-  /// 716：TV 顶栏图标统一尺寸（搜索 + 首页/收藏/资源/设置导航项）。
-  /// 此前搜索走隐式 IconTheme 默认 24、导航项显式 20——两套来源导致
-  /// 「搜索偏大、其余偏小」；取 22 为两者中间值，一处定尺寸全员对齐。
-  static const double tvTopIconSize = 22;
+  /// 717：TV 顶栏图标尺寸——**照手机端比例（搜索比导航项大 2）整体放大**。
+  ///
+  /// 手机端事实：搜索 20（[topCapsuleIconSize]）、①款导航 18（包内
+  /// `GlassTabBar.bottom` 的 iconSize 默认）。TV 是远距离观看，同数值会
+  /// 显著偏小，按约 1.3 倍放大：搜索 26 / 导航 23，保留「搜索略大」的
+  /// 主次关系。
+  ///
+  /// 【清晰度】素材 512×512，`cacheWidth = 显示宽 × dpr`（见
+  /// [cacheWidthFor]）——TV dpr 通常 1.0~2.0，26px 只需 26~52 物理像素，
+  /// 仍是**大幅缩小**采样，无锯齿风险（缩放比远高于手机端的 20×3=60）。
+  static const double tvTopSearchIconSize = 26;
+  static const double tvTopNavIconSize = 23;
 
   /// 导航选中态/组件图标主题色回退（705）：未设主题色时的薄荷绿。
   static const Color navFallbackAccent = Color(0xFF86E3D6);
