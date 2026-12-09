@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/settings_common.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
@@ -92,13 +93,18 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
+    // 721：HIMI / SETTINGS 副题字色跟随主题色（拍板）。
+    final accent = UiTokens.navAccent(
+        ref.watch(settingsProvider.select((s) => s.themeColor)));
 
     return Scaffold(
       key: const ValueKey('settingsPage'),
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: const Text('设置'),
+        title: tvMode ? const Text('设置') : _SettingsHeader(accent: accent),
+        centerTitle: !tvMode,
+        toolbarHeight: tvMode ? kToolbarHeight : 104,
         backgroundColor: Colors.transparent,
         elevation: 0,
         flexibleSpace: const GlassBackdrop(),
@@ -163,6 +169,73 @@ class SettingsScreen extends ConsumerWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// 721 设置页顶栏（非 TV）：三段式居中——品牌行 / 大标题 / 英文副题+双细线。
+///
+/// 「HIMI」与「SETTINGS」字色跟随主题色（拍板），「设置」保持白色；
+/// 两侧细线白 30% 透明、与副题垂直居中。
+class _SettingsHeader extends StatelessWidget {
+  const _SettingsHeader({required this.accent});
+
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'HIMI',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 4,
+            color: accent,
+            height: 1.2,
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          '设置',
+          style: TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 4,
+            color: Colors.white,
+            height: 1.2,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 56,
+              height: 1,
+              child: const ColoredBox(color: Colors.white30),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              'SETTINGS',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 3.5,
+                color: accent,
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 56,
+              height: 1,
+              child: const ColoredBox(color: Colors.white30),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

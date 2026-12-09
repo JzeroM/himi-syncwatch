@@ -19,10 +19,22 @@ class PosterCard extends StatelessWidget {
     this.serverBadge,
     this.heroTag,
     this.selected = false,
+    this.accessToken,
+    this.userAgent,
   });
 
   /// 资源数据。
   final MediaItem item;
+
+  /// 721：**来源服务器**的图片鉴权（跨服务器聚合场景必须传）。
+  ///
+  /// 不传时 [EmbyImage] 回退「当前活跃服务器」的 token——全局搜索/
+  /// 聚合收藏里非活跃服务器的条目会拿错 token（飞牛 `sys/img` 要求
+  /// 来源服务器 Authorization → 401 → 卡片没海报图的真因）。
+  final String? accessToken;
+
+  /// 来源服务器的自定义 UA（同 [accessToken]，跨服务器条目用）。
+  final String? userAgent;
 
   /// 卡片宽（海报高 = width * 1.5）。
   final double width;
@@ -166,6 +178,10 @@ class PosterCard extends StatelessWidget {
                       fit: BoxFit.cover,
                       // 按显示宽×dpr 解码，避免原图全尺寸解码卡顿
                       cacheWidth: targetW,
+                      // 721：跨服务器条目透传来源服务器鉴权（默认活跃
+                      // 服务器 token 会让飞牛海报 401 没图）。
+                      accessToken: accessToken,
+                      userAgent: userAgent,
                     );
                   }),
                   if (serverBadge?.isNotEmpty == true)

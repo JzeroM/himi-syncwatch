@@ -11,11 +11,19 @@ class FavoriteEpisodeCard extends StatelessWidget {
     required this.item,
     required this.width,
     this.onTap,
+    this.accessToken,
+    this.userAgent,
   });
 
   final MediaItem item;
   final double width;
   final VoidCallback? onTap;
+
+  /// 721：来源服务器图片鉴权（跨服务器聚合必须传，见 [PosterCard.accessToken]）。
+  final String? accessToken;
+
+  /// 来源服务器自定义 UA。
+  final String? userAgent;
 
   /// 图片下方文字区预留高（标题 + 副标题 + 间距）。
   static const double textReservedHeight = 40;
@@ -48,6 +56,9 @@ class FavoriteEpisodeCard extends StatelessWidget {
                   fit: BoxFit.cover,
                   cacheWidth:
                       embyImageSlotWidth(EmbyImageSlot.card, width, dpr),
+                  // 721：跨服务器条目透传来源服务器鉴权。
+                  accessToken: accessToken,
+                  userAgent: userAgent,
                 );
               }),
             ),

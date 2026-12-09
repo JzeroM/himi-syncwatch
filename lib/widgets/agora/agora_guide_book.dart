@@ -36,11 +36,16 @@ class AgoraGuideBook extends StatefulWidget {
     this.onImageTap,
     this.tone,
     this.resetSignal,
+    this.onPagePosition,
   });
 
   final List<AgoraGuideStep> steps;
   final AgoraBookExtraPageBuilder? extraPageBuilder;
   final ValueChanged<String>? onImageTap;
+
+  /// 721：页位信号（**连续值** 0..页数-1，封面=0）——翻页动画/拖拽进行
+  /// 中逐帧上报，顶栏进度点据此连续滑动（「跟随翻页对应移动」）。
+  final ValueChanged<double>? onPagePosition;
 
   /// 698 N48：书皮跟随背景色（海报色调源 heroToneProvider）。
   final Color? tone;
@@ -75,6 +80,8 @@ class _AgoraGuideBookState extends State<AgoraGuideBook>
   void initState() {
     super.initState();
     _flip = AnimationController(vsync: this);
+    // 721：翻页动画/拖拽逐帧驱动页位信号（顶栏进度点连续跟随）。
+    _flip.addListener(_notifyPosition);
     // 689：**首次构建直接把 begin 设成目标色**。
     //
     // `ColorTween(begin: null, end: X)` 会让 `TweenAnimationBuilder` 从
@@ -116,6 +123,21 @@ class _AgoraGuideBookState extends State<AgoraGuideBook>
       _dragTarget = null;
       _flip.value = 0;
     });
+    _notifyPosition();
+  }
+
+  /// 721：当前页位（连续值）——封面=0、页 i=i；翻页中在起止页间插值。
+  double get _pagePosition {
+    double norm(int i) => i.clamp(0, _pageCount - 1).toDouble();
+    final from = norm(_index);
+    final target = _target;
+    if (target == null) return from;
+    final progress = _forward ? _flip.value : 1 - _flip.value;
+    return from + (norm(target) - from) * progress;
+  }
+
+  void _notifyPosition() {
+    widget.onPagePosition?.call(_pagePosition);
   }
 
   /// 当前主题色（动画中间值，供下次 `ColorTween` 的起点）。
@@ -175,6 +197,8 @@ class _AgoraGuideBookState extends State<AgoraGuideBook>
       _target = null;
       _flip.value = 0;
     });
+    // 721：落定后再报一次（反翻落定时 _flip 值已到 0，listener 不触发）。
+    _notifyPosition();
   }
 
   void _handleDragStart(DragStartDetails details) {

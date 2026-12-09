@@ -471,6 +471,9 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
               item: r.item,
               width: cellWidth,
               serverBadge: r.server.serverName,
+              // 721：跨服务器图片必须用**来源服务器**鉴权。
+              accessToken: r.server.accessToken,
+              userAgent: r.server.userAgent,
               onTap: () => _openDetail(r),
             );
           },

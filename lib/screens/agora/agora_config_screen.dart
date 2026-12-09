@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/providers/palette_provider.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/models/agora_config_model.dart';
 import 'package:himi_syncwatch/widgets/agora/agora_book_config_page.dart';
 import 'package:himi_syncwatch/widgets/agora/agora_guide_book.dart';
@@ -11,6 +12,7 @@ import 'package:himi_syncwatch/screens/shell/shell_nav_visibility.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
+import 'package:himi_syncwatch/widgets/step_progress_dots.dart';
 import 'package:himi_syncwatch/utils/asset_image.dart';
 
 /// 声网（Agora RTM）配置页（原侧边栏底部入口，现为独立标签页）。
@@ -38,6 +40,10 @@ class _AgoraConfigScreenState extends ConsumerState<AgoraConfigScreen> {
   ///
   /// 现在只发一个信号，书本 State 保留 → 零重建。
   final ValueNotifier<int> _bookReset = ValueNotifier<int>(0);
+
+  /// 721：书本当前页位（连续值 0..页数-1，封面=0）——驱动顶栏进度点
+  /// 「跟随翻页对应移动」（翻页动画/拖拽逐帧上报）。
+  double _pagePosition = 0;
 
   @override
   void initState() {
@@ -119,7 +125,18 @@ class _AgoraConfigScreenState extends ConsumerState<AgoraConfigScreen> {
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: const Text('声网配置'),
+        // 721 顶栏重设计（非 TV）：标题 + 状态胶囊 + 进度点；TV 原样。
+        title: tvMode
+            ? const Text('声网配置')
+            : _AgoraHeader(
+                accent: UiTokens.navAccent(
+                    ref.watch(settingsProvider.select((s) => s.themeColor))),
+                configured: configured,
+                totalSteps: agoraGuideSteps.length + 1,
+                pagePosition: _pagePosition,
+              ),
+        centerTitle: !tvMode,
+        toolbarHeight: tvMode ? kToolbarHeight : 128,
         backgroundColor: Colors.transparent,
         elevation: 0,
         flexibleSpace: const GlassBackdrop(),
@@ -137,6 +154,8 @@ class _AgoraConfigScreenState extends ConsumerState<AgoraConfigScreen> {
             child: AgoraGuideBook(
               resetSignal: _bookReset,
               tone: ref.watch(heroToneProvider),
+              // 721：页位逐帧上报 → 顶栏进度点连续跟随翻页。
+              onPagePosition: (p) => setState(() => _pagePosition = p),
               onImageTap: (image) => _showFullImage(context, image),
               extraPageBuilder: (context, palette, index, total) {
                 return AgoraBookConfigPage(
@@ -211,6 +230,87 @@ class _AgoraConfigScreenState extends ConsumerState<AgoraConfigScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 721 声网页顶栏（非 TV）：标题 + 状态胶囊 + 进度点。
+///
+/// - 胶囊：● 黄=待配置 / ● 绿=已配置 + 「· 共 N 步」（状态色不跟主题）
+/// - 进度点：主题色、随 [pagePosition] **连续**滑动（[StepProgressDots]，
+///   翻页动画/拖拽逐帧跟随）
+class _AgoraHeader extends StatelessWidget {
+  const _AgoraHeader({
+    required this.accent,
+    required this.configured,
+    required this.totalSteps,
+    required this.pagePosition,
+  });
+
+  final Color accent;
+  final bool configured;
+  final int totalSteps;
+  final double pagePosition;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          '声网配置',
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 4,
+            color: Colors.white,
+            height: 1.2,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  // 状态色（拍板：待配置黄 / 已配置绿，不跟主题）。
+                  color: configured
+                      ? const Color(0xFF3DDC84)
+                      : const Color(0xFFFFC53D),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 7),
+              Text(
+                '${configured ? '已配置' : '待配置'} · 共 $totalSteps 步',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: Colors.white70,
+                  letterSpacing: 1,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: 190,
+          height: 20,
+          child: StepProgressDots(
+            count: totalSteps,
+            position: pagePosition,
+            color: accent,
+          ),
+        ),
+      ],
     );
   }
 }

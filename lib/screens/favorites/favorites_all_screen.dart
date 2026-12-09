@@ -422,6 +422,9 @@ class _FavoritesAllScreenState extends ConsumerState<FavoritesAllScreen> {
                         ? FavoriteEpisodeCard(
                             item: entry.item,
                             width: cardWidth,
+                            // 721：跨服务器图片用来源服务器鉴权。
+                            accessToken: entry.server?.accessToken,
+                            userAgent: entry.server?.userAgent,
                             onTap: () => _openEntry(entry, aggregateMode),
                           )
                         : PosterCard(
@@ -432,6 +435,9 @@ class _FavoritesAllScreenState extends ConsumerState<FavoritesAllScreen> {
                             width: cardWidth,
                             serverBadge:
                                 aggregateMode ? entry.server?.label : null,
+                            // 721：跨服务器图片用来源服务器鉴权。
+                            accessToken: entry.server?.accessToken,
+                            userAgent: entry.server?.userAgent,
                             onTap: () => _openEntry(entry, aggregateMode),
                             onLongPress: aggregateMode
                                 ? null

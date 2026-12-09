@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/services/fntv/fntv_client.dart';
 import 'package:himi_syncwatch/services/lan_config/fntv_setup_service.dart';
@@ -28,6 +29,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/server_card.dart';
 import 'package:himi_syncwatch/widgets/resource_stats_sheet.dart';
+import 'package:himi_syncwatch/widgets/round_icon_button.dart';
 import 'package:himi_syncwatch/widgets/server_service_settings_sheet.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 import 'package:himi_syncwatch/widgets/tv_device_sheet.dart';
@@ -71,6 +73,10 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
 
   /// 【700】待添加服务器类型（选择类型抽屉 → 表单；默认 emby）。
   String _pendingServerType = ServerTypes.emby;
+
+  /// 721：顶栏类型 Tab 筛选（'all' = 全部；否则 [ServerTypes] 值）。
+  /// 只影响下方分组列表显示，不改数据。
+  String _typeFilter = 'all';
 
   /// 编辑目标（非空 = 内联展开编辑表单，复用添加表单）。
   EmbyServerConfig? _editingServer;
@@ -310,6 +316,12 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
     );
 
     final dedupedServers = _dedupServers(servers);
+    // 721：顶栏类型 Tab 筛选（只影响下方分组展示，不动数据）。
+    final visibleServers = _typeFilter == 'all'
+        ? dedupedServers
+        : dedupedServers
+            .where((s) => s.serverType == _typeFilter)
+            .toList();
     final layoutId = _layoutServerId;
     final editing = _editingServer;
 
@@ -324,7 +336,9 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         extendBodyBehindAppBar: true,
-        appBar: AppBar(
+        appBar: tvMode
+            // 721 拍板「TV 版不改」：TV 保持原顶栏（遥控焦点/扫码入口不动）。
+            ? AppBar(
           title: const Text('资源'),
           backgroundColor: Colors.transparent,
           elevation: 0,
@@ -386,7 +400,106 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
           ]
               .map((w) => _layoutServerId != null ? ExcludeFocus(child: w) : w)
               .toList(),
-        ),
+              )
+            // 721 顶栏重设计（非 TV）：圆钮行 + 居中标题 + 类型 Tab 行。
+            // 图标沿用现有的（视图切换/刷新/TV 设备/添加），仅换按钮形态；
+            // 「添加」为主题色实心圆（主操作）。
+            : AppBar(
+                automaticallyImplyLeading: false,
+                titleSpacing: 0,
+                leadingWidth: 116,
+                leading: Row(
+                  children: [
+                    const SizedBox(width: 14),
+                    RoundIconButton(
+                      key: const ValueKey('serverViewToggle'),
+                      icon: viewMode == 'list'
+                          ? Icons.view_module
+                          : Icons.view_list,
+                      tooltip: viewMode == 'list' ? '网格视图' : '列表视图',
+                      onPressed: () => ref
+                          .read(settingsProvider.notifier)
+                          .update(
+                            serverViewMode:
+                                viewMode == 'list' ? 'grid' : 'list',
+                          ),
+                    ),
+                    const SizedBox(width: 10),
+                    RoundIconButton(
+                      key: const ValueKey('serverStatsRefresh'),
+                      icon: Icons.refresh,
+                      tooltip: '刷新延迟与计数',
+                      onPressed: _loadStats,
+                    ),
+                  ],
+                ),
+                title: const Text(
+                  '资源',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 3,
+                    color: Colors.white,
+                  ),
+                ),
+                centerTitle: true,
+                toolbarHeight: 68,
+                actions: <Widget>[
+                  if (tvSyncEnabled) ...[
+                    RoundIconButton(
+                      key: const ValueKey('tvDeviceButton'),
+                      icon: Icons.tv,
+                      tooltip: 'TV 设备',
+                      onPressed: () => showTvDeviceSheet(context),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Padding(
+                    padding: const EdgeInsets.only(right: 14),
+                    child: RoundIconButton(
+                      key: const ValueKey('serverAddButton'),
+                      icon: _showAddServerForm ? Icons.close : Icons.add,
+                      tooltip:
+                          _showAddServerForm ? '取消添加' : '添加服务器',
+                      solid: !_showAddServerForm,
+                      accent: UiTokens.navAccent(ref
+                          .watch(settingsProvider.select((s) => s.themeColor))),
+                      onPressed: () {
+                        final next = !_showAddServerForm;
+                        if (next) {
+                          // 【700】先选服务器类型（Emby / 飞牛影视），再开表单。
+                          _showServerTypeSheet();
+                          return;
+                        }
+                        setState(() {
+                          _showAddServerForm = false;
+                        });
+                        _setFormVisible(false);
+                        _syncBackIntercept();
+                      },
+                    ),
+                  ),
+                ],
+                bottom: PreferredSize(
+                  preferredSize: const Size.fromHeight(46),
+                  child: _ServerTypeTabs(
+                    items: [
+                      (tabLabel: '全部', type: 'all'),
+                      for (final def in typeSections)
+                        if (dedupedServers
+                            .any((s) => s.serverType == def.type))
+                          (tabLabel: def.tabLabel, type: def.type),
+                    ],
+                    selected: _typeFilter,
+                    accent: UiTokens.navAccent(ref
+                        .watch(settingsProvider.select((s) => s.themeColor))),
+                    onSelect: (t) => setState(() => _typeFilter = t),
+                  ),
+                ),
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                flexibleSpace: const GlassBackdrop(),
+              ),
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -438,7 +551,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                               _buildTypeSection(
                                 title: def.title,
                                 asset: def.asset,
-                                servers: dedupedServers
+                                servers: visibleServers
                                     .where((s) => s.serverType == def.type)
                                     .toList(),
                                 currentConfig: currentConfig,
@@ -453,7 +566,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                                     in typeSections)
                                   def.type
                               };
-                              final others = dedupedServers
+                              final others = visibleServers
                                   .where(
                                       (s) => !known.contains(s.serverType))
                                   .toList();
@@ -606,9 +719,22 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
 
   /// 服务器类型分区定义（**数据驱动**：未来加服务器类型只扩这张表，
   /// 布局零改动）；未登记的 serverType 自动归「其他」分区（防新类型静默消失）。
-  static const List<({String title, String asset, String type})> typeSections = [
-    (title: 'Emby', asset: 'assets/brand/emby.png', type: ServerTypes.emby),
-    (title: '飞牛影视 FnNas', asset: 'assets/brand/fnos.png', type: ServerTypes.fnos),
+  /// [tabLabel]：顶栏类型 Tab 的短标签（721）。
+  static const List<
+          ({String title, String tabLabel, String asset, String type})>
+      typeSections = [
+    (
+      title: 'Emby',
+      tabLabel: 'Emby',
+      asset: 'assets/brand/emby.png',
+      type: ServerTypes.emby
+    ),
+    (
+      title: '飞牛影视 FnNas',
+      tabLabel: '飞牛影视',
+      asset: 'assets/brand/fnos.png',
+      type: ServerTypes.fnos
+    ),
   ];
 
   /// 列表行卡固定尺寸（U5：列表/卡片固定大小；140 = 卡内容最高形态
@@ -1910,6 +2036,77 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
           Switch(key: switchKey, value: value, onChanged: onChanged),
         ],
       ),
+    );
+  }
+}
+
+/// 721：资源页顶栏类型 Tab 行（全部/各服务器类型）——选中白粗 + 主题色
+/// 短下划线，行底细分隔线；点击筛选下方分组列表（只影响展示）。
+class _ServerTypeTabs extends StatelessWidget {
+  const _ServerTypeTabs({
+    required this.items,
+    required this.selected,
+    required this.accent,
+    required this.onSelect,
+  });
+
+  /// Tab 项（短标签 + 类型值）；第一项恒为「全部」。
+  final List<({String tabLabel, String type})> items;
+  final String selected;
+  final Color accent;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: 45,
+          child: Row(
+            children: [
+              for (final it in items)
+                Expanded(
+                  child: InkWell(
+                    key: ValueKey('serverTypeTab_${it.type}'),
+                    onTap: () => onSelect(it.type),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          it.tabLabel,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: it.type == selected
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                            color: it.type == selected
+                                ? Colors.white
+                                : Colors.white54,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOut,
+                          width: 28,
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: it.type == selected
+                                ? accent
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const Divider(height: 1, thickness: 1, color: Colors.white12),
+      ],
     );
   }
 }

@@ -3,10 +3,12 @@ import 'package:himi_syncwatch/widgets/glass/glass_refresh_indicator.dart';
 import 'package:himi_syncwatch/widgets/skeleton.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/providers/favorites_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/widgets/favorite_episode_card.dart';
+import 'package:himi_syncwatch/widgets/favorites_search_bar.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
@@ -34,12 +36,38 @@ class FavoritesScreen extends ConsumerWidget {
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
       appBar: tvMode
+          // 721 拍板「TV 版不改」：TV 保持无顶栏。
           ? null
           : AppBar(
               backgroundColor: Colors.transparent,
               elevation: 0,
               automaticallyImplyLeading: false,
-              title: const Text('收藏'),
+              centerTitle: true,
+              title: const Text(
+                '收藏',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 4,
+                  color: Colors.white,
+                ),
+              ),
+              // 721：票券形搜索条（左右半圆缺口，设计稿 v17 1:1）——
+              // 点「搜索」/回车跳收藏内结果页（全局搜索同款布局，只搜收藏）。
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(56),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                  child: FavoritesSearchBar(
+                    accent: UiTokens.navAccent(ref.watch(
+                        settingsProvider.select((s) => s.themeColor))),
+                    onSearch: (q) => context.push(
+                      '/favorites/search?q=${Uri.encodeComponent(q)}'
+                      '&aggregate=$aggregateMode',
+                    ),
+                  ),
+                ),
+              ),
               flexibleSpace: const GlassBackdrop(),
             ),
       body: AnimatedContainer(
@@ -233,6 +261,9 @@ class _FavoriteSection extends StatelessWidget {
                       ? FavoriteEpisodeCard(
                           item: entry.item,
                           width: cardWidth,
+                          // 721：跨服务器图片用来源服务器鉴权。
+                          accessToken: entry.server?.accessToken,
+                          userAgent: entry.server?.userAgent,
                           onTap: () => onOpen(entry),
                         )
                       : PosterCard(
@@ -242,6 +273,9 @@ class _FavoriteSection extends StatelessWidget {
                           width: cardWidth,
                           serverBadge:
                               aggregateMode ? entry.server?.label : null,
+                          // 721：跨服务器图片用来源服务器鉴权。
+                          accessToken: entry.server?.accessToken,
+                          userAgent: entry.server?.userAgent,
                           onTap: () => onOpen(entry),
                           onLongPress: onItemLongPress == null
                               ? null
