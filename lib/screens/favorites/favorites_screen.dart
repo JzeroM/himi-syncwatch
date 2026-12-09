@@ -4,7 +4,6 @@ import 'package:himi_syncwatch/widgets/skeleton.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/core/ui_tokens.dart';
-import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/providers/favorites_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/search/global_search_screen.dart';
@@ -100,9 +99,7 @@ class FavoritesScreen extends ConsumerWidget {
                 const SkeletonPosterGrid(columns: 3, rows: 3),
             error: (e, _) => _centered('收藏加载失败：$e'),
             data: (groups) => groups.isEmpty
-                ? _centered(aggregateMode
-                    ? '所有服务器都没有收藏'
-                    : '还没有收藏，去详情页点爱心收藏吧')
+                ? _centered('所有服务器都没有收藏')
                 : _buildSections(
                     context, ref, groups, tvMode, aggregateMode),
           ),
