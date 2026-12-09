@@ -21,6 +21,12 @@ import '../helpers/test_fakes.dart';
 /// 同比例放大，实际墨迹差原样保留（实测 18.6 vs 13.8~16.1）。
 /// 另：小尺寸直接解码硬边 alpha 蒙版产生碎边锯齿（实测 26px alpha 剖面
 /// 251→110→2→64→173 跳变），需解码超采样交 GPU 缩小。
+///
+/// 【720 追记】真机 image_229 实测搜索墨迹 47px（= 44 盒）暴露真因：
+/// MediaSearchButton 的 `SizedBox(44)` 紧约束把 TintableIcon 的 size
+/// 钳死（`BoxConstraints.enforce`），716~719 的搜索尺寸全是死代码。
+/// 修复（Center 松约束）后搜索恢复与导航墨迹等大 18px；渲染尺寸回归
+/// 守卫见 test/widgets/media_search_button_tv_size_test.dart。
 class _SeededEmbyConfig extends EmbyConfigNotifier {
   _SeededEmbyConfig(EmbyServerConfig config) {
     setConfig(config);
@@ -91,20 +97,16 @@ void main() {
     });
   });
 
-  group('718/719 盒尺寸反算 → 实际墨迹等大', () {
-    test('导航图标实际墨迹落在 17.5~18.8px；搜索按独立目标 16px', () {
+  group('718/720 盒尺寸反算 → 实际墨迹等大', () {
+    test('所有图标实际墨迹落在 17.5~18.8px（720：搜索恢复与导航等大）', () {
       for (final entry in UiTokens.tvTopIconInkFraction.entries) {
         final box = UiTokens.tvIconSizeFor(entry.key);
         final ink = box * entry.value;
-        final isSearch = entry.key.endsWith('/search.png');
         expect(
             ink,
-            isSearch
-                ? inInclusiveRange(15.5, 16.8)
-                : inInclusiveRange(17.5, 18.8),
+            inInclusiveRange(17.5, 18.8),
             reason: '${entry.key}: 盒 $box × 占比 ${entry.value} = ${ink.toStringAsFixed(1)}px，'
-                '偏离目标（搜索 ${UiTokens.tvTopSearchInkTarget} / '
-                '其余 ${UiTokens.tvTopIconInkTarget}）');
+                '偏离目标墨迹 ${UiTokens.tvTopIconInkTarget}');
       }
     });
 
@@ -126,19 +128,17 @@ void main() {
       }
     });
 
-    test('719：搜索墨迹比导航小约 2px（空心图形视觉偏大，单独降档）', () {
+    test('720：搜索墨迹与导航等大（±1px）', () {
       final searchInk = UiTokens.tvIconSizeFor(
               'assets/icons/nav/search.png') *
           UiTokens.tvTopIconInkFraction['assets/icons/nav/search.png']!;
       final navInk = UiTokens.tvIconSizeFor(
               'assets/icons/nav/nav_settings_outline.png') *
           UiTokens.tvTopIconInkFraction['assets/icons/nav/nav_settings_outline.png']!;
-      expect(searchInk, lessThan(navInk),
-          reason: '搜索 ${searchInk.toStringAsFixed(1)} 必须小于导航 '
-              '${navInk.toStringAsFixed(1)}——细线圆圈与实心块等包围盒时视觉反而更大');
-      expect(navInk - searchInk, inInclusiveRange(1.5, 2.5),
-          reason: '差值 ${(navInk - searchInk).toStringAsFixed(1)}px，'
-              '拍板约 2px（18 vs 16）');
+      expect((searchInk - navInk).abs(), lessThan(1.0),
+          reason: '搜索 ${searchInk.toStringAsFixed(1)} vs 导航 '
+              '${navInk.toStringAsFixed(1)}——720 拍板墨迹等大（719 的小 2px '
+              '是对着「紧约束恒渲染 44 盒」假象的过度纠正，随真因修复撤销）');
     });
 
     test('未登记素材退回默认值（不塌版）', () {
@@ -147,8 +147,8 @@ void main() {
     });
   });
 
-  group('718/719 widget 级：顶栏导航图标等大、搜索略小', () {
-    testWidgets('导航项墨迹极差 < 1px；搜索墨迹比导航小约 2px', (tester) async {
+  group('718/720 widget 级：顶栏图标墨迹等大（含搜索）', () {
+    testWidgets('导航项墨迹极差 < 1px；搜索墨迹与导航等大（±1px）', (tester) async {
       await tester.pumpWidget(_wrap(const TvTopNavBar(
         currentIndex: 0,
         onSelect: nullSafeOnSelect,
@@ -177,9 +177,9 @@ void main() {
           reason: '导航项墨迹极差 ${(maxNav - minNav).toStringAsFixed(1)}px'
               '（${navInks.map((e) => e.toStringAsFixed(1)).join("/")}）');
 
-      // 719：细线空心的搜索必须比实心导航小约 2px，否则视觉上又显大。
+      // 720：搜索墨迹与导航等大（真因「紧约束吞 size」修复后恢复）。
       final searchInk = searchInks.first;
-      expect(maxNav - searchInk, inInclusiveRange(1.5, 2.5),
+      expect((maxNav - searchInk).abs(), lessThan(1.0),
           reason: '搜索 $searchInk vs 导航 ${maxNav.toStringAsFixed(1)}');
     });
   });

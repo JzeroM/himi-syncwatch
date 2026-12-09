@@ -103,14 +103,15 @@ class UiTokens {
   /// [tvTopSearchInkTarget]。
   static const double tvTopIconInkTarget = 18.0;
 
-  /// 719：搜索图标的**独立目标墨迹**（16px）。
+  /// 720：搜索图标的**独立目标墨迹**（18px，与导航等大）。
   ///
-  /// 【为什么单独降一档】墨迹包围盒相等 ≠ 视觉大小相等——真实机 719
-  /// 反馈「搜索还是大一点」。PIL 实测填充率：
-  ///   搜索 34.2%（细线圆圈） vs 导航 46.6%~56.8%（粗线实心）
-  /// 空心图形的**最远轮廓点**撑满包围盒（人眼按轮廓感知大小），同
-  /// 18px 包围盒下搜索必然显大；按视觉重心把搜索墨迹降到 16px。
-  static const double tvTopSearchInkTarget = 16.0;
+  /// 【720 真因修正】719 降到 16 是对着假象的过度纠正：真机「搜索还是
+  /// 大」的真因是 MediaSearchButton 的 `SizedBox(44)` **紧约束**把
+  /// TintableIcon 的 size 钳死成 44 盒（size 是死代码，716~719 四轮
+  /// 微调对搜索全部无效）。紧约束修复后恢复墨迹等大 18px，轮廓跨度
+  /// 与导航齐平。保留独立常量作为搜索的微调旋钮——真机若仍差一口气，
+  /// ±1px 即可，且从此真的会生效。
+  static const double tvTopSearchInkTarget = 18.0;
 
   /// 718：图标素材**墨迹占比**（描边内容最长边 ÷ 512 画布边长）。
   ///
@@ -130,10 +131,10 @@ class UiTokens {
     'assets/icons/nav/nav_settings_selected.png': 0.668,
   };
 
-  /// 718/719：按墨迹反算图标盒尺寸 = 目标墨迹 ÷ 墨迹占比（向上取整）。
+  /// 718/720：按墨迹反算图标盒尺寸 = 目标墨迹 ÷ 墨迹占比（向上取整）。
   ///
-  /// 搜索用 [tvTopSearchInkTarget]（细线空心图形视觉偏大，单独降档），
-  /// 其余用 [tvTopIconInkTarget]。查不到表项时退回 [tvTopNavIconSize]。
+  /// 搜索用 [tvTopSearchInkTarget]（独立微调旋钮，720 起与导航同为 18
+  /// 等大），其余用 [tvTopIconInkTarget]。查不到表项时退回 [tvTopNavIconSize]。
   static double tvIconSizeFor(String asset) {
     final frac = tvTopIconInkFraction[asset];
     if (frac == null || frac <= 0) return tvTopNavIconSize;

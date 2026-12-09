@@ -64,11 +64,20 @@ class MediaSearchButton extends ConsumerWidget {
       child: SizedBox(
         width: 44,
         height: 44,
-        child: TintableIcon(
-          ComponentIcons.search,
-          fallback: Icons.search,
-          // 718：按墨迹反算（搜索素材墨迹占比最大 71.7% → 盒 25）。
-          size: UiTokens.tvIconSizeFor(ComponentIcons.search),
+        // 720：必须用 Center 松开约束——SizedBox(44) 给子级的是**紧约束**，
+        // `BoxConstraints.enforce` 会把 TintableIcon 内部的 SizedBox(size)
+        // 钳成 44，`size` 成死代码（搜索恒渲染 44 盒，716~719 四轮尺寸
+        // 微调对搜索全部无效的真因）。导航项靠 AnimatedContainer 的
+        // `alignment: center`（包一层 Align）幸免，此处补等价节点。
+        child: Center(
+          child: TintableIcon(
+            ComponentIcons.search,
+            fallback: Icons.search,
+            // 720：按墨迹反算（搜索素材墨迹占比 71.7% → 盒 26），墨迹与
+            // 导航同为 18px 等大（719 的 16 是对着「恒渲染 44」假象的
+            // 过度纠正，随真因修复一并撤销）。
+            size: UiTokens.tvIconSizeFor(ComponentIcons.search),
+          ),
         ),
       ),
     );
