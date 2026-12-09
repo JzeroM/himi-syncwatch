@@ -36,9 +36,10 @@ Widget _wrap(Widget child) => ProviderScope(
 void expectBelowAppBar(WidgetTester tester, Finder content, String label) {
   final contentTop = tester.getTopLeft(content.first).dy;
   final barBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
-  expect(contentTop, greaterThanOrEqualTo(barBottom - 1),
+  // 723 D：不再容忍 -1px（旧容差放过了真机几 px 遮挡）。
+  expect(contentTop, greaterThanOrEqualTo(barBottom),
       reason: '$label 钻进顶栏底下了（contentTop=$contentTop, barBottom=$barBottom）'
-          '——body 避让必须与顶栏高常量对齐');
+          '——body 避让必须与顶栏高常量对齐并留安全缓冲');
 }
 
 void main() {

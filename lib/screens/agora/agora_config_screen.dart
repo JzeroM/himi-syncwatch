@@ -145,52 +145,70 @@ class _AgoraConfigScreenState extends ConsumerState<AgoraConfigScreen> {
         elevation: 0,
         flexibleSpace: const GlassBackdrop(),
       ),
-      body: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          tvMode
-              ? GlassConfig.topInsetOf(context)
+      // 723 C：书+笔自适应可用高度、整页不滚动——FittedBox 等比缩放塞进
+      // 「屏幕 − 状态栏 − 顶栏 − 底部导航」区域，永不遮挡、不滚。
+      // 723 C：书+笔自适应可用高度、整页不滚动——等比 FittedBox 塞进
+      // 「屏幕 − 状态栏 − 顶栏 − 底部导航」区域，永不遮挡、不滚。
+      body: LayoutBuilder(
+        builder: (context, _) {
+          final top = tvMode
+              ? GlassConfig.topInsetOf(context) + 8
               : MediaQuery.viewPaddingOf(context).top +
-                  AgoraConfigScreen.topBarHeight,
-          16,
-          GlassConfig.bottomReserveOf(context),
-        ),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 540),
-            child: AgoraGuideBook(
-              resetSignal: _bookReset,
-              tone: ref.watch(heroToneProvider),
-              // 721：页位逐帧上报 → 顶栏进度点连续跟随翻页。
-              onPagePosition: (p) => setState(() => _pagePosition = p),
-              onImageTap: (image) => _showFullImage(context, image),
-              extraPageBuilder: (context, palette, index, total) {
-                return AgoraBookConfigPage(
-                  index: index,
-                  total: total,
-                  palette: palette,
-                  configured: configured,
-                  editing: _editing || !configured,
-                  tvMode: tvMode,
-                  appId: agoraConfig?.appId ?? '',
-                  appIdController: _appIdController,
-                  certController: _certController,
-                  onEdit: () => setState(() => _editing = true),
-                  onCancel: configured
-                      ? () {
-                          final saved = ref.read(agoraConfigProvider);
-                          _appIdController.text = saved?.appId ?? '';
-                          _certController.text = saved?.appCertificate ?? '';
-                          setState(() => _editing = false);
-                        }
-                      : null,
-                  onSave: _save,
-                  onClear: _clear,
-                );
-              },
+                  AgoraConfigScreen.topBarHeight +
+                  8;
+          final bottom = GlassConfig.bottomReserveOf(context);
+          return Padding(
+            padding:
+                EdgeInsets.only(top: top, bottom: bottom, left: 16, right: 16),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.contain,
+                // 固定逻辑画布（书内容实测 ≈650 高），再整体等比缩放。
+                child: SizedBox(
+                  width: 360,
+                  height: 680,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 360),
+                      child: AgoraGuideBook(
+                        resetSignal: _bookReset,
+                        tone: ref.watch(heroToneProvider),
+                        // 721：页位逐帧上报 → 顶栏进度点连续跟随翻页。
+                        onPagePosition: (p) => setState(() => _pagePosition = p),
+                        onImageTap: (image) => _showFullImage(context, image),
+                        extraPageBuilder: (context, palette, index, total) {
+                          return AgoraBookConfigPage(
+                            index: index,
+                            total: total,
+                            palette: palette,
+                            configured: configured,
+                            editing: _editing || !configured,
+                            tvMode: tvMode,
+                            appId: agoraConfig?.appId ?? '',
+                            appIdController: _appIdController,
+                            certController: _certController,
+                            onEdit: () => setState(() => _editing = true),
+                            onCancel: configured
+                                ? () {
+                                    final saved = ref.read(agoraConfigProvider);
+                                    _appIdController.text = saved?.appId ?? '';
+                                    _certController.text =
+                                        saved?.appCertificate ?? '';
+                                    setState(() => _editing = false);
+                                  }
+                                : null,
+                            onSave: _save,
+                            onClear: _clear,
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

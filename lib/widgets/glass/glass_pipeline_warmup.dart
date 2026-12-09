@@ -20,11 +20,14 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 /// 透镜/色散管线（liquid_glass_render 1564 行含 nativeLens SDF + 5-tap
 /// 光谱色散、lens_content_warp 203 行），这就是那 ~10 秒。
 ///
-/// 现在：桌面端只预热 [lg.GlassContainer]（面板/弹层玻璃，真正会用）；
-/// 手机端保持原样（导航栏确实需要）。
+/// 723（W2）：**动态光角预热**——真机回归「每次打开首页第一次滚鼠标
+/// 闪一下黑屏」。根因：MotionLightDriver 首次滚动才广播非静止 lightAngle
+/// → 全树玻璃首次进入「动态高光」渲染路径 → Windows FXC 现场编译着色器
+/// 阻塞一帧。714 只预热了静止态玻璃，漏了这条动态管线。
 ///
-/// 用法：放进全局背景**之下**（先绘制、被不透明色场盖住）→ 用户不可见；
-/// [hold] 后自毁（渲染 [SizedBox.shrink]，零残留成本）。
+/// 现在预热期内用 [lg.GlassMotionScope] 广播若干非静止角度（π/2±0.3），
+/// 让动态高光在启动期（窗口已可见、被背景盖住）编译完，生产滚动逻辑
+/// 零变化。
 class GlassPipelineWarmup extends StatefulWidget {
   const GlassPipelineWarmup({
     super.key,
@@ -37,6 +40,12 @@ class GlassPipelineWarmup extends StatefulWidget {
   /// 是否预热底部导航（水滴透镜）管线。注入点（测试用）；
   /// 缺省按平台判定——见 [needsNavWarmup]。
   static bool Function()? navWarmupOverride;
+
+  /// 723 W2：动态光角预热开关（测试注入）；缺省恒开。
+  static bool Function()? motionWarmupOverride;
+
+  /// 静止光角（MotionLightDriver 的 rest）。预热围绕此值偏转。
+  static const double restLightAngle = 1.5707963267948966; // π/2
 
   /// 当前平台是否存在「底部胶囊导航」（唯一消费水滴透镜的 UI）。
   ///
@@ -57,9 +66,30 @@ class _GlassPipelineWarmupState extends State<GlassPipelineWarmup> {
   bool _warming = true;
   Timer? _timer;
 
+  /// 723 W2：动态光角 stream（broadcast，预热期发出若干非静止角）。
+  /// 暴露给测试断言「广播了非 rest 角度」。
+  @visibleForTesting
+  static final StreamController<double> motionAngles =
+      StreamController<double>.broadcast(sync: true);
+
+  static bool get _motionEnabled =>
+      GlassPipelineWarmup.motionWarmupOverride?.call() ?? true;
+
   @override
   void initState() {
     super.initState();
+    // 723 W2：post-frame 广播（确保 GlassMotionScope 已订阅 stream），
+    // 覆盖真实滚动的偏转方向（±0.3rad），触发动态高光管线编译。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_motionEnabled) return;
+      for (final a in [
+        GlassPipelineWarmup.restLightAngle + 0.3,
+        GlassPipelineWarmup.restLightAngle - 0.3,
+        GlassPipelineWarmup.restLightAngle + 0.15,
+      ]) {
+        motionAngles.add(a);
+      }
+    });
     _timer = Timer(widget.hold, () {
       if (mounted) setState(() => _warming = false);
     });
@@ -68,6 +98,8 @@ class _GlassPipelineWarmupState extends State<GlassPipelineWarmup> {
   @override
   void dispose() {
     _timer?.cancel();
+    // stream 为静态 broadcast 控制器且可能被多处预热实例复用——不 close，
+    // 仅让作用域自然失效（预热 widget 卸载后 scope 消失）。
     super.dispose();
   }
 
@@ -75,6 +107,19 @@ class _GlassPipelineWarmupState extends State<GlassPipelineWarmup> {
   Widget build(BuildContext context) {
     if (!_warming) return const SizedBox.shrink();
     final warmNav = GlassPipelineWarmup.needsNavWarmup();
+    // 723 W2：动态高光管线——用 GlassMotionScope 覆盖子树 lightAngle，
+    // 与生产 MotionLightDriver 同款路径；配合 post-frame 广播触发编译。
+    Widget warmGlass = SizedBox(
+      width: 200,
+      height: 60,
+      child: lg.GlassContainer(child: SizedBox.expand()),
+    );
+    if (_motionEnabled) {
+      warmGlass = lg.GlassMotionScope(
+        lightAngle: motionAngles.stream,
+        child: warmGlass,
+      );
+    }
     return IgnorePointer(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -94,12 +139,9 @@ class _GlassPipelineWarmupState extends State<GlassPipelineWarmup> {
                 onTabSelected: (_) {},
               ),
             ),
-          // 面板同款管线（弹层/浮层玻璃）——**全平台都会用**，保留。
-          const SizedBox(
-            width: 200,
-            height: 60,
-            child: lg.GlassContainer(child: SizedBox.expand()),
-          ),
+          // 面板同款管线（弹层/浮层玻璃）——全平台都会用，保留；
+          // 723 W2：置于 GlassMotionScope 内预热动态高光。
+          warmGlass,
         ],
       ),
     );

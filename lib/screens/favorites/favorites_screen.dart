@@ -7,6 +7,7 @@ import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/providers/favorites_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
+import 'package:himi_syncwatch/screens/search/global_search_screen.dart';
 import 'package:himi_syncwatch/widgets/favorite_episode_card.dart';
 import 'package:himi_syncwatch/widgets/favorites_search_bar.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
@@ -66,9 +67,13 @@ class FavoritesScreen extends ConsumerWidget {
                   child: FavoritesSearchBar(
                     accent: UiTokens.navAccent(ref.watch(
                         settingsProvider.select((s) => s.themeColor))),
-                    onSearch: (q) => context.push(
-                      '/favorites/search?q=${Uri.encodeComponent(q)}'
-                      '&aggregate=$aggregateMode',
+                    onSearch: (q) => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => GlobalSearchScreen(
+                          favoritesMode: true,
+                          initialQuery: q,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -136,7 +141,8 @@ class FavoritesScreen extends ConsumerWidget {
         top: tvMode
             ? 12
             : MediaQuery.viewPaddingOf(context).top +
-                FavoritesScreen.topBarHeight,
+                FavoritesScreen.topBarHeight +
+                8, // 723 D：安全缓冲
         bottom: GlassConfig.bottomReserveOf(context),
       ),
       children: [

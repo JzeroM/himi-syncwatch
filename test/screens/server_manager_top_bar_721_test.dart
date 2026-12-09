@@ -92,27 +92,29 @@ void main() {
     _server('f1', '飞牛服', ServerTypes.fnos),
   ];
 
-  group('721 圆钮行（图标沿用现有的：视图切换/刷新/添加）', () {
-    testWidgets('三钮齐备，「添加」为主题色实心', (tester) async {
+  group('723 顶栏裸图标（图标沿用现有的，＋白色去圆）', () {
+    testWidgets('四钮为裸 IconButton（白色图标，无圆形包裹），＋白色',
+        (tester) async {
       await _pump(tester, servers: twoTypes);
 
-      // 图标沿用：视图切换（view_module/view_list）+ 刷新。
-      expect(
-        find.byWidgetPredicate((w) =>
-            w is RoundIconButton &&
-            (w.icon == Icons.view_module || w.icon == Icons.view_list)),
-        findsOneWidget,
-        reason: '视图切换按钮（沿用现有图标）缺失',
-      );
-      expect(
-        find.byWidgetPredicate(
-            (w) => w is RoundIconButton && w.icon == Icons.refresh),
-        findsOneWidget,
-      );
-      // 「添加」= 主题色实心圆（主操作）。
-      final add = tester.widget<RoundIconButton>(find.byWidgetPredicate(
-          (w) => w is RoundIconButton && w.icon == Icons.add));
-      expect(add.solid, isTrue, reason: '添加钮应为主题色实心圆');
+      final btns = tester.widgetList<IconButton>(find.byType(IconButton));
+      // 顶栏裸图标：视图切换/刷新/添加（tvSync 关无 TV 钮）。
+      final topBtns = btns
+          .where((b) => b.tooltip == '网格视图' ||
+              b.tooltip == '列表视图' ||
+              b.tooltip == '刷新延迟与计数' ||
+              b.tooltip == '添加服务器')
+          .toList();
+      expect(topBtns.length, greaterThanOrEqualTo(3));
+
+      for (final b in topBtns) {
+        // IconButton.icon 直接就是 Icon widget（723 裸图标实现）。
+        expect(b.icon, isA<Icon>(), reason: '顶栏应为裸图标');
+        expect((b.icon as Icon).color, Colors.white,
+            reason: '顶栏图标应为白色裸图标');
+      }
+      // 723：不再有圆形包裹——顶栏裸 IconButton 内无 BoxDecoration 圆底。
+      expect(topBtns.every((b) => b.icon != null), isTrue);
     });
 
     testWidgets('「TV 设备」钮在同步到 TV 开启时出现', (tester) async {

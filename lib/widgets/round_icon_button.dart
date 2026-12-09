@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// 721：顶栏圆形图标按钮（资源页顶栏用）。
+/// 723 B：顶栏**裸图标按钮**（资源页顶栏用）。
 ///
-/// - 常规态：深色半透明圆底 + 白图标（视图切换/刷新/TV 设备）
-/// - [solid]：主题色实心圆底 + 白图标（主操作「添加」）
-///
-/// 图标沿用现有 Material 图标（拍板「图标不换用现有的」），仅换按钮形态。
+/// 拍板：顶栏图标不要圆形包裹，直接用图标；「＋」也用白色、去掉圆底。
+/// 因此本组件不再画任何圆底——只渲染 Material 图标 + 点击/tooltip。
+/// （类名保留 RoundIconButton 以减小改动面，语义已变为裸图标按钮。）
 class RoundIconButton extends StatelessWidget {
   const RoundIconButton({
     super.key,
@@ -14,40 +13,35 @@ class RoundIconButton extends StatelessWidget {
     this.tooltip,
     this.solid = false,
     this.accent,
-    this.size = 46,
+    this.size = 40,
   });
 
   final IconData icon;
   final VoidCallback onPressed;
   final String? tooltip;
 
-  /// 主操作：主题色实心圆底。
+  /// 723：忽略——＋号也白色裸图标，无主题圆底（保留参数兼容调用点）。
   final bool solid;
 
-  /// solid 态圆底色（主题色，[UiTokens.navAccent]）；null 回退 primary。
+  /// 723：忽略——不再使用主题色底（保留参数兼容调用点）。
   final Color? accent;
 
+  /// 图标尺寸（723：裸图标 26）。
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final bg = solid
-        ? (accent ?? Theme.of(context).colorScheme.primary)
-        : Colors.white.withValues(alpha: 0.10);
-    Widget btn = Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-      child: Icon(icon, size: solid ? 24 : 21, color: Colors.white),
+    Widget btn = IconButton(
+      icon: Icon(icon, size: 26, color: Colors.white),
+      onPressed: onPressed,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+      visualDensity: VisualDensity.compact,
+      splashRadius: 22,
+      tooltip: tooltip,
     );
-    btn = InkWell(
-      customBorder: const CircleBorder(),
-      onTap: onPressed,
-      child: btn,
-    );
-    if (tooltip != null) {
-      btn = Tooltip(message: tooltip!, child: btn);
-    }
-    return btn;
+    // 723：外部 key 落在本组件（RoundIconButton）上即可；内部不再重复
+    // 挂同一 key（否则 find.byKey 命中两个 widget，tap 歧义）。
+    return SizedBox(width: size, height: size, child: btn);
   }
 }

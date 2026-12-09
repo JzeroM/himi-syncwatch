@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
+import 'package:himi_syncwatch/providers/favorites_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/services/global_search_service.dart';
 import 'package:himi_syncwatch/services/search_history_store.dart';
@@ -26,11 +27,24 @@ import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 /// - 输入防抖 280ms：非空打字期间零网络、主区零重建；清空立即回落提示态
 /// - 换词保留上一批结果 + 顶部细进度条；结果增量到达（先到先出）
 class GlobalSearchScreen extends ConsumerStatefulWidget {
-  const GlobalSearchScreen({super.key, this.roomCode});
+  const GlobalSearchScreen({
+    super.key,
+    this.roomCode,
+    this.favoritesMode = false,
+    this.initialQuery = '',
+  });
 
   /// 非空 = 房间模式：选片打开 roomMode 详情挑资源，
   /// 资源数据经本页 pop 带回（资源面板 await 本页 push 的结果）。
   final String? roomCode;
+
+  /// 723 A：**收藏模式**——页面与全局搜索完全一致（左栏/网格/历史/详情），
+  /// 只是数据源换成收藏（favoriteItemsProvider），结果只显示收藏里的。
+  /// 由收藏页票券搜索条入口传入。
+  final bool favoritesMode;
+
+  /// 预填关键词（收藏模式由搜索条带入，直接进入结果）。
+  final String initialQuery;
 
   @override
   ConsumerState<GlobalSearchScreen> createState() => _GlobalSearchScreenState();
@@ -62,12 +76,23 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
   /// 左栏选中服务器（null = 全部）。
   String? _selectedServerId;
 
+  /// 723 A：收藏模式首搜是否已启动（等 favoriteItemsProvider 就绪）。
+  bool _favoriteSearchStarted = false;
+
   @override
   void initState() {
     super.initState();
     _history.load().then((_) {
       if (mounted) setState(() {});
     });
+    // 723 A：收藏模式预填关键词（收藏搜索条带入）。实际搜索在 build
+    // 中 favoriteItemsProvider 就绪后启动（initState 时数据未加载）。
+    if (widget.favoritesMode && widget.initialQuery.trim().isNotEmpty) {
+      _controller.text = widget.initialQuery;
+      _liveQuery.value = widget.initialQuery;
+      _hasInput = true;
+      _debouncedQuery = widget.initialQuery.trim();
+    }
   }
 
   @override
@@ -77,6 +102,38 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
     _controller.dispose();
     _liveQuery.dispose();
     super.dispose();
+  }
+
+  /// 723 A：收藏模式——从收藏 provider 本地过滤，组装与全局搜索同款
+  /// [GlobalSearchResult]（entry.item + entry.server），下游渲染/服务器栏/
+  /// 详情跳转完全复用，不发任何网络请求。
+  Stream<List<GlobalSearchResult>> _favoriteStream(String q) {
+    final lower = q.toLowerCase();
+    final groups = ref.read(favoriteItemsProvider).valueOrNull;
+    if (groups == null) return Stream.value(const []);
+    final matched = <GlobalSearchResult>[
+      for (final e in [
+        ...groups.movies,
+        ...groups.series,
+        ...groups.episodes,
+      ])
+        if (e.item.name.toLowerCase().contains(lower) ||
+            (e.item.seriesName?.toLowerCase().contains(lower) ?? false))
+          GlobalSearchResult(
+            server: e.server ??
+                EmbyServerConfig(
+                  id: 'local',
+                  serverUrl: '',
+                  serverName: '收藏',
+                  serverId: 'local',
+                  username: '',
+                  accessToken: '',
+                  userId: '',
+                ),
+            item: e.item,
+          ),
+    ];
+    return Stream.value(matched);
   }
 
   /// 启动（或清空）搜索订阅：保留旧 [_results]，首批快照到达后替换。
@@ -89,10 +146,12 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
       return;
     }
     _loading = true;
-    _subscription = ref
-        .read(globalSearchProvider)
-        .searchStream(q, ref.read(embyServerListProvider))
-        .listen(
+    final stream = widget.favoritesMode
+        ? _favoriteStream(q)
+        : ref
+            .read(globalSearchProvider)
+            .searchStream(q, ref.read(embyServerListProvider));
+    _subscription = stream.listen(
       (snap) {
         if (mounted) setState(() => _results = snap);
       },
@@ -176,6 +235,19 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
   Widget build(BuildContext context) {
     // 主题色三段渐变底（与首页/分类页一致）
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
+
+    // 723 A：收藏模式——收藏 provider 就绪后启动预填词的搜索（首帧
+    // initState 时数据未到，valueOrNull 为 null → 必须等 ready）。
+    if (widget.favoritesMode && _debouncedQuery.isNotEmpty) {
+      final favAsync = ref.watch(favoriteItemsProvider);
+      final wasReady = _favoriteSearchStarted;
+      if (favAsync.hasValue && !wasReady) {
+        _favoriteSearchStarted = true;
+        _startSearch(_debouncedQuery);
+      } else if (favAsync.isLoading && wasReady) {
+        _favoriteSearchStarted = false;
+      }
+    }
 
     return Scaffold(
       backgroundColor: Colors.transparent,

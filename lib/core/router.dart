@@ -13,7 +13,6 @@ import 'package:himi_syncwatch/screens/room/qr_scanner_screen.dart';
 import 'package:himi_syncwatch/screens/category/category_screen.dart';
 import 'package:himi_syncwatch/screens/favorites/favorites_screen.dart';
 import 'package:himi_syncwatch/screens/favorites/favorites_all_screen.dart';
-import 'package:himi_syncwatch/screens/favorites/favorites_search_screen.dart';
 import 'package:himi_syncwatch/screens/settings/settings_screen.dart';
 import 'package:himi_syncwatch/screens/settings/appearance_settings_screen.dart';
 import 'package:himi_syncwatch/screens/settings/player_settings_screen.dart';
@@ -207,14 +206,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => FavoritesAllScreen(
           type: state.uri.queryParameters['type'] ?? 'movie',
           title: state.uri.queryParameters['title'] ?? '收藏',
-        ),
-      ),
-      GoRoute(
-        // 721：收藏内搜索结果页（收藏页票券搜索条入口）。
-        path: '/favorites/search',
-        builder: (context, state) => FavoritesSearchScreen(
-          initialQuery: state.uri.queryParameters['q'] ?? '',
-          aggregate: state.uri.queryParameters['aggregate'] == 'true',
         ),
       ),
       GoRoute(
