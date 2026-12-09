@@ -67,6 +67,9 @@ class MediaSearchButton extends ConsumerWidget {
         child: TintableIcon(
           ComponentIcons.search,
           fallback: Icons.search,
+          // 716：显式尺寸——此前不传走隐式 IconTheme 默认 24，与导航项
+          // 的 20 不一致（「搜索偏大」根因）；统一 UiTokens.tvTopIconSize。
+          size: UiTokens.tvTopIconSize,
         ),
       ),
     );

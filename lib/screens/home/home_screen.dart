@@ -52,6 +52,11 @@ class HomeScreen extends ConsumerStatefulWidget {
   /// 测试注入点：Windows 图片扫码结果（见 [RoomMenuButton.imageScan]）。
   final Future<String?> Function()? imageScan;
 
+  /// 716（W-C）测试注入点：强制启用/禁用「顶栏胶囊随滚动隐藏」。
+  /// null = 按平台判定（桌面三端常驻，手机/TV 隐藏）。
+  @visibleForTesting
+  static bool Function()? debugCapsuleScrollHideOverride;
+
   /// 轮播接缝对齐层底部渐隐（v1.2.16）：层高 = 2×hero（0~0.5 为与清晰
   /// 轮播图同裁切的虚化副本，0.5 为接缝；0.5~0.73 为镜像延伸段渐隐区，
   /// 之后交叉溶解回全屏虚化氛围层）。
@@ -105,6 +110,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   final ValueNotifier<bool> _capsulesVisible = ValueNotifier(true);
   Timer? _capsuleRestoreTimer;
 
+  /// 716（W-C）：胶囊是否随滚动隐藏——**桌面三端常驻不隐藏**（用户拍板：
+  /// Win/macOS/Linux 首页顶栏两胶囊滚动时保持可见）；手机/TV 沿用 703d。
+  /// 判定与 main_shell `_isDesktopPlatform` 同构（平台集合一致，防漂移
+  /// 见 test/home/capsule_scroll_hide_716_test.dart）。
+  bool get _capsuleScrollHideEnabled {
+    final override = HomeScreen.debugCapsuleScrollHideOverride;
+    if (override != null) return override();
+    return !(defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.linux);
+  }
+
   /// 688：横向栏互斥回正协调器（仅首页作用域）。
   final HorizontalRowCoordinator _rowCoordinator = HorizontalRowCoordinator();
 
@@ -119,7 +136,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   /// 703d：竖向滚动即瞬时隐藏顶栏胶囊，停止 120ms 后恢复（无淡化动画）。
+  /// 716（W-C）：桌面三端直接短路——胶囊常驻，滚动不隐藏。
   bool _handleCapsuleScroll(ScrollNotification notification) {
+    if (!_capsuleScrollHideEnabled) return false;
     if (notification.metrics.axis != Axis.vertical) return false;
     if (notification is ScrollUpdateNotification ||
         notification is OverscrollNotification) {

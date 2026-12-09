@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
@@ -29,12 +30,18 @@ EmbyServerConfig _server(String id, String name) => EmbyServerConfig(
     );
 
 /// 顶栏导航项图标 finder：标题胶囊同用 `dns_outlined`（size 18），
-/// 按导航项的 20 号图标尺寸限定，避免撞图标歧义。
-/// 705：图标换自绘 PNG 后双模定位（Material Icon / TintableIcon，均 20）。
+/// 按导航项图标尺寸限定，避免撞图标歧义。
+/// 705：图标换自绘 PNG 后双模定位（Material Icon / TintableIcon）。
+/// 716：尺寸统一走 UiTokens.tvTopIconSize（22——此前字面量 20 与搜索的
+/// 隐式 24 不一致）。
 Finder _navIcon(IconData icon) => find.byWidgetPredicate(
       (w) =>
-          (w is Icon && w.icon == icon && w.size == 20) ||
-          (w is TintableIcon && w.fallback == icon && w.size == 20),
+          (w is Icon &&
+              w.icon == icon &&
+              w.size == UiTokens.tvTopIconSize) ||
+          (w is TintableIcon &&
+              w.fallback == icon &&
+              w.size == UiTokens.tvTopIconSize),
     );
 
 Widget _host({
