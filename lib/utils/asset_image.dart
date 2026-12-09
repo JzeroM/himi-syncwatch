@@ -23,6 +23,17 @@ Image assetImage(
   FilterQuality quality = FilterQuality.medium,
   Key? key,
   String? semanticLabel,
+  /// 718：解码超采样倍率——>1 时按「显示宽 × dpr × 该倍率」解码，交给 GPU
+  /// 缩小（配合 [FilterQuality.high] 三线性 mipmap），边缘平滑无锯齿。
+  ///
+  /// 【为什么需要】图标类**小尺寸**素材（512² 硬边 alpha 蒙版）直接解码到
+  /// 显示尺寸（TV 顶栏 26px）会触发 Skia 解码端 20:1 缩小 → 细圆环产生
+  /// 莫尔纹/碎边（实测 26px alpha 剖面 251→110→2→64→173 跳变）。超采样
+  /// 后解码尺寸远大于显示尺寸，GPU 缩小即平均，边缘自然。
+  ///
+  /// 只给**图标**用：海报/大图仍按显示尺寸解码（[displayWidth] 单倍），
+  /// 681 「防首帧卡顿」的初衷不受影响。
+  double decodeOversample = 1.0,
   Widget Function(BuildContext, Object, StackTrace?)? errorBuilder,
 }) {
   return Image.asset(
@@ -30,7 +41,7 @@ Image assetImage(
     key: key,
     fit: fit,
     filterQuality: quality,
-    cacheWidth: cacheWidthFor(context, displayWidth),
+    cacheWidth: cacheWidthFor(context, displayWidth * decodeOversample),
     semanticLabel: semanticLabel,
     errorBuilder: errorBuilder,
   );

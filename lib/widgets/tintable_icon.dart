@@ -7,7 +7,9 @@ import 'package:himi_syncwatch/utils/asset_image.dart';
 /// 颜色不烘焙在图里——运行时 `BlendMode.srcIn` 任意染色，选中态跟随主题色
 /// （见 [UiTokens.navAccent]）。
 ///
-/// - 按显示尺寸解码（[cacheWidthFor]），512² 原图不直接解码防卡首帧；
+/// - 解码**超采样**（[assetImage] 的 `decodeOversample`）+ [FilterQuality.high]：
+///   512² 硬边 alpha 蒙版直接解码到 26px 会产生莫尔纹碎边（718 真机）；
+///   超采样后由 GPU 缩小平均，边缘平滑。
 /// - [color] 为 null 时**跟随 IconTheme**（①款 GlassTabBar 的包内着色
 ///   管线经 IconTheme 传色，透传即可）；
 /// - 资源缺失/解码失败兜底 [fallback]（Material 图标）——不白屏不塌版。
@@ -19,7 +21,14 @@ class TintableIcon extends StatelessWidget {
     this.color,
     this.fallback,
     this.semanticLabel,
+    this.decodeOversample = kIconDecodeOversample,
   });
+
+  /// 图标默认解码超采样倍率（718）。
+  ///
+  /// 4 倍：26px 显示 → 解码 ~104px（dpr=1）/ ~208px（dpr=2），仍远小于
+  /// 512 原图，解码成本可忽略；而相对显示尺寸有 4× 余量供 GPU 三线性缩小。
+  static const double kIconDecodeOversample = 4.0;
 
   /// 资产路径（`assets/icons/nav/xxx.png`）。
   final String asset;
@@ -34,6 +43,9 @@ class TintableIcon extends StatelessWidget {
   final IconData? fallback;
 
   final String? semanticLabel;
+
+  /// 解码超采样倍率（默认 [kIconDecodeOversample]；1 = 按显示尺寸解码）。
+  final double decodeOversample;
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +63,9 @@ class TintableIcon extends StatelessWidget {
           context,
           asset,
           displayWidth: side,
+          // 718：超采样 + 高质量重采样——根治小尺寸图标硬边碎边。
+          decodeOversample: decodeOversample,
+          quality: FilterQuality.high,
           semanticLabel: semanticLabel,
           errorBuilder: (context, error, stack) => fallback == null
               ? SizedBox(width: side, height: side)

@@ -90,11 +90,45 @@ class UiTokens {
   /// 显著偏小，按约 1.3 倍放大：搜索 26 / 导航 23，保留「搜索略大」的
   /// 主次关系。
   ///
-  /// 【清晰度】素材 512×512，`cacheWidth = 显示宽 × dpr`（见
-  /// [cacheWidthFor]）——TV dpr 通常 1.0~2.0，26px 只需 26~52 物理像素，
-  /// 仍是**大幅缩小**采样，无锯齿风险（缩放比远高于手机端的 20×3=60）。
+  /// 【718 修正】光放大盒尺寸治不了「搜索突兀 / 其余偏小」——六张 PNG 的
+  /// **墨迹占比各不相同（60.2%~71.7%）**，盒子同比例放大后差距原样保留
+  /// （实测新旧实际墨迹 3.2px 差 → 仍 2.5px）。改为按**墨迹反算盒尺寸**，
+  /// 见 [tvIconSizeFor] / [tvTopIconInkFraction]。
   static const double tvTopSearchIconSize = 26;
   static const double tvTopNavIconSize = 23;
+
+  /// 718：TV 顶栏图标**目标墨迹**（最长边，逻辑像素）。
+  ///
+  /// 18 ≈ 旧版搜索实际墨迹（18.6）——搜索略缩、其余全涨，正对
+  /// 「搜索突兀 / 其他太小」。全部图标墨迹最终落在 18.0~18.6px。
+  static const double tvTopIconInkTarget = 18.0;
+
+  /// 718：图标素材**墨迹占比**（描边内容最长边 ÷ 512 画布边长）。
+  ///
+  /// 由 PIL 实测 assets/icons/nav/*.png 的 alpha>32 包围盒得出；守卫
+  /// test/widgets/tv_icon_ink_718_test.dart 用真实 PNG 重算，素材被替换即红。
+  static const Map<String, double> tvTopIconInkFraction = {
+    'assets/icons/nav/search.png': 0.717,
+    'assets/icons/nav/nav_home_outline.png': 0.676,
+    'assets/icons/nav/nav_home_selected.png': 0.602,
+    'assets/icons/nav/nav_favorite_outline.png': 0.699,
+    'assets/icons/nav/nav_favorite_selected.png': 0.664,
+    'assets/icons/nav/nav_agora_outline.png': 0.750,
+    'assets/icons/nav/nav_agora_selected.png': 0.746,
+    'assets/icons/nav/nav_resources_outline.png': 0.684,
+    'assets/icons/nav/nav_resources_selected.png': 0.684,
+    'assets/icons/nav/nav_settings_outline.png': 0.648,
+    'assets/icons/nav/nav_settings_selected.png': 0.668,
+  };
+
+  /// 718：按墨迹反算图标盒尺寸 = 目标墨迹 ÷ 墨迹占比（向上取整）。
+  ///
+  /// 查不到表项时退回 [tvTopNavIconSize]（新素材未登记也不塌版）。
+  static double tvIconSizeFor(String asset) {
+    final frac = tvTopIconInkFraction[asset];
+    if (frac == null || frac <= 0) return tvTopNavIconSize;
+    return (tvTopIconInkTarget / frac).ceilToDouble();
+  }
 
   /// 导航选中态/组件图标主题色回退（705）：未设主题色时的薄荷绿。
   static const Color navFallbackAccent = Color(0xFF86E3D6);

@@ -61,16 +61,14 @@ class MediaSearchButton extends ConsumerWidget {
     return TvFocusable(
       radius: 12,
       onTap: () => _openSearch(context, tvMode: true),
-      child: const SizedBox(
+      child: SizedBox(
         width: 44,
         height: 44,
         child: TintableIcon(
           ComponentIcons.search,
           fallback: Icons.search,
-          // 716：显式尺寸——此前不传走隐式 IconTheme 默认 24，与导航项
-          // 的 20 不一致（「搜索偏大」根因）。
-          // 717：照手机端比例（搜索比导航大 2）整体放大 → 26。
-          size: UiTokens.tvTopSearchIconSize,
+          // 718：按墨迹反算（搜索素材墨迹占比最大 71.7% → 盒 25）。
+          size: UiTokens.tvIconSizeFor(ComponentIcons.search),
         ),
       ),
     );
