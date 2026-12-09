@@ -64,14 +64,21 @@ class FavoritesScreen extends ConsumerWidget {
                 preferredSize: const Size.fromHeight(44),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-                  child: FavoritesSearchBar(
-                    accent: UiTokens.navAccent(ref.watch(
-                        settingsProvider.select((s) => s.themeColor))),
-                    onSearch: (q) => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => GlobalSearchScreen(
-                          favoritesMode: true,
-                          initialQuery: q,
+                  // 726：票券搜索条居中封顶 560——Windows 宽窗口下不再拉太长
+                  // （窄屏 < 560 时仍铺满）。
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560),
+                      child: FavoritesSearchBar(
+                        accent: UiTokens.navAccent(ref.watch(
+                            settingsProvider.select((s) => s.themeColor))),
+                        onSearch: (q) => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => GlobalSearchScreen(
+                              favoritesMode: true,
+                              initialQuery: q,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -140,9 +147,7 @@ class FavoritesScreen extends ConsumerWidget {
         // 内容钻进 92 高顶栏底下，收藏/资源/声网三页重叠根因）。
         top: tvMode
             ? 12
-            : MediaQuery.viewPaddingOf(context).top +
-                FavoritesScreen.topBarHeight +
-                8, // 723 D：安全缓冲
+            : GlassConfig.topInsetFor(context, FavoritesScreen.topBarHeight),
         bottom: GlassConfig.bottomReserveOf(context),
       ),
       children: [

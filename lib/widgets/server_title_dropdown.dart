@@ -192,6 +192,9 @@ class ServerTitleDropdown extends ConsumerWidget {
 
   Widget _buildTmdbRow(BuildContext dialogContext, WidgetRef ref) {
     final active = ref.read(settingsProvider).isTmdbHome;
+    // 727：勾选图标跟主题色（拍板，原写死绿色）。
+    final accent = UiTokens.navAccent(
+        ref.watch(settingsProvider.select((s) => s.themeColor)));
     void select() {
       Navigator.pop(dialogContext);
       if (active) return;
@@ -211,7 +214,7 @@ class ServerTitleDropdown extends ConsumerWidget {
             Icon(
               active ? Icons.check_circle : Icons.local_movies_outlined,
               size: 18,
-              color: active ? Colors.green : HimiText.secondary(dialogContext),
+              color: active ? accent : HimiText.secondary(dialogContext),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -237,6 +240,9 @@ class ServerTitleDropdown extends ConsumerWidget {
     required bool active,
     required bool autofocus,
   }) {
+    // 727：勾选图标跟主题色（拍板，原写死绿色）。
+    final accent = UiTokens.navAccent(
+        ref.watch(settingsProvider.select((s) => s.themeColor)));
     void select() {
       Navigator.pop(dialogContext);
       _selectServer(ref, server);
@@ -255,7 +261,7 @@ class ServerTitleDropdown extends ConsumerWidget {
         child: Row(
           children: [
             if (active)
-              const Icon(Icons.check_circle, size: 18, color: Colors.green)
+              Icon(Icons.check_circle, size: 18, color: accent)
             else
               Icon(Icons.dns_outlined, size: 18, color: HimiText.secondary(dialogContext)),
             const SizedBox(width: 10),

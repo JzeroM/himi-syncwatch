@@ -642,15 +642,57 @@ class FnTvMediaServerService implements MediaServerService {
     }
     // `search/list` 可能混入 Person（演职员）命中——只留媒体类型；
     // Person 由调用方按需另查（`person/search`，本期不做）。
-    return rows
-        .whereType<Map>()
-        .where((e) {
-          final t = (e['type'] ?? '').toString();
-          return t != 'Person' && t.isNotEmpty;
-        })
-        .map((e) => mapItem(Map<String, dynamic>.from(e)))
-        .toList();
+    final maps = <Map<String, dynamic>>[
+      for (final e in rows.whereType<Map>())
+        if (((e['type'] ?? '').toString() != 'Person') &&
+            (e['type'] ?? '').toString().isNotEmpty)
+          Map<String, dynamic>.from(e),
+    ];
+    // 727：`search/list` 行本身不带可用海报字段 → mapItem 得 posterUrl=null
+    // → 飞牛搜索结果卡片没海报（真机反复复现）。对**缺图**行并发补详情
+    // 取海报（单项 `item/{guid}` 单 GET，带 guid 缓存；有图行零额外请求）。
+    await _enrichMissingPosters(maps);
+    return maps.map((m) => mapItem(m)).toList();
   }
+
+  /// 727：搜索结果缺海报时按 guid 补详情海报（仅缺图触发，带缓存）。
+  Future<void> _enrichMissingPosters(List<Map<String, dynamic>> maps) async {
+    bool hasPoster(Map m) =>
+        _firstPath(m['poster'] ?? m['posters'] ?? m['still_path']).isNotEmpty;
+    final need = <String>{
+      for (final m in maps)
+        if (!hasPoster(m) && (m['guid'] ?? '').toString().isNotEmpty)
+          (m['guid']).toString(),
+    };
+    if (need.isEmpty) return;
+    final resolved = <String, String>{};
+    await Future.wait(need.take(48).map((id) async {
+      final cached = _searchPosterCache[id];
+      if (cached != null) {
+        if (cached.isNotEmpty) resolved[id] = cached;
+        return;
+      }
+      try {
+        final detail = await _client.itemDetail(id);
+        final p = _firstPath(
+            detail['poster'] ?? detail['posters'] ?? detail['still_path']);
+        _searchPosterCache[id] = p;
+        if (p.isNotEmpty) resolved[id] = p;
+      } catch (_) {
+        // 单条失败静默，不阻塞其他；下次搜索再试。
+      }
+    }));
+    if (resolved.isEmpty) return;
+    for (final m in maps) {
+      final id = (m['guid'] ?? '').toString();
+      if (!hasPoster(m) && resolved.containsKey(id)) {
+        m['poster'] = resolved[id];
+      }
+    }
+  }
+
+  /// 727：搜索结果 guid → 详情海报路径缓存（避免每次搜索重复补详情）。
+  final Map<String, String> _searchPosterCache = {};
 
   @override
   Future<List<LibraryFolder>> getLibraries() async {
@@ -1454,9 +1496,18 @@ class FnTvMediaServerService implements MediaServerService {
   @override
   Future<Map<String, dynamic>> pingServer(String serverUrl,
       {String? userAgent}) async {
+    // 727：探活 `user/info` 需鉴权。同源（服务器页统计固定传配置 url）
+    // 直接复用已带 token 的 `_client`（零额外客户端、测试可注入）；
+    // 异源（路由测速等）新建带 token 的探针。
+    final norm = (String s) => s.replaceAll(RegExp(r'/+$'), '');
+    if (norm(serverUrl) == norm(baseUrl)) {
+      await _client.call('get', '/v/api/v1/user/info');
+      return const {};
+    }
     final probe = FnTvClient(
       baseUrl: serverUrl,
       username: username,
+      token: token,
       timeout: const Duration(seconds: 5),
     );
     try {

@@ -293,7 +293,8 @@ class _AgoraGuideBookState extends State<AgoraGuideBook>
                   },
                 ),
               ),
-              const SizedBox(height: 6),
+              // 724：书→控制行间距收紧 6→4（配合书↔笔间距一起压缩）。
+              const SizedBox(height: 4),
               _BookControls(
                 cover: _index == -1,
                 page: _index,
@@ -304,8 +305,8 @@ class _AgoraGuideBookState extends State<AgoraGuideBook>
                 onSelect: _goToStep,
               ),
               if (widget.extraPageBuilder != null) ...[
-                // 698 N65：羽毛笔区下移（页面留白平衡）。
-                const SizedBox(height: 26),
+                // 724：控制行→羽毛笔间距大幅收紧 26→8（拍板：缩书笔上下间距）。
+                const SizedBox(height: 8),
                 SizedBox(
                   width: math.min(_bookWidth * 0.74, 300),
                   child: AspectRatio(

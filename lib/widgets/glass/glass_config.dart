@@ -185,6 +185,16 @@ class GlassConfig {
     return MediaQuery.of(context).padding.top + kToolbarHeight + 8;
   }
 
+  /// 725：按**该页自定义顶栏高度**算内容起始（替代各页手写 viewPadding）。
+  ///
+  /// 必须用 `MediaQuery.paddingOf`（= 引擎 `view.padding`）——AppBar 的
+  /// status bar 内缩同源；而 `viewPadding` 在安卓 edge-to-edge 下实测为 0
+  /// （与 padding 是两个独立引擎值），用它会让 body 少算状态栏高度 → 顶栏
+  /// 压住首内容（722/723「加了 +8 仍重叠」的真因）。
+  static double topInsetFor(BuildContext context, double barHeight) {
+    return MediaQuery.paddingOf(context).top + barHeight + 8;
+  }
+
   /// 标签页内容区底部预留（含安全区，viewPadding 不受 removePadding 影响）。
   static double bottomReserveOf(BuildContext context) {
     return shellBottomReserve + MediaQuery.viewPaddingOf(context).bottom;

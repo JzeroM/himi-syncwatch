@@ -493,9 +493,8 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
           children: [
             // 722：避让 = 状态栏 + 顶栏高（与 AppBar 共用常量）。
             SizedBox(
-                height: MediaQuery.viewPaddingOf(context).top +
-                    ServerManagerScreen.topBarHeight +
-                    8), // 723 D：安全缓冲
+                height: GlassConfig.topInsetFor(
+                    context, ServerManagerScreen.topBarHeight)),
             // 722：分类行移到**顶栏下方内容区**（不再占顶栏高度），且随内容滚动。
             if (!tvMode)
               _ServerTypeTabs(

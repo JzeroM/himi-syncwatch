@@ -153,9 +153,7 @@ class _AgoraConfigScreenState extends ConsumerState<AgoraConfigScreen> {
         builder: (context, _) {
           final top = tvMode
               ? GlassConfig.topInsetOf(context) + 8
-              : MediaQuery.viewPaddingOf(context).top +
-                  AgoraConfigScreen.topBarHeight +
-                  8;
+              : GlassConfig.topInsetFor(context, AgoraConfigScreen.topBarHeight);
           final bottom = GlassConfig.bottomReserveOf(context);
           return Padding(
             padding:
@@ -166,7 +164,7 @@ class _AgoraConfigScreenState extends ConsumerState<AgoraConfigScreen> {
                 // 固定逻辑画布（书内容实测 ≈650 高），再整体等比缩放。
                 child: SizedBox(
                   width: 360,
-                  height: 680,
+                  height: 636,
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 360),

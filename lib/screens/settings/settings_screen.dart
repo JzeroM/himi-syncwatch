@@ -133,9 +133,7 @@ class SettingsScreen extends ConsumerWidget {
               pad,
               tvMode
                   ? GlassConfig.topInsetOf(context) + 8
-                  : MediaQuery.viewPaddingOf(context).top +
-                      SettingsScreen.topBarHeight +
-                      8, // 723 D：安全缓冲（真机字体度量差几 px 会压住首卡）
+                  : GlassConfig.topInsetFor(context, SettingsScreen.topBarHeight),
               pad,
               GlassConfig.bottomReserveOf(context),
             ),

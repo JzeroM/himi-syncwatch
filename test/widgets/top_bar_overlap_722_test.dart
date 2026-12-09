@@ -32,6 +32,33 @@ Widget _wrap(Widget child) => ProviderScope(
       child: MaterialApp(home: child),
     );
 
+/// 725：模拟真机安卓 edge-to-edge——`padding.top=24`（AppBar 内缩用）而
+/// `viewPadding.top=0`（引擎独立值）。旧实现用 viewPadding 会让 body 少算
+/// 状态栏高度 → 顶栏压住首内容（真机 settings 重叠真因）。此注入让守卫
+/// 能抓到「度量源用错」这类 bug。
+Widget _wrapRealInsets(Widget child) => ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith(
+            (ref) => FakeSettingsNotifier(const AppSettings())),
+        favoriteItemsProvider.overrideWith((ref) async => FavoriteGroups.fromItems([
+              MediaItem(id: 'm', name: '电影A', type: 'Movie'),
+            ])),
+        agoraConfigProvider.overrideWith((ref) => FakeAgoraConfigNotifier()),
+      ],
+      child: MaterialApp(
+        home: Builder(builder: (context) {
+          final base = MediaQuery.of(context);
+          return MediaQuery(
+            data: base.copyWith(
+              padding: const EdgeInsets.only(top: 24),
+              viewPadding: EdgeInsets.zero,
+            ),
+            child: child,
+          );
+        }),
+      ),
+    );
+
 /// 断言 finder 的首个内容位于 AppBar 底边之下（允许 1px 误差）。
 void expectBelowAppBar(WidgetTester tester, Finder content, String label) {
   final contentTop = tester.getTopLeft(content.first).dy;
@@ -68,5 +95,28 @@ void main() {
     expect(ServerManagerScreen.topBarHeight, 56);
     expect(AgoraConfigScreen.topBarHeight, 100);
     expect(SettingsScreen.topBarHeight, 70);
+  });
+
+  // 725：真机安卓差异（padding.top=24 而 viewPadding.top=0）——旧实现
+  // 用 viewPaddingOf 会少算状态栏 → 顶栏压住首内容（用户截图真因）。
+  group('725 真实设备差异（padding.top=24 / viewPadding.top=0）', () {
+    testWidgets('设置页首卡仍在顶栏下方', (tester) async {
+      await tester.pumpWidget(_wrapRealInsets(const SettingsScreen()));
+      await tester.pumpAndSettle();
+      expectBelowAppBar(tester, find.text('外观'), '设置页外观卡(真机差异)');
+    });
+
+    testWidgets('收藏页电影分区在顶栏下方', (tester) async {
+      await tester.pumpWidget(_wrapRealInsets(const FavoritesScreen()));
+      await tester.pumpAndSettle();
+      expectBelowAppBar(tester, find.text('电影'), '收藏页电影分区(真机差异)');
+    });
+
+    testWidgets('声网页书本在顶栏下方', (tester) async {
+      await tester.pumpWidget(_wrapRealInsets(const AgoraConfigScreen()));
+      await tester.pumpAndSettle();
+      expectBelowAppBar(tester,
+          find.byKey(const ValueKey('agoraGuideBook')), '声网书本(真机差异)');
+    });
   });
 }

@@ -7,16 +7,18 @@ import 'package:himi_syncwatch/providers/favorites_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/favorites/favorites_screen.dart';
 import 'package:himi_syncwatch/widgets/favorite_episode_card.dart';
+import 'package:himi_syncwatch/widgets/favorites_search_bar.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
 
 import '../helpers/test_fakes.dart';
 
 Future<void> _pump(WidgetTester tester, FavoriteGroups groups,
-    {AppSettings settings = const AppSettings()}) async {
+    {AppSettings settings = const AppSettings(),
+    Size size = const Size(1000, 1400)}) async {
   // 722：顶栏瘦身/避让调整后，三个分区在 800×600 默认视口下可能被
   // ListView 懒加载裁掉（「集」分区未构建）——测试视口拉高消除此脆弱性。
-  tester.view.physicalSize = const Size(1000, 1400);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -98,5 +100,17 @@ void main() {
     expect(find.text('电影'), findsOneWidget);
     expect(find.text('电视剧'), findsNothing);
     expect(find.text('集'), findsNothing);
+  });
+
+  testWidgets('726：宽窗口下票券搜索条居中封顶 560（Windows 不拉太长）',
+      (tester) async {
+    await _pump(tester, const FavoriteGroups(),
+        size: const Size(1600, 1000));
+    await tester.pumpAndSettle();
+
+    final bar = find.byType(FavoritesSearchBar);
+    expect(bar, findsOneWidget);
+    expect(tester.getSize(bar).width, lessThanOrEqualTo(561),
+        reason: '宽窗口下搜索条应封顶 560，居中不铺满整行');
   });
 }

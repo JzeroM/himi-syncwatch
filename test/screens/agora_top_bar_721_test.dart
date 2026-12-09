@@ -88,7 +88,7 @@ void main() {
           body: Center(
             child: SizedBox(
               width: 340,
-              height: 560,
+              height: 700,
               child: AgoraGuideBook(onPagePosition: positions.add),
             ),
           ),
@@ -117,7 +117,7 @@ void main() {
           body: Center(
             child: SizedBox(
               width: 340,
-              height: 560,
+              height: 700,
               child: AgoraGuideBook(
                 resetSignal: reset,
                 onPagePosition: positions.add,
