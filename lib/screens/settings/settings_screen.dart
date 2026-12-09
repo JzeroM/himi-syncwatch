@@ -133,7 +133,7 @@ class SettingsScreen extends ConsumerWidget {
               pad,
               tvMode
                   ? GlassConfig.topInsetOf(context) + 8
-                  : GlassConfig.topInsetFor(context, SettingsScreen.topBarHeight),
+                  : GlassConfig.bodyTopInsetOf(context),
               pad,
               GlassConfig.bottomReserveOf(context),
             ),

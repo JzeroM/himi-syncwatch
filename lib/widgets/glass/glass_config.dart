@@ -191,8 +191,26 @@ class GlassConfig {
   /// status bar 内缩同源；而 `viewPadding` 在安卓 edge-to-edge 下实测为 0
   /// （与 padding 是两个独立引擎值），用它会让 body 少算状态栏高度 → 顶栏
   /// 压住首内容（722/723「加了 +8 仍重叠」的真因）。
+  ///
+  /// ⚠️ 只能在 **Scaffold 之上**的 context 调用（如 build 方法里的
+  /// `context`）。此时 `padding.top` 只含状态栏高度，需再补 `barHeight`。
+  /// 若在 **Scaffold body 内部**调用，`padding.top` 已被 Scaffold 补成
+  /// `AppBar` 底边（含顶栏高），再补 `barHeight` 会**双重计算**、把内容
+  /// 压到顶栏下方 ~barHeight 处——这种场景请改用 [bodyTopInsetOf]。
   static double topInsetFor(BuildContext context, double barHeight) {
     return MediaQuery.paddingOf(context).top + barHeight + 8;
+  }
+
+  /// 729：**Scaffold body 内部** context 的内容起始（extendBodyBehindAppBar）。
+  ///
+  /// body 里 `MediaQuery.padding.top` 已等于 AppBar 底边（状态栏 + 顶栏高，
+  /// 由 Scaffold 自动补），因此只需再留 8px 缓冲，**不能**再加顶栏常量。
+  /// 背景：settings/agora 在 `body: LayoutBuilder(builder:(context,_)=>…)`
+  /// 里误用 `topInsetFor(context, barHeight)` → padding.top(含顶栏) + 顶栏
+  /// 再加一次 → 内容整体下移一整条顶栏高（agora 书笔被顶到底部导航栏、
+  /// 设置页顶部出现大段空白）。
+  static double bodyTopInsetOf(BuildContext context) {
+    return MediaQuery.paddingOf(context).top + 8;
   }
 
   /// 标签页内容区底部预留（含安全区，viewPadding 不受 removePadding 影响）。

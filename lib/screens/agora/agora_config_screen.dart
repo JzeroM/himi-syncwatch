@@ -153,18 +153,25 @@ class _AgoraConfigScreenState extends ConsumerState<AgoraConfigScreen> {
         builder: (context, _) {
           final top = tvMode
               ? GlassConfig.topInsetOf(context) + 8
-              : GlassConfig.topInsetFor(context, AgoraConfigScreen.topBarHeight);
-          final bottom = GlassConfig.bottomReserveOf(context);
+              // 729：body 里 padding.top 已含顶栏高，用 bodyTopInsetOf
+              // （只 +8），不再二次加 topBarHeight——这是书笔被顶到底部
+              // 导航栏的真因（旧写法内容整体下移一整条顶栏 100px）。
+              : GlassConfig.bodyTopInsetOf(context);
+          // 729：底部再垫 12px 安全垫——悬浮胶囊顶沿之上留出呼吸，
+          // 防止羽毛笔尖压在导航栏上。
+          final bottom = GlassConfig.bottomReserveOf(context) + 12;
           return Padding(
             padding:
                 EdgeInsets.only(top: top, bottom: bottom, left: 16, right: 16),
             child: Center(
               child: FittedBox(
                 fit: BoxFit.contain,
-                // 固定逻辑画布（书内容实测 ≈650 高），再整体等比缩放。
+                // 固定逻辑画布（书+笔内容实测 ≈628 高），再整体等比缩放。
+                // 729：680——留出上下余量（≈7%），书笔整体居中不贴边，
+                // 羽毛笔离开底部悬浮导航胶囊。
                 child: SizedBox(
                   width: 360,
-                  height: 636,
+                  height: 680,
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 360),
