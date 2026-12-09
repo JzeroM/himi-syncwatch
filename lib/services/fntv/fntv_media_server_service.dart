@@ -207,8 +207,9 @@ class FnTvMediaServerService implements MediaServerService {
             raw['air_date'] ??
             '')
         .toString();
-    final poster = _firstPath(raw['poster'] ?? raw['posters'] ?? d['posters']);
-    final still = _firstPath(raw['still_path']);
+    final poster = _pickImagePath([raw['poster'], raw['posters'], d['posters']]);
+    final stillRaw = _firstPath(raw['still_path']);
+    final still = _isUsableImagePath(stillRaw) ? stillRaw : '';
     final backdrop = still.isNotEmpty ? still : _firstPath(d['backdrops']);
     // 【C·实测】刮削未完成时海报是 `local_*.jpg` 本地缩略占位（sys/img 404），
     // 刮削完成后服务端会换成 hash webp（实测可取）→ 占位期用 backdrop 顶上，
@@ -330,6 +331,24 @@ class FnTvMediaServerService implements MediaServerService {
     if (raw is List) return raw.isEmpty ? '' : _firstPath(raw.first);
     if (raw is Map) return _firstPath(raw['path'] ?? raw['url'] ?? raw['file']);
     return '';
+  }
+
+  /// 图片路径是否"可用"：非空且非 `local_*.jpg` 刮削占位（sys/img 404）。
+  static bool _isUsableImagePath(String p) =>
+      p.isNotEmpty && !p.split('/').last.startsWith('local_');
+
+  /// 从多个候选里优先取**可用**图（跳过空串 / local_ 占位 / 空列表），
+  /// 全不可用时退回第一个非空（保留占位兜底）。修复 `poster:''` 遮蔽
+  /// `posters`、以及 `poster` 为 local_ 占位时的取图问题。
+  static String _pickImagePath(List<Object?> candidates) {
+    var firstNonEmpty = '';
+    for (final c in candidates) {
+      final p = _firstPath(c);
+      if (p.isEmpty) continue;
+      if (firstNonEmpty.isEmpty) firstNonEmpty = p;
+      if (_isUsableImagePath(p)) return p;
+    }
+    return firstNonEmpty;
   }
 
   /// fnOS 流列表 → [MediaStream]（Video/Audio/Subtitle 三类）。
@@ -658,7 +677,9 @@ class FnTvMediaServerService implements MediaServerService {
   /// 727：搜索结果缺海报时按 guid 补详情海报（仅缺图触发，带缓存）。
   Future<void> _enrichMissingPosters(List<Map<String, dynamic>> maps) async {
     bool hasPoster(Map m) =>
-        _firstPath(m['poster'] ?? m['posters'] ?? m['still_path']).isNotEmpty;
+        _isUsableImagePath(_firstPath(m['poster'])) ||
+        _isUsableImagePath(_firstPath(m['posters'])) ||
+        _isUsableImagePath(_firstPath(m['still_path']));
     final need = <String>{
       for (final m in maps)
         if (!hasPoster(m) && (m['guid'] ?? '').toString().isNotEmpty)
@@ -674,8 +695,8 @@ class FnTvMediaServerService implements MediaServerService {
       }
       try {
         final detail = await _client.itemDetail(id);
-        final p = _firstPath(
-            detail['poster'] ?? detail['posters'] ?? detail['still_path']);
+        final p = _pickImagePath(
+            [detail['poster'], detail['posters'], detail['still_path']]);
         _searchPosterCache[id] = p;
         if (p.isNotEmpty) resolved[id] = p;
       } catch (_) {

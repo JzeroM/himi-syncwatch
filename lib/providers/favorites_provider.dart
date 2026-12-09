@@ -70,32 +70,14 @@ class FavoriteGroups {
       FavoriteGroups(failedServerCount: count);
 }
 
-/// 收藏修订号：详情页每次收藏/取消成功后 +1 → 收藏页重新拉取
-/// （Emby 为收藏唯一数据源，本地不缓存）。
+/// 收藏修订号：详情页每次收藏/取消成功后 +1 → 收藏页重新拉取。
 final favoritesRevisionProvider = StateProvider<int>((ref) => 0);
 
-/// 当前服务器收藏分组。随激活服务器变化、修订号变化自动重取。
-final favoriteItemsProvider =
-    FutureProvider.autoDispose<FavoriteGroups>((ref) async {
-  ref.watch(favoritesRevisionProvider);
-  final config = ref.watch(embyConfigProvider);
-  final items = await ref.watch(mediaServerProvider).getFavoriteItems();
-  return FavoriteGroups.fromItems(items, server: config);
-});
-
-String _favoriteDedupeKey(MediaItem item) {
-  final tmdb = item.tmdbId;
-  if (item.isEpisode) {
-    if (tmdb != null) return 'e:$tmdb';
-    return 'e:${item.seriesName ?? item.name}|'
-        '${item.parentIndexNumber ?? 0}|${item.indexNumber ?? 0}';
-  }
-  if (tmdb != null) return '${item.type}:$tmdb';
-  return '${item.type}:${item.name.trim().toLowerCase()}|${item.year ?? ''}';
-}
-
-/// 聚合模式收藏：并发读取全部已认证服务器的收藏，按 TMDB id 去重。
-/// 单台失败不阻塞其它服务器；去重代表项优先当前激活服务器。
+/// **收藏页统一数据源 = 恒聚合（含 Emby + 飞牛）**。
+///
+/// 不再按首页数据源（`isTmdbHome`）切换：并发读取所有已认证服务器的收藏，
+/// 服务器类型经 [mediaServerFactoryProvider] 分发（飞牛走
+/// `FnTvMediaServerService.getFavoriteItems`）。单台失败不阻塞其它。
 final aggregateFavoriteItemsProvider =
     FutureProvider.autoDispose<FavoriteGroups>((ref) async {
   ref.watch(favoritesRevisionProvider);
@@ -109,15 +91,15 @@ final aggregateFavoriteItemsProvider =
     if (activeId != null) ...servers.where((s) => s.id == activeId),
     ...servers.where((s) => s.id != activeId),
   ];
-  final factory = ref.watch(embyServiceFactoryProvider);
+  // 按服务器类型分发（Emby → EmbyService；飞牛 → FnTvMediaServerService）。
+  final factory = ref.watch(mediaServerFactoryProvider);
 
   final failed = <String>{};
   final batches = await Future.wait(ordered.map((server) async {
     try {
       final items = await factory(server).getFavoriteItems();
       return [
-        for (final item in items)
-          FavoriteEntry(item: item, server: server),
+        for (final item in items) FavoriteEntry(item: item, server: server),
       ];
     } catch (_) {
       failed.add(server.id);
@@ -125,11 +107,10 @@ final aggregateFavoriteItemsProvider =
     }
   }));
 
-  final seen = <String>{};
-  final deduped = <FavoriteEntry>[];
-  for (final entry in batches.expand((e) => e)) {
-    if (seen.add(_favoriteDedupeKey(entry.item))) deduped.add(entry);
-  }
+  final deduped = _dedupeFavoriteEntries(
+    [for (final batch in batches) ...batch],
+    activeServerId: activeId,
+  );
   final grouped = FavoriteGroups.fromEntries(deduped);
   return FavoriteGroups(
     movies: grouped.movies,
@@ -138,3 +119,193 @@ final aggregateFavoriteItemsProvider =
     failedServerCount: failed.length,
   );
 });
+
+/// 收藏页 / 收藏搜索 / 查看所有共用数据源：委托聚合（恒聚合、含飞牛）。
+/// 保留该名便于既有调用方与测试注入（`favoriteItemsProvider.overrideWith`）。
+final favoriteItemsProvider =
+    FutureProvider.autoDispose<FavoriteGroups>((ref) async {
+  return ref.watch(aggregateFavoriteItemsProvider.future);
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// 多信号并查集去重（不依赖配置 TMDB；信号来自各服务器刮削元数据）
+// ═══════════════════════════════════════════════════════════════════
+
+/// 归一化标题/剧名：小写 + 去空白（含全角空格）+ 去常见中英标点。
+String _normTitle(String s) {
+  var t = s.toLowerCase();
+  t = t.replaceAll(RegExp(r'[\s\u3000]+'), '');
+  t = t.replaceAll(RegExp(r'[!-/:-@\[-`{-~]'), '');
+  t = t.replaceAll(RegExp(r'[，。、；：！？（）【】《》·—…“”‘’]'), '');
+  return t;
+}
+
+/// 是否拥有"可用海报"（排除 404 的 `local_` 刮削占位）。
+bool _hasUsablePoster(MediaItem it) {
+  final p = it.posterUrl;
+  return p != null && p.isNotEmpty && !p.contains('local_');
+}
+
+/// 单条最优先的强 ID 签名（imdb > tmdb > douban），无则空串。
+String _strongSig(MediaItem item) {
+  final imdb = item.providerId('imdb');
+  if (imdb != null && imdb.isNotEmpty && imdb != 'tt') return 'imdb:$imdb';
+  final tmdb = item.tmdbId;
+  if (tmdb != null && tmdb.isNotEmpty) return 'tmdb:$tmdb';
+  final douban = item.doubanId;
+  if (douban != null && douban.isNotEmpty) return 'douban:$douban';
+  return '';
+}
+
+/// 硬信号键：命中即同一条（不考虑名称误并）。
+/// - 单集：剧名 + 季 + 集（避开剧级外部 ID 把整剧并成一条）。
+/// - 电影/剧集：IMDb / TMDB / 豆瓣 外部 ID。
+List<String> _hardKeys(MediaItem item) {
+  if (item.isEpisode) {
+    final series = _normTitle(item.seriesName ?? item.name);
+    return [
+      'ep:$series|${item.parentIndexNumber ?? 0}|${item.indexNumber ?? 0}',
+    ];
+  }
+  final keys = <String>[];
+  final imdb = item.providerId('imdb');
+  if (imdb != null && imdb.isNotEmpty && imdb != 'tt') keys.add('imdb:$imdb');
+  final tmdb = item.tmdbId;
+  if (tmdb != null && tmdb.isNotEmpty) keys.add('tmdb:$tmdb');
+  final douban = item.doubanId;
+  if (douban != null && douban.isNotEmpty) keys.add('douban:$douban');
+  return keys;
+}
+
+/// 名称信号键（仅电影/剧集；单集已由硬键处理）。
+List<String> _nameKeys(MediaItem item) {
+  if (item.isEpisode) return const [];
+  return ['name:${item.type}|${_normTitle(item.name)}|${item.year ?? ''}'];
+}
+
+/// 两签名是否"互斥"（同命名空间但取值不同）——互斥则不允许仅凭名称合并。
+bool _sigsConflict(String a, String b) {
+  final na = a.split(':').first;
+  final nb = b.split(':').first;
+  return na == nb && a != b;
+}
+
+/// 多信号并查集去重 + 代表项挑选（优先有可用海报 → 其次当前激活服务器）。
+List<FavoriteEntry> _dedupeFavoriteEntries(
+  List<FavoriteEntry> entries, {
+  String? activeServerId,
+}) {
+  final n = entries.length;
+  if (n <= 1) return entries;
+  final parent = List<int>.generate(n, (i) => i);
+  int find(int x) {
+    var r = x;
+    while (parent[r] != r) {
+      r = parent[r];
+    }
+    while (parent[x] != r) {
+      final nx = parent[x];
+      parent[x] = r;
+      x = nx;
+    }
+    return r;
+  }
+
+  void union(int a, int b) {
+    final ra = find(a);
+    final rb = find(b);
+    if (ra != rb) parent[rb] = ra;
+  }
+
+  // 1) 硬信号键：直接合并。
+  final keyOwner = <String, int>{};
+  for (var i = 0; i < n; i++) {
+    for (final k in _hardKeys(entries[i].item)) {
+      final owner = keyOwner[k];
+      if (owner == null) {
+        keyOwner[k] = i;
+      } else {
+        union(owner, i);
+      }
+    }
+  }
+
+  // 2) 名称信号：分组内按强签名做冲突保护合并。
+  final nameGroups = <String, List<int>>{};
+  for (var i = 0; i < n; i++) {
+    for (final k in _nameKeys(entries[i].item)) {
+      nameGroups.putIfAbsent(k, () => []).add(i);
+    }
+  }
+  nameGroups.forEach((_, idxs) {
+    if (idxs.length < 2) return;
+    final bySig = <String, List<int>>{};
+    final noSig = <int>[];
+    for (final i in idxs) {
+      final sig = _strongSig(entries[i].item);
+      if (sig.isEmpty) {
+        noSig.add(i);
+      } else {
+        bySig.putIfAbsent(sig, () => []).add(i);
+      }
+    }
+    // 签名之间是否两两不冲突（不同命名空间可合并，如 imdb↔tmdb）。
+    final sigs = bySig.keys.toList();
+    var conflict = false;
+    for (var a = 0; a < sigs.length && !conflict; a++) {
+      for (var b = a + 1; b < sigs.length; b++) {
+        if (_sigsConflict(sigs[a], sigs[b])) {
+          conflict = true;
+          break;
+        }
+      }
+    }
+    if (!conflict) {
+      // 全部合并（含无强 ID 的条目）
+      final all = [...idxs];
+      for (var j = 1; j < all.length; j++) {
+        union(all[0], all[j]);
+      }
+    } else {
+      // 有冲突：仅各强签名内部合并 + 无强 ID 条目自成一群，避免桥接误并。
+      for (final sub in bySig.values) {
+        for (var j = 1; j < sub.length; j++) {
+          union(sub[0], sub[j]);
+        }
+      }
+      for (var j = 1; j < noSig.length; j++) {
+        union(noSig[0], noSig[j]);
+      }
+    }
+  });
+
+  // 3) 分组 + 代表项。
+  final groups = <int, List<FavoriteEntry>>{};
+  for (var i = 0; i < n; i++) {
+    groups.putIfAbsent(find(i), () => []).add(entries[i]);
+  }
+  return [
+    for (final g in groups.values)
+      _pickRepresentative(g, activeServerId: activeServerId),
+  ];
+}
+
+/// 同组代表项：优先有可用海报的条目 → 其次当前激活服务器 → 再次首个。
+FavoriteEntry _pickRepresentative(
+  List<FavoriteEntry> group, {
+  String? activeServerId,
+}) {
+  if (group.length == 1) return group.first;
+  final sorted = [...group];
+  int rank(FavoriteEntry e) {
+    var r = 0;
+    if (!_hasUsablePoster(e.item)) r += 2;
+    final isActive =
+        e.serverId != null && activeServerId != null && e.serverId == activeServerId;
+    if (!isActive) r += 1;
+    return r;
+  }
+
+  sorted.sort((a, b) => rank(a).compareTo(rank(b)));
+  return sorted.first;
+}

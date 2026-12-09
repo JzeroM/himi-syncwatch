@@ -15,7 +15,6 @@ import 'package:himi_syncwatch/widgets/favorite_episode_card.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
-import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
 import 'package:himi_syncwatch/widgets/stagger_reveal.dart';
 import 'package:himi_syncwatch/widgets/media_filter_panel.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
@@ -439,10 +438,6 @@ class _FavoritesAllScreenState extends ConsumerState<FavoritesAllScreen> {
                             accessToken: entry.server?.accessToken,
                             userAgent: entry.server?.userAgent,
                             onTap: () => _openEntry(entry, aggregateMode),
-                            onLongPress: aggregateMode
-                                ? null
-                                : (rect) => showPosterCardMenu(
-                                    context, ref, entry.item, rect),
                           ),
                   ),
                 ),

@@ -128,4 +128,81 @@ void main() {
           reason: '探活必须带 token，否则 user/info 401 → 延迟不显示');
     });
   });
+
+  group('729 飞牛海报可用图判定（local_ 占位 / 空串遮蔽）', () {
+    test('搜索行 poster 为 local_ 占位 → 补详情取真图', () async {
+      var itemDetailCalls = 0;
+      final mock = MockClient((req) async {
+        final p = req.url.path;
+        if (p.endsWith('/search/list')) {
+          return _ok([
+            {
+              'guid': 'g1',
+              'title': 'L',
+              'type': 'Movie',
+              'poster': '/x/local_abc.jpg'
+            },
+          ]);
+        }
+        if (p.contains('/tag/genres')) return _ok(const []);
+        if (p.contains('/item/g1')) {
+          itemDetailCalls++;
+          return _ok({
+            'guid': 'g1',
+            'title': 'L',
+            'type': 'Movie',
+            'poster': '/c9/12/real.webp'
+          });
+        }
+        return _ok(const {});
+      });
+      final items = await _svc(mock).searchItems('l');
+      expect(items.single.posterUrl, contains('real.webp'),
+          reason: 'local_ 占位不可用，应补详情真图');
+      expect(itemDetailCalls, 1);
+    });
+
+    test('搜索行 poster 空串、posters 有真图 → 取 posters（空串不遮蔽）', () async {
+      final mock = MockClient((req) async {
+        final p = req.url.path;
+        if (p.endsWith('/search/list')) {
+          return _ok([
+            {
+              'guid': 'g2',
+              'title': 'E',
+              'type': 'Movie',
+              'poster': '',
+              'posters': ['/p.webp']
+            },
+          ]);
+        }
+        if (p.contains('/tag/genres')) return _ok(const []);
+        return _ok(const {});
+      });
+      final items = await _svc(mock).searchItems('e');
+      expect(items.single.posterUrl, contains('p.webp'));
+    });
+
+    test('详情 poster 为 local_ 占位但 posters 有真图 → 取真图', () async {
+      final mock = MockClient((req) async {
+        final p = req.url.path;
+        if (p.endsWith('/search/list')) {
+          return _ok([{'guid': 'g3', 'title': 'D', 'type': 'Movie'}]);
+        }
+        if (p.contains('/tag/genres')) return _ok(const []);
+        if (p.contains('/item/g3')) {
+          return _ok({
+            'guid': 'g3',
+            'title': 'D',
+            'type': 'Movie',
+            'poster': '/x/local_1.jpg',
+            'posters': ['/c9/real.webp']
+          });
+        }
+        return _ok(const {});
+      });
+      final items = await _svc(mock).searchItems('d');
+      expect(items.single.posterUrl, contains('real.webp'));
+    });
+  });
 }

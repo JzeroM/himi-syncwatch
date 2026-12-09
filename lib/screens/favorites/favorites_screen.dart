@@ -12,7 +12,6 @@ import 'package:himi_syncwatch/widgets/favorite_episode_card.dart';
 import 'package:himi_syncwatch/widgets/favorites_search_bar.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
-import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
 
 /// 收藏页（壳层分支，导航栏 index 1）：电影 / 电视剧 / 集 三分区，
@@ -31,11 +30,9 @@ class FavoritesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
-    final aggregateMode =
-        ref.watch(settingsProvider.select((s) => s.isTmdbHome));
-    final async = aggregateMode
-        ? ref.watch(aggregateFavoriteItemsProvider)
-        : ref.watch(favoriteItemsProvider);
+    // 收藏页恒聚合（含 Emby + 飞牛），不再随首页数据源切换。
+    const aggregateMode = true;
+    final async = ref.watch(favoriteItemsProvider);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -96,9 +93,7 @@ class FavoritesScreen extends ConsumerWidget {
                   color: Colors.transparent,
         ),
         child: GlassRefreshIndicator(
-          onRefresh: () => aggregateMode
-              ? ref.refresh(aggregateFavoriteItemsProvider.future)
-              : ref.refresh(favoriteItemsProvider.future),
+          onRefresh: () => ref.refresh(favoriteItemsProvider.future),
           child: async.when(
             // 687：骨架屏
             loading: () =>
@@ -168,9 +163,6 @@ class FavoritesScreen extends ConsumerWidget {
             episodeStyle: false,
             aggregateMode: aggregateMode,
             onOpen: (entry) => _openEntry(context, entry, aggregateMode),
-            onItemLongPress: aggregateMode
-                ? null
-                : (item, rect) => showPosterCardMenu(context, ref, item, rect),
           ),
         if (groups.series.isNotEmpty)
           _FavoriteSection(
@@ -181,9 +173,6 @@ class FavoritesScreen extends ConsumerWidget {
             episodeStyle: false,
             aggregateMode: aggregateMode,
             onOpen: (entry) => _openEntry(context, entry, aggregateMode),
-            onItemLongPress: aggregateMode
-                ? null
-                : (item, rect) => showPosterCardMenu(context, ref, item, rect),
           ),
         if (groups.episodes.isNotEmpty)
           _FavoriteSection(
@@ -230,7 +219,6 @@ class _FavoriteSection extends StatelessWidget {
     required this.episodeStyle,
     required this.aggregateMode,
     required this.onOpen,
-    this.onItemLongPress,
   });
 
   final String title;
@@ -240,9 +228,6 @@ class _FavoriteSection extends StatelessWidget {
   final bool episodeStyle;
   final bool aggregateMode;
   final void Function(FavoriteEntry entry) onOpen;
-
-  /// 仅电影/剧集卡片支持长按（单集不加）。
-  final void Function(MediaItem item, Rect anchor)? onItemLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -298,9 +283,6 @@ class _FavoriteSection extends StatelessWidget {
                           accessToken: entry.server?.accessToken,
                           userAgent: entry.server?.userAgent,
                           onTap: () => onOpen(entry),
-                          onLongPress: onItemLongPress == null
-                              ? null
-                              : (rect) => onItemLongPress!(entry.item, rect),
                         ),
                 ),
             ],

@@ -84,7 +84,7 @@ void main() {
   testWidgets('空收藏 → 空态，无分区', (tester) async {
     await _pump(tester, const FavoriteGroups());
 
-    expect(find.textContaining('还没有收藏'), findsOneWidget);
+    expect(find.textContaining('所有服务器都没有收藏'), findsOneWidget);
     expect(find.text('电影'), findsNothing);
     expect(find.byKey(const Key('favoritesViewAll_movie')), findsNothing);
   });
