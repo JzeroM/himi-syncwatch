@@ -166,10 +166,11 @@ class _HomeListState extends ConsumerState<_HomeList> {
       });
     }
     _heroSources.clear();
-    final showHero = !widget.tvMode;
-    final heroAsync = showHero ? ref.watch(tmdbHeroItemsProvider) : null;
-    final heroes = heroAsync?.valueOrNull ?? const <TmdbHeroEntry>[];
-    final heroLoading = heroAsync?.isLoading ?? false;
+    // 729：TV 也显示首页轮播（与 Windows 一致）。此前 TV 关闭 hero，
+    // 导致首页无顶部大图/轮播、氛围背景也不跟随。
+    final heroAsync = ref.watch(tmdbHeroItemsProvider);
+    final heroes = heroAsync.valueOrNull ?? const <TmdbHeroEntry>[];
+    final heroLoading = heroAsync.isLoading;
     if (_heroIndex >= heroes.length) _heroIndex = 0;
     final hero =
         heroes.isEmpty ? null : heroes[_heroIndex.clamp(0, heroes.length - 1)];
@@ -183,11 +184,11 @@ class _HomeListState extends ConsumerState<_HomeList> {
       return _EmptyHome(tvMode: widget.tvMode);
     }
 
-    final showCarousel = showHero && carouselEnabled;
+    final showCarousel = carouselEnabled;
     // 698：轮播/详情页海报高度单源（屏高 × 0.55，钳位 300~640）。
-    final heroHeight = HomeHeroCarousel.carouselHeightOf(context);
+    final heroHeight = HomeHeroCarousel.carouselHeightOf(context, wide: widget.tvMode);
     final headerCount =
-        (showHero && (hero != null || heroLoading || sectionsLoading)) ? 1 : 0;
+        (hero != null || heroLoading || sectionsLoading) ? 1 : 0;
     final weeklyIndex = sections.indexWhere((s) => s.key == 'trending_week');
     final discInsertAfter =
         weeklyIndex >= 0 ? weeklyIndex : sections.length - 1;
@@ -197,7 +198,6 @@ class _HomeListState extends ConsumerState<_HomeList> {
     );
 
     final content = <Widget>[
-      if (widget.tvMode) discSection,
       if (headerCount > 0)
         hero == null
             ? _HeroSkeleton(height: heroHeight)
@@ -210,6 +210,8 @@ class _HomeListState extends ConsumerState<_HomeList> {
                     height: heroHeight,
                     imageBuilder: _heroImage,
                     ratingsService: ref.watch(heroRatingsServiceProvider),
+                    // TV 宽屏：与桌面一致（16:9 横图 + 大 logo + 矮护栏）。
+                    wide: widget.tvMode,
                     onPageChanged: (value) =>
                         setState(() => _heroIndex = value),
                     onTap: (item) {
@@ -223,6 +225,8 @@ class _HomeListState extends ConsumerState<_HomeList> {
                     entry: hero,
                     onTap: () => _openHero(context, hero),
                   ),
+      // TV：光盘栏保持在顶部（轮播之下、续播/平台之上）。
+      if (widget.tvMode) discSection,
       if (widget.resume.isNotEmpty)
         TmdbResumeBar(
           entries: widget.resume,

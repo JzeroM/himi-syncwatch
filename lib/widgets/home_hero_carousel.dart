@@ -112,6 +112,7 @@ class HomeHeroCarousel extends StatefulWidget {
     this.onUserInteract,
     this.imageBuilder = embyHeroImageBuilder,
     this.ratingsService,
+    this.wide = false,
   });
 
   final List<HomeHeroItem> items;
@@ -123,6 +124,10 @@ class HomeHeroCarousel extends StatefulWidget {
 
   /// 多平台评分服务（null = 不渲染徽章行）。
   final HeroRatingsSource? ratingsService;
+
+  /// 宽屏布局（TV 横屏）：与桌面一致——16:9 横图 + 更矮护栏 + 大 logo 槽。
+  /// 平台非桌面但屏幕横置（如 TV）时由调用方传 true 强制走宽屏分支。
+  final bool wide;
 
   /// 自动切换间隔（默认 5 秒）。
   final Duration interval;
@@ -176,35 +181,41 @@ class HomeHeroCarousel extends StatefulWidget {
     return (byWidth < cap ? byWidth : cap).clamp(minH, maxH);
   }
 
-  /// 轮播高度（纯函数）：手机宽 × 1.35（贴 2:3 海报）、桌面宽 × 0.5625
+  /// 轮播高度（纯函数）：手机宽 × 1.35（贴 2:3 海报）、桌面/TV宽屏宽 × 0.5625
   /// （16:9 横图）+ 视口护栏。
-  static double carouselHeightFor(double width, double screenHeight) =>
-      _heroHeight(
-          width * (_isDesktop ? desktopCarouselHeightRatio : carouselHeightRatio),
-          screenHeight,
-          desktop: _isDesktop);
+  static double carouselHeightFor(double width, double screenHeight,
+      {bool wide = false}) {
+    final desktop = _isDesktop || wide;
+    return _heroHeight(
+        width * (desktop ? desktopCarouselHeightRatio : carouselHeightRatio),
+        screenHeight,
+        desktop: desktop);
+  }
 
-  /// 详情 hero 高度（纯函数）：手机宽 × 0.85、桌面宽 × 0.5625（16:9）+ 视口护栏。
-  static double detailHeightFor(double width, double screenHeight) =>
-      _heroHeight(
-          width * (_isDesktop ? desktopDetailHeightRatio : detailHeightRatio),
-          screenHeight,
-          desktop: _isDesktop);
+  /// 详情 hero 高度（纯函数）：手机宽 × 0.85、桌面/TV宽屏宽 × 0.5625（16:9）+ 视口护栏。
+  static double detailHeightFor(double width, double screenHeight,
+      {bool wide = false}) {
+    final desktop = _isDesktop || wide;
+    return _heroHeight(
+        width * (desktop ? desktopDetailHeightRatio : detailHeightRatio),
+        screenHeight,
+        desktop: desktop);
+  }
 
-  /// 轮播 hero 图片源：桌面用横版背景图（16:9），手机用竖版海报。
-  static String? heroImageUrl(HomeHeroItem item) =>
-      _isDesktop ? (item.backdropUrl ?? item.imageUrl) : item.imageUrl;
+  /// 轮播 hero 图片源：桌面/TV宽屏用横版背景图（16:9），手机用竖版海报。
+  static String? heroImageUrl(HomeHeroItem item, {bool wide = false}) =>
+      (_isDesktop || wide) ? (item.backdropUrl ?? item.imageUrl) : item.imageUrl;
 
   /// 轮播高度（取 MediaQuery）。
-  static double carouselHeightOf(BuildContext context) {
+  static double carouselHeightOf(BuildContext context, {bool wide = false}) {
     final size = MediaQuery.sizeOf(context);
-    return carouselHeightFor(size.width, size.height);
+    return carouselHeightFor(size.width, size.height, wide: wide);
   }
 
   /// 详情 hero 高度（取 MediaQuery）。
-  static double detailHeightOf(BuildContext context) {
+  static double detailHeightOf(BuildContext context, {bool wide = false}) {
     final size = MediaQuery.sizeOf(context);
-    return detailHeightFor(size.width, size.height);
+    return detailHeightFor(size.width, size.height, wide: wide);
   }
 
   /// 清晰图底部渐隐（v1.2.15）：底部渐隐到透明，露出下层同源虚化海报，
@@ -335,6 +346,7 @@ class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
                   imageBuilder: widget.imageBuilder,
                   onTap: widget.onTap,
                   ratingsService: widget.ratingsService,
+                  wide: widget.wide,
                 );
                 if (Motion.reduced(context)) return slide;
                 return AnimatedBuilder(
@@ -386,15 +398,17 @@ class _HeroSlide extends StatelessWidget {
     required this.imageBuilder,
     this.onTap,
     this.ratingsService,
+    this.wide = false,
   });
   final HomeHeroItem item;
   final HomeHeroImageBuilder imageBuilder;
   final void Function(HomeHeroItem item)? onTap;
   final HeroRatingsSource? ratingsService;
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
-    final bg = HomeHeroCarousel.heroImageUrl(item);
+    final bg = HomeHeroCarousel.heroImageUrl(item, wide: wide);
     final logo = item.logoUrl;
     final rating = item.rating;
     final year = item.year;

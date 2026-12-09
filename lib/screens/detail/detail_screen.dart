@@ -2238,9 +2238,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     return CustomScrollView(
       slivers: [
         SliverAppBar(
-          // 698：非 TV 海报高度与首页轮播同源（屏高 × 0.55，钳位 300~640）；
-          // TV 保持 220（540 逻辑高屏降高让位正文，见 TV 横幅守卫）。
-          expandedHeight: tv ? 220 : HomeHeroCarousel.detailHeightOf(context),
+          // 729：TV 也使用与桌面同源的 hero 大图高度（宽屏 16:9 档）；此前
+          // TV 固定 220 显得小、与 Windows 不一致。
+          expandedHeight: HomeHeroCarousel.detailHeightOf(context, wide: tv),
           pinned: true,
           // 透明 AppBar：非 TV 时清晰海报底部渐隐后，露出正文虚化氛围层，
           // 两层同源图片在接缝处柔化过渡，无硬边。

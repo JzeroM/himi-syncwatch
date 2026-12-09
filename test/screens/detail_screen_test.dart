@@ -2663,10 +2663,15 @@ void main() {
 
   group('TV 适配：横幅与字号', () {
     // 详情页含永续动画（settle 会超时），各断言用独立单 pump 用例
-    testWidgets('TV 横幅 expandedHeight=220', (tester) async {
+    testWidgets('TV 横幅 expandedHeight=detailHeightOf(wide)（729：与桌面一致）', (tester) async {
       await _pumpDetail(tester, tv: true);
       final bar = tester.widget<SliverAppBar>(find.byType(SliverAppBar));
-      expect(bar.expandedHeight, 220, reason: 'TV 540 逻辑高下横幅降高让位正文');
+      expect(
+          bar.expandedHeight,
+          HomeHeroCarousel.detailHeightOf(
+              tester.element(find.byType(SliverAppBar)),
+              wide: true),
+          reason: '729：TV 详情 hero 也用宽屏 16:9 档，与 Windows 一致');
     });
 
     testWidgets('非 TV 横幅 expandedHeight=detailHeightOf（698 N7-C 双档）', (tester) async {

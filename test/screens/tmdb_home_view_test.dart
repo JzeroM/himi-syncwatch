@@ -305,7 +305,9 @@ void main() {
     final discFocus = find.byKey(const ValueKey('tmdbDiscFocus'));
     var guard = 0;
     while (!_focusWithin(discFocus) && guard < 30) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      // 729：TV 首页新增顶部轮播/英雄区（首个可聚焦在其上），光盘栏在
+      // 英雄区之下 → 用方向键「下」遍历到光盘栏（旧无英雄时用「上」）。
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
       guard++;
     }
@@ -380,16 +382,15 @@ void main() {
     expect(find.text('查看详情'), findsOneWidget);
   });
 
-  testWidgets('TV 模式不显示顶部大封面与查看详情', (tester) async {
+  testWidgets('729：TV 模式也显示首页轮播（与 Windows 一致）', (tester) async {
     await _pump(
       tester,
       data: _data(8),
       settings: const AppSettings(tvMode: true),
     );
 
-    expect(find.byType(HomeHeroCarousel), findsNothing);
-    expect(find.byType(HomeHeroBackground), findsNothing);
-    expect(find.text('查看详情'), findsNothing);
+    expect(find.byType(HomeHeroCarousel), findsOneWidget,
+        reason: '729：TV 首页应有轮播');
     expect(find.text('流媒体平台'), findsOneWidget);
   });
 
@@ -491,7 +492,7 @@ void main() {
     expect(disc.top, lessThan(platform.top));
   });
 
-  testWidgets('TV 栏目加载中不显示英雄骨架', (tester) async {
+  testWidgets('729：TV 栏目加载中平台栏照常显示（英雄骨架可存在）', (tester) async {
     await _pump(
       tester,
       data: const TmdbHomeData(configured: true, sectionsLoading: true),
@@ -499,7 +500,6 @@ void main() {
     );
 
     expect(find.text('流媒体平台'), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
   testWidgets('平台栏按顺序展示本地 Logo 卡片', (tester) async {

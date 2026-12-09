@@ -502,11 +502,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // 主题色三段渐变背景（null 时保持应用底色）
     final base = Theme.of(context).scaffoldBackgroundColor;
 
-    // 首页轮播：非 TV 且开关开启且有候选时，顶部英雄区 + 虚化海报背景
+    // 首页轮播：开关开启且有候选时，顶部英雄区 + 虚化海报背景
+    // 729：TV 也启用（与 Windows 一致）。
     final homeCarouselEnabled = ref.watch(
           settingsProvider.select((s) => s.homeCarousel),
         ) &&
-        !tvMode &&
         !tmdbMode;
     final showHero = homeCarouselEnabled && _heroItems.isNotEmpty;
     final heroIndex =
@@ -517,7 +517,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final hero = _heroItems[heroIndex];
       final payload = hero.payload;
       final id = payload is MediaItem ? payload.id : hero.title;
-      final url = HomeHeroCarousel.heroImageUrl(hero);
+      final url = HomeHeroCarousel.heroImageUrl(hero, wide: tvMode);
       final current = ref.read(ambientArtworkProvider);
       if (current?.id != id) {
         // build 中不可同步写 provider——挂到帧末执行。
@@ -529,7 +529,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       }
     }
     // 698：轮播/详情页海报高度单源（屏高 × 0.55，钳位 300~640）。
-    final heroHeight = HomeHeroCarousel.carouselHeightOf(context);
+    final heroHeight = HomeHeroCarousel.carouselHeightOf(context, wide: tvMode);
 
     // 是否有可展示媒体内容：库/分类/续播/轮播任一非空。仅计数到位不算内容。
     final hasContent = _categories.isNotEmpty ||
@@ -662,6 +662,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         controller: _heroController,
         height: heroHeight,
         ratingsService: ref.watch(heroRatingsServiceProvider),
+        // 729：TV 宽屏（与桌面一致：16:9 横图 + 大 logo）。
+        wide: ref.read(settingsProvider).tvMode,
         onPageChanged: (i) =>
             setState(() => _heroIndex = i),
         onTap: (item) {

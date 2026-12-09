@@ -1297,6 +1297,48 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('729：TV 模式首页也渲染轮播（宽屏 wide）', (tester) async {
+    final auth = FakeEmbyAuthService(
+      serverIds: ['s1'],
+      sessions: {
+        's1': _sessionJson(id: 'srv_a', serverId: 's1', serverUrl: 'https://a'),
+      },
+    );
+    final emby = FakeEmbyService(
+      libraries: [_lib('lib1', '电影库')],
+      items: [
+        MediaItem(
+          id: 'm1',
+          name: '影片1',
+          type: 'Movie',
+          posterUrl: 'https://a/Items/m1/Images/Primary?maxHeight=400&tag=p',
+          backdropUrl: 'https://a/1s.jpg',
+        ),
+        MediaItem(
+          id: 'm2',
+          name: '影片2',
+          type: 'Movie',
+          posterUrl: 'https://a/Items/m2/Images/Primary?maxHeight=400&tag=p',
+          backdropUrl: 'https://a/2s.jpg',
+        ),
+      ],
+    );
+    await _pumpScreen(
+      tester,
+      auth: auth,
+      emby: emby,
+      settings: const AppSettings(tvMode: true, homeCarousel: true),
+    );
+
+    final carousel =
+        tester.widget<HomeHeroCarousel>(find.byType(HomeHeroCarousel));
+    expect(carousel.items, isNotEmpty, reason: '729：TV 首页应有轮播候选');
+    expect(carousel.wide, isTrue, reason: '729：TV 走宽屏 16:9 分支');
+
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+  });
+
   testWidgets('首页轮播关闭：无英雄轮播，背景透明透 wash', (tester) async {
     final auth = FakeEmbyAuthService(
       serverIds: ['s1'],
