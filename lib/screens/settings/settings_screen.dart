@@ -25,6 +25,10 @@ import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
+  /// 722：非 TV 顶栏总高（设置 + SETTINGS 两段）单一真相源——
+  /// AppBar 与 body 避让共用，根治重叠。HIMI 行已按拍板去掉。
+  static const double topBarHeight = 70;
+
   /// 分类定义（key 保持向后兼容，测试依赖）。
   static const _categories = <_CategorySpec>[
     _CategorySpec(
@@ -104,7 +108,7 @@ class SettingsScreen extends ConsumerWidget {
       appBar: AppBar(
         title: tvMode ? const Text('设置') : _SettingsHeader(accent: accent),
         centerTitle: !tvMode,
-        toolbarHeight: tvMode ? kToolbarHeight : 104,
+        toolbarHeight: tvMode ? kToolbarHeight : SettingsScreen.topBarHeight,
         backgroundColor: Colors.transparent,
         elevation: 0,
         flexibleSpace: const GlassBackdrop(),
@@ -127,7 +131,10 @@ class SettingsScreen extends ConsumerWidget {
           return ListView.builder(
             padding: EdgeInsets.fromLTRB(
               pad,
-              GlassConfig.topInsetOf(context) + 8,
+              tvMode
+                  ? GlassConfig.topInsetOf(context) + 8
+                  : MediaQuery.viewPaddingOf(context).top +
+                      SettingsScreen.topBarHeight,
               pad,
               GlassConfig.bottomReserveOf(context),
             ),
@@ -173,10 +180,8 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-/// 721 设置页顶栏（非 TV）：三段式居中——品牌行 / 大标题 / 英文副题+双细线。
-///
-/// 「HIMI」与「SETTINGS」字色跟随主题色（拍板），「设置」保持白色；
-/// 两侧细线白 30% 透明、与副题垂直居中。
+/// 722 设置页顶栏（非 TV）：两段式居中——「设置」（白）/「— SETTINGS —」
+/// （主题色 + 两侧细线）。HIMI 行按拍板去掉；副题字色跟随主题色。
 class _SettingsHeader extends StatelessWidget {
   const _SettingsHeader({required this.accent});
 
@@ -187,23 +192,12 @@ class _SettingsHeader extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          'HIMI',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 4,
-            color: accent,
-            height: 1.2,
-          ),
-        ),
-        const SizedBox(height: 4),
         const Text(
           '设置',
           style: TextStyle(
-            fontSize: 26,
+            fontSize: 22,
             fontWeight: FontWeight.bold,
-            letterSpacing: 4,
+            letterSpacing: 3,
             color: Colors.white,
             height: 1.2,
           ),

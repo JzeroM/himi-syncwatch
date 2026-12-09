@@ -20,6 +20,10 @@ import 'package:himi_syncwatch/widgets/poster_card.dart';
 class FavoritesScreen extends ConsumerWidget {
   const FavoritesScreen({super.key});
 
+  /// 722：非 TV 顶栏总高（标题 48 + 搜索条带 44）单一真相源——
+  /// AppBar 与 body 顶部避让共用，根治内容钻进顶栏底下的重叠。
+  static const double topBarHeight = 92;
+
   static const double _posterWidth = 110;
   static const double _episodeWidth = 190;
 
@@ -43,21 +47,22 @@ class FavoritesScreen extends ConsumerWidget {
               elevation: 0,
               automaticallyImplyLeading: false,
               centerTitle: true,
+              toolbarHeight: 48,
               title: const Text(
                 '收藏',
                 style: TextStyle(
-                  fontSize: 24,
+                  fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  letterSpacing: 4,
+                  letterSpacing: 2,
                   color: Colors.white,
                 ),
               ),
               // 721：票券形搜索条（左右半圆缺口，设计稿 v17 1:1）——
               // 点「搜索」/回车跳收藏内结果页（全局搜索同款布局，只搜收藏）。
               bottom: PreferredSize(
-                preferredSize: const Size.fromHeight(56),
+                preferredSize: const Size.fromHeight(44),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
                   child: FavoritesSearchBar(
                     accent: UiTokens.navAccent(ref.watch(
                         settingsProvider.select((s) => s.themeColor))),
@@ -126,7 +131,12 @@ class FavoritesScreen extends ConsumerWidget {
       FavoriteGroups groups, bool tvMode, bool aggregateMode) {
     return ListView(
       padding: EdgeInsets.only(
-        top: tvMode ? 12 : GlassConfig.topInsetOf(context),
+        // 722：避让高度与顶栏常量对齐（旧 topInsetOf 按单行 56 算 →
+        // 内容钻进 92 高顶栏底下，收藏/资源/声网三页重叠根因）。
+        top: tvMode
+            ? 12
+            : MediaQuery.viewPaddingOf(context).top +
+                FavoritesScreen.topBarHeight,
         bottom: GlassConfig.bottomReserveOf(context),
       ),
       children: [

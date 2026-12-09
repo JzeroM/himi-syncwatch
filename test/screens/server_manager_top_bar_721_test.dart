@@ -134,13 +134,21 @@ void main() {
     });
   });
 
-  group('721 类型 Tab 行（全部/Emby/飞牛影视）', () {
-    testWidgets('按已配置类型出 Tab（含「全部」）', (tester) async {
+  group('721 类型 Tab 行（全部/Emby/飞牛影视）——位于顶栏下方内容区', () {
+    testWidgets('按已配置类型出 Tab（含「全部」），位于顶栏下方', (tester) async {
       await _pump(tester, servers: twoTypes);
 
       expect(find.byKey(const ValueKey('serverTypeTab_all')), findsOneWidget);
       expect(find.byKey(const ValueKey('serverTypeTab_emby')), findsOneWidget);
       expect(find.byKey(const ValueKey('serverTypeTab_fnos')), findsOneWidget);
+
+      // 722：Tab 行在顶栏**下方**（内容区），不再属于 AppBar。
+      final tabTop = tester
+          .getTopLeft(find.byKey(const ValueKey('serverTypeTab_all')))
+          .dy;
+      final appBarBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
+      expect(tabTop, greaterThanOrEqualTo(appBarBottom - 1),
+          reason: '分类行必须在顶栏下方，不能再占顶栏高度');
     });
 
     testWidgets('只配 Emby 时不出飞牛 Tab', (tester) async {
@@ -150,7 +158,8 @@ void main() {
       expect(find.byKey(const ValueKey('serverTypeTab_fnos')), findsNothing);
     });
 
-    testWidgets('点「Emby」筛选：飞牛分组消失，再点「全部」恢复', (tester) async {
+    testWidgets('点「Emby」只显示 Emby 分区，飞牛分区整段消失（分类隔离）',
+        (tester) async {
       await _pump(tester, servers: twoTypes);
 
       expect(find.text('Emby服'), findsOneWidget);
@@ -159,10 +168,26 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('serverTypeTab_emby')));
       await tester.pumpAndSettle();
       expect(find.text('Emby服'), findsOneWidget);
-      expect(find.text('飞牛服'), findsNothing, reason: 'Emby 筛选后飞牛组应隐藏');
+      expect(find.text('飞牛服'), findsNothing, reason: 'Emby 分类不应有飞牛条目');
+      expect(
+          find.image(const AssetImage('assets/brand/fnos.png')),
+          findsNothing,
+          reason: '722 空分区整段隐藏——「Emby 分类里出现飞牛相关」回潮');
+      expect(find.text('暂无飞牛影视 FnNas'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('serverTypeTab_fnos')));
+      await tester.pumpAndSettle();
+      expect(find.text('飞牛服'), findsOneWidget);
+      expect(find.text('Emby服'), findsNothing, reason: '飞牛分类不应有 Emby 条目');
+      // 分区标题带类型 logo（Image.asset）——空分区整段隐藏后 logo 也应消失。
+      expect(
+          find.image(const AssetImage('assets/brand/emby.png')),
+          findsNothing,
+          reason: '722 飞牛分类里不应再出现 Emby 分区标题（含其 logo）');
 
       await tester.tap(find.byKey(const ValueKey('serverTypeTab_all')));
       await tester.pumpAndSettle();
+      expect(find.text('Emby服'), findsOneWidget);
       expect(find.text('飞牛服'), findsOneWidget);
     });
   });

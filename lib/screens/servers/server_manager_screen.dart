@@ -48,6 +48,10 @@ List<EmbyServerConfig> _dedupServers(List<EmbyServerConfig> servers) {
 class ServerManagerScreen extends ConsumerStatefulWidget {
   const ServerManagerScreen({super.key});
 
+  /// 722：非 TV 顶栏总高（圆钮行 56；分类行已移到顶栏下方内容区）。
+  /// AppBar 与 body 避让共用，根治重叠。
+  static const double topBarHeight = 56;
+
   /// 卡片「同步到 TV」图标可见性：仅手机/桌面端、开关开启、已配对、且该
   /// TV 当前在局域网被发现（在线）时显示；已配对但离线时隐藏。
   @visibleForTesting
@@ -443,7 +447,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                   ),
                 ),
                 centerTitle: true,
-                toolbarHeight: 68,
+                toolbarHeight: ServerManagerScreen.topBarHeight,
                 actions: <Widget>[
                   if (tvSyncEnabled) ...[
                     RoundIconButton(
@@ -480,22 +484,6 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                     ),
                   ),
                 ],
-                bottom: PreferredSize(
-                  preferredSize: const Size.fromHeight(46),
-                  child: _ServerTypeTabs(
-                    items: [
-                      (tabLabel: '全部', type: 'all'),
-                      for (final def in typeSections)
-                        if (dedupedServers
-                            .any((s) => s.serverType == def.type))
-                          (tabLabel: def.tabLabel, type: def.type),
-                    ],
-                    selected: _typeFilter,
-                    accent: UiTokens.navAccent(ref
-                        .watch(settingsProvider.select((s) => s.themeColor))),
-                    onSelect: (t) => setState(() => _typeFilter = t),
-                  ),
-                ),
                 backgroundColor: Colors.transparent,
                 elevation: 0,
                 flexibleSpace: const GlassBackdrop(),
@@ -503,7 +491,24 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(height: GlassConfig.topInsetOf(context)),
+            // 722：避让 = 状态栏 + 顶栏高（与 AppBar 共用常量）。
+            SizedBox(
+                height: MediaQuery.viewPaddingOf(context).top +
+                    ServerManagerScreen.topBarHeight),
+            // 722：分类行移到**顶栏下方内容区**（不再占顶栏高度），且随内容滚动。
+            if (!tvMode)
+              _ServerTypeTabs(
+                items: [
+                  (tabLabel: '全部', type: 'all'),
+                  for (final def in typeSections)
+                    if (dedupedServers.any((s) => s.serverType == def.type))
+                      (tabLabel: def.tabLabel, type: def.type),
+                ],
+                selected: _typeFilter,
+                accent: UiTokens.navAccent(ref
+                    .watch(settingsProvider.select((s) => s.themeColor))),
+                onSelect: (t) => setState(() => _typeFilter = t),
+              ),
             if ((editing != null || _showAddServerForm) && !tvMode)
               Expanded(
                 child: SingleChildScrollView(
@@ -761,10 +766,13 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
     required Set<String> onlineTvIds,
     required bool gridMode,
   }) {
+    // 722 分类隔离：过滤后为空的分区**整段不渲染**（旧版仍渲染标题 +
+    //「暂无XX」，导致「Emby 分类里出现飞牛相关」）。
+    if (servers.isEmpty) return const SizedBox.shrink();
     final rowHeight = gridMode ? _gridRowHeight : _listRowHeight;
     final colWidth = gridMode ? _gridColWidth : _listColWidth;
-    // 行数自适应：min(条目数, 3)（空区给 1 行高度的提示位）。
-    final rows = servers.isEmpty ? 1 : (servers.length < 3 ? servers.length : 3);
+    // 行数自适应：min(条目数, 3)。
+    final rows = servers.length < 3 ? servers.length : 3;
     final gridHeight = rows * rowHeight + (rows - 1) * _cellGap;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -774,14 +782,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: SizedBox(
             height: gridHeight,
-            child: servers.isEmpty
-                ? Center(
-                    child: Text('暂无$title',
-                        style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.4),
-                            fontSize: 13)),
-                  )
-                : GridView.builder(
+            child: GridView.builder(
                     scrollDirection: Axis.horizontal,
                     padding: EdgeInsets.zero,
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(

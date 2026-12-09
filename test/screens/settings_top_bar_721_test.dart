@@ -19,11 +19,12 @@ Widget _wrap(AppSettings settings) => ProviderScope(
 
 void main() {
   group('721 设置页顶栏（非 TV）', () {
-    testWidgets('三段式：HIMI / 设置 / SETTINGS + 两条侧细线', (tester) async {
+    testWidgets('两段式：设置（白）/ SETTINGS（主题色）+ 两条侧细线，无 HIMI',
+        (tester) async {
       await tester.pumpWidget(_wrap(const AppSettings()));
       await tester.pumpAndSettle();
 
-      expect(find.text('HIMI'), findsOneWidget);
+      expect(find.text('HIMI'), findsNothing, reason: '722 拍板去掉 HIMI');
       expect(find.text('设置'), findsOneWidget);
       expect(find.text('SETTINGS'), findsOneWidget);
       // 两条侧细线（白 30% ColoredBox；页面其他 ColoredBox 不计）。
@@ -33,7 +34,7 @@ void main() {
       expect(lines.length, 2, reason: '副题两侧应各有一条细线');
     });
 
-    testWidgets('HIMI 与 SETTINGS 字色跟随主题色（拍板），设置为白',
+    testWidgets('SETTINGS 字色跟随主题色（拍板），设置为白',
         (tester) async {
       const themeValue = 0xFFAA55FF;
       await tester.pumpWidget(_wrap(const AppSettings(themeColor: themeValue)));
@@ -44,19 +45,17 @@ void main() {
           .style
           ?.color;
 
-      expect(colorOf('HIMI'), const Color(themeValue),
-          reason: 'HIMI 必须跟主题色');
       expect(colorOf('SETTINGS'), const Color(themeValue),
           reason: '副题必须跟主题色');
       expect(colorOf('设置'), Colors.white);
     });
 
-    testWidgets('未设主题色时回退薄荷绿', (tester) async {
+    testWidgets('未设主题色时 SETTINGS 回退薄荷绿', (tester) async {
       await tester.pumpWidget(_wrap(const AppSettings()));
       await tester.pumpAndSettle();
 
-      final himi = tester.widget<Text>(find.text('HIMI')).style?.color;
-      expect(himi, UiTokens.navFallbackAccent);
+      final settings = tester.widget<Text>(find.text('SETTINGS')).style?.color;
+      expect(settings, UiTokens.navFallbackAccent);
     });
   });
 

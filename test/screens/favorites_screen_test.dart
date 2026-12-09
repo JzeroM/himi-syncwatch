@@ -14,6 +14,12 @@ import '../helpers/test_fakes.dart';
 
 Future<void> _pump(WidgetTester tester, FavoriteGroups groups,
     {AppSettings settings = const AppSettings()}) async {
+  // 722：顶栏瘦身/避让调整后，三个分区在 800×600 默认视口下可能被
+  // ListView 懒加载裁掉（「集」分区未构建）——测试视口拉高消除此脆弱性。
+  tester.view.physicalSize = const Size(1000, 1400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [

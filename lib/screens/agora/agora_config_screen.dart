@@ -19,6 +19,10 @@ import 'package:himi_syncwatch/utils/asset_image.dart';
 class AgoraConfigScreen extends ConsumerStatefulWidget {
   const AgoraConfigScreen({super.key});
 
+  /// 722：非 TV 顶栏总高（标题 + 状态胶囊 + 进度点）单一真相源——
+  /// AppBar 与 body 避让共用，根治内容钻进顶栏底下的重叠。
+  static const double topBarHeight = 100;
+
   @override
   ConsumerState<AgoraConfigScreen> createState() => _AgoraConfigScreenState();
 }
@@ -136,7 +140,7 @@ class _AgoraConfigScreenState extends ConsumerState<AgoraConfigScreen> {
                 pagePosition: _pagePosition,
               ),
         centerTitle: !tvMode,
-        toolbarHeight: tvMode ? kToolbarHeight : 128,
+        toolbarHeight: tvMode ? kToolbarHeight : AgoraConfigScreen.topBarHeight,
         backgroundColor: Colors.transparent,
         elevation: 0,
         flexibleSpace: const GlassBackdrop(),
@@ -144,7 +148,10 @@ class _AgoraConfigScreenState extends ConsumerState<AgoraConfigScreen> {
       body: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           16,
-          GlassConfig.topInsetOf(context),
+          tvMode
+              ? GlassConfig.topInsetOf(context)
+              : MediaQuery.viewPaddingOf(context).top +
+                  AgoraConfigScreen.topBarHeight,
           16,
           GlassConfig.bottomReserveOf(context),
         ),
@@ -260,14 +267,14 @@ class _AgoraHeader extends StatelessWidget {
         const Text(
           '声网配置',
           style: TextStyle(
-            fontSize: 24,
+            fontSize: 20,
             fontWeight: FontWeight.bold,
-            letterSpacing: 4,
+            letterSpacing: 3,
             color: Colors.white,
             height: 1.2,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
@@ -300,10 +307,10 @@ class _AgoraHeader extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         SizedBox(
           width: 190,
-          height: 20,
+          height: 16,
           child: StepProgressDots(
             count: totalSteps,
             position: pagePosition,
