@@ -99,9 +99,18 @@ class UiTokens {
 
   /// 718：TV 顶栏图标**目标墨迹**（最长边，逻辑像素）。
   ///
-  /// 18 ≈ 旧版搜索实际墨迹（18.6）——搜索略缩、其余全涨，正对
-  /// 「搜索突兀 / 其他太小」。全部图标墨迹最终落在 18.0~18.6px。
+  /// 18 = 粗线实心图标（导航项）的目标；搜索单独用
+  /// [tvTopSearchInkTarget]。
   static const double tvTopIconInkTarget = 18.0;
+
+  /// 719：搜索图标的**独立目标墨迹**（16px）。
+  ///
+  /// 【为什么单独降一档】墨迹包围盒相等 ≠ 视觉大小相等——真实机 719
+  /// 反馈「搜索还是大一点」。PIL 实测填充率：
+  ///   搜索 34.2%（细线圆圈） vs 导航 46.6%~56.8%（粗线实心）
+  /// 空心图形的**最远轮廓点**撑满包围盒（人眼按轮廓感知大小），同
+  /// 18px 包围盒下搜索必然显大；按视觉重心把搜索墨迹降到 16px。
+  static const double tvTopSearchInkTarget = 16.0;
 
   /// 718：图标素材**墨迹占比**（描边内容最长边 ÷ 512 画布边长）。
   ///
@@ -121,13 +130,17 @@ class UiTokens {
     'assets/icons/nav/nav_settings_selected.png': 0.668,
   };
 
-  /// 718：按墨迹反算图标盒尺寸 = 目标墨迹 ÷ 墨迹占比（向上取整）。
+  /// 718/719：按墨迹反算图标盒尺寸 = 目标墨迹 ÷ 墨迹占比（向上取整）。
   ///
-  /// 查不到表项时退回 [tvTopNavIconSize]（新素材未登记也不塌版）。
+  /// 搜索用 [tvTopSearchInkTarget]（细线空心图形视觉偏大，单独降档），
+  /// 其余用 [tvTopIconInkTarget]。查不到表项时退回 [tvTopNavIconSize]。
   static double tvIconSizeFor(String asset) {
     final frac = tvTopIconInkFraction[asset];
     if (frac == null || frac <= 0) return tvTopNavIconSize;
-    return (tvTopIconInkTarget / frac).ceilToDouble();
+    final target = asset.endsWith('/search.png')
+        ? tvTopSearchInkTarget
+        : tvTopIconInkTarget;
+    return (target / frac).ceilToDouble();
   }
 
   /// 导航选中态/组件图标主题色回退（705）：未设主题色时的薄荷绿。

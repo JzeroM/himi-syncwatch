@@ -91,14 +91,20 @@ void main() {
     });
   });
 
-  group('718 盒尺寸反算 → 实际墨迹等大', () {
-    test('每个图标的实际墨迹（盒×占比）都落在 17.5~18.8px', () {
+  group('718/719 盒尺寸反算 → 实际墨迹等大', () {
+    test('导航图标实际墨迹落在 17.5~18.8px；搜索按独立目标 16px', () {
       for (final entry in UiTokens.tvTopIconInkFraction.entries) {
         final box = UiTokens.tvIconSizeFor(entry.key);
         final ink = box * entry.value;
-        expect(ink, inInclusiveRange(17.5, 18.8),
+        final isSearch = entry.key.endsWith('/search.png');
+        expect(
+            ink,
+            isSearch
+                ? inInclusiveRange(15.5, 16.8)
+                : inInclusiveRange(17.5, 18.8),
             reason: '${entry.key}: 盒 $box × 占比 ${entry.value} = ${ink.toStringAsFixed(1)}px，'
-                '偏离目标 ${UiTokens.tvTopIconInkTarget}');
+                '偏离目标（搜索 ${UiTokens.tvTopSearchInkTarget} / '
+                '其余 ${UiTokens.tvTopIconInkTarget}）');
       }
     });
 
@@ -120,16 +126,19 @@ void main() {
       }
     });
 
-    test('搜索与导航墨迹差 < 1px（搜索不再突兀）', () {
+    test('719：搜索墨迹比导航小约 2px（空心图形视觉偏大，单独降档）', () {
       final searchInk = UiTokens.tvIconSizeFor(
               'assets/icons/nav/search.png') *
           UiTokens.tvTopIconInkFraction['assets/icons/nav/search.png']!;
       final navInk = UiTokens.tvIconSizeFor(
               'assets/icons/nav/nav_settings_outline.png') *
           UiTokens.tvTopIconInkFraction['assets/icons/nav/nav_settings_outline.png']!;
-      expect((searchInk - navInk).abs(), lessThan(1.0),
-          reason: '搜索 ${searchInk.toStringAsFixed(1)} vs 导航 '
-              '${navInk.toStringAsFixed(1)}——原 18.6 vs 13.8 的突兀差未消除');
+      expect(searchInk, lessThan(navInk),
+          reason: '搜索 ${searchInk.toStringAsFixed(1)} 必须小于导航 '
+              '${navInk.toStringAsFixed(1)}——细线圆圈与实心块等包围盒时视觉反而更大');
+      expect(navInk - searchInk, inInclusiveRange(1.5, 2.5),
+          reason: '差值 ${(navInk - searchInk).toStringAsFixed(1)}px，'
+              '拍板约 2px（18 vs 16）');
     });
 
     test('未登记素材退回默认值（不塌版）', () {
@@ -138,8 +147,8 @@ void main() {
     });
   });
 
-  group('718 widget 级：TV 顶栏全部图标墨迹等大', () {
-    testWidgets('搜索与导航项的实际墨迹差 < 1px', (tester) async {
+  group('718/719 widget 级：顶栏导航图标等大、搜索略小', () {
+    testWidgets('导航项墨迹极差 < 1px；搜索墨迹比导航小约 2px', (tester) async {
       await tester.pumpWidget(_wrap(const TvTopNavBar(
         currentIndex: 0,
         onSelect: nullSafeOnSelect,
@@ -148,15 +157,30 @@ void main() {
       final icons = tester
           .widgetList<TintableIcon>(find.byType(TintableIcon))
           .toList();
-      final inks = icons
-          .map((i) => (i.size ?? 0) * (UiTokens.tvTopIconInkFraction[i.asset] ?? 1))
+      double inkOf(TintableIcon i) =>
+          (i.size ?? 0) * (UiTokens.tvTopIconInkFraction[i.asset] ?? 1);
+
+      final navInks = icons
+          .where((i) => !i.asset.endsWith('/search.png'))
+          .map(inkOf)
           .toList();
-      expect(inks, isNotEmpty);
-      final minInk = inks.reduce((a, b) => a < b ? a : b);
-      final maxInk = inks.reduce((a, b) => a > b ? a : b);
-      expect(maxInk - minInk, lessThan(1.0),
-          reason: '顶栏图标墨迹极差 ${(maxInk - minInk).toStringAsFixed(1)}px'
-              '（${inks.map((e) => e.toStringAsFixed(1)).join("/")}）');
+      final searchInks = icons
+          .where((i) => i.asset.endsWith('/search.png'))
+          .map(inkOf)
+          .toList();
+      expect(navInks, isNotEmpty);
+      expect(searchInks, isNotEmpty);
+
+      final minNav = navInks.reduce((a, b) => a < b ? a : b);
+      final maxNav = navInks.reduce((a, b) => a > b ? a : b);
+      expect(maxNav - minNav, lessThan(1.0),
+          reason: '导航项墨迹极差 ${(maxNav - minNav).toStringAsFixed(1)}px'
+              '（${navInks.map((e) => e.toStringAsFixed(1)).join("/")}）');
+
+      // 719：细线空心的搜索必须比实心导航小约 2px，否则视觉上又显大。
+      final searchInk = searchInks.first;
+      expect(maxNav - searchInk, inInclusiveRange(1.5, 2.5),
+          reason: '搜索 $searchInk vs 导航 ${maxNav.toStringAsFixed(1)}');
     });
   });
 
