@@ -1334,6 +1334,9 @@ void main() {
         tester.widget<HomeHeroCarousel>(find.byType(HomeHeroCarousel));
     expect(carousel.items, isNotEmpty, reason: '729：TV 首页应有轮播候选');
     expect(carousel.wide, isTrue, reason: '729：TV 走宽屏 16:9 分支');
+    expect(carousel.lean, isTrue, reason: '729：TV 稳妥轻量（无逐帧视差）');
+    expect(carousel.interval, const Duration(seconds: 8),
+        reason: '729：TV 轮播 8s 切换');
 
     await tester.pump(const Duration(seconds: 10));
     await tester.pump();

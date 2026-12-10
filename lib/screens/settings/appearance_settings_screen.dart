@@ -53,17 +53,17 @@ class AppearanceSettingsScreen extends ConsumerWidget {
           icon: Icons.dashboard_outlined,
           title: '布局',
           children: [
-            if (!settings.tvMode)
-              settingsSwitchRow(
-                key: const ValueKey('homeCarouselToggle'),
-                tvMode: settings.tvMode,
-                icon: Icons.view_carousel_outlined,
-                title: '首页轮播',
-                subtitle: '首页顶部随机海报轮播，每 5 秒切换（非 TV 模式）',
-                value: settings.homeCarousel,
-                onChanged: (v) =>
-                    ref.read(settingsProvider.notifier).update(homeCarousel: v),
-              ),
+            // 729：TV 端也显示「首页轮播」开关（遥控可聚焦切换）。
+            settingsSwitchRow(
+              key: const ValueKey('homeCarouselToggle'),
+              tvMode: settings.tvMode,
+              icon: Icons.view_carousel_outlined,
+              title: '首页轮播',
+              subtitle: '首页顶部随机海报轮播，每 8 秒切换',
+              value: settings.homeCarousel,
+              onChanged: (v) =>
+                  ref.read(settingsProvider.notifier).update(homeCarousel: v),
+            ),
             //（698 N48：删亮版只留暗版——外观模式三档行移除。）
             // 698 N36：导航栏样式仅手机布局显示（底部导航生效处）——
             // TV 走 TV 顶栏、桌面走侧边栏，均无底部导航，隐藏该行；

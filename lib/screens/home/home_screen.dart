@@ -529,7 +529,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       }
     }
     // 698：轮播/详情页海报高度单源（屏高 × 0.55，钳位 300~640）。
-    final heroHeight = HomeHeroCarousel.carouselHeightOf(context, wide: tvMode);
+    final heroHeight = tvMode
+        ? HomeHeroCarousel.carouselHeightOfLean(context)
+        : HomeHeroCarousel.carouselHeightOf(context);
 
     // 是否有可展示媒体内容：库/分类/续播/轮播任一非空。仅计数到位不算内容。
     final hasContent = _categories.isNotEmpty ||
@@ -662,8 +664,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         controller: _heroController,
         height: heroHeight,
         ratingsService: ref.watch(heroRatingsServiceProvider),
-        // 729：TV 宽屏（与桌面一致：16:9 横图 + 大 logo）。
+        // 729：TV 宽屏 + 稳妥轻量（16:9 横图、无逐帧视差、8s 切换）。
         wide: ref.read(settingsProvider).tvMode,
+        lean: ref.read(settingsProvider).tvMode,
+        interval: Duration(
+            seconds: ref.read(settingsProvider).tvMode ? 8 : 5),
         onPageChanged: (i) =>
             setState(() => _heroIndex = i),
         onTap: (item) {

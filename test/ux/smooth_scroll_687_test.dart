@@ -541,8 +541,8 @@ void main() {
       expect(s, contains('offset: Offset(dx, 0)'), reason: '图层视差全量');
       expect(s, contains('offset: Offset(dx * 0.35, 0)'),
           reason: '文字层 0.35 倍慢速（差速纵深）');
-      // 减少动画时关闭
-      expect(s, contains('if (Motion.reduced(context)) return slide;'));
+      // 减少动画时关闭；729：TV 稳妥轻量（lean）也直接返回静态 slide。
+      expect(s, contains('if (widget.lean || Motion.reduced(context)) return slide;'));
     });
 
     test('K3 下拉刷新玻璃化（主色弧 + 深底）', () {

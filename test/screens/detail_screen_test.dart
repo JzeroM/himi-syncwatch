@@ -214,21 +214,21 @@ void main() {
   // ---- TV 详情页：海报整页背景 + 操作行合排 ----
 
   group('TV 详情页背景与操作行合排', () {
-    testWidgets('TV：背景同样交全局氛围层（整页大图退役）', (tester) async {
+    testWidgets('729：TV 详情页也铺清晰主图（与手机/Windows 一致）', (tester) async {
       await _pumpDetail(tester, tv: true);
 
-      // 700（背景方案换代）：TV 与非 TV 统一——全局沉浸式氛围渐变承担
-      // 背景，页面内无整页大图/压暗罩。
+      // 背景仍交全局氛围层（页面内无整页大图 key）。
       expect(find.byKey(const Key('detailBackdrop')), findsNothing);
       expect(find.byKey(const Key('detailBackdropScrim')), findsNothing);
 
-      // SliverAppBar flexibleSpace 不重复铺海报
+      // 729：SliverAppBar flexibleSpace 内铺清晰主图（backdrop）。
       expect(
         find.descendant(
           of: find.byType(FlexibleSpaceBar),
           matching: find.byType(EmbyImage),
         ),
-        findsNothing,
+        findsOneWidget,
+        reason: '729：TV 也渲染 hero 主图，与 Windows 一致',
       );
     });
 

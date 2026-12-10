@@ -128,19 +128,32 @@ void main() {
     expect(groups.episodes, hasLength(2));
   });
 
-  test('代表项优先「有可用海报」：飞牛有真图、Emby 是 local_ 占位 → 选飞牛', () async {
-    final groups = await _aggregate(
-      [_server('e'), _server('fn', type: ServerTypes.fnos)],
-      {
-        'e': [
-          _movie('e1', name: '片', year: '2021', tmdb: '9',
-              poster: '/x/local_abc.jpg')
-        ],
-        'fn': [_movie('f1', name: '片', year: '2021', tmdb: '9', poster: '/y/real.jpg')],
-      },
-      activeId: 'e',
-    );
-    expect(groups.movies, hasLength(1));
-    expect(groups.movies.single.item.posterUrl, contains('real'));
+  test('729：raw 聚合不去重（同片跨服 2 条），展示聚合去重为 1', () async {
+    final servers = [_server('e'), _server('fn', type: ServerTypes.fnos)];
+    final byServer = {
+      'e': [_movie('e1', name: '沙丘', year: '2021', tmdb: '438631', poster: '/e.jpg')],
+      'fn': [_movie('f1', name: '沙丘', year: '2021', tmdb: '438631', poster: '/f.jpg')],
+    };
+    final active = servers.first;
+    final container = ProviderContainer(overrides: [
+      embyServerListProvider
+          .overrideWith((ref) => EmbyServerListNotifier()..setList(servers)),
+      embyConfigProvider
+          .overrideWith((ref) => EmbyConfigNotifier()..setConfig(active)),
+      mediaServerFactoryProvider.overrideWith(
+        (ref) => (server) =>
+            FakeEmbyService(favoriteItems: byServer[server.id] ?? const []),
+      ),
+    ]);
+    addTearDown(container.dispose);
+    final s1 = container.listen(rawFavoriteAggregateProvider, (_, __) {});
+    final s2 = container.listen(aggregateFavoriteItemsProvider, (_, __) {});
+    addTearDown(s1.close);
+    addTearDown(s2.close);
+
+    final raw = await container.read(rawFavoriteAggregateProvider.future);
+    expect(raw.entries, hasLength(2), reason: '搜索用原始聚合不去重');
+    final deduped = await container.read(aggregateFavoriteItemsProvider.future);
+    expect(deduped.movies, hasLength(1), reason: '收藏页展示仍去重');
   });
 }

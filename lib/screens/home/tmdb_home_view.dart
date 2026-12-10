@@ -186,7 +186,9 @@ class _HomeListState extends ConsumerState<_HomeList> {
 
     final showCarousel = carouselEnabled;
     // 698：轮播/详情页海报高度单源（屏高 × 0.55，钳位 300~640）。
-    final heroHeight = HomeHeroCarousel.carouselHeightOf(context, wide: widget.tvMode);
+    final heroHeight = widget.tvMode
+        ? HomeHeroCarousel.carouselHeightOfLean(context)
+        : HomeHeroCarousel.carouselHeightOf(context);
     final headerCount =
         (hero != null || heroLoading || sectionsLoading) ? 1 : 0;
     final weeklyIndex = sections.indexWhere((s) => s.key == 'trending_week');
@@ -210,8 +212,10 @@ class _HomeListState extends ConsumerState<_HomeList> {
                     height: heroHeight,
                     imageBuilder: _heroImage,
                     ratingsService: ref.watch(heroRatingsServiceProvider),
-                    // TV 宽屏：与桌面一致（16:9 横图 + 大 logo + 矮护栏）。
+                    // TV 宽屏 + 稳妥轻量：16:9 横图、无逐帧视差、8s 切换。
                     wide: widget.tvMode,
+                    lean: widget.tvMode,
+                    interval: Duration(seconds: widget.tvMode ? 8 : 5),
                     onPageChanged: (value) =>
                         setState(() => _heroIndex = value),
                     onTap: (item) {

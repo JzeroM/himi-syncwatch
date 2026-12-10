@@ -60,7 +60,13 @@ Future<void> _pump(
     overrides: [
       settingsProvider.overrideWith(
           (ref) => FakeSettingsNotifier(const AppSettings())),
-      favoriteItemsProvider.overrideWith((ref) async => groups),
+      rawFavoriteAggregateProvider.overrideWith((ref) async => FavoriteAggregate(
+            entries: [
+              ...groups.movies,
+              ...groups.series,
+              ...groups.episodes,
+            ],
+          )),
       embyServerListProvider.overrideWith((ref) => EmbyServerListNotifier()),
     ],
     child: MaterialApp.router(routerConfig: router),
@@ -82,6 +88,16 @@ void main() {
       await _pump(tester, groups: groups, query: '功夫');
       expect(find.text('功夫足球'), findsOneWidget);
       expect(find.text('海上钢琴师'), findsNothing);
+    });
+
+    testWidgets('729：搜索不去重——同一片在多服务器各显示一张', (tester) async {
+      final dup = FavoriteGroups.fromEntries([
+        FavoriteEntry(item: _item('m1', '功夫足球'), server: _server('a', '甲服')),
+        FavoriteEntry(item: _item('m1b', '功夫足球'), server: _server('b', '乙服')),
+      ]);
+      await _pump(tester, groups: dup, query: '功夫');
+      expect(find.text('功夫足球'), findsNWidgets(2),
+          reason: '729：收藏搜索不去重，跨服务器重复各显示一条');
     });
 
     testWidgets('左栏服务器筛选来自收藏（全部 + 来源服务器）', (tester) async {

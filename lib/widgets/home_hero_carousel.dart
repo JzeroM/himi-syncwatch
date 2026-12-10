@@ -113,6 +113,7 @@ class HomeHeroCarousel extends StatefulWidget {
     this.imageBuilder = embyHeroImageBuilder,
     this.ratingsService,
     this.wide = false,
+    this.lean = false,
   });
 
   final List<HomeHeroItem> items;
@@ -128,6 +129,10 @@ class HomeHeroCarousel extends StatefulWidget {
   /// 宽屏布局（TV 横屏）：与桌面一致——16:9 横图 + 更矮护栏 + 大 logo 槽。
   /// 平台非桌面但屏幕横置（如 TV）时由调用方传 true 强制走宽屏分支。
   final bool wide;
+
+  /// 轻量动效（TV / 低端盒子）：跳过逐帧视差、加强压暗与安全边距，
+  /// 仅保留静态 slide（仍尊重系统"减少动画"）。由调用方按 TV 传 true。
+  final bool lean;
 
   /// 自动切换间隔（默认 5 秒）。
   final Duration interval;
@@ -218,6 +223,19 @@ class HomeHeroCarousel extends StatefulWidget {
     return detailHeightFor(size.width, size.height, wide: wide);
   }
 
+  /// TV 稳妥轻量档轮播高度：16:9 横图，但护栏更矮（屏高×0.52，钳 240~560），
+  /// 让下一行栏目露头提示可滚动。
+  static double carouselHeightForLean(double width, double screenHeight) {
+    final byWidth = width * desktopCarouselHeightRatio;
+    final cap = screenHeight * 0.52;
+    return (byWidth < cap ? byWidth : cap).clamp(240.0, 560.0);
+  }
+
+  static double carouselHeightOfLean(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return carouselHeightForLean(size.width, size.height);
+  }
+
   /// 清晰图底部渐隐（v1.2.15）：底部渐隐到透明，露出下层同源虚化海报，
   /// 消除「清晰图 → 虚化图」的内容硬切（详情页 SliverAppBar 同款处理）。
   /// 698 N71：渐隐带加宽（0.62→0.52）——过渡分割感消除（更长溶解带）。
@@ -248,6 +266,20 @@ class HomeHeroCarousel extends StatefulWidget {
       Colors.transparent,
     ],
     stops: [0.0, 0.40, 0.68, 0.84, 1.0],
+  );
+
+  /// TV 稳妥轻量档更深的可读性压暗（远看 + 亮画面），底部仍归零防分割线。
+  static const LinearGradient leanScrimGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [
+      Colors.transparent,
+      Color(0x33000000),
+      Color(0xC0000000),
+      Color(0xCC000000),
+      Colors.transparent,
+    ],
+    stops: [0.0, 0.32, 0.62, 0.86, 1.0],
   );
 
   /// 轻微文字投影（v1.2.17）：压暗罩底边归零后，浅色海报上的白色文字/
@@ -347,8 +379,9 @@ class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
                   onTap: widget.onTap,
                   ratingsService: widget.ratingsService,
                   wide: widget.wide,
+                  lean: widget.lean,
                 );
-                if (Motion.reduced(context)) return slide;
+                if (widget.lean || Motion.reduced(context)) return slide;
                 return AnimatedBuilder(
                   animation: widget.controller,
                   builder: (context, child) {
@@ -399,12 +432,14 @@ class _HeroSlide extends StatelessWidget {
     this.onTap,
     this.ratingsService,
     this.wide = false,
+    this.lean = false,
   });
   final HomeHeroItem item;
   final HomeHeroImageBuilder imageBuilder;
   final void Function(HomeHeroItem item)? onTap;
   final HeroRatingsSource? ratingsService;
   final bool wide;
+  final bool lean;
 
   @override
   Widget build(BuildContext context) {
@@ -462,15 +497,19 @@ class _HeroSlide extends StatelessWidget {
           ),
           // 底部压暗：保证标题/信息可读；底边归零（v1.2.17），接缝暗度
           // 完全由背景蒙罩连续提供，避免叠加出暗带。
-          const DecoratedBox(
+          // 729：TV 稳妥轻量档用更深压暗（远看可读）。
+          DecoratedBox(
             decoration: BoxDecoration(
-              gradient: HomeHeroCarousel.scrimGradient,
+              gradient: lean
+                  ? HomeHeroCarousel.leanScrimGradient
+                  : HomeHeroCarousel.scrimGradient,
             ),
           ),
           Positioned(
-            left: 20,
-            right: 20,
-            bottom: 30,
+            // 729：TV 加 overscan 安全边距（左右≈4%、底部加大），防电视裁边。
+            left: lean ? (width * 0.04).clamp(16.0, 64.0) : 20,
+            right: lean ? (width * 0.04).clamp(16.0, 64.0) : 20,
+            bottom: lean ? 40 : 30,
             child: Transform.translate(
               // 文字层：视差 0.35 倍慢速——与图层差速，翻页纵深（图快文慢）。
               offset: Offset(dx * 0.35, 0),

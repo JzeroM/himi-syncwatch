@@ -2293,9 +2293,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
             background: Stack(
               fit: StackFit.expand,
               children: [
-                // TV：海报已做整页背景，此处不再重复铺图/渐变，
-                // 标题区直接坐在整页背景上。
-                if (!tv) ...[
+                // 729：TV 与手机/Windows 一致——铺清晰主图 + 压暗渐变，
+                // 底部渐隐入同源取色氛围底（此前 TV 被 !tv 跳过 → 没主图）。
+                ...[
                   // 满幅大图（N7-A 构图回归，SenPlayer 同款）：横版背景图
                   // cover 满幅（无 backdrop 用封面兜底）。698 N11：过渡回退
                   // Releases v1.6.14 原版观感——0.55 起长渐隐柔和溶解进

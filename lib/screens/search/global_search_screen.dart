@@ -104,19 +104,16 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
     super.dispose();
   }
 
-  /// 723 A：收藏模式——从收藏 provider 本地过滤，组装与全局搜索同款
-  /// [GlobalSearchResult]（entry.item + entry.server），下游渲染/服务器栏/
-  /// 详情跳转完全复用，不发任何网络请求。
+  /// 723 A：收藏模式——从**原始收藏聚合（不去重）**本地过滤，组装与全局
+  /// 搜索同款 [GlobalSearchResult]，下游渲染/服务器栏/详情跳转完全复用。
+  /// 729：搜索**不去重**（同一片在多台服务器各显示一条），与收藏页列表
+  /// （去重展示）区分开。
   Stream<List<GlobalSearchResult>> _favoriteStream(String q) {
     final lower = q.toLowerCase();
-    final groups = ref.read(favoriteItemsProvider).valueOrNull;
-    if (groups == null) return Stream.value(const []);
+    final agg = ref.read(rawFavoriteAggregateProvider).valueOrNull;
+    if (agg == null) return Stream.value(const []);
     final matched = <GlobalSearchResult>[
-      for (final e in [
-        ...groups.movies,
-        ...groups.series,
-        ...groups.episodes,
-      ])
+      for (final e in agg.entries)
         if (e.item.name.toLowerCase().contains(lower) ||
             (e.item.seriesName?.toLowerCase().contains(lower) ?? false))
           GlobalSearchResult(
@@ -239,7 +236,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
     // 723 A：收藏模式——收藏 provider 就绪后启动预填词的搜索（首帧
     // initState 时数据未到，valueOrNull 为 null → 必须等 ready）。
     if (widget.favoritesMode && _debouncedQuery.isNotEmpty) {
-      final favAsync = ref.watch(favoriteItemsProvider);
+      final favAsync = ref.watch(rawFavoriteAggregateProvider);
       final wasReady = _favoriteSearchStarted;
       if (favAsync.hasValue && !wasReady) {
         _favoriteSearchStarted = true;

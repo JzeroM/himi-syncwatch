@@ -237,11 +237,17 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('TV 模式隐藏「首页轮播」开关', (tester) async {
-    await _pump(tester, platform: TargetPlatform.android, tvMode: true);
+  testWidgets('729：TV 模式也显示「首页轮播」开关并可切换', (tester) async {
+    final container =
+        await _pump(tester, platform: TargetPlatform.android, tvMode: true);
 
-    expect(find.byKey(const ValueKey('homeCarouselToggle')), findsNothing);
-    expect(find.text('首页轮播'), findsNothing);
+    expect(find.byKey(const ValueKey('homeCarouselToggle')), findsOneWidget);
+    expect(find.text('首页轮播'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('homeCarouselToggle')));
+    await tester.pump();
+    expect(container.read(settingsProvider).homeCarousel, isFalse,
+        reason: '729：TV 端也可切换首页轮播');
     debugDefaultTargetPlatformOverride = null;
   });
 

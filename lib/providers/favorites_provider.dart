@@ -73,25 +73,30 @@ class FavoriteGroups {
 /// 收藏修订号：详情页每次收藏/取消成功后 +1 → 收藏页重新拉取。
 final favoritesRevisionProvider = StateProvider<int>((ref) => 0);
 
-/// **收藏页统一数据源 = 恒聚合（含 Emby + 飞牛）**。
-///
-/// 不再按首页数据源（`isTmdbHome`）切换：并发读取所有已认证服务器的收藏，
-/// 服务器类型经 [mediaServerFactoryProvider] 分发（飞牛走
-/// `FnTvMediaServerService.getFavoriteItems`）。单台失败不阻塞其它。
-final aggregateFavoriteItemsProvider =
-    FutureProvider.autoDispose<FavoriteGroups>((ref) async {
+/// 收藏聚合结果（**原始全量、未去重**）。`entries` 保持「激活服务器优先 +
+/// 服务器列表序 + 各服务器返回序」，供**收藏搜索**展示全部（跨服务器重复
+/// 也各显示一条）；`failedServerCount` 供收藏页提示。
+class FavoriteAggregate {
+  const FavoriteAggregate({required this.entries, this.failedServerCount = 0});
+  final List<FavoriteEntry> entries;
+  final int failedServerCount;
+}
+
+/// **收藏原始聚合（不去重）**：并发读取所有已认证服务器的收藏（含飞牛）。
+/// 服务器类型经 [mediaServerFactoryProvider] 分发；单台失败不阻塞其它。
+final rawFavoriteAggregateProvider =
+    FutureProvider.autoDispose<FavoriteAggregate>((ref) async {
   ref.watch(favoritesRevisionProvider);
   final servers = ref
       .watch(embyServerListProvider)
       .where((s) => s.isAuthenticated)
       .toList(growable: false);
-  if (servers.isEmpty) return const FavoriteGroups();
+  if (servers.isEmpty) return const FavoriteAggregate(entries: []);
   final activeId = ref.watch(embyConfigProvider)?.id;
   final ordered = <EmbyServerConfig>[
     if (activeId != null) ...servers.where((s) => s.id == activeId),
     ...servers.where((s) => s.id != activeId),
   ];
-  // 按服务器类型分发（Emby → EmbyService；飞牛 → FnTvMediaServerService）。
   final factory = ref.watch(mediaServerFactoryProvider);
 
   final failed = <String>{};
@@ -106,22 +111,30 @@ final aggregateFavoriteItemsProvider =
       return <FavoriteEntry>[];
     }
   }));
-
-  final deduped = _dedupeFavoriteEntries(
-    [for (final batch in batches) ...batch],
-    activeServerId: activeId,
+  return FavoriteAggregate(
+    entries: [for (final batch in batches) ...batch],
+    failedServerCount: failed.length,
   );
+});
+
+/// **收藏页展示数据源 = 恒聚合 + 去重（含 Emby + 飞牛）**。
+/// 读 [rawFavoriteAggregateProvider] 后跑多信号并查集去重。
+final aggregateFavoriteItemsProvider =
+    FutureProvider.autoDispose<FavoriteGroups>((ref) async {
+  final raw = await ref.watch(rawFavoriteAggregateProvider.future);
+  final activeId = ref.watch(embyConfigProvider)?.id;
+  final deduped =
+      _dedupeFavoriteEntries(raw.entries, activeServerId: activeId);
   final grouped = FavoriteGroups.fromEntries(deduped);
   return FavoriteGroups(
     movies: grouped.movies,
     series: grouped.series,
     episodes: grouped.episodes,
-    failedServerCount: failed.length,
+    failedServerCount: raw.failedServerCount,
   );
 });
 
-/// 收藏页 / 收藏搜索 / 查看所有共用数据源：委托聚合（恒聚合、含飞牛）。
-/// 保留该名便于既有调用方与测试注入（`favoriteItemsProvider.overrideWith`）。
+/// 收藏页列表数据源：委托去重聚合（保持既有调用方/测试注入）。
 final favoriteItemsProvider =
     FutureProvider.autoDispose<FavoriteGroups>((ref) async {
   return ref.watch(aggregateFavoriteItemsProvider.future);
