@@ -209,16 +209,14 @@ class FnTvMediaServerService implements MediaServerService {
         .toString();
     final poster = _pickImagePath([raw['poster'], raw['posters'], d['posters']]);
     final stillRaw = _firstPath(raw['still_path']);
-    final still = _isUsableImagePath(stillRaw) ? stillRaw : '';
-    final backdrop = still.isNotEmpty ? still : _firstPath(d['backdrops']);
-    // 【C·实测】刮削未完成时海报是 `local_*.jpg` 本地缩略占位（sys/img 404），
-    // 刮削完成后服务端会换成 hash webp（实测可取）→ 占位期用 backdrop 顶上，
-    // 两者都没有才留占位（EmbyImage errorWidget 兜底系统默认图）。
-    final posterUsable =
-        poster.isNotEmpty && !poster.split('/').last.startsWith('local_');
-    final posterFinal = posterUsable
-        ? poster
-        : (backdrop.isNotEmpty ? backdrop : poster);
+    final still = _pickImagePath([stillRaw, d['backdrops']]);
+    final backdrop = still;
+    // 751 P7′：`local_*.jpg` 复核是完整刮削海报（2000×3000/sys/img 200）——
+    // 早期「404 占位」结论已过时，不再让 backdrop 顶掉真海报（「取错图」
+    // 同源误判）；[_pickImagePath] 同候选集内仍优先 hash 刮削图。
+    // 完全无海报才回退剧照/背景图，都没有留空（errorWidget 兜底）。
+    final posterFinal =
+        poster.isNotEmpty ? poster : (backdrop.isNotEmpty ? backdrop : '');
     final guid = (raw['guid'] ?? '').toString();
     // 宽高比（实测 poster_width/height 整数）。
     final pw = _toInt(raw['poster_width'] ?? d['poster_width']);
@@ -333,13 +331,15 @@ class FnTvMediaServerService implements MediaServerService {
     return '';
   }
 
-  /// 图片路径是否"可用"：非空且非 `local_*.jpg` 刮削占位（sys/img 404）。
+  /// 图片路径"优先级判定"：非空且非 `local_*.jpg`。751 复核 `local_` 是
+  /// 完整刮削海报（2000×3000/sys/img 200）**可用**，但同候选集里优先 hash
+  /// 刮削图（质量更稳）；`local_` 作兜底候选，不再被丢弃。
   static bool _isUsableImagePath(String p) =>
       p.isNotEmpty && !p.split('/').last.startsWith('local_');
 
-  /// 从多个候选里优先取**可用**图（跳过空串 / local_ 占位 / 空列表），
-  /// 全不可用时退回第一个非空（保留占位兜底）。修复 `poster:''` 遮蔽
-  /// `posters`、以及 `poster` 为 local_ 占位时的取图问题。
+  /// 从多个候选里择优取图：优先非 `local_` 图（跳过空串/空列表），
+  /// 无则退回第一个非空（`local_` 兜底）。修复 `poster:''` 遮蔽 `posters`
+  /// 的取图问题。
   static String _pickImagePath(List<Object?> candidates) {
     var firstNonEmpty = '';
     for (final c in candidates) {
@@ -675,6 +675,7 @@ class FnTvMediaServerService implements MediaServerService {
   }
 
   /// 727：搜索结果缺海报时按 guid 补详情海报（仅缺图触发，带缓存）。
+  /// local_ 行仍补查（择优取 hash 刮削图；[_pickImagePath] 同语义）。
   Future<void> _enrichMissingPosters(List<Map<String, dynamic>> maps) async {
     bool hasPoster(Map m) =>
         _isUsableImagePath(_firstPath(m['poster'])) ||
@@ -731,13 +732,30 @@ class FnTvMediaServerService implements MediaServerService {
     // 类型标签映射并行预热（genres ID→中文，hero 体裁行用）。
     unawaited(_ensureGenres());
     return rows.whereType<Map>().map((m) {
-      // 库封面：`posters[]` 是库里多部片子海报拼贴（官方四宫格呈现）；
-      // 只取 posters[0] 会显示成某一部片子的海报（「错图」根因）。
-      final rawPosters = <String>[
-        ...?((m['posters'] as List?)
-            ?.map(_firstPath)
-            .where((p) => p.isNotEmpty)),
-      ];
+      // 751 P7′：库封面对齐官方 Web（fntv-electron 同源）语义——
+      // `poster_type` 0=Multiple 拼贴 / 1=Single 单图（官方枚举实证）。
+      // Multiple：`posters[]` 非空去重取前 3（官方 `TB()`=dedupe→slice(0,3)），
+      // 横条拼贴呈现（每条 1/3 cover 裁切）；只取 posters[0] 会显示成某部
+      // 片子的海报（「错图」根因）。Single：`poster` 自定义封面单图铺满。
+      // `local_*.jpg` 不过滤——实测是完整刮削海报（2000×3000/sys/img 200）。
+      final posterType = _toInt(m['poster_type']);
+      final rawPosters = <String>[];
+      if (posterType == 1) {
+        final single = _firstPath(m['poster']);
+        if (single.isNotEmpty) rawPosters.add(single);
+      }
+      if (rawPosters.isEmpty) {
+        final seen = <String>{};
+        final list = m['posters'];
+        if (list is List) {
+          for (final e in list) {
+            final p = _firstPath(e);
+            if (p.isEmpty || !seen.add(p)) continue;
+            rawPosters.add(p);
+            if (rawPosters.length >= 3) break;
+          }
+        }
+      }
       if (rawPosters.isEmpty) {
         final single = _firstPath(m['poster']);
         if (single.isNotEmpty) rawPosters.add(single);

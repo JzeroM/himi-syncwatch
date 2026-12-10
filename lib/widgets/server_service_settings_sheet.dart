@@ -6,6 +6,8 @@ import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/server_avatar_provider.dart';
 import 'package:himi_syncwatch/services/emby_error.dart';
 import 'package:himi_syncwatch/services/emby_service.dart';
+import 'package:himi_syncwatch/services/fntv/fntv_client.dart';
+import 'package:himi_syncwatch/services/local_avatar_store.dart';
 import 'package:himi_syncwatch/services/server_route_service.dart';
 import 'package:himi_syncwatch/utils/gallery_picker.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
@@ -58,30 +60,59 @@ class _ServiceSettingsSheetState extends ConsumerState<_ServiceSettingsSheet> {
 
   EmbyService get _service => ref.read(embyServiceForProvider(_server.id));
 
+  /// 751 P5：飞牛影视无改密接口（fntv-electron 官方客户端同样没有），
+  /// 头像本地保存；重新登录走 fn 登录端点。
+  bool get _isFnos => _server.serverType == ServerTypes.fnos;
+
   Future<void> _relogin() async {
     final input = await _promptRelogin();
     if (input == null || !mounted) return;
     try {
-      final authResult = await ref.read(embyAuthClientProvider).authenticate(
-            serverUrl: _server.effectiveUrl,
-            username: input.username,
-            password: input.password,
-            deviceId: _server.id,
-            // 699：每服务器自定义 UA（网关 UA 白名单拦截场景）。
-            userAgent: _server.userAgent,
-          );
-      final user = authResult['User'] as Map?;
-      final userId = user?['Id'] as String? ?? '';
-      final accessToken = authResult['AccessToken'] as String? ?? '';
-      if (userId.isEmpty || accessToken.isEmpty) {
-        throw Exception('服务端返回数据异常');
+      late final EmbyServerConfig updated;
+      if (_isFnos) {
+        // 飞牛：POST /v/api/v1/login 换新 token（账号密码即入参）。
+        final client = FnTvClient(
+          baseUrl: _server.effectiveUrl,
+          username: input.username,
+          password: input.password,
+          userAgent: _server.userAgent,
+        );
+        final String token;
+        try {
+          token = await client.login();
+        } finally {
+          client.dispose();
+        }
+        updated = _server.copyWith(
+          username: input.username,
+          password: input.password,
+          accessToken: token,
+          userId: (_server.userId != null && _server.userId!.isNotEmpty)
+              ? _server.userId
+              : input.username,
+        );
+      } else {
+        final authResult = await ref.read(embyAuthClientProvider).authenticate(
+              serverUrl: _server.effectiveUrl,
+              username: input.username,
+              password: input.password,
+              deviceId: _server.id,
+              // 699：每服务器自定义 UA（网关 UA 白名单拦截场景）。
+              userAgent: _server.userAgent,
+            );
+        final user = authResult['User'] as Map?;
+        final userId = user?['Id'] as String? ?? '';
+        final accessToken = authResult['AccessToken'] as String? ?? '';
+        if (userId.isEmpty || accessToken.isEmpty) {
+          throw Exception('服务端返回数据异常');
+        }
+        updated = _server.copyWith(
+          username: input.username,
+          accessToken: accessToken,
+          userId: userId,
+          serverId: authResult['ServerId'] as String? ?? _server.serverId,
+        );
       }
-      final updated = _server.copyWith(
-        username: input.username,
-        accessToken: accessToken,
-        userId: userId,
-        serverId: authResult['ServerId'] as String? ?? _server.serverId,
-      );
       ref.read(embyServerListProvider.notifier).updateServer(updated);
       if (ref.read(embyConfigProvider)?.id == updated.id) {
         ref.read(embyConfigProvider.notifier).setConfig(updated);
@@ -98,6 +129,10 @@ class _ServiceSettingsSheetState extends ConsumerState<_ServiceSettingsSheet> {
             activeRouteUrl: updated.activeRouteUrl,
             autoFailover: updated.autoFailover,
             strmDirectPlay: updated.strmDirectPlay,
+            // 751：类型/密码/UA 一并落盘——漏传会把飞牛会话降级成 Emby。
+            serverType: updated.serverType,
+            password: updated.password,
+            userAgent: updated.userAgent,
           );
       if (!mounted) return;
       ref.read(serverAvatarVersionProvider.notifier).bump(_server.id);
@@ -129,10 +164,19 @@ class _ServiceSettingsSheetState extends ConsumerState<_ServiceSettingsSheet> {
     try {
       final bytes = await picked.readAsBytes();
       final isPng = picked.isPng;
-      await _service.uploadUserImage(
-        bytes,
-        contentType: isPng ? 'image/png' : 'image/jpeg',
-      );
+      if (_isFnos) {
+        // 751 P5：飞牛头像本地保存/本地显示（官方无头像上传接口）。
+        await LocalAvatarStore.save(
+          _server.id,
+          bytes,
+          ext: isPng ? 'png' : 'jpg',
+        );
+      } else {
+        await _service.uploadUserImage(
+          bytes,
+          contentType: isPng ? 'image/png' : 'image/jpeg',
+        );
+      }
       if (!mounted) return;
       ref.read(serverAvatarVersionProvider.notifier).bump(_server.id);
       showAppToast(context, '头像已更新');
@@ -307,12 +351,14 @@ class _ServiceSettingsSheetState extends ConsumerState<_ServiceSettingsSheet> {
                   label: '重新登录',
                   onTap: _relogin,
                 ),
-                _ActionTile(
-                  key: const ValueKey('serviceChangePassword'),
-                  icon: Icons.lock_outline,
-                  label: '修改密码',
-                  onTap: _changePassword,
-                ),
+                // 751 P5：飞牛无修改密码接口（官方客户端同样没有）→ 隐藏。
+                if (!_isFnos)
+                  _ActionTile(
+                    key: const ValueKey('serviceChangePassword'),
+                    icon: Icons.lock_outline,
+                    label: '修改密码',
+                    onTap: _changePassword,
+                  ),
                 _ActionTile(
                   key: const ValueKey('serviceUploadAvatar'),
                   icon: Icons.image_outlined,

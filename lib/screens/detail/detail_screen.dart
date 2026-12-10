@@ -1714,11 +1714,15 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   /// 708 桌面 lead：hero 下一行布局——
   /// 左列 [操作行 / 徽章+类型合一行 / 简介 / 评分行]，
   /// 右列 [版本/音轨/字幕 三下拉框]（纵向等距，总高对齐左列）。
+  ///
+  /// 751：不再包 IntrinsicHeight——其子树含 GlassContainer（LayoutBuilder），
+  /// intrinsic 计算在 debug 必炸「LayoutBuilder does not support returning
+  /// intrinsic dimensions」断言，release 静默返 0 还会把右列高度挤没。
+  /// Row 自然高度 = 最高子项，视觉语义不变。
   Widget _buildDesktopLead(MediaItem item, {required bool tv}) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: IntrinsicHeight(
-        child: Row(
+      child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
@@ -1765,7 +1769,6 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
               child: _buildDesktopSelectColumn(item),
             ),
           ],
-        ),
       ),
     );
   }
@@ -2126,10 +2129,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
             else
               children[i],
           ],
-          if (trackRow is Row) ...[
-            const SizedBox(width: 12),
-            trackRow,
-          ],
+          const SizedBox(width: 12),
+          // 751 P1：`trackRow is Row` 恒 false（TrackActionRow 非 Row 子类）
+          // → 重播/收藏/标记观看整行被丢。无条件拼接（字幕/音轨已由
+          // hideTrackSelectors 隐藏，交给右侧下拉框）。
+          trackRow,
         ],
       );
     }
@@ -2535,7 +2539,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                     SizedBox(height: tv ? 12 : 16),
                   ],
                 ],
-                if (widget.aggregate && (item.isMovie || item.isSeries)) ...[
+                // 751 P2：「资源渠道」所有模式恒显示（服务器模式也显示，
+                // 含飞牛多信号匹配）；副本 <2 时组件内部自动隐藏。
+                if (item.isMovie || item.isSeries) ...[
                   TmdbServerSourcesSection(
                     item: item,
                     currentServerId:

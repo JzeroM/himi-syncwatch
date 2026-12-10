@@ -305,23 +305,32 @@ void main() {
       expect(item.playedPercentage, closeTo(19.2, 0.5));
     });
 
-    test('C·海报占位兜底（local_ 占位回退 backdrop）', () {
-      final item = svc.mapItem({
+    test('C·海报取图（751）：local_ 真海报保留，空串才回退 backdrop', () {
+      // 751 P7′：`local_*.jpg` 复核是完整刮削海报（2000×3000/sys/img 200），
+      // 早期「404 占位」结论已过时——不再让 backdrop 顶掉真海报。
+      final kept = svc.mapItem({
         'guid': 'g3',
-        'title': '占位条目',
+        'title': 'local_ 海报条目',
         'type': 'Movie',
         'poster': '/fa/16/local_e960fa62aae8487cb71cba10ff43bf92.jpg',
         'still_path': '/f4/17/RXFgwebp.webp',
       });
-      // local_*.jpg 刮削未完成时 sys/img 404 → 用 backdrop 顶海报位。
-      expect(item.posterUrl, contains('RXFgwebp'));
-      final ok = svc.mapItem({
+      expect(kept.posterUrl, contains('local_e960fa62'));
+      // 完全无海报才回退剧照。
+      final fallback = svc.mapItem({
         'guid': 'g4',
+        'title': '无海报条目',
+        'type': 'Movie',
+        'still_path': '/f4/17/RXFgwebp.webp',
+      });
+      expect(fallback.posterUrl, contains('RXFgwebp'));
+      final ok = svc.mapItem({
+        'guid': 'g5',
         'title': '刮削完成条目',
         'type': 'Movie',
-        'poster': '/c9/12/RXFgdone.webp',
+        'poster': '/c9/12/RXFGdone.webp',
       });
-      expect(ok.posterUrl, contains('RXFgdone'));
+      expect(ok.posterUrl, contains('RXFGdone'));
     });
 
     test('E·外部 id 映射（评分行三级缓存键数据源）', () {
@@ -643,7 +652,7 @@ void main() {
       expect(streams.first.videoRangeType, 'DOVI');
     });
 
-    test('getLibraries：posters[] 全量 → posterUrls（库封面拼贴）', () async {
+    test('getLibraries：posters[] 去重取前 3（官方 TB 语义）→ posterUrls', () async {
       final svc = svcWith(MockClient((req) async {
         final path = req.url.path;
         if (path.endsWith('/mediadb/list')) {
@@ -657,7 +666,13 @@ void main() {
                     'title': '动画电影',
                     'category': 'Movie',
                     'poster': '',
-                    'posters': ['/p0.webp', '/p1.webp', '/p2.webp', '/p3.webp'],
+                    'posters': [
+                      '/p0.webp',
+                      '/p1.webp',
+                      '/p0.webp', // 重复 → 去重
+                      '/p2.webp',
+                      '/p3.webp', // 超出前 3 → 截断（官方 slice(0,3)）
+                    ],
                   }
                 ]
               })),
@@ -667,9 +682,70 @@ void main() {
         return Response('{"code":0,"msg":"","data":[]}', 200);
       }));
       final libs = await svc.getLibraries();
-      expect(libs.single.posterUrls.length, 4);
+      expect(libs.single.posterUrls.length, 3);
       expect(libs.single.posterUrl, contains('/p0.webp'));
-      expect(libs.single.posterUrls.first, contains('/p0.webp'));
+      expect(libs.single.posterUrls[0], contains('/p0.webp'));
+      expect(libs.single.posterUrls[1], contains('/p1.webp'));
+      expect(libs.single.posterUrls[2], contains('/p2.webp'));
+    });
+
+    test('getLibraries：poster_type=1（Single）→ 自定义封面单图', () async {
+      final svc = svcWith(MockClient((req) async {
+        if (req.url.path.endsWith('/mediadb/list')) {
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': [
+                  {
+                    'guid': 'lib1',
+                    'title': '自定义封面库',
+                    'category': 'Movie',
+                    'poster': '/custom/cover.webp',
+                    'poster_type': 1,
+                    'posters': ['/p0.webp', '/p1.webp'],
+                  }
+                ]
+              })),
+              200);
+        }
+        return Response('{"code":0,"data":[]}', 200);
+      }));
+      final libs = await svc.getLibraries();
+      expect(libs.single.posterUrls, [contains('/custom/cover.webp')]);
+      expect(libs.single.posterUrl, contains('/custom/cover.webp'));
+    });
+
+    test('getLibraries：Single 但 poster 空 → 拼贴列表兜底；全空 → 回退 poster', () async {
+      final svc = svcWith(MockClient((req) async {
+        if (req.url.path.endsWith('/mediadb/list')) {
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': [
+                  {
+                    'guid': 'lib1',
+                    'title': 'Single 空封面',
+                    'category': 'Movie',
+                    'poster': '',
+                    'poster_type': 1,
+                    'posters': ['/p0.webp', '/p1.webp'],
+                  },
+                  {
+                    'guid': 'lib2',
+                    'title': '全空回退',
+                    'category': 'TV',
+                    'poster': '/solo.webp',
+                    'posters': [],
+                  },
+                ]
+              })),
+              200);
+        }
+        return Response('{"code":0,"data":[]}', 200);
+      }));
+      final libs = await svc.getLibraries();
+      expect(libs[0].posterUrls.length, 2); // 拼贴兜底
+      expect(libs[1].posterUrls, [contains('/solo.webp')]); // 单图回退
     });
 
     test('setFavorite 走 PUT（此前误走 POST）', () async {

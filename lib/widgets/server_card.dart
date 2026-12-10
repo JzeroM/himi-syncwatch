@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:himi_syncwatch/services/emby_user_agent.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -8,6 +10,7 @@ import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/models/media_counts.dart';
 import 'package:himi_syncwatch/providers/server_stats_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
+import 'package:himi_syncwatch/services/local_avatar_store.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
@@ -31,8 +34,15 @@ Color serverAvatarEndColor(String seed) =>
 
 /// Emby 用户头像地址；无 userId 或 accessToken 时返回 null（回退渐变字标）。
 ///
-/// [version] 非空时追加 `?_v=<version>`，用于上传/重新登录后绕过图片缓存。
+/// 751 P5：飞牛影视头像**本地文件**优先（本地存/本地显示，官方无头像
+/// 上传接口）；Emby 仍走服务器 `/Users/{id}/Images/Primary`。
+///
+/// [version] 非空时追加 `?_v=<version>`，用于上传/重新登录后绕过图片缓存
+/// （本地文件按文件名缓存自失效，忽略该参数）。
 String? serverAvatarUrl(EmbyServerConfig server, {int? version}) {
+  if (server.serverType == ServerTypes.fnos) {
+    return LocalAvatarStore.latestFor(server.id);
+  }
   final userId = server.userId;
   final token = server.accessToken;
   if (userId == null ||
@@ -68,20 +78,30 @@ class ServerAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final url = imageUrl;
     if (url != null && url.isNotEmpty) {
-      return ClipOval(
-        child: Image.network(
-          url,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          // 699：UA 白名单网关拦截（见 kEmbyUserAgent）。
-          headers: withEmbyUa(imageHeaders),
-          // 加载中显示渐变字标，避免闪白与进度圈
-          loadingBuilder: (context, child, progress) =>
-              progress == null ? child : _gradient(),
-          errorBuilder: (context, error, stack) => _gradient(),
-        ),
-      );
+      // 751 P5：http(s) 走网络（Emby）；本地路径走 Image.file（飞牛本地头像）。
+      final isNetwork =
+          url.startsWith('http://') || url.startsWith('https://');
+      final image = isNetwork
+          ? Image.network(
+              url,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              // 699：UA 白名单网关拦截（见 kEmbyUserAgent）。
+              headers: withEmbyUa(imageHeaders),
+              // 加载中显示渐变字标，避免闪白与进度圈
+              loadingBuilder: (context, child, progress) =>
+                  progress == null ? child : _gradient(),
+              errorBuilder: (context, error, stack) => _gradient(),
+            )
+          : Image.file(
+              File(url),
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stack) => _gradient(),
+            );
+      return ClipOval(child: image);
     }
     return _gradient();
   }

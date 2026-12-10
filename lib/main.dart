@@ -20,6 +20,7 @@ import 'package:himi_syncwatch/services/device_profile.dart';
 import 'package:himi_syncwatch/services/emby_auth_service.dart';
 import 'package:himi_syncwatch/services/egl_fault_detector.dart';
 import 'package:himi_syncwatch/services/himi_secure_storage.dart';
+import 'package:himi_syncwatch/services/local_avatar_store.dart';
 import 'package:himi_syncwatch/services/app_icon_service.dart';
 import 'package:himi_syncwatch/services/cache/himi_image_cache_manager.dart';
 import 'package:himi_syncwatch/services/cache/image_cache_tuning.dart';
@@ -208,6 +209,9 @@ Future<void> _bootstrap() async {
   // 域内启动会以「Timer 未清」炸测试。
   unawaited(LocalMediaProxy.instance.start());
   unawaited(_cleanupInstalledUpdatePackages());
+  // 751 P5：本地头像目录预热（飞牛「上传头像」本地存/本地显示；
+  // serverAvatarUrl 同步读，须在首帧前备好目录）。
+  unawaited(LocalAvatarStore.ensureReady());
   // 桌面三端：窗口管理（播放器窗口全屏）依赖
   final isDesktopHost = Platform.isWindows ||
       Platform.isMacOS ||

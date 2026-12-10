@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
-import 'package:himi_syncwatch/models/tmdb_item.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
-import 'package:himi_syncwatch/providers/tmdb_provider.dart';
+import 'package:himi_syncwatch/services/server_sources_service.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/server_card.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
-/// 详情页「资源渠道」栏：仅聚合模式显示，按 TMDB id 精确匹配。
+/// 详情页「资源渠道」栏：所有模式显示（含飞牛），多信号匹配跨服务器副本
+/// （不依赖 TMDB 配置）；副本 <2 自动隐藏。
 class TmdbServerSourcesSection extends ConsumerStatefulWidget {
   const TmdbServerSourcesSection({
     super.key,
@@ -27,7 +27,7 @@ class TmdbServerSourcesSection extends ConsumerStatefulWidget {
 
 class _TmdbServerSourcesSectionState
     extends ConsumerState<TmdbServerSourcesSection> {
-  List<TmdbAvailability> _entries = const [];
+  List<ServerSourceEntry> _entries = const [];
   bool _loading = true;
 
   @override
@@ -40,27 +40,23 @@ class _TmdbServerSourcesSectionState
   void didUpdateWidget(covariant TmdbServerSourcesSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.item.id != widget.item.id ||
-        oldWidget.item.tmdbId != widget.item.tmdbId ||
         oldWidget.currentServerId != widget.currentServerId) {
       _load();
     }
   }
 
   Future<void> _load() async {
-    final service = ref.read(tmdbAggregateServiceProvider);
-    if (service == null || widget.item.tmdbId == null) {
-      if (mounted) setState(() => _loading = false);
-      return;
-    }
+    final service = ref.read(serverSourcesServiceProvider);
     try {
-      final result = await service.findAllAvailability(
+      final entries = await service.findSources(
         widget.item,
         ref.read(embyServerListProvider),
         activeServerId: ref.read(embyConfigProvider)?.id,
+        currentServerId: widget.currentServerId,
       );
       if (!mounted) return;
       setState(() {
-        _entries = result.items;
+        _entries = entries;
         _loading = false;
       });
     } catch (_) {
@@ -70,7 +66,6 @@ class _TmdbServerSourcesSectionState
 
   @override
   Widget build(BuildContext context) {
-    if (widget.item.tmdbId == null) return const SizedBox.shrink();
     if (_loading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 12),

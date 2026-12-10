@@ -1506,4 +1506,63 @@ void main() {
     // 内容不受统计失败影响
     expect(find.byKey(const ValueKey('posterCard_m1')), findsOneWidget);
   });
+
+  group('751 P7′：飞牛库封面横条拼贴（官方 TB 语义）', () {
+    FakeEmbyAuthService _auth() => FakeEmbyAuthService(
+          serverIds: ['s1'],
+          sessions: {
+            's1': _sessionJson(id: 'srv_a', serverId: 's1', serverUrl: 'https://a'),
+          },
+        );
+
+    LibraryFolder _libWith(List<String> urls) => LibraryFolder(
+          id: 'lib1',
+          name: '动画电影',
+          collectionType: 'movie',
+          posterUrl: urls.isNotEmpty ? urls.first : '',
+          posterUrls: urls,
+        );
+
+    Future<void> _pumpLib(WidgetTester tester, List<String> urls) async {
+      await _pumpScreen(
+        tester,
+        auth: _auth(),
+        emby: FakeEmbyService(
+          libraries: [_libWith(urls)],
+          items: [MediaItem(id: 'm1', name: '影片1', type: 'Movie')],
+        ),
+      );
+    }
+
+    testWidgets('3 张 → 3 条横拼（卡片内 3 个图元）', (tester) async {
+      await _pumpLib(tester, ['u0', 'u1', 'u2']);
+
+      final card = find.byKey(const ValueKey('libraryCard_lib1'));
+      expect(card, findsOneWidget);
+      expect(
+        find.descendant(of: card, matching: find.byType(EmbyImage)),
+        findsNWidgets(3),
+      );
+    });
+
+    testWidgets('2 张 → 2 条均分（不再 2×2 补位）', (tester) async {
+      await _pumpLib(tester, ['u0', 'u1']);
+
+      final card = find.byKey(const ValueKey('libraryCard_lib1'));
+      expect(
+        find.descendant(of: card, matching: find.byType(EmbyImage)),
+        findsNWidgets(2),
+      );
+    });
+
+    testWidgets('1 张（Single/去重后单图）→ 单图铺满', (tester) async {
+      await _pumpLib(tester, ['u0']);
+
+      final card = find.byKey(const ValueKey('libraryCard_lib1'));
+      expect(
+        find.descendant(of: card, matching: find.byType(EmbyImage)),
+        findsOneWidget,
+      );
+    });
+  });
 }

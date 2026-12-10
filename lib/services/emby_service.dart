@@ -1442,7 +1442,9 @@ class LibraryFolder {
   final String posterUrl;
 
   /// 库封面拼贴图列表（飞牛 `mediadb/list` 的 `posters[]` 是库里多部片子
-  /// 的海报拼贴，官方以「四宫格」呈现）。空/单元素时 UI 回退单图 [posterUrl]。
+  /// 的海报，官方（fntv-electron 同源 Web）以「横条拼贴、≤3 张去重」呈现，
+  /// `poster_type=Single` 时为单张自定义封面）。空/单元素时 UI 回退单图
+  /// [posterUrl]。
   final List<String> posterUrls;
 
   const LibraryFolder({

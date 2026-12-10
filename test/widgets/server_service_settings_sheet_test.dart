@@ -212,4 +212,35 @@ void main() {
     expect(find.text('重新登录失败：用户名或密码错误'), findsOneWidget);
     expect(find.textContaining('DioException'), findsNothing);
   });
+
+  group('751 P5：服务设置按类型适配（飞牛）', () {
+    EmbyServerConfig fnosServer() => EmbyServerConfig(
+          id: 'fn1',
+          serverType: ServerTypes.fnos,
+          serverUrl: 'https://fn.example.com',
+          serverName: '飞牛NAS',
+          serverId: 'sfn',
+          username: 'admin',
+          password: 'pw',
+          accessToken: 'tok',
+          userId: 'admin',
+        );
+
+    testWidgets('飞牛面板：有重新登录/上传头像/STRM，无修改密码', (tester) async {
+      await _pumpSheet(tester, server: fnosServer());
+
+      expect(find.byKey(const ValueKey('serviceRelogin')), findsOneWidget);
+      expect(find.byKey(const ValueKey('serviceUploadAvatar')), findsOneWidget);
+      expect(find.byKey(const ValueKey('serviceStrmDirectPlay')), findsOneWidget);
+      expect(find.byKey(const ValueKey('serviceChangePassword')), findsNothing);
+      expect(find.text('修改密码'), findsNothing);
+    });
+
+    testWidgets('Emby 回归：修改密码仍在', (tester) async {
+      await _pumpSheet(tester, server: _server());
+
+      expect(find.byKey(const ValueKey('serviceChangePassword')), findsOneWidget);
+      expect(find.byKey(const ValueKey('serviceRelogin')), findsOneWidget);
+    });
+  });
 }

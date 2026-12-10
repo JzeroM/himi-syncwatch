@@ -4,6 +4,7 @@ import 'package:himi_syncwatch/models/server_route.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/services/emby_auth_service.dart';
 import 'package:himi_syncwatch/services/emby_service.dart';
+import 'package:himi_syncwatch/services/fntv/fntv_media_server_service.dart';
 
 final serverRouteServiceProvider = Provider<ServerRouteService>((ref) {
   return ServerRouteService(
@@ -12,7 +13,25 @@ final serverRouteServiceProvider = Provider<ServerRouteService>((ref) {
     configNotifier: ref.read(embyConfigProvider.notifier),
     readServers: () => ref.read(embyServerListProvider),
     readActiveConfig: () => ref.read(embyConfigProvider),
-    ping: (url, {userAgent}) => EmbyService().pingServer(url, userAgent: userAgent),
+    // 751 P6：探活按 serverType 分发——Emby 走 `/System/Info/Public`；
+    // 飞牛走 `user/info`（探活需鉴权，FnTvMediaServerService.pingServer
+    // 内部对异源 URL 自建带 token 探针）。
+    ping: (url, {userAgent, server}) async {
+      if (server != null && server.serverType == ServerTypes.fnos) {
+        final svc = FnTvMediaServerService(
+          baseUrl: server.effectiveUrl,
+          username: server.username,
+          token: server.accessToken ?? '',
+          userAgent: server.userAgent,
+        );
+        try {
+          return await svc.pingServer(url, userAgent: userAgent);
+        } finally {
+          svc.dispose();
+        }
+      }
+      return EmbyService().pingServer(url, userAgent: userAgent);
+    },
   );
 });
 
@@ -51,8 +70,10 @@ class ServerRouteService {
 
   /// 注入可测：并发 ping 某 URL，返回耗时 ms；失败抛异常。
   /// 699：带可选 UA（每服务器自定义 User-Agent，网关 UA 白名单拦截）。
-  final Future<Map<String, dynamic>> Function(String url, {String? userAgent})
-      ping;
+  /// 751 P6：带可选 [server]（拿类型/token——飞牛探活 `user/info` 需鉴权，
+  /// provider 侧按 [ServerTypes] 分发探活实现）。
+  final Future<Map<String, dynamic>> Function(String url,
+      {String? userAgent, EmbyServerConfig? server}) ping;
 
   /// 更新线路字段并落盘（列表 + 激活 + session 三写）。
   Future<void> persist(EmbyServerConfig config) async {
@@ -70,10 +91,12 @@ class ServerRouteService {
   }
 
   /// 单线测速：ping [url] 返回延迟 ms；失败返回 null。
-  Future<int?> measureUrl(String url, {String? userAgent}) async {
+  /// [server] 传本服务器配置（按类型分发探活端点）。
+  Future<int?> measureUrl(String url,
+      {String? userAgent, EmbyServerConfig? server}) async {
     final sw = Stopwatch()..start();
     try {
-      await ping(url, userAgent: userAgent);
+      await ping(url, userAgent: userAgent, server: server);
       sw.stop();
       return sw.elapsedMilliseconds;
     } catch (_) {
@@ -87,8 +110,8 @@ class ServerRouteService {
     EmbyServerConfig config,
   ) async {
     final urls = [config.serverUrl, ...config.routes.map((r) => r.url)];
-    final latencies = await Future.wait(
-        urls.map((u) => measureUrl(u, userAgent: config.userAgent)));
+    final latencies = await Future.wait(urls.map((u) => measureUrl(u,
+        userAgent: config.userAgent, server: config)));
     return (
       main: RouteProbeResult(url: config.serverUrl, latencyMs: latencies.first),
       routes: [

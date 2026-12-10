@@ -22,7 +22,7 @@ import '../helpers/test_fakes.dart';
     configNotifier: config,
     readServers: () => list.state,
     readActiveConfig: () => config.state,
-    ping: (url, {userAgent}) async {
+    ping: (url, {userAgent, server}) async {
       final ms = pingResults[url];
       if (ms == null) throw Exception('unreachable: $url');
       await Future<void>.delayed(Duration(milliseconds: ms));
@@ -301,6 +301,83 @@ void main() {
 
       final probe = await f.svc.measureAll(cfg);
       expect(probe.routes.single.reachable, false);
+    });
+  });
+
+  group('751 P6：探活按 serverType 分发（ping 透传 server 配置）', () {
+    ({ServerRouteService svc, List<EmbyServerConfig?> seen}) _probeFixture() {
+      final seen = <EmbyServerConfig?>[];
+      final auth = FakeEmbyAuthService();
+      final list = EmbyServerListNotifier();
+      final config = EmbyConfigNotifier();
+      final svc = ServerRouteService(
+        authService: auth,
+        serverListNotifier: list,
+        configNotifier: config,
+        readServers: () => list.state,
+        readActiveConfig: () => config.state,
+        ping: (url, {userAgent, server}) async {
+          seen.add(server);
+          return {'ok': true};
+        },
+      );
+      return (svc: svc, seen: seen);
+    }
+
+    EmbyServerConfig fnosCfg({List<ServerRoute> routes = const []}) =>
+        EmbyServerConfig(
+          id: 'fn1',
+          serverType: ServerTypes.fnos,
+          serverUrl: 'http://nas:8005',
+          serverName: '飞牛',
+          serverId: 'srv_fn',
+          username: 'u',
+          accessToken: 'tok',
+          userId: 'uid',
+          routes: routes,
+        );
+
+    test('measureAll 把完整 config 传给 ping（飞牛 user/info 分发依据）',
+        () async {
+      final f = _probeFixture();
+      await f.svc.measureAll(fnosCfg(routes: [_r1]));
+
+      expect(f.seen, hasLength(2)); // 主 + 备
+      expect(f.seen.every((s) => s?.serverType == ServerTypes.fnos), isTrue);
+      expect(f.seen.first?.accessToken, 'tok');
+    });
+
+    test('measureUrl 单测速同样透传 server', () async {
+      final f = _probeFixture();
+      final latency = await f.svc.measureUrl('http://nas:8005', server: fnosCfg());
+
+      expect(latency, isNotNull);
+      expect(f.seen.single?.id, 'fn1');
+    });
+
+    test('failoverIfNeeded 对飞牛 config 正常判可达/切换', () async {
+      // 主不可达、备可达 → 切到备。
+      final auth = FakeEmbyAuthService();
+      final list = EmbyServerListNotifier();
+      final config = EmbyConfigNotifier();
+      final cfg = fnosCfg(routes: [_r1]);
+      list.addServer(cfg);
+      config.setConfig(cfg);
+      final svc = ServerRouteService(
+        authService: auth,
+        serverListNotifier: list,
+        configNotifier: config,
+        readServers: () => list.state,
+        readActiveConfig: () => config.state,
+        ping: (url, {userAgent, server}) async {
+          expect(server?.serverType, ServerTypes.fnos);
+          if (url == _r1.url) return {'ok': true};
+          throw Exception('down');
+        },
+      );
+
+      final switched = await svc.failoverIfNeeded(cfg);
+      expect(switched?.activeRouteUrl, _r1.url);
     });
   });
 

@@ -84,7 +84,10 @@ class _RouteManagerSheetState extends ConsumerState<RouteManagerSheet> {
 
   Future<void> _measureOne(String url) async {
     final svc = ref.read(serverRouteServiceProvider);
-    final latency = await svc.measureUrl(url);
+    // 751 P6：带 server 配置——飞牛探活走 `user/info`（按类型分发）。
+    final server = _server;
+    final latency =
+        await svc.measureUrl(url, server: server, userAgent: server?.userAgent);
     if (!mounted) return;
     setState(() => _latencies[url] = latency);
   }

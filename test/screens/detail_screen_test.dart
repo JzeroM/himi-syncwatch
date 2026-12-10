@@ -19,6 +19,7 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/track_provider.dart';
 import 'package:himi_syncwatch/screens/detail/detail_screen.dart';
 import 'package:himi_syncwatch/screens/detail/series_sections.dart';
+import 'package:himi_syncwatch/screens/shell/main_shell.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/dots_ellipsis_text.dart';
@@ -3799,6 +3800,32 @@ void main() {
           reason: '胶囊不侵第一行（N27 真机修正：遮挡第一行）');
       expect(capsuleRect.bottom, closeTo(overviewRect.bottom, 3.0),
           reason: '胶囊贴第二行行尾');
+    });
+  });
+
+  group('751 P1：桌面行动作行（重播/收藏/标记观看整行回归）', () {
+    testWidgets('桌面宽视口 + 续播片 → 三个圆钮全部在行动作行内', (tester) async {
+      MainShell.debugIsDesktopPlatformOverride = true;
+      addTearDown(() => MainShell.debugIsDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1700, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final item = MediaItem(
+        id: 'm1',
+        name: '测试影片',
+        type: 'Movie',
+        posterUrl: _posterUrl,
+        overview: '简介。',
+        playbackPositionMs: 169000, // 02:49
+        playedPercentage: 20,
+      );
+      await _pumpDetail(tester, item: item, emby: FakeEmbyService(item: item));
+
+      // 修前 `if (trackRow is Row)` 恒 false → 整行被丢（findsNothing）。
+      expect(find.byKey(const Key('playFromBeginningButton')), findsOneWidget);
+      expect(find.byKey(const Key('favoriteButton')), findsOneWidget);
+      expect(find.byKey(const Key('watchedButton')), findsOneWidget);
     });
   });
 }
