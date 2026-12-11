@@ -98,7 +98,6 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   late final LibraryCoverUploader _uploader =
       LibraryCoverUploader(service: widget.service, server: widget.server);
 
-  List<CoverMaterial> _materials = const [];
   List<ui.Image> _images = const [];
 
   String get _draftKey =>
@@ -153,7 +152,6 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
       final images = await _loader.loadAll(mats);
       if (!mounted) return;
       setState(() {
-        _materials = mats;
         _images = images;
         _loading = false;
       });
