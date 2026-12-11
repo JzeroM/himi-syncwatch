@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -62,6 +63,26 @@ class EmbyImage extends ConsumerWidget {
 
     final config = ref.watch(embyConfigProvider);
     final token = accessToken ?? config?.accessToken;
+
+    // 752：本地自定义库封面（file 路径，非 http）→ FileImage 直读，
+    // 不走网络（`LocalLibraryCoverStore` 产物）。
+    final isNetwork =
+        url!.startsWith('http://') || url!.startsWith('https://');
+    if (!isNetwork) {
+      return EmbyImageBlurUp(
+        image: ResizeImage.resizeIfNeeded(
+          cacheWidth,
+          null,
+          FileImage(File(url!)),
+        ),
+        width: width,
+        height: height,
+        fit: fit,
+        duration: fadeInDuration,
+        placeholder: placeholder ?? Container(color: Colors.grey[850]),
+        errorWidget: errorWidget ?? _defaultError(),
+      );
+    }
 
     final headers = <String, String>{
       // 【700】飞牛影视图片端点（/v/api/v1/sys/img）需 Authx 签名 + token，

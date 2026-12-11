@@ -23,6 +23,8 @@ import 'package:himi_syncwatch/providers/palette_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/tmdb_provider.dart';
 import 'package:himi_syncwatch/screens/home/tmdb_home_view.dart';
+import 'package:himi_syncwatch/screens/cover_studio/cover_studio_sheet.dart';
+import 'package:himi_syncwatch/services/cover_studio/local_library_cover_store.dart';
 import 'package:himi_syncwatch/services/emby_service.dart';
 import 'package:himi_syncwatch/services/media_server_service.dart';
 import 'package:himi_syncwatch/services/server_error_text.dart';
@@ -369,6 +371,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     } catch (_) {}
   }
 
+  /// 752：媒体库封面工作室入口（每库独立）。返回后若封面有变，
+  /// 本地覆盖重新映射到媒体库栏。
+  Future<void> _openCoverStudio(LibraryFolder lib) async {
+    final server = ref.read(embyConfigProvider);
+    if (server == null) return;
+    final changed = await showCoverStudioSheet(
+      context,
+      library: lib,
+      server: server,
+      service: ref.read(mediaServerProvider),
+    );
+    if (changed == true && mounted) {
+      setState(() {
+        _libraries = [
+          for (final l in _libraries)
+            LocalLibraryCoverStore.applyTo(l, server.id),
+        ];
+      });
+    }
+  }
+
   /// 704：续看进度诊断（debug 包输出——真机跑一次即知 pct/pos/run 三元组
   /// 实况；release 零开销）。
   void _logResumeProgress(List<MediaItem> items) {
@@ -392,13 +415,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ];
     final nonEmptyIds = {for (final c in categories) c.folder.id};
     final heroItems = _pickHeroItems(categories);
+    // 752：本地自定义封面优先于服务端封面（工作室「设为封面（本机）」产物）。
+    final serverId = ref.read(embyConfigProvider)?.id;
     setState(() {
       _categories = categories;
       _heroItems = heroItems;
       if (_heroIndex >= heroItems.length) _heroIndex = 0;
       _libraries = [
         for (final lib in libs)
-          if (nonEmptyIds.contains(lib.id)) lib,
+          if (nonEmptyIds.contains(lib.id))
+            serverId == null ? lib : LocalLibraryCoverStore.applyTo(lib, serverId),
       ];
       _isLoading = false;
     });
@@ -709,6 +735,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           onOpen: (lib) => context.push(
             '/category/${lib.id}?name=${Uri.encodeComponent(lib.name)}&type=${lib.collectionType}',
           ),
+          // 752：长按 → 「自定义封面」工作室（各库独立）。
+          onCustomCover: (lib, rect) => showLibraryCoverMenu(
+            context,
+            rect,
+            () => _openCoverStudio(lib),
+          ),
         );
       }
       i--;
@@ -875,10 +907,17 @@ class _ContinueWatchingBar extends StatelessWidget {
 }
 
 class _LibraryBar extends StatelessWidget {
-  const _LibraryBar({required this.libraries, required this.onOpen});
+  const _LibraryBar({
+    required this.libraries,
+    required this.onOpen,
+    this.onCustomCover,
+  });
 
   final List<LibraryFolder> libraries;
   final void Function(LibraryFolder library) onOpen;
+
+  /// 752：长按（触屏/桌面右键/TV 长按 OK）→「自定义封面」工作室入口。
+  final void Function(LibraryFolder library, Rect anchor)? onCustomCover;
 
   /// 媒体库卡图区（海报）高度：行高 108 = 图区 82 + 间距 6 + 标题。
   /// 703e B2：紧凑化 -15%（对标 SenPlayer；原 96/126）。
@@ -903,16 +942,30 @@ class _LibraryBar extends StatelessWidget {
               final lib = libraries[index];
               return Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: TvFocusable(
-                  key: ValueKey('libraryCard_${lib.id}'),
-                  onTap: () => onOpen(lib),
-                  child: SizedBox(
-                    width: 160,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ClipRRect(
+                // 752：Builder 限定卡片作用域——长按锚点 rect 必须取卡片
+                // 自身 RenderBox（直接用 itemBuilder 的 context 会取到
+                // 外层 SliverList）。
+                child: Builder(builder: (cardCtx) {
+                  return TvFocusable(
+                    key: ValueKey('libraryCard_${lib.id}'),
+                    onTap: () => onOpen(lib),
+                    onLongPress: onCustomCover == null
+                        ? null
+                        : () {
+                            final box =
+                                cardCtx.findRenderObject() as RenderBox?;
+                            if (box == null || !box.hasSize) return;
+                            final rect =
+                                box.localToGlobal(Offset.zero) & box.size;
+                            onCustomCover!(lib, rect);
+                          },
+                    child: SizedBox(
+                      width: 160,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ClipRRect(
                           borderRadius: BorderRadius.circular(14),
                           child: SizedBox(
                             height: _posterHeight,
@@ -963,7 +1016,8 @@ class _LibraryBar extends StatelessWidget {
                       ],
                     ),
                   ),
-                ),
+                );
+              }),
               );
             },
           ),

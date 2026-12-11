@@ -1564,5 +1564,14 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('752 长按库卡片 →「自定义封面」菜单入口', (tester) async {
+      await _pumpLib(tester, ['u0', 'u1', 'u2']);
+
+      await tester.longPress(find.byKey(const ValueKey('libraryCard_lib1')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('自定义封面'), findsOneWidget);
+    });
   });
 }

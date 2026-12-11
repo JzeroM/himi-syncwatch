@@ -166,6 +166,56 @@ class FnTvClient {
     return data is Map<String, dynamic> ? data : <String, dynamic>{};
   }
 
+  /// 上传临时图（`POST /image/temp/upload`，multipart `file` + `image_type`）。
+  ///
+  /// 752 真机实证：字段名 `file` + `image_type`（poster/backdrop/logo/thumb），
+  /// 响应信封 `data: {filename, hash_path, expire_time}`——后续 [setPoster]
+  /// 的 `poster` 传 **filename**（hash_path 会报 `File Not exist`）。
+  Future<Map<String, dynamic>> uploadPosterTemp(
+    List<int> bytes, {
+    String filename = 'cover.png',
+    String imageType = 'poster',
+  }) async {
+    final path = '/v/api/v1/image/temp/upload';
+    final uri = Uri.parse('$_base$path');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers.addAll({
+        'Cookie': 'mode=relay',
+        'User-Agent': _ua,
+        // multipart 无 JSON 业务体 → Authx 空 body 签名（真机实证口径）。
+        'Authx': genFnAuthx(path),
+        if (token.isNotEmpty) 'Authorization': token,
+      })
+      ..fields['image_type'] = imageType
+      ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
+    final streamed = await request.send().timeout(timeout);
+    final resp = await http.Response.fromStream(streamed);
+    if (resp.statusCode >= 400) {
+      throw FnTvException('上传封面失败（HTTP ${resp.statusCode}）：$path',
+          code: resp.statusCode, kind: FnTvExceptionKind.server);
+    }
+    final decoded = _tryDecode(resp.bodyBytes);
+    if (decoded is Map && decoded['code'] != null) {
+      if (decoded['code'] != 0) {
+        throw FnTvException(
+            '${decoded['msg'] ?? '上传封面失败'}：$path',
+            code: decoded['code'] is int ? decoded['code'] as int : null);
+      }
+      final data = decoded['data'];
+      return data is Map<String, dynamic> ? data : <String, dynamic>{};
+    }
+    throw FnTvException('响应不是合法 JSON：$path');
+  }
+
+  /// 设置媒体库封面（`POST /mdb/setPoster`；`/mediadb/` 前缀 501，勿改）。
+  ///
+  /// [posterType] 1 = 单图自定义（[poster] 传 [uploadPosterTemp] 的
+  /// `filename`）；0 = 恢复自动拼贴（[poster] 传空串）。
+  Future<void> setPoster(String guid, int posterType, String poster) async {
+    await call('post', '/v/api/v1/mdb/setPoster',
+        data: {'guid': guid, 'poster_type': posterType, 'poster': poster});
+  }
+
   /// 类型标签映射（`[{id, value}]`，genres 数字 ID → 中文名）。
   Future<List<dynamic>> tagGenres() async {
     final data = await call('get', '/v/api/v1/tag/genres', query: {'lan': 'zh-CN'});

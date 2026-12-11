@@ -128,6 +128,28 @@ abstract class MediaServerService {
   Future<List<ServerMediaSegment>> getItemSegments(String itemId) async =>
       const [];
 
+  // ── 媒体库封面工作室（752）────────────────────────────────
+
+  /// 当前用户是否管理员/服主（封面上传等特权操作的显示/执行门）。
+  /// Emby `Policy.IsAdministrator` / 飞牛 `user/info.is_admin`；
+  /// 默认 false（失败按无特权收敛）。
+  Future<bool> isAdminUser() async => false;
+
+  /// 上传自定义媒体库封面（替换服务端该库封面）。
+  ///
+  /// Emby：`POST /Items/{id}/Images/Primary`；飞牛：temp 上传 +
+  /// `mdb/setPoster`。普通用户禁止（服务端也会拒绝，双保险）。
+  Future<void> uploadLibraryCover(
+    String libraryId,
+    List<int> bytes, {
+    String contentType = 'image/png',
+  }) async =>
+      throw UnimplementedError('uploadLibraryCover 未实现');
+
+  /// 恢复媒体库默认封面（清除服务端自定义封面）。
+  Future<void> restoreLibraryCover(String libraryId) async =>
+      throw UnimplementedError('restoreLibraryCover 未实现');
+
   // ── 播放阈值（Emby 语义；飞牛返回默认值）──────────────────
 
   Future<Map<String, EmbyPlaybackSettings>> getLibraryPlaybackSettings();

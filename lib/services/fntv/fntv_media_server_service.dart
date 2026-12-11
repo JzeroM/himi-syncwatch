@@ -1557,6 +1557,43 @@ class FnTvMediaServerService implements MediaServerService {
     return const {};
   }
 
+  // ── 媒体库封面工作室（752）────────────────────────────────
+
+  /// 是否管理员（`user/info` → `is_admin`；真机实证 0/1）。
+  @override
+  Future<bool> isAdminUser() async {
+    try {
+      final data = await _client.call('get', '/v/api/v1/user/info');
+      final m = data is Map ? data : const {};
+      return (m['is_admin'] ?? 0).toString() == '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 上传自定义媒体库封面：temp 上传 → `mdb/setPoster`（752 真机链路）。
+  @override
+  Future<void> uploadLibraryCover(
+    String libraryId,
+    List<int> bytes, {
+    String contentType = 'image/png',
+  }) async {
+    final ext = contentType == 'image/png' ? 'png' : 'jpg';
+    final up = await _client.uploadPosterTemp(bytes, filename: 'cover.$ext');
+    final filename = (up['filename'] ?? '').toString();
+    if (filename.isEmpty) {
+      throw const FnTvException('上传封面失败：服务端未返回文件名');
+    }
+    // 真机实证：poster 传 filename（hash_path 会报 File Not exist）。
+    await _client.setPoster(libraryId, 1, filename);
+  }
+
+  /// 恢复默认封面（`mdb/setPoster` poster_type=0 回自动拼贴）。
+  @override
+  Future<void> restoreLibraryCover(String libraryId) async {
+    await _client.setPoster(libraryId, 0, '');
+  }
+
   void dispose() {
     _client.dispose();
   }

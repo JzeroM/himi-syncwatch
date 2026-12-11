@@ -1394,6 +1394,44 @@ class EmbyService implements MediaServerService {
     final tag = data?['PrimaryImageTag'] as String?;
     return (tag != null && tag.isNotEmpty) ? tag : null;
   }
+
+  // ── 媒体库封面工作室（752）────────────────────────────────
+
+  /// 当前用户是否管理员（`Policy.IsAdministrator`；失败按 false 收敛）。
+  @override
+  Future<bool> isAdminUser() async {
+    try {
+      final response = await _dio.get('/Users/$_userId');
+      final data = response.data as Map<String, dynamic>?;
+      final policy = data?['Policy'] as Map<String, dynamic>?;
+      return policy?['IsAdministrator'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 上传自定义媒体库封面（`POST /Items/{id}/Images/Primary`）。
+  /// body 形态同 [uploadUserImage]（base64 + Content-Type，真机回环实证）。
+  @override
+  Future<void> uploadLibraryCover(
+    String libraryId,
+    List<int> bytes, {
+    String contentType = 'image/png',
+  }) async {
+    await _dio.post(
+      '/Items/$libraryId/Images/Primary',
+      data: base64Encode(bytes),
+      options: Options(
+        headers: {Headers.contentTypeHeader: contentType},
+      ),
+    );
+  }
+
+  /// 恢复媒体库默认封面（`DELETE /Items/{id}/Images/Primary`）。
+  @override
+  Future<void> restoreLibraryCover(String libraryId) async {
+    await _dio.delete('/Items/$libraryId/Images/Primary');
+  }
 }
 
 /// `POST /Items/{id}/PlaybackInfo` 解析结果。
