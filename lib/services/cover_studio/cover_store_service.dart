@@ -74,6 +74,32 @@ class CoverStoreService {
   /// 当前好源名（UI 线路指示；null = 还没试出）。
   String? get currentSource => _goodSourceName;
 
+  static const String _sizesCacheFile = 'store_sizes.json';
+  static const String _blacklistFile = 'store_blacklist.txt';
+
+  /// 758 P8：画布高 > 宽 = 2:3 竖版封面模板——HIMI 库封面是横版用途，
+  /// 竖版一律不要（含商店未来新增）。
+  static bool isVerticalSize(double w, double h) => h > w;
+
+  /// 可见目录：剔除竖版模板（已知尺寸/黑名单）+ 黑名单兜底。
+  ///
+  /// 首次按名字并发探测画布尺寸（模板 JSON 小文件，结果落盘缓存；
+  /// 探测失败的按"未知"暂显——导入时二次判定 + 拒绝记黑名单闭环）。
+  Future<List<CoverStoreTemplate>> fetchCatalogVisible() async {
+    final all = await fetchCatalog();
+    final names = [for (final t in all) t.name];
+    final sizes = await _ensureSizes(names);
+    final blocked = await _loadBlacklist();
+    final out = <CoverStoreTemplate>[];
+    for (final t in all) {
+      if (blocked.contains(t.name)) continue;
+      final sz = sizes[t.name];
+      if (sz != null && isVerticalSize(sz.w, sz.h)) continue;
+      out.add(t);
+    }
+    return out;
+  }
+
   /// 目录（classifications.json；24h/会话内存缓存）。
   Future<List<CoverStoreTemplate>> fetchCatalog() async {
     final cached = _catalogCache;
@@ -99,6 +125,20 @@ class CoverStoreService {
     out.sort((a, b) => a.name.compareTo(b.name));
     _catalogCache = out;
     return out;
+  }
+
+  /// 客户端搜索（可见目录版：竖版/黑名单已剔除）。
+  Future<List<CoverStoreTemplate>> searchVisible(String query) async {
+    final all = await fetchCatalogVisible();
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return all;
+    return [
+      for (final t in all)
+        if (t.name.toLowerCase().contains(q) ||
+            t.tags.any((tag) => tag.toLowerCase().contains(q)) ||
+            t.uses.any((u) => u.toLowerCase().contains(q)))
+          t,
+    ];
   }
 
   /// 客户端搜索：名称/标签/用途模糊命中。
@@ -132,6 +172,11 @@ class CoverStoreService {
     final decoded = jsonDecode(text);
     if (decoded is! Map) throw const FormatException('template.json 非对象');
     final tpl = FabricCoverTemplate.fromJson(Map<String, dynamic>.from(decoded));
+    // 758 P8：竖版画布拒绝导入并记黑名单（商店未来新增竖版点一次即永久消失）。
+    if (isVerticalSize(tpl.canvasWidth, tpl.canvasHeight)) {
+      await _blockName(tpl.name.isNotEmpty ? tpl.name : name);
+      throw const FormatException('该模板为竖版封面，不适用于媒体库封面');
+    }
     if (persist) {
       await ImportedTemplateStore.save(
         tpl.name.isNotEmpty ? tpl.name : name,
@@ -215,6 +260,94 @@ class CoverStoreService {
       final file = File(
           '$dir${Platform.pathSeparator}${ImportedTemplateStore.sourceCacheFile}');
       await file.writeAsString(name, flush: true);
+    } catch (_) {}
+  }
+
+  // ── 758 P8：画布尺寸探测（列表阶段剔除竖版）──────────────────
+
+  /// name → 画布尺寸；只探测缓存缺失的（尺寸不变，新模板才拉）。
+  Future<Map<String, ({double w, double h})>> _ensureSizes(
+      List<String> names) async {
+    final cache = <String, ({double w, double h})>{};
+    if (persist) {
+      try {
+        final dir = await ImportedTemplateStore.ensureReady();
+        final file = File('$dir${Platform.pathSeparator}$_sizesCacheFile');
+        if (await file.exists()) {
+          final decoded = jsonDecode(await file.readAsString());
+          if (decoded is Map) {
+            decoded.forEach((k, v) {
+              if (v is List && v.length == 2) {
+                final w = (v[0] as num?)?.toDouble() ?? 0;
+                final h = (v[1] as num?)?.toDouble() ?? 0;
+                if (w > 0 && h > 0) cache[k.toString()] = (w: w, h: h);
+              }
+            });
+          }
+        }
+      } catch (_) {}
+    }
+    final missing = [for (final n in names) if (!cache.containsKey(n)) n];
+    if (missing.isEmpty) return cache;
+    var next = 0;
+    Future<void> worker() async {
+      while (true) {
+        final i = next++;
+        if (i >= missing.length) return;
+        final name = missing[i];
+        try {
+          final bytes =
+              await _fetch('/${Uri.encodeComponent(name)}/template.json');
+          final decoded = jsonDecode(utf8.decode(bytes));
+          if (decoded is Map) {
+            final tpl = FabricCoverTemplate.fromJson(
+                Map<String, dynamic>.from(decoded));
+            cache[name] = (w: tpl.canvasWidth, h: tpl.canvasHeight);
+          }
+        } catch (_) {
+          // 探测失败：缓存不写，下次再试（列表暂显，导入二次判定兜底）。
+        }
+      }
+    }
+
+    await Future.wait([for (var k = 0; k < 6; k++) worker()]);
+    if (persist && cache.isNotEmpty) {
+      try {
+        final dir = await ImportedTemplateStore.ensureReady();
+        await File('$dir${Platform.pathSeparator}$_sizesCacheFile').writeAsString(
+          jsonEncode(
+              {for (final e in cache.entries) e.key: [e.value.w, e.value.h]}),
+          flush: true,
+        );
+      } catch (_) {}
+    }
+    return cache;
+  }
+
+  Future<Set<String>> _loadBlacklist() async {
+    if (!persist) return const {};
+    try {
+      final dir = await ImportedTemplateStore.ensureReady();
+      final file = File('$dir${Platform.pathSeparator}$_blacklistFile');
+      if (!await file.exists()) return const {};
+      return (await file.readAsString())
+          .split('\n')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toSet();
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Future<void> _blockName(String name) async {
+    if (!persist) return;
+    try {
+      final dir = await ImportedTemplateStore.ensureReady();
+      final file = File('$dir${Platform.pathSeparator}$_blacklistFile');
+      final existing = await _loadBlacklist();
+      if (existing.contains(name)) return;
+      await file.writeAsString('${existing.join('\n')}\n$name\n', flush: true);
     } catch (_) {}
   }
 }
@@ -367,12 +500,22 @@ class ImportedTemplateStore {
   }
 
   /// 离线导入（用户选的 template.json 文本；分类默认「媒体库」）。
+  /// 758 P8：竖版画布（高 > 宽）拒绝导入。
   static Future<FabricCoverTemplate> importText(String name, String text) async {
     final decoded = jsonDecode(text);
     if (decoded is! Map) throw const FormatException('template.json 非对象');
     final tpl = FabricCoverTemplate.fromJson(Map<String, dynamic>.from(decoded));
+    if (tpl.canvasHeight > tpl.canvasWidth) {
+      throw const FormatException('该模板为竖版封面，不适用于媒体库封面');
+    }
     await save(tpl.name.isNotEmpty ? tpl.name : name, text);
     return tpl;
+  }
+
+  /// 758 P8：本地已导入模板是否竖版（工作室列表隐藏用；解析失败不隐藏）。
+  static Future<bool> isVerticalImported(String name) async {
+    final tpl = await load(name);
+    return tpl != null && tpl.canvasHeight > tpl.canvasWidth;
   }
 
   /// 756 F1：**meta 回填迁移**——旧版本导入的模板没有分类元数据（会被

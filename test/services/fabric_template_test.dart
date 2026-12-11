@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/painting.dart' show TextStyle;
 import 'package:himi_syncwatch/services/cover_studio/builtin_cover_templates.dart';
 import 'package:himi_syncwatch/services/cover_studio/cover_renderer.dart';
 import 'package:himi_syncwatch/services/cover_studio/fabric_template.dart';
@@ -225,6 +226,74 @@ void main() {
       });
       expect(tpl.name, 'y');
       expect(tpl.imageSlotCount, 1);
+    });
+
+    test('758 P9 fitFontSize：短字原字号 / 长字等比缩 / 50% 下限', () {
+      const style = TextStyle(fontSize: 100);
+      expect(fitFontSize(text: '短', baseStyle: style, maxWidth: 500), 100,
+          reason: '不超宽原字号');
+      final shrunk =
+          fitFontSize(text: '这是一个非常长的主标题占位文本', baseStyle: style, maxWidth: 200);
+      expect(shrunk, lessThan(100), reason: '超宽缩字');
+      expect(shrunk, greaterThanOrEqualTo(50), reason: '下限 50%');
+      final tiny =
+          fitFontSize(text: '极' * 100, baseStyle: style, maxWidth: 20);
+      expect(tiny, 50, reason: '再长也不低于 50%');
+    });
+
+    test('758 P10 微调：字号倍率 / 偏移 / 颜色覆盖生效', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'canvasJson': {
+          'objects': [
+            {
+              'type': 'Textbox',
+              'textVar': '{{primary_title}}',
+              'text': '剧集',
+              'left': 100,
+              'top': 200,
+              'width': 500,
+              'height': 80,
+              'fontSize': 60,
+              'fill': '#ffffff',
+            },
+          ],
+        },
+      });
+      final ds = tpl.toDrawables(
+        primaryTitle: 'T',
+        secondaryTitle: '',
+        primaryStyle: const CoverTitleStyle(
+          fontScale: 1.5,
+          offset: ui.Offset(10, -20),
+          color: ui.Color(0xFFFF0000),
+        ),
+      );
+      final t = ds.whereType<CoverTextDrawable>().single;
+      expect(t.fontSize, closeTo(90, 0.01), reason: '60 × 1.5');
+      expect(t.left, closeTo(110, 0.01), reason: '左偏移 +10');
+      expect(t.top, closeTo(180, 0.01), reason: '上偏移 -20');
+      expect(t.color, const ui.Color(0xFFFF0000), reason: '颜色覆盖');
+    });
+
+    test('758 P9 超长标题渲染单行不换行（PNG 产出不崩）', () async {
+      final images = [await _makeImage(50, 50, 50)];
+      final bytes = await CoverRenderer.exportPngFromDrawables(
+        drawables: const [
+          CoverTextDrawable(
+            left: 0,
+            top: 0,
+            width: 300,
+            height: 80,
+            text: '这是一个非常非常非常非常非常非常长的主标题文本测试占位',
+            fontSize: 60,
+            color: ui.Color(0xFFFFFFFF),
+            textVar: '{{primary_title}}',
+          ),
+        ],
+        images: images,
+      );
+      expect(bytes.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
     });
 
     test('756 内置模板：官方 7 套 assets 全解析且全带 textVar 标题位', () async {

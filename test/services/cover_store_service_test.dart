@@ -167,6 +167,97 @@ void main() {
     });
   });
 
+  group('758 P8 竖版模板全链不可见', () {
+    MockClient _vClient({void Function(String path)? onRequest}) =>
+        MockClient((req) async {
+          // Uri.path 保留 percent-encoding——解码后再匹配（中文名模板）。
+          final path = Uri.decodeFull(req.url.path);
+          onRequest?.call(path);
+          if (path.endsWith('classifications.json')) {
+            return Response.bytes(
+              utf8.encode(jsonEncode({
+                'version': 1,
+                'templates': {
+                  '横版甲': {
+                    'recommendedUses': ['library'],
+                    'tags': [],
+                  },
+                  '竖版乙': {
+                    'recommendedUses': ['collection'],
+                    'tags': [],
+                  },
+                },
+              })),
+              200,
+            );
+          }
+          if (path.contains('竖版乙') && path.endsWith('template.json')) {
+            return Response.bytes(
+              utf8.encode(jsonEncode({
+                'name': '竖版乙',
+                'canvasJson': {'width': 1200, 'height': 1800, 'objects': []},
+              })),
+              200,
+            );
+          }
+          if (path.endsWith('template.json')) {
+            return Response.bytes(
+              utf8.encode(jsonEncode({
+                'name': '横版甲',
+                'canvasJson': {'width': 1920, 'height': 1080, 'objects': []},
+              })),
+              200,
+            );
+          }
+          return Response.bytes(const [1], 200);
+        });
+
+    test('fetchCatalogVisible：竖版剔除、横版保留', () async {
+      final svc = CoverStoreService(client: _vClient());
+      final visible = await svc.fetchCatalogVisible();
+      expect(visible.map((e) => e.name), ['横版甲']);
+    });
+
+    test('fetchTemplate 竖版拒绝并记黑名单（再次列表也不显示）', () async {
+      final svc = CoverStoreService(client: _vClient());
+      await expectLater(
+        svc.fetchTemplate('竖版乙'),
+        throwsA(predicate((e) => '$e'.contains('竖版封面'))),
+      );
+      expect(await ImportedTemplateStore.list(), isEmpty, reason: '拒绝不落盘');
+      final visible = await svc.fetchCatalogVisible();
+      expect(visible.map((e) => e.name), ['横版甲'], reason: '黑名单闭环');
+    });
+
+    test('importText 竖版拒绝；isVerticalImported 判定', () async {
+      await expectLater(
+        ImportedTemplateStore.importText('x',
+            '{"name":"竖","canvasJson":{"width":1200,"height":1800,"objects":[]}}'),
+        throwsA(predicate((e) => '$e'.contains('竖版封面'))),
+      );
+      await ImportedTemplateStore.importText('h',
+          '{"name":"横","canvasJson":{"width":1920,"height":1080,"objects":[]}}');
+      expect(await ImportedTemplateStore.isVerticalImported('横'), isFalse);
+      // 手工塞一个竖版（旧误导入）→ 判定 true。
+      await File('${tmp.path}/旧竖.json').writeAsString(
+          '{"name":"旧竖","canvasJson":{"width":1200,"height":1800,"objects":[]}}');
+      expect(await ImportedTemplateStore.isVerticalImported('旧竖'), isTrue);
+    });
+
+    test('尺寸探测缓存：第二次列表不再拉 template.json', () async {
+      final probed = <String>[];
+      final svc = CoverStoreService(client: _vClient(onRequest: probed.add));
+      await svc.fetchCatalogVisible();
+      final first = probed.where((p) => p.endsWith('template.json')).length;
+      probed.clear();
+      await CoverStoreService(client: _vClient(onRequest: probed.add))
+          .fetchCatalogVisible();
+      expect(probed.where((p) => p.endsWith('template.json')), isEmpty,
+          reason: '尺寸走落盘缓存');
+      expect(first, 2);
+    });
+  });
+
   group('754 P6 多源镜像链', () {
     test('首源失败自动降级到下一源并记住好源', () async {
       final tried = <String>[];

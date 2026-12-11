@@ -182,6 +182,21 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
 
   int _backgroundSeed = 0;
   bool _followTheme = false;
+
+  /// 758 P10：标题微调（主/副 × 字号倍率/画布偏移/颜色覆盖）。
+  double _primaryScale = 1.0;
+  double _secondaryScale = 1.0;
+  Offset _primaryOffset = Offset.zero;
+  Offset _secondaryOffset = Offset.zero;
+  Color? _primaryColor;
+  Color? _secondaryColor;
+
+  /// 微调目标（0 = 主标题，1 = 副标题）。
+  int _tuneTarget = 0;
+
+  /// 预览标题命中区（画布坐标；拖拽/选中框用）。
+  final Map<String, Rect> _titleBoxes = {};
+  int _dragTarget = -1;
   bool _busy = false;
   bool _isAdmin = false;
 
@@ -262,6 +277,19 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     return (_selectedIsBuiltin ? 'builtin:' : 'import:') + sel.name;
   }
 
+  /// 758 P10：标题样式组装（toDrawables 传参）。
+  CoverTitleStyle _styleOf(int target) => target == 0
+      ? CoverTitleStyle(
+          fontScale: _primaryScale,
+          offset: _primaryOffset,
+          color: _primaryColor,
+        )
+      : CoverTitleStyle(
+          fontScale: _secondaryScale,
+          offset: _secondaryOffset,
+          color: _secondaryColor,
+        );
+
   /// 旧版内置模板 id → 官方名（草稿兼容迁移）。
   static const Map<String, String> _legacyBuiltinNames = {
     'stacked-cards': '圆角叠卡',
@@ -291,6 +319,8 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
       final names = await ImportedTemplateStore.list();
       final withMeta = <({String name, List<String> uses})>[];
       for (final n in names) {
+        // 758 P8：旧误导入的竖版模板隐藏（横版用途不适用）。
+        if (await ImportedTemplateStore.isVerticalImported(n)) continue;
         final meta = await ImportedTemplateStore.metaFor(n);
         withMeta.add((name: n, uses: meta.uses));
       }
@@ -334,6 +364,19 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
           if (draft != null) {
             _backgroundSeed = draft.backgroundSeed;
             _followTheme = draft.followTheme;
+            // 758 P10：标题微调回填（每库记忆）。
+            _primaryScale = draft.primaryFontScale;
+            _secondaryScale = draft.secondaryFontScale;
+            _primaryOffset =
+                Offset(draft.primaryOffsetX, draft.primaryOffsetY);
+            _secondaryOffset =
+                Offset(draft.secondaryOffsetX, draft.secondaryOffsetY);
+            _primaryColor = draft.primaryColor == null
+                ? null
+                : Color(draft.primaryColor!);
+            _secondaryColor = draft.secondaryColor == null
+                ? null
+                : Color(draft.secondaryColor!);
             if (draft.primaryTitle.isNotEmpty) {
               _primaryCtrl.text = draft.primaryTitle;
             }
@@ -391,6 +434,15 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
           secondaryTitle: _secondaryCtrl.text,
           backgroundSeed: _backgroundSeed,
           followTheme: _followTheme,
+          // 758 P10：标题微调记忆。
+          primaryFontScale: _primaryScale,
+          secondaryFontScale: _secondaryScale,
+          primaryOffsetX: _primaryOffset.dx,
+          primaryOffsetY: _primaryOffset.dy,
+          secondaryOffsetX: _secondaryOffset.dx,
+          secondaryOffsetY: _secondaryOffset.dy,
+          primaryColor: _primaryColor?.toARGB32(),
+          secondaryColor: _secondaryColor?.toARGB32(),
         ),
       );
 
@@ -418,6 +470,8 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
             : fabric.toDrawables(
                 primaryTitle: _primaryCtrl.text.trim(),
                 secondaryTitle: _secondaryCtrl.text.trim(),
+                primaryStyle: _styleOf(0),
+                secondaryStyle: _styleOf(1),
               ),
         images: imgs,
         background: fabric?.paletteFor(
@@ -448,6 +502,8 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
           : fabric.toDrawables(
               primaryTitle: _primaryCtrl.text.trim(),
               secondaryTitle: _secondaryCtrl.text.trim(),
+              primaryStyle: _styleOf(0),
+              secondaryStyle: _styleOf(1),
             ),
       images: _slots,
       background: fabric?.paletteFor(
@@ -460,6 +516,22 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     cached?.dispose();
     _previewPicture = pic;
     _previewKey = key;
+    // 758 P10：记录 textVar 标题命中区（画布坐标；预览拖拽/选中框用）。
+    _titleBoxes.clear();
+    if (fabric != null) {
+      for (final d in fabric.toDrawables(
+        primaryTitle: _primaryCtrl.text.trim(),
+        secondaryTitle: _secondaryCtrl.text.trim(),
+        primaryStyle: _styleOf(0),
+        secondaryStyle: _styleOf(1),
+      )) {
+        if (d is CoverTextDrawable && d.textVar != null) {
+          _titleBoxes[
+                  d.textVar == '{{primary_title}}' ? 'primary' : 'secondary'] =
+              Rect.fromLTWH(d.left, d.top, d.width, d.height);
+        }
+      }
+    }
     return pic;
   }
 
@@ -608,6 +680,8 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
           _buildTemplateStrip(horizontal: true),
           const SizedBox(height: 12),
           _buildTitleInputs(context),
+          const SizedBox(height: 10),
+          _buildTitleFineTune(context),
           const SizedBox(height: 8),
           _buildBackgroundOptions(context),
           const SizedBox(height: 16),
@@ -648,6 +722,8 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
                 _buildTemplateStrip(horizontal: false),
                 const SizedBox(height: 12),
                 _buildTitleInputs(context),
+                const SizedBox(height: 10),
+                _buildTitleFineTune(context),
                 const SizedBox(height: 8),
                 _buildBackgroundOptions(context),
               ],
@@ -681,6 +757,8 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
           const SizedBox(height: 12),
           // TV 无输入法：主标题固定库名，副标题预设步进。
           _buildTvSubtitlePresets(context),
+          const SizedBox(height: 12),
+          _buildTitleFineTune(context),
           const SizedBox(height: 16),
           _buildButtons(context, stacked: false),
         ],
@@ -715,36 +793,84 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   }
 
   Widget _buildPreviewBox() {
-    // 754 P4：恒渲染（背景/标题/已就绪图位），右下角渐进角标 n/N——
-    // 绝不再全屏转圈（25s 假死观感根因）。
+    // 754 P4：恒渲染 + 右下角渐进角标 n/N。
+    // 758 P10：预览直接拖拽标题（命中 textVar 区）+ 选中框。
     final done = _slots.where((e) => e != null).length;
     final total = _materials.length;
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
       child: AspectRatio(
         aspectRatio: 16 / 9,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            CustomPaint(painter: _PreviewPainter(_buildPreview())),
-            if (total > 0 && done < total)
-              Positioned(
-                right: 8,
-                bottom: 8,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(8),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final canvasW = _selected?.canvasWidth ?? kCoverCanvasWidth;
+            final k = constraints.maxWidth / canvasW;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                CustomPaint(painter: _PreviewPainter(_buildPreview())),
+                if (total > 0 && done < total)
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '$done/$total',
+                        style:
+                            const TextStyle(color: Colors.white, fontSize: 11),
+                      ),
+                    ),
                   ),
-                  child: Text(
-                    '$done/$total',
-                    style: const TextStyle(color: Colors.white, fontSize: 11),
-                  ),
+                // 选中框（拖拽/步进目标高亮）。
+                CustomPaint(
+                  painter: _SelectionPainter(_titleBoxes, _dragTarget >= 0
+                      ? _dragTarget
+                      : _tuneTarget, k),
                 ),
-              ),
-          ],
+                Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (e) {
+                    final src = e.localPosition / k;
+                    for (final entry in _titleBoxes.entries) {
+                      if (entry.value.inflate(12).contains(src)) {
+                        setState(() {
+                          _dragTarget = entry.key == 'primary' ? 0 : 1;
+                          _tuneTarget = _dragTarget;
+                        });
+                        return;
+                      }
+                    }
+                    setState(() => _dragTarget = -1);
+                  },
+                  onPointerMove: (e) {
+                    if (_dragTarget < 0) return;
+                    final delta = e.localDelta / k;
+                    setState(() {
+                      if (_dragTarget == 0) {
+                        _primaryOffset += delta;
+                      } else {
+                        _secondaryOffset += delta;
+                      }
+                    });
+                  },
+                  onPointerUp: (_) {
+                    if (_dragTarget >= 0) {
+                      _dragTarget = -1;
+                      _saveDraft();
+                      setState(() {});
+                    }
+                  },
+                  child: const SizedBox.expand(),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -898,6 +1024,8 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     final names = await ImportedTemplateStore.list();
     final withMeta = <({String name, List<String> uses})>[];
     for (final n in names) {
+      // 758 P8：竖版模板隐藏。
+      if (await ImportedTemplateStore.isVerticalImported(n)) continue;
       final meta = await ImportedTemplateStore.metaFor(n);
       withMeta.add((name: n, uses: meta.uses));
     }
@@ -963,6 +1091,281 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
         ),
       ],
     );
+  }
+
+  /// 758 P10：标题微调区——字号滑杆 / 颜色 / 步进（预览直接拖拽另见）。
+  Widget _buildTitleFineTune(BuildContext context) {
+    final isPrimary = _tuneTarget == 0;
+    final scale = isPrimary ? _primaryScale : _secondaryScale;
+    final color = isPrimary ? _primaryColor : _secondaryColor;
+    void setScale(double v) {
+      setState(() {
+        if (isPrimary) {
+          _primaryScale = v;
+        } else {
+          _secondaryScale = v;
+        }
+      });
+    }
+
+    void setColor(Color? c) {
+      setState(() {
+        if (isPrimary) {
+          _primaryColor = c;
+        } else {
+          _secondaryColor = c;
+        }
+      });
+    }
+
+    void nudge(double dx, double dy) {
+      setState(() {
+        if (isPrimary) {
+          _primaryOffset += Offset(dx, dy);
+        } else {
+          _secondaryOffset += Offset(dx, dy);
+        }
+      });
+    }
+
+    void reset() {
+      setState(() {
+        if (isPrimary) {
+          _primaryScale = 1.0;
+          _primaryOffset = Offset.zero;
+          _primaryColor = null;
+        } else {
+          _secondaryScale = 1.0;
+          _secondaryOffset = Offset.zero;
+          _secondaryColor = null;
+        }
+      });
+    }
+
+    const presetColors = <({String label, Color? value})>[
+      (label: '模板原色', value: null),
+      (label: '白', value: Color(0xFFFFFFFF)),
+      (label: '黑', value: Color(0xFF111111)),
+      (label: '金', value: Color(0xFFFFD27F)),
+      (label: '银', value: Color(0xFFDDE3EC)),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            _OptionChip(
+              label: '主标题',
+              selected: isPrimary,
+              onTap: () => setState(() => _tuneTarget = 0),
+            ),
+            const SizedBox(width: 8),
+            _OptionChip(
+              label: '副标题',
+              selected: !isPrimary,
+              onTap: () => setState(() => _tuneTarget = 1),
+            ),
+            const Spacer(),
+            TvFocusable(
+              radius: 10,
+              scale: 1.0,
+              onTap: reset,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: Text(
+                  '归零',
+                  style: TextStyle(
+                      color: HimiText.primary(context), fontSize: 12),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Text('字号',
+                style: TextStyle(
+                    color: HimiText.secondary(context), fontSize: 12)),
+            Expanded(
+              child: Slider(
+                value: scale.clamp(0.7, 1.5),
+                min: 0.7,
+                max: 1.5,
+                divisions: 16,
+                onChanged: setScale,
+              ),
+            ),
+            SizedBox(
+              width: 40,
+              child: Text('${(scale * 100).round()}%',
+                  style: TextStyle(
+                      color: HimiText.primary(context), fontSize: 11)),
+            ),
+          ],
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final c in presetColors)
+              _colorSwatch(context, c.label, c.value, color == c.value,
+                  () => setColor(c.value)),
+            _colorSwatch(context, '主题', null, false, () {},
+                trailing: () => _pickCustomColor(context, color, setColor)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Text('位置',
+                style: TextStyle(
+                    color: HimiText.secondary(context), fontSize: 12)),
+            const SizedBox(width: 8),
+            _nudgeButton(context, Icons.keyboard_arrow_up, () => nudge(0, -8)),
+            _nudgeButton(context, Icons.keyboard_arrow_down, () => nudge(0, 8)),
+            _nudgeButton(
+                context, Icons.keyboard_arrow_left, () => nudge(-8, 0)),
+            _nudgeButton(
+                context, Icons.keyboard_arrow_right, () => nudge(8, 0)),
+            const SizedBox(width: 8),
+            Text('（或直接拖预览标题）',
+                style: TextStyle(
+                    color: HimiText.t54(context), fontSize: 11)),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _colorSwatch(BuildContext context, String label, Color? value,
+      bool selected, VoidCallback onTap,
+      {VoidCallback? trailing}) {
+    final display = value ?? Colors.white.withValues(alpha: 0.25);
+    return TvFocusable(
+      radius: 8,
+      scale: 1.0,
+      onTap: trailing ?? onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: selected ? 0.16 : 0.06),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: selected
+                ? Theme.of(context).colorScheme.primary
+                : Colors.white24,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(
+                color: display,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: Colors.white30),
+              ),
+            ),
+            const SizedBox(width: 5),
+            Text(label,
+                style: TextStyle(
+                    color: HimiText.primary(context), fontSize: 11)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _nudgeButton(
+      BuildContext context, IconData icon, VoidCallback onTap) {
+    return TvFocusable(
+      radius: 8,
+      scale: 1.0,
+      onTap: onTap,
+      child: Container(
+        width: 30,
+        height: 26,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white24),
+        ),
+        child: Icon(icon, size: 18, color: HimiText.primary(context)),
+      ),
+    );
+  }
+
+  /// 自定义标题颜色（HSV 三滑杆弹窗，轻量级）。
+  Future<void> _pickCustomColor(BuildContext context, Color? current,
+      void Function(Color?) apply) async {
+    final init = HSVColor.fromColor(current ?? Colors.white);
+    var hsv = init;
+    final result = await showDialog<Color>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('自定义颜色'),
+          content: SizedBox(
+            width: 320,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: hsv.toColor(),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.white24),
+                  ),
+                ),
+                for (final spec in [
+                  ('色相', 0.0, 360.0, hsv.hue, (v) => hsv = hsv.withHue(v)),
+                  ('饱和', 0.0, 1.0, hsv.saturation,
+                      (v) => hsv = hsv.withSaturation(v)),
+                  ('明度', 0.0, 1.0, hsv.value, (v) => hsv = hsv.withValue(v)),
+                ])
+                  Row(
+                    children: [
+                      Text(spec.$1,
+                          style: const TextStyle(fontSize: 12)),
+                      Expanded(
+                        child: Slider(
+                          value: spec.$4.clamp(spec.$2, spec.$3),
+                          min: spec.$2,
+                          max: spec.$3,
+                          onChanged: (v) => setLocal(() => spec.$5(v)),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(hsv.toColor()),
+              child: const Text('确定'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result != null) apply(result);
   }
 
   Widget _buildTvSubtitlePresets(BuildContext context) {
@@ -1237,4 +1640,38 @@ class _GlassActionButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 758 P10：标题选中框（预览 overlay，不进导出 picture）。
+class _SelectionPainter extends CustomPainter {
+  _SelectionPainter(this.boxes, this.target, this.scale);
+
+  final Map<String, Rect> boxes;
+
+  /// 0 = 主标题，1 = 副标题。
+  final int target;
+  final double scale;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = boxes[target == 0 ? 'primary' : 'secondary'];
+    if (rect == null) return;
+    final r = Rect.fromLTWH(
+      rect.left * scale,
+      rect.top * scale,
+      rect.width * scale,
+      rect.height * scale,
+    );
+    canvas.drawRect(
+      r.inflate(3),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = const Color(0xAA8B5CF6),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SelectionPainter old) =>
+      old.target != target || old.scale != scale || old.boxes != boxes;
 }

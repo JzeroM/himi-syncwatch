@@ -70,7 +70,8 @@ class _CoverStoreSheetState extends State<_CoverStoreSheet> {
       _error = null;
     });
     try {
-      final entries = await _store.search(_searchCtrl.text);
+      // 758 P8：可见目录（竖版模板 + 黑名单剔除；商店未来新增竖版同样不显示）。
+      final entries = await _store.searchVisible(_searchCtrl.text);
       // 756 F1：目录在手 → 旧导入模板缺失的分类元数据自动回填归位。
       await ImportedTemplateStore.backfillMissingMeta(entries);
       final imported = (await ImportedTemplateStore.list()).toSet();

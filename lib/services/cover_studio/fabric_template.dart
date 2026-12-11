@@ -75,6 +75,20 @@ class CoverImageDrawable extends CoverDrawable {
   final double blurSigma;
 }
 
+/// 758 P10：用户对某条标题（主/副）的微调——字号倍率 / 画布偏移 / 颜色
+/// 覆盖（null = 模板原样）。
+class CoverTitleStyle {
+  const CoverTitleStyle({
+    this.fontScale = 1.0,
+    this.offset = Offset.zero,
+    this.color,
+  });
+
+  final double fontScale;
+  final Offset offset;
+  final Color? color;
+}
+
 /// 文字指令。
 class CoverTextDrawable extends CoverDrawable {
   const CoverTextDrawable({
@@ -204,13 +218,16 @@ class FabricCoverTemplate {
   }
 
   /// 转为绘制指令：[images] 按 postN 循环绑定；标题变量替换。
+  /// [primaryStyle]/[secondaryStyle]：758 P10 标题微调（字号/偏移/颜色）。
   List<CoverDrawable> toDrawables({
     required String primaryTitle,
     required String secondaryTitle,
+    CoverTitleStyle primaryStyle = const CoverTitleStyle(),
+    CoverTitleStyle secondaryStyle = const CoverTitleStyle(),
   }) {
     final out = <CoverDrawable>[];
     for (final o in objects) {
-      final d = _convert(o, primaryTitle, secondaryTitle);
+      final d = _convert(o, primaryTitle, secondaryTitle, primaryStyle, secondaryStyle);
       if (d != null) out.add(d);
     }
     return out;
@@ -272,6 +289,8 @@ class FabricCoverTemplate {
     Map<String, dynamic> o,
     String primaryTitle,
     String secondaryTitle,
+    CoverTitleStyle primaryStyle,
+    CoverTitleStyle secondaryStyle,
   ) {
     final type = (o['type'] ?? '').toString();
     final left = _num(o['left']);
@@ -335,9 +354,15 @@ class FabricCoverTemplate {
         // 文本；留空回退模板原文（官方 title() fallback 同语义）。
         // 旧语义兼容：text 内直接含 {{}} 的仍按字面替换。
         final textVar = (o['textVar'] ?? '').toString();
-        if (textVar == '{{primary_title}}' && primaryTitle.isNotEmpty) {
+        final isPrimary = textVar == '{{primary_title}}';
+        final isSecondary = textVar == '{{secondary_title}}';
+        // 758 P10：标题微调（字号倍率 / 画布偏移 / 颜色覆盖）。
+        final style = isPrimary
+            ? primaryStyle
+            : (isSecondary ? secondaryStyle : const CoverTitleStyle());
+        if (isPrimary && primaryTitle.isNotEmpty) {
           text = primaryTitle;
-        } else if (textVar == '{{secondary_title}}' && secondaryTitle.isNotEmpty) {
+        } else if (isSecondary && secondaryTitle.isNotEmpty) {
           text = secondaryTitle;
         } else {
           text = text
@@ -345,16 +370,17 @@ class FabricCoverTemplate {
               .replaceAll('{{secondary_title}}', secondaryTitle);
         }
         return CoverTextDrawable(
-          left: x,
-          top: y,
+          left: x + style.offset.dx,
+          top: y + style.offset.dy,
           width: w,
           height: h,
           rotationDeg: angle,
           opacity: opacity,
           shadow: shadow,
           text: text,
-          fontSize: _num(o['fontSize'], 40) * min(sx, sy),
-          color: parseColor(o['fill']) ?? const Color(0xFFFFFFFF),
+          fontSize:
+              _num(o['fontSize'], 40) * min(sx, sy) * style.fontScale,
+          color: style.color ?? parseColor(o['fill']) ?? const Color(0xFFFFFFFF),
           align: (o['textAlign'] ?? 'left').toString(),
           charSpacing: _num(o['charSpacing']),
           textVar: textVar.isEmpty ? null : textVar,

@@ -345,6 +345,28 @@ class _CoverPicturePainter extends CustomPainter {
       oldDelegate.picture != picture;
 }
 
+/// 758 P9：单行标题自适应缩字——**不换行**（铁律）。
+///
+/// 按 [baseStyle] 单行测量真实宽度：≤ [maxWidth] 原字号返回；超宽则按
+/// 比例缩字号（下限 [baseStyle.fontSize]×50%，再超以渲染层 ellipsis
+/// 兜底）。纯函数可单测。
+double fitFontSize({
+  required String text,
+  required TextStyle baseStyle,
+  required double maxWidth,
+}) {
+  final base = baseStyle.fontSize ?? 40;
+  if (text.isEmpty || maxWidth.isInfinite) return base;
+  TextPainter measure(double fs) => TextPainter(
+        text: TextSpan(text: text, style: baseStyle.copyWith(fontSize: fs)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout(maxWidth: double.infinity);
+  final w = measure(base).width;
+  if (w <= maxWidth) return base;
+  return (base * maxWidth / w).clamp(base * 0.5, base);
+}
+
 /// 单指令绘制（绕中心旋转；投影 / 裁切 / 透明度 / 翻转）。社区模板与
 /// 通用指令共用的图元执行器。
 void drawCoverDrawable(
@@ -409,15 +431,27 @@ void drawCoverDrawable(
       'right' => TextAlign.right,
       _ => TextAlign.left,
     };
+    // 758 P9：标题**不得换行**（铁律）——单行 maxLines:1 + 超宽等比缩字
+    // （[fitFontSize]，下限原字号 50%）+ 图元 rect clip 兜底：
+    // 无论多长的标题都不换行下坠、不压到副标题。
+    final baseStyle = TextStyle(
+      fontFamily: 'MiSans',
+      fontSize: d.fontSize,
+      fontWeight: d.bold ? FontWeight.w800 : FontWeight.w400,
+      letterSpacing: d.charSpacing / 1000 * d.fontSize,
+    );
+    final fitted = fitFontSize(
+      text: d.text,
+      baseStyle: baseStyle,
+      maxWidth: d.width <= 0 ? double.infinity : d.width,
+    );
     final painter = TextPainter(
       text: TextSpan(
         text: d.text,
-        style: TextStyle(
-          fontFamily: 'MiSans',
-          fontSize: d.fontSize,
-          fontWeight: d.bold ? FontWeight.w800 : FontWeight.w400,
+        style: baseStyle.copyWith(
+          fontSize: fitted,
+          letterSpacing: d.charSpacing / 1000 * fitted,
           color: d.color.withValues(alpha: d.color.a * d.opacity),
-          letterSpacing: d.charSpacing / 1000 * d.fontSize,
           shadows: shadow == null
               ? null
               : [
@@ -431,8 +465,13 @@ void drawCoverDrawable(
       ),
       textDirection: TextDirection.ltr,
       textAlign: align,
+      maxLines: 1,
+      ellipsis: '…',
     )..layout(maxWidth: d.width <= 0 ? double.infinity : d.width);
+    canvas.save();
+    if (d.width > 0) canvas.clipRect(rect); // 文字永不画出图元区（防压行）
     painter.paint(canvas, Offset.zero);
+    canvas.restore();
   } else if (d is CoverShapeDrawable) {
     final paint = Paint()
       ..color = d.color.withValues(alpha: d.color.a * d.opacity);
