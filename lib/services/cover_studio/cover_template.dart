@@ -291,6 +291,15 @@ class CoverTemplate {
   CoverPalette paletteFor(int seed) =>
       palettes[seed.abs() % palettes.length];
 
+  /// 754 P4：模板实际引用的素材图位数（按需加载依据；越界循环回绕）。
+  int get imageSlotCount {
+    var maxIndex = 0;
+    for (final s in slots) {
+      if (s.imageIndex > maxIndex) maxIndex = s.imageIndex;
+    }
+    return maxIndex + 1;
+  }
+
   /// 「跟随主题」配色：底色压暗的主色 + 两档同色相 mesh。
   static CoverPalette paletteFromAccent(Color accent) => CoverPalette(
         base: Color.fromARGB(

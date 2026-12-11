@@ -1,10 +1,11 @@
 /// 社区模板商店（HappyQuQu/library-cover-store，MIT）+ 本地模板仓库。
 ///
-/// 商店数据源：GitHub 仓库 raw 直取——`classifications.json`（名称/
-/// recommendedUses/tags 索引）+ 每套 `template.json` / `preview.jpg`。
-/// 无 token（限额内）；目录 24h 内存缓存。导入持久化到
-/// `<appSupport>/cover_templates/`（template.json + preview.jpg），保留
-/// author 署名（MIT 要求）。
+/// **多源镜像链**（754 P6，国内网络可达性不赌任何单一源）：
+/// ① jsDelivr CDN → ② ghfast.top → ③ gh-proxy.com → ④ GitHub 官方 raw，
+/// 顺序降级 + 记住好源（会话内存 + 落盘），全部失败给「离线导入」提示。
+///
+/// 导入持久化到 `<appSupport>/cover_templates/`（template.json + preview.jpg
+/// + 分类元数据 meta），保留 author 署名（MIT 要求）。
 library;
 
 import 'dart:convert';
@@ -26,12 +27,12 @@ class CoverStoreTemplate {
 
   final String name;
 
-  /// library / collection（用途）。
+  /// library / collection（用途；工作室分类归档依据）。
   final List<String> uses;
   final List<String> tags;
 }
 
-/// 社区模板商店客户端。
+/// 社区模板商店客户端（多源镜像链）。
 class CoverStoreService {
   CoverStoreService({http.Client? client, this.persist = true})
       : _client = client ?? http.Client();
@@ -39,23 +40,47 @@ class CoverStoreService {
   /// false = 只拉取解析不落盘（widget 测试跳过文件 IO）。
   final bool persist;
 
-  static const String _rawBase =
-      'https://raw.githubusercontent.com/HappyQuQu/library-cover-store/main';
-
   final http.Client _client;
   List<CoverStoreTemplate>? _catalogCache;
 
-  /// 目录（classifications.json；24h 内存缓存）。
+  /// 镜像链（顺序降级；`path` 以 `/` 开头，含 URL 编码的中文段）。
+  static final List<({String name, String Function(String path) build})>
+      sources = [
+    (
+      name: 'jsdelivr',
+      build: (p) =>
+          'https://cdn.jsdelivr.net/gh/HappyQuQu/library-cover-store@main$p'
+    ),
+    (
+      name: 'ghfast',
+      build: (p) =>
+          'https://ghfast.top/https://raw.githubusercontent.com/HappyQuQu/library-cover-store/main$p'
+    ),
+    (
+      name: 'gh-proxy',
+      build: (p) =>
+          'https://gh-proxy.com/https://raw.githubusercontent.com/HappyQuQu/library-cover-store/main$p'
+    ),
+    (
+      name: 'github',
+      build: (p) =>
+          'https://raw.githubusercontent.com/HappyQuQu/library-cover-store/main$p'
+    ),
+  ];
+
+  /// 记住的好源（会话内存；[persist] 时同步落盘）。
+  static String? _goodSourceName;
+
+  /// 当前好源名（UI 线路指示；null = 还没试出）。
+  String? get currentSource => _goodSourceName;
+
+  /// 目录（classifications.json；24h/会话内存缓存）。
   Future<List<CoverStoreTemplate>> fetchCatalog() async {
     final cached = _catalogCache;
     if (cached != null) return cached;
-    final resp = await _client
-        .get(Uri.parse('$_rawBase/classifications.json'))
-        .timeout(const Duration(seconds: 12));
-    if (resp.statusCode != 200) {
-      throw Exception('模板目录获取失败（HTTP ${resp.statusCode}）');
-    }
-    final decoded = jsonDecode(utf8.decode(resp.bodyBytes));
+    await _loadGoodSource();
+    final bytes = await _fetch('/classifications.json');
+    final decoded = jsonDecode(utf8.decode(bytes));
     final templates = decoded is Map ? decoded['templates'] : null;
     final out = <CoverStoreTemplate>[];
     if (templates is Map) {
@@ -76,7 +101,7 @@ class CoverStoreService {
     return out;
   }
 
-  /// 客户端搜索：名称/标签模糊命中（拍板：客户端过滤）。
+  /// 客户端搜索：名称/标签/用途模糊命中。
   Future<List<CoverStoreTemplate>> search(String query) async {
     final all = await fetchCatalog();
     final q = query.trim().toLowerCase();
@@ -90,52 +115,116 @@ class CoverStoreService {
     ];
   }
 
-  /// 预览图公开 URL（列表缩略；raw 直取）。
-  static String previewUrl(String name) =>
-      '$_rawBase/${Uri.encodeComponent(name)}/preview.jpg';
+  /// 预览图公开 URL（列表缩略；随好源切换）。
+  String previewUrl(String name) {
+    final src = _sourceByName(_goodSourceName) ?? sources.first;
+    return src.build('/${Uri.encodeComponent(name)}/preview.jpg');
+  }
 
-  /// 下载并解析模板正文。
-  Future<FabricCoverTemplate> fetchTemplate(String name) async {
-    final url = '$_rawBase/${Uri.encodeComponent(name)}/template.json';
-    final resp =
-        await _client.get(Uri.parse(url)).timeout(const Duration(seconds: 12));
-    if (resp.statusCode != 200) {
-      throw Exception('模板下载失败（HTTP ${resp.statusCode}）');
-    }
-    final text = utf8.decode(resp.bodyBytes);
+  /// 下载并解析模板正文 + 落盘（含分类元数据）。
+  Future<FabricCoverTemplate> fetchTemplate(
+    String name, {
+    List<String>? uses,
+    List<String>? tags,
+  }) async {
+    final bytes = await _fetch('/${Uri.encodeComponent(name)}/template.json');
+    final text = utf8.decode(bytes);
     final decoded = jsonDecode(text);
     if (decoded is! Map) throw const FormatException('template.json 非对象');
     final tpl = FabricCoverTemplate.fromJson(Map<String, dynamic>.from(decoded));
-    // 落盘（导入语义）。
-    await ImportedTemplateStore.save(name, text,
-        authorName: tpl.authorName);
-    print('DBG fetchTemplate saved');
+    if (persist) {
+      await ImportedTemplateStore.save(
+        tpl.name.isNotEmpty ? tpl.name : name,
+        text,
+        uses: uses,
+        tags: tags,
+      );
+    }
     return tpl;
   }
 
   /// 下载预览图（失败返回 null；导入后本地缓存）。
   Future<Uint8List?> fetchPreview(String name) async {
     try {
-      final url = '$_rawBase/${Uri.encodeComponent(name)}/preview.jpg';
-      final resp = await _client
-          .get(Uri.parse(url))
-          .timeout(const Duration(seconds: 12));
-      if (resp.statusCode != 200) return null;
+      final bytes = await _fetch('/${Uri.encodeComponent(name)}/preview.jpg');
       if (persist) {
-        await ImportedTemplateStore.savePreview(name, resp.bodyBytes);
+        await ImportedTemplateStore.savePreview(name, bytes);
       }
-      return resp.bodyBytes;
+      return bytes;
     } catch (_) {
       return null;
     }
   }
+
+  // ── 多源镜像链 ─────────────────────────────────────────────
+
+  ({String name, String Function(String path) build})? _sourceByName(
+      String? name) {
+    for (final s in sources) {
+      if (s.name == name) return s;
+    }
+    return null;
+  }
+
+  /// 顺序降级拉取：好源优先 → 其余依次；成功即记住。
+  Future<Uint8List> _fetch(String path) async {
+    await _loadGoodSource();
+    final ordered = <({String name, String Function(String path) build})>[
+      if (_goodSourceName != null && _sourceByName(_goodSourceName) != null)
+        _sourceByName(_goodSourceName)!,
+      for (final s in sources)
+        if (s.name != _goodSourceName) s,
+    ];
+    Object? lastErr;
+    for (final src in ordered) {
+      try {
+        final resp = await _client
+            .get(Uri.parse(src.build(path)))
+            .timeout(const Duration(seconds: 12));
+        if (resp.statusCode == 200) {
+          _rememberSource(src.name);
+          return resp.bodyBytes;
+        }
+        lastErr = 'HTTP ${resp.statusCode}';
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw Exception('模板源均不可达（${sources.length} 条线路），可从文件导入（$lastErr）');
+  }
+
+  Future<void> _loadGoodSource() async {
+    if (_goodSourceName != null || !persist) return;
+    try {
+      final dir = await ImportedTemplateStore.ensureReady();
+      final file = File(
+          '$dir${Platform.pathSeparator}${ImportedTemplateStore.sourceCacheFile}');
+      if (await file.exists()) {
+        final name = (await file.readAsString()).trim();
+        if (_sourceByName(name) != null) _goodSourceName = name;
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _rememberSource(String name) async {
+    if (_goodSourceName == name) return;
+    _goodSourceName = name;
+    if (!persist) return;
+    try {
+      final dir = await ImportedTemplateStore.ensureReady();
+      final file = File(
+          '$dir${Platform.pathSeparator}${ImportedTemplateStore.sourceCacheFile}');
+      await file.writeAsString(name, flush: true);
+    } catch (_) {}
+  }
 }
 
-/// 本地已导入模板仓库。
+/// 本地已导入模板仓库（template.json + preview.jpg + 分类元数据）。
 class ImportedTemplateStore {
   ImportedTemplateStore._();
 
   static const String dirName = 'cover_templates';
+  static const String sourceCacheFile = 'store_source.txt';
 
   static String? _dirPath;
 
@@ -160,25 +249,36 @@ class ImportedTemplateStore {
     return '$dirPath${Platform.pathSeparator}${_safeName(name)}.json';
   }
 
-  /// 保存（导入）模板正文；可带署名注释（正文即 template.json 原文）。
-  static Future<void> save(String name, String jsonText,
-      {String? authorName}) async {
+  static Future<Directory> _readyDir() async {
     final dirPath = await ensureReady();
-    // 目录自愈（setDirForTest 注入的目录可能不存在）。
     final dir = Directory(dirPath);
     if (!await dir.exists()) await dir.create(recursive: true);
-    final file = File(
-        '$dirPath${Platform.pathSeparator}${_safeName(name)}.json');
-    await file.writeAsString(jsonText, flush: true);
+    return dir;
+  }
+
+  /// 保存（导入）模板正文 + 分类元数据（uses/tags；离线导入缺省 library）。
+  static Future<void> save(
+    String name,
+    String jsonText, {
+    List<String>? uses,
+    List<String>? tags,
+  }) async {
+    final dir = await _readyDir();
+    await File('${dir.path}${Platform.pathSeparator}${_safeName(name)}.json')
+        .writeAsString(jsonText, flush: true);
+    final meta = jsonEncode({
+      'uses': uses ?? const ['library'],
+      'tags': tags ?? const <String>[],
+    });
+    await File('${dir.path}${Platform.pathSeparator}${_safeName(name)}.meta.json')
+        .writeAsString(meta, flush: true);
   }
 
   static Future<void> savePreview(String name, List<int> bytes) async {
-    final dirPath = await ensureReady();
-    final dir = Directory(dirPath);
-    if (!await dir.exists()) await dir.create(recursive: true);
-    final file = File(
-        '$dirPath${Platform.pathSeparator}${_safeName(name)}.preview.jpg');
-    await file.writeAsBytes(bytes, flush: true);
+    final dir = await _readyDir();
+    await File(
+            '${dir.path}${Platform.pathSeparator}${_safeName(name)}.preview.jpg')
+        .writeAsBytes(bytes, flush: true);
   }
 
   /// 已导入模板名称列表（按名排序；目录未初始化时自举）。
@@ -189,7 +289,9 @@ class ImportedTemplateStore {
       if (!dir.existsSync()) return const [];
       final names = <String>[
         for (final f in dir.listSync())
-          if (f is File && f.path.endsWith('.json'))
+          if (f is File &&
+              f.path.endsWith('.json') &&
+              !f.path.endsWith('.meta.json'))
             _decodeName(f.uri.pathSegments.last),
       ]..sort();
       return names;
@@ -198,9 +300,33 @@ class ImportedTemplateStore {
     }
   }
 
-  static String _decodeName(String fileName) {
-    final base = fileName.substring(0, fileName.length - '.json'.length);
-    return base;
+  static String _decodeName(String fileName) =>
+      fileName.substring(0, fileName.length - '.json'.length);
+
+  /// 分类元数据（无 meta → `uses: [library]` 兜底——离线导入默认「媒体库」）。
+  static Future<({List<String> uses, List<String> tags})> metaFor(
+      String name) async {
+    try {
+      final dirPath = await ensureReady();
+      final file = File(
+          '$dirPath${Platform.pathSeparator}${_safeName(name)}.meta.json');
+      if (await file.exists()) {
+        final decoded = jsonDecode(await file.readAsString());
+        if (decoded is Map) {
+          return (
+            uses: [
+              for (final u in (decoded['uses'] as List? ?? const ['library']))
+                u.toString(),
+            ],
+            tags: [
+              for (final t in (decoded['tags'] as List? ?? const []))
+                t.toString(),
+            ],
+          );
+        }
+      }
+    } catch (_) {}
+    return (uses: const ['library'], tags: const <String>[]);
   }
 
   /// 加载已导入模板；无/损坏返回 null。
@@ -227,11 +353,11 @@ class ImportedTemplateStore {
     return file.existsSync() ? file.path : null;
   }
 
-  /// 删除导入（模板 + 预览）。
+  /// 删除导入（模板 + 预览 + 元数据）。
   static Future<void> delete(String name) async {
     final dirPath = _dirPath;
     if (dirPath == null) return;
-    for (final suffix in ['.json', '.preview.jpg']) {
+    for (final suffix in ['.json', '.meta.json', '.preview.jpg']) {
       final file =
           File('$dirPath${Platform.pathSeparator}${_safeName(name)}$suffix');
       try {
@@ -240,7 +366,7 @@ class ImportedTemplateStore {
     }
   }
 
-  /// 离线导入（用户选的 template.json 文本）。
+  /// 离线导入（用户选的 template.json 文本；分类默认「媒体库」）。
   static Future<FabricCoverTemplate> importText(String name, String text) async {
     final decoded = jsonDecode(text);
     if (decoded is! Map) throw const FormatException('template.json 非对象');

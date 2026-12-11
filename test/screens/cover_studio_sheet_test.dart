@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +26,30 @@ class _CoverFake extends FakeEmbyService {
   final bool admin;
   final List<String> uploadCalls = [];
   final List<String> restoreCalls = [];
+
+  /// 754：采样调用计数（「换一批 = 重新采样 + 重新取图」断言用）。
+  int sampleCalls = 0;
+
+  @override
+  Future<List<MediaItem>> getItems({
+    String? parentId,
+    String? includeItemTypes,
+    int? limit,
+    int? startIndex,
+    String? fields,
+    String? sortBy,
+    String? sortOrder,
+    String? filters,
+    String? ids,
+    List<String>? anyProviderIds,
+    String? genres,
+    String? years,
+    String? officialRatings,
+    Map<String, Object?>? filterTags,
+  }) async {
+    sampleCalls++;
+    return items;
+  }
 
   @override
   Future<bool> isAdminUser() async => admin;
@@ -67,7 +92,7 @@ List<MediaItem> _items() => [
           id: 'p$i',
           name: '片$i',
           type: 'Movie',
-          posterUrl: 'https://emby.test/Items/p$i/Images/Primary',
+          posterUrl: 'http://127.0.0.1:1/Items/p$i/Images/Primary?tag=t',
         ),
     ];
 
@@ -294,6 +319,58 @@ void main() {
     expect(store.fetched, ['圆角叠卡'], reason: '点击应触发导入');
     expect(find.text('已导入'), findsOneWidget);
   });
+
+  testWidgets('754 P7 分类 chips：内置默认 + 社区模板独立按钮 + 分类切换',
+      (tester) async {
+    // 文件 IO 必须在 runAsync 域（fake 域 await 真实 IO 永不完成）。
+    await tester.runAsync(() => ImportedTemplateStore.save(
+        '合集模板', '{"name":"合集模板","canvasJson":{"objects":[]}}',
+        uses: ['collection']));
+    await _pumpStudio(tester, fake: _CoverFake(items: _items()));
+
+    // 默认「内置」：4 套内置可见、社区导入不可见、独立按钮存在。
+    expect(find.text('圆角叠卡'), findsOneWidget);
+    expect(find.text('合集模板'), findsNothing);
+    expect(find.byKey(const ValueKey('coverApplyLocal')), findsOneWidget);
+    expect(find.text('社区模板'), findsOneWidget, reason: '独立按钮');
+
+    // 切「合集」：只显示 collection 模板。
+    await tester.tap(find.text('合集'));
+    await tester.pump();
+    expect(find.text('合集模板'), findsOneWidget);
+    expect(find.text('圆角叠卡'), findsNothing);
+
+    // 切「媒体库」：空态提示。
+    await tester.tap(find.text('媒体库'));
+    await tester.pump();
+    expect(find.text('暂无导入的媒体库模板'), findsOneWidget);
+  });
+
+  testWidgets('754 换一批 = 重新采样 + 重新取图', (tester) async {
+    final fake = _CoverFake(items: _items());
+    await _pumpStudio(tester, fake: fake);
+    final before = fake.sampleCalls;
+
+    await tester.tap(find.byKey(const ValueKey('coverReshuffle')));
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)));
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(fake.sampleCalls, greaterThan(before), reason: '重新采样');
+  });
+
+  testWidgets('754 P5 桌面直开玻璃 Dialog（绕开液态弹层管线）', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await _pumpStudio(tester, fake: _CoverFake(items: _items()));
+      expect(find.text('圆角叠卡'), findsOneWidget, reason: 'Dialog 直开即可见');
+      expect(find.byKey(const ValueKey('coverApplyLocal')), findsOneWidget);
+    } finally {
+      // 必须在测试体内复位（tearDown 晚于框架不变量检查）。
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }
 
 /// 记录型商店（全同步完成）。
@@ -309,7 +386,11 @@ class _RecordingStore extends CoverStoreService {
       ];
 
   @override
-  Future<FabricCoverTemplate> fetchTemplate(String name) async {
+  Future<FabricCoverTemplate> fetchTemplate(
+    String name, {
+    List<String>? uses,
+    List<String>? tags,
+  }) async {
     fetched.add(name);
     return FabricCoverTemplate.fromJson({
       'name': name,

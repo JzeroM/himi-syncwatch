@@ -28,7 +28,7 @@ class CoverRenderer {
   /// [backgroundSeed] 选择随机配色（「换一批」联动）。
   static ui.Picture buildPicture({
     required CoverTemplate template,
-    required List<ui.Image> images,
+    required List<ui.Image?> images,
     required String primaryTitle,
     required String secondaryTitle,
     int backgroundSeed = 0,
@@ -48,6 +48,7 @@ class CoverRenderer {
     for (final slot in template.slots) {
       if (images.isEmpty) continue;
       final image = images[slot.imageIndex % images.length];
+      if (image == null) continue; // 渐进加载：未就绪图位留背景
       _drawSlot(canvas, slot, image);
     }
 
@@ -65,7 +66,7 @@ class CoverRenderer {
   /// 导出成品 PNG bytes（1920×1080）。
   static Future<Uint8List> exportPng({
     required CoverTemplate template,
-    required List<ui.Image> images,
+    required List<ui.Image?> images,
     required String primaryTitle,
     required String secondaryTitle,
     int backgroundSeed = 0,
@@ -94,7 +95,7 @@ class CoverRenderer {
   /// [sourceWidth]/[sourceHeight] 非 1920×1080 时等比缩放到画布。
   static ui.Picture buildPictureFromDrawables({
     required List<CoverDrawable> drawables,
-    required List<ui.Image> images,
+    required List<ui.Image?> images,
     CoverPalette? background,
     double sourceWidth = kCoverCanvasWidth,
     double sourceHeight = kCoverCanvasHeight,
@@ -121,7 +122,7 @@ class CoverRenderer {
   /// 社区模板成品导出（1920×1080 PNG）。
   static Future<Uint8List> exportPngFromDrawables({
     required List<CoverDrawable> drawables,
-    required List<ui.Image> images,
+    required List<ui.Image?> images,
     CoverPalette? background,
     double sourceWidth = kCoverCanvasWidth,
     double sourceHeight = kCoverCanvasHeight,
@@ -349,7 +350,7 @@ class _CoverPicturePainter extends CustomPainter {
 void drawCoverDrawable(
   Canvas canvas,
   CoverDrawable d,
-  List<ui.Image> images,
+  List<ui.Image?> images,
 ) {
   if (d.opacity <= 0) return;
   canvas.save();
@@ -373,7 +374,8 @@ void drawCoverDrawable(
   }
 
   if (d is CoverImageDrawable) {
-    if (images.isEmpty) {
+    final img = images.isEmpty ? null : images[d.imageIndex % images.length];
+    if (img == null) {
       canvas.restore();
       return;
     }
@@ -390,7 +392,7 @@ void drawCoverDrawable(
     paintImage(
       canvas: canvas,
       rect: rect,
-      image: images[d.imageIndex % images.length],
+      image: img,
       fit: BoxFit.cover,
       opacity: d.opacity,
       filterQuality: FilterQuality.medium,

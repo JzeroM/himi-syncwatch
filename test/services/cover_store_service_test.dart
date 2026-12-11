@@ -127,5 +127,64 @@ void main() {
       await File('${tmp.path}/坏模板.json').writeAsString('{ not json');
       expect(await ImportedTemplateStore.load('坏模板'), isNull);
     });
+
+    test('754 分类元数据：导入携带 uses/tags，缺省媒体库', () async {
+      await ImportedTemplateStore.save('带分类',
+          '{"name":"带分类","canvasJson":{"objects":[]}}',
+          uses: ['collection'], tags: ['收藏']);
+      var meta = await ImportedTemplateStore.metaFor('带分类');
+      expect(meta.uses, ['collection']);
+
+      await ImportedTemplateStore.importText(
+          '离线', '{"name":"离线","canvasJson":{"objects":[]}}');
+      meta = await ImportedTemplateStore.metaFor('离线');
+      expect(meta.uses, ['library'], reason: '离线导入默认媒体库');
+    });
+  });
+
+  group('754 P6 多源镜像链', () {
+    test('首源失败自动降级到下一源并记住好源', () async {
+      final tried = <String>[];
+      final client = MockClient((req) async {
+        final host = req.url.host;
+        tried.add(host);
+        if (host == 'cdn.jsdelivr.net') return Response('down', 500);
+        return Response.bytes(
+            utf8.encode(jsonEncode({
+              'version': 1,
+              'templates': {
+                '圆角叠卡': {
+                  'recommendedUses': ['library'],
+                  'tags': [],
+                },
+              },
+            })),
+            200);
+      });
+      final svc = CoverStoreService(client: client);
+      final cat = await svc.fetchCatalog();
+      expect(cat, hasLength(1));
+      expect(tried.first, 'cdn.jsdelivr.net');
+      expect(svc.currentSource, 'ghfast', reason: '降级成功并记住好源');
+
+      // 第二次（新实例）直接走记住的好源（不再试 jsdelivr）。
+      final client2 = MockClient((req) async {
+        tried.add(req.url.host);
+        return Response.bytes(
+            utf8.encode(jsonEncode({'version': 1, 'templates': {}})), 200);
+      });
+      tried.clear();
+      await CoverStoreService(client: client2).fetchCatalog();
+      expect(tried, ['ghfast.top'], reason: '记住的好源优先');
+    });
+
+    test('全部源失败 → 提示可离线导入', () async {
+      final svc = CoverStoreService(
+          client: MockClient((req) async => Response('down', 500)));
+      await expectLater(
+        svc.fetchCatalog(),
+        throwsA(predicate((e) => '$e'.contains('从文件导入'))),
+      );
+    });
   });
 }

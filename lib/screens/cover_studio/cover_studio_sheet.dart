@@ -10,6 +10,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
@@ -53,48 +54,95 @@ Future<void> showLibraryCoverMenu(
 
 /// 打开封面工作室；返回 true = 封面已变化（调用方刷新显示）。
 ///
-/// 753 P1（Windows 卡住修复）：玻璃菜单 → 玻璃弹层二连开存在路由呈现
-/// 竞态（真机实证「点击后无异常静默」挂起）——看门狗 2s 内弹层内容未
-/// 构建即判定呈现挂起，自动 fallback 用 [showDialog] 重开；正常路径行为
-/// 不变。全链埋点进 himi_logs（tag=Cover），复现即可定位卡点。
+/// 754 P5（面板可见性根治）：真机实证 GlassModalSheet 在部分 Windows
+/// 环境「构建但不上屏」（隐形 barrier 吞点击 = 假死）——
+/// - **桌面**：直接用玻璃质感 [Dialog] 呈现（BackdropFilter 磨砂壳），
+///   一步绕开液态弹层呈现管线；
+/// - **移动端/TV**：保留 GlassModalSheet + **上屏看门狗**（~800ms 内面板
+///   RenderBox 未真实进窗 → 自动关掉隐形弹层 fallback 玻璃 Dialog）。
+/// 全链埋点进 himi_logs（tag=Cover），「面板上屏」是看到面板的铁证。
 Future<bool?> showCoverStudioSheet(
   BuildContext context, {
   required LibraryFolder library,
   required EmbyServerConfig server,
   required MediaServerService service,
-}) async {
-  var built = false;
+}) {
+  Widget sheet() => Material(
+        type: MaterialType.transparency,
+        child: _CoverStudioSheet(
+            library: library, server: server, service: service),
+      );
+
+  Widget glassDialog() => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(24),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xCC1B1B20),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: Colors.white24),
+              ),
+              padding: const EdgeInsets.all(12),
+              child: ConstrainedBox(
+                constraints:
+                    const BoxConstraints(maxWidth: 960, maxHeight: 720),
+                child: sheet(),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  final desktop = !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.linux);
+  if (desktop) {
+    LogService().log('Cover', '桌面直开玻璃 Dialog（绕开液态弹层管线）');
+    return showDialog<bool>(
+      context: context,
+      builder: (_) => glassDialog(),
+    );
+  }
+
+  // 移动端/TV：GlassModalSheet + 上屏看门狗。
+  final controller = lg.GlassModalSheetController();
+  var presented = false;
   final sheetFuture = lg.GlassModalSheet.show<bool>(
     context: context,
+    controller: controller,
     initialState: lg.GlassSheetState.full,
     builder: (_) {
-      built = true;
       LogService().log('Cover', '工作室弹层已构建');
+      // GlassModalSheet 不带 Material 祖先（TextField/Switch 需要）。
       return Material(
         type: MaterialType.transparency,
-        child:
-            _CoverStudioSheet(library: library, server: server, service: service),
+        child: _CoverStudioSheet(
+          library: library,
+          server: server,
+          service: service,
+          onPresented: () => presented = true,
+        ),
       );
     },
   );
-  await Future<void>.delayed(const Duration(seconds: 2));
-  if (built) return sheetFuture;
-  // 呈现挂起 → fallback（原弹层 future 悬空，日志留痕供定位）。
-  LogService().log('Cover', '弹层 2s 未构建——fallback showDialog（P1 看门狗）');
-  return showDialog<bool>(
-    context: context,
-    builder: (_) => Dialog(
-      insetPadding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 900, maxHeight: 720),
-        child: Material(
-          type: MaterialType.transparency,
-          child:
-              _CoverStudioSheet(library: library, server: server, service: service),
-        ),
-      ),
-    ),
-  );
+  return Future<bool?>.delayed(const Duration(milliseconds: 800)).then((_) {
+    if (presented) return sheetFuture;
+    // 面板未真实上屏 → 关掉隐形弹层（snapToState(hidden) 同步 pop 路由），
+    // fallback 玻璃 Dialog 重开——用户必然看得见、点得动。
+    LogService().log('Cover', '弹层 800ms 未上屏——fallback 玻璃 Dialog（P5 看门狗）');
+    try {
+      controller.snapToState(lg.GlassSheetState.hidden, animate: false);
+    } catch (_) {}
+    return showDialog<bool>(
+      context: context,
+      builder: (_) => glassDialog(),
+    );
+  });
 }
 
 class _CoverStudioSheet extends ConsumerStatefulWidget {
@@ -102,11 +150,15 @@ class _CoverStudioSheet extends ConsumerStatefulWidget {
     required this.library,
     required this.server,
     required this.service,
+    this.onPresented,
   });
 
   final LibraryFolder library;
   final EmbyServerConfig server;
   final MediaServerService service;
+
+  /// 754 P5：面板真实上屏回调（RenderBox 进窗才算；看门狗判据）。
+  final VoidCallback? onPresented;
 
   @override
   ConsumerState<_CoverStudioSheet> createState() => _CoverStudioSheetState();
@@ -117,11 +169,15 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
 
   /// 753 P3：社区模板（导入）当前选中；非 null 时渲染走 Fabric 指令路径。
   FabricCoverTemplate? _fabric;
-  List<String> _importedNames = const [];
+
+  /// 754 P7：已导入模板（名 + 分类元数据）；分类 chips 过滤用。
+  List<({String name, List<String> uses})> _imported = const [];
+
+  /// 754 P7：当前分类（内置/媒体库/合集；无「全部」，默认内置）。
+  String _category = '内置';
 
   int _backgroundSeed = 0;
   bool _followTheme = false;
-  bool _loading = true;
   bool _busy = false;
   bool _isAdmin = false;
 
@@ -136,7 +192,9 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   late final LibraryCoverUploader _uploader =
       LibraryCoverUploader(service: widget.service, server: widget.server);
 
-  List<ui.Image> _images = const [];
+  /// 754 P4：素材（按模板图位数裁剪）+ 渐进就绪槽位（对齐 _materials）。
+  List<CoverMaterial> _materials = const [];
+  List<ui.Image?> _slots = const [];
 
   /// 753 P1：预览 Picture 缓存（参数变更才重建；build 零重活）。
   ui.Picture? _previewPicture;
@@ -159,6 +217,30 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     }).catchError((Object e) {
       LogService().log('Cover', '权限判定失败：$e');
     });
+    _schedulePresentedCheck(0);
+  }
+
+  /// 754 P5：面板「真实上屏」检测（RenderBox 进窗才算；看门狗判据）。
+  void _schedulePresentedCheck(int attempt) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.onPresented == null) return;
+      final box = context.findRenderObject() as RenderBox?;
+      final screen = MediaQuery.sizeOf(context);
+      var visible = false;
+      if (box != null && box.attached && box.hasSize) {
+        final tl = box.localToGlobal(Offset.zero);
+        visible = tl.dx < screen.width &&
+            tl.dy < screen.height &&
+            tl.dx + box.size.width > 0 &&
+            tl.dy + box.size.height > 0;
+      }
+      if (visible) {
+        widget.onPresented!.call();
+        LogService().log('Cover', '面板上屏');
+      } else if (attempt < 5) {
+        _schedulePresentedCheck(attempt + 1);
+      }
+    });
   }
 
   @override
@@ -173,22 +255,45 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   String get _templateKey =>
       _fabric == null ? _template.id : 'import:${_fabric!.name}';
 
+  /// 754 P4：当前模板实际引用的素材图位数（按需加载依据）。
+  int get _neededSlotCount {
+    final fabric = _fabric;
+    return fabric != null ? fabric.imageSlotCount : _template.imageSlotCount;
+  }
+
+  /// 754 P7：导入模板分类归属（meta uses 含 collection → 合集，否则媒体库）。
+  List<String> _usesOf(String name) {
+    for (final e in _imported) {
+      if (e.name == name) return e.uses;
+    }
+    return const ['library'];
+  }
+
   Future<void> _restoreDraftAndLoad() async {
     try {
-      _importedNames = await ImportedTemplateStore.list();
+      final names = await ImportedTemplateStore.list();
+      final withMeta = <({String name, List<String> uses})>[];
+      for (final n in names) {
+        final meta = await ImportedTemplateStore.metaFor(n);
+        withMeta.add((name: n, uses: meta.uses));
+      }
+      _imported = withMeta;
     } catch (e) {
       LogService().log('Cover', '模板列表加载失败：$e');
     }
     try {
       final draft = await CoverStudioDrafts.load(_draftKey);
       if (draft != null && mounted) {
-        // 753 P3：模板键支持 `import:<名>`（社区模板草稿回填；异步加载在
-        // setState 外完成后统一落状态）。
+        // 753 P3：模板键支持 `import:<名>`（社区模板草稿回填）。
         FabricCoverTemplate? fabric;
         var template = _template;
+        var category = '内置';
         if (draft.templateId.startsWith('import:')) {
           final name = draft.templateId.substring('import:'.length);
           fabric = await ImportedTemplateStore.load(name);
+          if (fabric != null) {
+            category = _usesOf(name).contains('collection') ? '合集' : '媒体库';
+          }
         } else {
           template = CoverTemplate.builtin.firstWhere(
             (t) => t.id == draft.templateId,
@@ -199,6 +304,7 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
           setState(() {
             _template = template;
             _fabric = fabric;
+            _category = category;
             _backgroundSeed = draft.backgroundSeed;
             _followTheme = draft.followTheme;
             if (draft.primaryTitle.isNotEmpty) {
@@ -216,30 +322,36 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     await _refreshMaterials();
   }
 
+  /// 754 P4：按需张数 + 快图渐进（下一张画一张，去全屏转圈）。
+  /// 「换一批」= 重新采样 + 重新取图（拍板），新批不重复。
   Future<void> _refreshMaterials() async {
-    setState(() => _loading = true);
     final sw = Stopwatch()..start();
     try {
-      final mats = await _sampler.sample(
+      final need = _neededSlotCount;
+      final pool = await _sampler.sample(
         widget.service,
         widget.library.id,
         random: Random(_backgroundSeed),
       );
-      LogService().log('Cover', '素材采样完成：${mats.length} 张（${sw.elapsedMilliseconds}ms）');
-      final images = await _loader.loadAll(mats);
-      LogService().log('Cover', '素材图加载完成：${images.length}/${mats.length}（${sw.elapsedMilliseconds}ms）');
+      final use = pool.take(need).toList();
+      LogService().log('Cover',
+          '素材采样完成：池 ${pool.length} / 按需 ${use.length}（${sw.elapsedMilliseconds}ms）');
       if (!mounted) return;
       setState(() {
-        _images = images;
-        _loading = false;
+        _materials = use;
+        _slots = List<ui.Image?>.filled(use.length, null);
       });
+      await _loader.loadAllPreview(use, onProgress: (slots) {
+        if (mounted) setState(() => _slots = List.of(slots));
+      });
+      LogService().log('Cover', '快图加载完成（${sw.elapsedMilliseconds}ms）');
     } catch (e) {
       LogService().log('Cover', '素材加载异常：$e（${sw.elapsedMilliseconds}ms）');
-      if (mounted) setState(() => _loading = false);
     }
   }
 
   void _randomize() {
+    // 754 拍板：换一批 = 重新采样 + 重新取图。
     setState(() => _backgroundSeed = CoverTemplate.newSeed());
     _refreshMaterials();
   }
@@ -255,43 +367,61 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
         ),
       );
 
-  /// 社区模板渲染：Fabric 指令路径（图元子集执行器）。
-  Future<Uint8List> _export() {
-    final fabric = _fabric;
-    if (fabric != null) {
-      return CoverRenderer.exportPngFromDrawables(
-        drawables: fabric.toDrawables(
-          primaryTitle: _primaryCtrl.text.trim(),
-          secondaryTitle: _secondaryCtrl.text.trim(),
-        ),
-        images: _images,
-        background: fabric.paletteFor(
-          _backgroundSeed,
-          accent: _followTheme ? Theme.of(context).colorScheme.primary : null,
-        ),
-        sourceWidth: fabric.canvasWidth,
-        sourceHeight: fabric.canvasHeight,
-      );
-    }
-    return CoverRenderer.exportPng(
+  /// 754 P4：导出走高清（1400/q90；单张失败回退快图；导出后释放高清）。
+  Future<Uint8List> _export() async {
+    final sw = Stopwatch()..start();
+    final highs = await _loader.loadHighSet(
+      _materials,
+      onProgress: (d, t) {
+        if (d == t) {
+          LogService().log('Cover', '高清取图完成 $d/$t（${sw.elapsedMilliseconds}ms）');
+        }
+      },
+    );
+    final imgs = <ui.Image?>[
+      for (var i = 0; i < _materials.length; i++)
+        highs[i] ?? (i < _slots.length ? _slots[i] : null),
+    ];
+    try {
+      final fabric = _fabric;
+      if (fabric != null) {
+        return await CoverRenderer.exportPngFromDrawables(
+          drawables: fabric.toDrawables(
+            primaryTitle: _primaryCtrl.text.trim(),
+            secondaryTitle: _secondaryCtrl.text.trim(),
+          ),
+          images: imgs,
+          background: fabric.paletteFor(
+            _backgroundSeed,
+            accent:
+                _followTheme ? Theme.of(context).colorScheme.primary : null,
+          ),
+          sourceWidth: fabric.canvasWidth,
+          sourceHeight: fabric.canvasHeight,
+        );
+      }
+      return await CoverRenderer.exportPng(
         template: _template,
-        images: _images,
+        images: imgs,
         primaryTitle: _primaryCtrl.text.trim(),
         secondaryTitle: _secondaryCtrl.text.trim(),
         backgroundSeed: _backgroundSeed,
-        accentColor: _followTheme
-            ? Theme.of(context).colorScheme.primary
-            : null,
+        accentColor:
+            _followTheme ? Theme.of(context).colorScheme.primary : null,
       );
+    } finally {
+      CoverMaterialLoader.disposeHigh(highs);
+    }
   }
 
   /// 753 P1：预览 Picture 按参数指纹缓存（参数/素材不变不重建）。
   /// 753 P3：社区模板走 Fabric 指令渲染分支。
+  /// 754 P4：渐进槽位（未就绪图位渲染留背景，就绪一张画一张）。
   ui.Picture _buildPreview() {
     final fabric = _fabric;
     final key = '$_templateKey|${_primaryCtrl.text}|${_secondaryCtrl.text}|'
         '$_backgroundSeed|$_followTheme|'
-        '${[for (final i in _images) identityHashCode(i)].join(',')}';
+        '${[for (final i in _slots) identityHashCode(i)].join(',')}';
     final cached = _previewPicture;
     if (cached != null && key == _previewKey) return cached;
     final pic = fabric != null
@@ -300,7 +430,7 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
               primaryTitle: _primaryCtrl.text.trim(),
               secondaryTitle: _secondaryCtrl.text.trim(),
             ),
-            images: _images,
+            images: _slots,
             background: fabric.paletteFor(
               _backgroundSeed,
               accent:
@@ -311,7 +441,7 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
           )
         : CoverRenderer.buildPicture(
             template: _template,
-            images: _images,
+            images: _slots,
             primaryTitle: _primaryCtrl.text.trim(),
             secondaryTitle: _secondaryCtrl.text.trim(),
             backgroundSeed: _backgroundSeed,
@@ -463,7 +593,9 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
           _buildHeader(context),
           const SizedBox(height: 12),
           _buildPreviewBox(),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          _buildCategoryRow(),
+          const SizedBox(height: 10),
           _buildTemplateStrip(horizontal: true),
           const SizedBox(height: 12),
           _buildTitleInputs(context),
@@ -502,6 +634,8 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                _buildCategoryRow(),
+                const SizedBox(height: 10),
                 _buildTemplateStrip(horizontal: false),
                 const SizedBox(height: 12),
                 _buildTitleInputs(context),
@@ -531,7 +665,9 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
               child: _buildPreviewBox(),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          _buildCategoryRow(),
+          const SizedBox(height: 10),
           _buildTemplateStrip(horizontal: true),
           const SizedBox(height: 12),
           // TV 无输入法：主标题固定库名，副标题预设步进。
@@ -570,57 +706,156 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   }
 
   Widget _buildPreviewBox() {
+    // 754 P4：恒渲染（背景/标题/已就绪图位），右下角渐进角标 n/N——
+    // 绝不再全屏转圈（25s 假死观感根因）。
+    final done = _slots.where((e) => e != null).length;
+    final total = _materials.length;
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
       child: AspectRatio(
         aspectRatio: 16 / 9,
-        child: _loading && _images.isEmpty
-            ? const ColoredBox(
-                color: Color(0xFF1A1A1A),
-                child: Center(
-                  child: SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            CustomPaint(painter: _PreviewPainter(_buildPreview())),
+            if (total > 0 && done < total)
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '$done/$total',
+                    style: const TextStyle(color: Colors.white, fontSize: 11),
                   ),
                 ),
-              )
-            : CustomPaint(
-                painter: _PreviewPainter(_buildPreview()),
               ),
+          ],
+        ),
       ),
     );
   }
 
+  /// 754 P7：分类 chips（内置/媒体库/合集，无「全部」）+ 社区模板**独立按钮**。
+  Widget _buildCategoryRow() {
+    return Row(
+      children: [
+        _OptionChip(
+          label: '内置',
+          selected: _category == '内置',
+          onTap: () => setState(() => _category = '内置'),
+        ),
+        const SizedBox(width: 8),
+        _OptionChip(
+          label: '媒体库',
+          selected: _category == '媒体库',
+          onTap: () => setState(() => _category = '媒体库'),
+        ),
+        const SizedBox(width: 8),
+        _OptionChip(
+          label: '合集',
+          selected: _category == '合集',
+          onTap: () => setState(() => _category = '合集'),
+        ),
+        const Spacer(),
+        // 社区模板独立按钮（拍板：移出模板卡片流）。
+        TvFocusable(
+          radius: 10,
+          scale: 1.0,
+          onTap: _openStore,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: Theme.of(context)
+                  .colorScheme
+                  .primary
+                  .withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                  color: Theme.of(context).colorScheme.primary),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.storefront,
+                    size: 15, color: HimiText.primary(context)),
+                const SizedBox(width: 6),
+                Text(
+                  '社区模板',
+                  style: TextStyle(
+                    color: HimiText.primary(context),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 当前分类下的模板卡片（754 P7）。
+  List<Widget> _templateCardsForCategory() {
+    switch (_category) {
+      case '媒体库':
+        return [
+          for (final e in _imported)
+            if (!e.uses.contains('collection'))
+              _importedCard(e.name),
+        ];
+      case '合集':
+        return [
+          for (final e in _imported)
+            if (e.uses.contains('collection'))
+              _importedCard(e.name),
+        ];
+      default: // 内置
+        return [
+          for (final t in CoverTemplate.builtin)
+            _TemplateCard(
+              label: t.name,
+              selected: _fabric == null && t.id == _template.id,
+              onTap: () => setState(() {
+                _fabric = null;
+                _template = t;
+              }),
+            ),
+        ];
+    }
+  }
+
+  Widget _importedCard(String name) => _TemplateCard(
+        label: name,
+        selected: _fabric?.name == name,
+        onTap: () async {
+          final tpl = await ImportedTemplateStore.load(name);
+          if (tpl == null || !mounted) return;
+          setState(() => _fabric = tpl);
+        },
+        onLongPress: () => _confirmDeleteImported(name),
+      );
+
   Widget _buildTemplateStrip({required bool horizontal}) {
-    final cards = <Widget>[
-      for (final t in CoverTemplate.builtin)
-        _TemplateCard(
-          label: t.name,
-          selected: _fabric == null && t.id == _template.id,
-          onTap: () => setState(() {
-            _fabric = null;
-            _template = t;
-          }),
+    final cards = _templateCardsForCategory();
+    if (cards.isEmpty) {
+      return SizedBox(
+        height: horizontal ? 64 : null,
+        child: Center(
+          child: Text(
+            _category == '内置' ? '暂无模板' : '暂无导入的$_category模板',
+            style:
+                TextStyle(color: HimiText.secondary(context), fontSize: 12),
+          ),
         ),
-      // 753 P3：我的模板（社区导入；长按删除）。
-      for (final name in _importedNames)
-        _TemplateCard(
-          label: name,
-          selected: _fabric?.name == name,
-          onTap: () async {
-            final tpl = await ImportedTemplateStore.load(name);
-            if (tpl == null || !mounted) return;
-            setState(() => _fabric = tpl);
-          },
-          onLongPress: () => _confirmDeleteImported(name),
-        ),
-      _TemplateCard(
-        label: '社区模板…',
-        selected: false,
-        onTap: _openStore,
-      ),
-    ];
+      );
+    }
     if (horizontal) {
       return SizedBox(
         height: 64,
@@ -643,12 +878,17 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     );
   }
 
-  /// 打开社区商店；关闭后刷新「我的模板」。
+  /// 打开社区商店；关闭后刷新「我的模板」（含分类元数据）。
   Future<void> _openStore() async {
     await showCoverStoreSheet(context);
     if (!mounted) return;
     final names = await ImportedTemplateStore.list();
-    if (mounted) setState(() => _importedNames = names);
+    final withMeta = <({String name, List<String> uses})>[];
+    for (final n in names) {
+      final meta = await ImportedTemplateStore.metaFor(n);
+      withMeta.add((name: n, uses: meta.uses));
+    }
+    if (mounted) setState(() => _imported = withMeta);
   }
 
   /// 长按删除已导入模板（确认框拦截）。
@@ -675,7 +915,7 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     await ImportedTemplateStore.delete(name);
     if (!mounted) return;
     setState(() {
-      _importedNames = [for (final n in _importedNames) if (n != name) n];
+      _imported = [for (final e in _imported) if (e.name != name) e];
       if (_fabric?.name == name) _fabric = null;
     });
   }

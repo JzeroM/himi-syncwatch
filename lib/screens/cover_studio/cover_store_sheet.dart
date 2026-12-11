@@ -90,7 +90,8 @@ class _CoverStoreSheetState extends State<_CoverStoreSheet> {
 
   Future<void> _import(CoverStoreTemplate entry) async {
     try {
-      await _store.fetchTemplate(entry.name);
+      await _store.fetchTemplate(entry.name,
+          uses: entry.uses, tags: entry.tags);
       await _store.fetchPreview(entry.name);
       if (!mounted) return;
       setState(() {
@@ -148,6 +149,14 @@ class _CoverStoreSheetState extends State<_CoverStoreSheet> {
                 onPressed: _offlineImport,
                 icon: const Icon(Icons.upload_file, size: 18),
                 label: const Text('从文件导入'),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text(
+                  '线路：${_store.currentSource ?? '自动'}',
+                  style: TextStyle(
+                      color: HimiText.secondary(context), fontSize: 11),
+                ),
               ),
               IconButton(
                 key: const ValueKey('coverStoreClose'),
@@ -242,7 +251,7 @@ class _TemplateRow extends StatelessWidget {
                 child: previewPath != null
                     ? Image.file(File(previewPath), fit: BoxFit.cover)
                     : Image.network(
-                        CoverStoreService.previewUrl(entry.name),
+                        state?._store.previewUrl(entry.name) ?? '',
                         fit: BoxFit.cover,
                         errorBuilder: (_, __, ___) => const ColoredBox(
                           color: Color(0xFF2A2A2E),

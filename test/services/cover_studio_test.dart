@@ -7,9 +7,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart';
+import 'package:http/testing.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/services/cover_studio/cover_material_sampler.dart';
+import 'package:himi_syncwatch/services/cover_studio/fabric_template.dart';
 import 'package:himi_syncwatch/services/cover_studio/cover_renderer.dart';
 import 'package:himi_syncwatch/services/cover_studio/cover_studio_drafts.dart';
 import 'package:himi_syncwatch/services/cover_studio/cover_template.dart';
@@ -324,6 +327,76 @@ void main() {
       final up = LibraryCoverUploader(service: svc, server: _server());
       await up.saveLocal('lib1', Uint8List.fromList([1]));
       expect(svc.uploadCalls, isEmpty);
+    });
+  });
+
+  group('754 P4 两级取图 + 按需张数', () {
+    test('模板图位数（按需加载依据）', () {
+      expect(CoverTemplate.stackedCards.imageSlotCount, 1);
+      expect(CoverTemplate.posterWall.imageSlotCount, 6);
+      expect(CoverTemplate.diagonalHero.imageSlotCount, 4);
+      final fan = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'canvasJson': {
+          'objects': [
+            {
+              'type': 'Image',
+              'posterVar': 'post3',
+              'left': 0,
+              'top': 0,
+              'width': 10,
+              'height': 10,
+            },
+            {
+              'type': 'Image',
+              'posterVar': 'post1',
+              'left': 0,
+              'top': 0,
+              'width': 10,
+              'height': 10,
+            },
+          ],
+        },
+      });
+      expect(fan.imageSlotCount, 3);
+    });
+
+    test('两级取图：快图 w=640 / 高清 w=1400 q90；渐进回调逐张', () async {
+      final requested = <String>[];
+      final client = MockClient((req) async {
+        requested.add(req.url.toString());
+        return Response.bytes(Uint8List.fromList([1, 2, 3]), 200);
+      });
+      final loader = CoverMaterialLoader(token: 't', client: client);
+      final mats = [
+        for (var i = 0; i < 3; i++)
+          CoverMaterial(
+            item: MediaItem(
+                id: 'm$i',
+                name: '片$i',
+                type: 'Movie',
+                posterUrl: 'http://x/Items/m$i/Images/Primary?tag=t$i'),
+            posterUrl: 'http://x/Items/m$i/Images/Primary?tag=t$i',
+          ),
+      ];
+      var progressCalls = 0;
+      final slots = await loader.loadAllPreview(mats,
+          onProgress: (_) => progressCalls++);
+      expect(progressCalls, 3, reason: '逐张渐进回调');
+      expect(
+        requested.where((u) => u.contains('maxWidth=640')).length,
+        3,
+        reason: '预览走 640 档',
+      );
+
+      requested.clear();
+      await loader.loadHighSet(mats);
+      expect(
+        requested.where((u) => u.contains('maxWidth=1400')).length,
+        3,
+        reason: '导出走 1400 档',
+      );
+      loader.dispose();
     });
   });
 

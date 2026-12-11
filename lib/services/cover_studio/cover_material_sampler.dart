@@ -81,59 +81,112 @@ class CoverMaterialSampler {
   }
 }
 
-/// 素材图加载器：网络图 → [ui.Image]（带鉴权头 + 按 URL 缓存）。
+/// 素材图加载器（754 P4 两级取图）：
+///
+/// - **预览层**：`w=640` 快图（预览画布小，2× 过采样已足够锐），单张 8s
+///   超时、并发 3、逐张渐进回调（下一张画一张，绝不全屏转圈）；
+/// - **导出层**：`w=1400/q90` 高清，仅按下导出时取（20s 超时），失败回退
+///   该图位的快图（宁可略糊不出空）。
 class CoverMaterialLoader {
   CoverMaterialLoader({required this.token, http.Client? client})
       : _client = client ?? http.Client();
 
   final String token;
   final http.Client _client;
-  final Map<String, ui.Image> _cache = {};
 
-  /// 取图目标宽（753「图片质量要高」：模板最大图位 1375px——1400 档
-  /// 1:1 铺满无放大；飞牛 `w` 上限 1920 内安全）。
-  static const int _fetchWidth = 1400;
+  /// 快图/高清档（预览小画布 2× 过采样；导出对齐最大图位 1:1）。
+  static const int previewWidth = 640;
+  static const int highWidth = 1400;
 
-  /// 加载素材图；失败返回 null（该图位留背景色，不阻塞整图）。
-  Future<ui.Image?> load(String rawUrl) async {
-    final cached = _cache[rawUrl];
+  final Map<String, ui.Image> _preview = {};
+
+  /// 预览快图（带缓存）；失败返回 null。
+  Future<ui.Image?> loadPreview(String rawUrl) async {
+    final cached = _preview[rawUrl];
     if (cached != null) return cached;
-    final url = embyImageUrlFor(rawUrl, _fetchWidth, quality: 90) ?? rawUrl;
+    final img = await _fetchImage(rawUrl, previewWidth, quality: 85,
+        timeout: const Duration(seconds: 8));
+    if (img != null) _preview[rawUrl] = img;
+    return img;
+  }
+
+  /// 渐进加载预览快图：返回与 [materials] 对齐的槽位数组，每就绪一张回调
+  /// 一次（[onProgress] 收到同一数组引用）；并发 3。
+  Future<List<ui.Image?>> loadAllPreview(
+    List<CoverMaterial> materials, {
+    void Function(List<ui.Image?> slots)? onProgress,
+  }) async {
+    final slots = List<ui.Image?>.filled(materials.length, null);
+    var next = 0;
+    Future<void> worker() async {
+      while (true) {
+        final i = next++;
+        if (i >= materials.length) return;
+        slots[i] = await loadPreview(materials[i].posterUrl);
+        onProgress?.call(slots);
+      }
+    }
+
+    await Future.wait([for (var k = 0; k < 3; k++) worker()]);
+    return slots;
+  }
+
+  /// 导出用高清图集：与 [materials] 对齐；某张失败/未有快图 → null（调用方
+  /// 用预览快图兜底或跳过）。用完调用 [disposeHigh] 释放。
+  Future<List<ui.Image?>> loadHighSet(
+    List<CoverMaterial> materials, {
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final out = List<ui.Image?>.filled(materials.length, null);
+    var next = 0;
+    var done = 0;
+    Future<void> worker() async {
+      while (true) {
+        final i = next++;
+        if (i >= materials.length) return;
+        out[i] = await _fetchImage(materials[i].posterUrl, highWidth,
+            quality: 90, timeout: const Duration(seconds: 20));
+        done++;
+        onProgress?.call(done, materials.length);
+      }
+    }
+
+    await Future.wait([for (var k = 0; k < 3; k++) worker()]);
+    return out;
+  }
+
+  /// 释放导出临时解码的高清图（预览缓存不动）。
+  static void disposeHigh(List<ui.Image?> highs) {
+    for (final img in highs) {
+      img?.dispose();
+    }
+  }
+
+  Future<ui.Image?> _fetchImage(
+    String rawUrl,
+    int width, {
+    required int quality,
+    required Duration timeout,
+  }) async {
+    final url = embyImageUrlFor(rawUrl, width, quality: quality) ?? rawUrl;
     try {
       final resp = await _client
           .get(Uri.parse(url), headers: mediaAuthHeaders(url, token))
-          .timeout(const Duration(seconds: 5));
+          .timeout(timeout);
       if (resp.statusCode != 200) return null;
       final codec = await ui.instantiateImageCodec(resp.bodyBytes);
       final frame = await codec.getNextFrame();
-      _cache[rawUrl] = frame.image;
       return frame.image;
     } catch (_) {
       return null;
     }
   }
 
-  /// 批量并发加载（并发 6、保持素材顺序；单张失败不影响其它）。
-  Future<List<ui.Image>> loadAll(List<CoverMaterial> materials) async {
-    final results = List<ui.Image?>.filled(materials.length, null);
-    var next = 0;
-    Future<void> worker() async {
-      while (true) {
-        final i = next++;
-        if (i >= materials.length) return;
-        results[i] = await load(materials[i].posterUrl);
-      }
-    }
-
-    await Future.wait([for (var k = 0; k < 6; k++) worker()]);
-    return [for (final img in results) if (img != null) img];
-  }
-
   void dispose() {
-    for (final img in _cache.values) {
+    for (final img in _preview.values) {
       img.dispose();
     }
-    _cache.clear();
+    _preview.clear();
     _client.close();
   }
 }

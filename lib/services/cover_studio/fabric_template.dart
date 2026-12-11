@@ -201,6 +201,20 @@ class FabricCoverTemplate {
     return out;
   }
 
+  /// 754 P4：模板实际引用的最大 postN（按需加载依据）。
+  int get imageSlotCount {
+    var maxIndex = 0;
+    for (final o in objects) {
+      final m =
+          RegExp(r'^post(\d+)$').firstMatch((o['posterVar'] ?? '').toString());
+      if (m != null) {
+        final n = int.tryParse(m.group(1)!) ?? 0;
+        if (n > maxIndex) maxIndex = n;
+      }
+    }
+    return maxIndex == 0 ? 1 : maxIndex;
+  }
+
   /// 派生背景配色（mesh 风格 × seed 变化；跟随主题时用 accent 派生）。
   CoverPalette paletteFor(int seed, {Color? accent}) {
     final base = accent != null
