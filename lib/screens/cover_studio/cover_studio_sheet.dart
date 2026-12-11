@@ -18,10 +18,14 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/services/cover_studio/cover_material_sampler.dart';
 import 'package:himi_syncwatch/services/cover_studio/cover_renderer.dart';
 import 'package:himi_syncwatch/services/cover_studio/cover_studio_drafts.dart';
+import 'package:himi_syncwatch/services/cover_studio/cover_store_service.dart';
 import 'package:himi_syncwatch/services/cover_studio/cover_template.dart';
+import 'package:himi_syncwatch/services/cover_studio/fabric_template.dart';
 import 'package:himi_syncwatch/services/cover_studio/library_cover_uploader.dart';
+import 'package:himi_syncwatch/screens/cover_studio/cover_store_sheet.dart';
 import 'package:himi_syncwatch/services/emby_error.dart';
 import 'package:himi_syncwatch/services/emby_service.dart' show LibraryFolder;
+import 'package:himi_syncwatch/services/log_service.dart';
 import 'package:himi_syncwatch/services/media_server_service.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_context_menu.dart';
@@ -48,18 +52,47 @@ Future<void> showLibraryCoverMenu(
 }
 
 /// 打开封面工作室；返回 true = 封面已变化（调用方刷新显示）。
+///
+/// 753 P1（Windows 卡住修复）：玻璃菜单 → 玻璃弹层二连开存在路由呈现
+/// 竞态（真机实证「点击后无异常静默」挂起）——看门狗 2s 内弹层内容未
+/// 构建即判定呈现挂起，自动 fallback 用 [showDialog] 重开；正常路径行为
+/// 不变。全链埋点进 himi_logs（tag=Cover），复现即可定位卡点。
 Future<bool?> showCoverStudioSheet(
   BuildContext context, {
   required LibraryFolder library,
   required EmbyServerConfig server,
   required MediaServerService service,
-}) {
-  return lg.GlassModalSheet.show<bool>(
+}) async {
+  var built = false;
+  final sheetFuture = lg.GlassModalSheet.show<bool>(
     context: context,
     initialState: lg.GlassSheetState.full,
-    builder: (_) => Material(
-      type: MaterialType.transparency,
-      child: _CoverStudioSheet(library: library, server: server, service: service),
+    builder: (_) {
+      built = true;
+      LogService().log('Cover', '工作室弹层已构建');
+      return Material(
+        type: MaterialType.transparency,
+        child:
+            _CoverStudioSheet(library: library, server: server, service: service),
+      );
+    },
+  );
+  await Future<void>.delayed(const Duration(seconds: 2));
+  if (built) return sheetFuture;
+  // 呈现挂起 → fallback（原弹层 future 悬空，日志留痕供定位）。
+  LogService().log('Cover', '弹层 2s 未构建——fallback showDialog（P1 看门狗）');
+  return showDialog<bool>(
+    context: context,
+    builder: (_) => Dialog(
+      insetPadding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 900, maxHeight: 720),
+        child: Material(
+          type: MaterialType.transparency,
+          child:
+              _CoverStudioSheet(library: library, server: server, service: service),
+        ),
+      ),
     ),
   );
 }
@@ -81,6 +114,11 @@ class _CoverStudioSheet extends ConsumerStatefulWidget {
 
 class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   CoverTemplate _template = CoverTemplate.builtin.first;
+
+  /// 753 P3：社区模板（导入）当前选中；非 null 时渲染走 Fabric 指令路径。
+  FabricCoverTemplate? _fabric;
+  List<String> _importedNames = const [];
+
   int _backgroundSeed = 0;
   bool _followTheme = false;
   bool _loading = true;
@@ -100,15 +138,26 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
 
   List<ui.Image> _images = const [];
 
+  /// 753 P1：预览 Picture 缓存（参数变更才重建；build 零重活）。
+  ui.Picture? _previewPicture;
+  String? _previewKey;
+
   String get _draftKey =>
       CoverStudioDrafts.keyFor(widget.server.id, widget.library.id);
 
   @override
   void initState() {
     super.initState();
-    _restoreDraftAndLoad();
+    LogService().log('Cover', '工作室 initState：${widget.library.name}');
+    try {
+      _restoreDraftAndLoad();
+    } catch (e) {
+      LogService().log('Cover', 'initState 异常：$e');
+    }
     _uploader.permission.isAdmin().then((v) {
       if (mounted) setState(() => _isAdmin = v);
+    }).catchError((Object e) {
+      LogService().log('Cover', '权限判定失败：$e');
     });
   }
 
@@ -116,46 +165,76 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   void dispose() {
     _primaryCtrl.dispose();
     _secondaryCtrl.dispose();
+    _previewPicture?.dispose();
     _loader.dispose();
     super.dispose();
   }
 
+  String get _templateKey =>
+      _fabric == null ? _template.id : 'import:${_fabric!.name}';
+
   Future<void> _restoreDraftAndLoad() async {
-    final draft = await CoverStudioDrafts.load(_draftKey);
-    if (draft != null && mounted) {
-      setState(() {
-        _template = CoverTemplate.builtin.firstWhere(
-          (t) => t.id == draft.templateId,
-          orElse: () => _template,
-        );
-        _backgroundSeed = draft.backgroundSeed;
-        _followTheme = draft.followTheme;
-        if (draft.primaryTitle.isNotEmpty) {
-          _primaryCtrl.text = draft.primaryTitle;
+    try {
+      _importedNames = await ImportedTemplateStore.list();
+    } catch (e) {
+      LogService().log('Cover', '模板列表加载失败：$e');
+    }
+    try {
+      final draft = await CoverStudioDrafts.load(_draftKey);
+      if (draft != null && mounted) {
+        // 753 P3：模板键支持 `import:<名>`（社区模板草稿回填；异步加载在
+        // setState 外完成后统一落状态）。
+        FabricCoverTemplate? fabric;
+        var template = _template;
+        if (draft.templateId.startsWith('import:')) {
+          final name = draft.templateId.substring('import:'.length);
+          fabric = await ImportedTemplateStore.load(name);
+        } else {
+          template = CoverTemplate.builtin.firstWhere(
+            (t) => t.id == draft.templateId,
+            orElse: () => _template,
+          );
         }
-        if (draft.secondaryTitle.isNotEmpty) {
-          _secondaryCtrl.text = draft.secondaryTitle;
+        if (mounted) {
+          setState(() {
+            _template = template;
+            _fabric = fabric;
+            _backgroundSeed = draft.backgroundSeed;
+            _followTheme = draft.followTheme;
+            if (draft.primaryTitle.isNotEmpty) {
+              _primaryCtrl.text = draft.primaryTitle;
+            }
+            if (draft.secondaryTitle.isNotEmpty) {
+              _secondaryCtrl.text = draft.secondaryTitle;
+            }
+          });
         }
-      });
+      }
+    } catch (e) {
+      LogService().log('Cover', '草稿回填失败：$e');
     }
     await _refreshMaterials();
   }
 
   Future<void> _refreshMaterials() async {
     setState(() => _loading = true);
+    final sw = Stopwatch()..start();
     try {
       final mats = await _sampler.sample(
         widget.service,
         widget.library.id,
         random: Random(_backgroundSeed),
       );
+      LogService().log('Cover', '素材采样完成：${mats.length} 张（${sw.elapsedMilliseconds}ms）');
       final images = await _loader.loadAll(mats);
+      LogService().log('Cover', '素材图加载完成：${images.length}/${mats.length}（${sw.elapsedMilliseconds}ms）');
       if (!mounted) return;
       setState(() {
         _images = images;
         _loading = false;
       });
-    } catch (_) {
+    } catch (e) {
+      LogService().log('Cover', '素材加载异常：$e（${sw.elapsedMilliseconds}ms）');
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -168,7 +247,7 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   Future<void> _saveDraft() => CoverStudioDrafts.save(
         _draftKey,
         CoverStudioDraft(
-          templateId: _template.id,
+          templateId: _templateKey,
           primaryTitle: _primaryCtrl.text,
           secondaryTitle: _secondaryCtrl.text,
           backgroundSeed: _backgroundSeed,
@@ -176,7 +255,25 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
         ),
       );
 
-  Future<Uint8List> _export() => CoverRenderer.exportPng(
+  /// 社区模板渲染：Fabric 指令路径（图元子集执行器）。
+  Future<Uint8List> _export() {
+    final fabric = _fabric;
+    if (fabric != null) {
+      return CoverRenderer.exportPngFromDrawables(
+        drawables: fabric.toDrawables(
+          primaryTitle: _primaryCtrl.text.trim(),
+          secondaryTitle: _secondaryCtrl.text.trim(),
+        ),
+        images: _images,
+        background: fabric.paletteFor(
+          _backgroundSeed,
+          accent: _followTheme ? Theme.of(context).colorScheme.primary : null,
+        ),
+        sourceWidth: fabric.canvasWidth,
+        sourceHeight: fabric.canvasHeight,
+      );
+    }
+    return CoverRenderer.exportPng(
         template: _template,
         images: _images,
         primaryTitle: _primaryCtrl.text.trim(),
@@ -186,26 +283,58 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
             ? Theme.of(context).colorScheme.primary
             : null,
       );
+  }
 
-  ui.Picture _buildPreview() => CoverRenderer.buildPicture(
-        template: _template,
-        images: _images,
-        primaryTitle: _primaryCtrl.text.trim(),
-        secondaryTitle: _secondaryCtrl.text.trim(),
-        backgroundSeed: _backgroundSeed,
-        accentColor:
-            _followTheme ? Theme.of(context).colorScheme.primary : null,
-      );
+  /// 753 P1：预览 Picture 按参数指纹缓存（参数/素材不变不重建）。
+  /// 753 P3：社区模板走 Fabric 指令渲染分支。
+  ui.Picture _buildPreview() {
+    final fabric = _fabric;
+    final key = '$_templateKey|${_primaryCtrl.text}|${_secondaryCtrl.text}|'
+        '$_backgroundSeed|$_followTheme|'
+        '${[for (final i in _images) identityHashCode(i)].join(',')}';
+    final cached = _previewPicture;
+    if (cached != null && key == _previewKey) return cached;
+    final pic = fabric != null
+        ? CoverRenderer.buildPictureFromDrawables(
+            drawables: fabric.toDrawables(
+              primaryTitle: _primaryCtrl.text.trim(),
+              secondaryTitle: _secondaryCtrl.text.trim(),
+            ),
+            images: _images,
+            background: fabric.paletteFor(
+              _backgroundSeed,
+              accent:
+                  _followTheme ? Theme.of(context).colorScheme.primary : null,
+            ),
+            sourceWidth: fabric.canvasWidth,
+            sourceHeight: fabric.canvasHeight,
+          )
+        : CoverRenderer.buildPicture(
+            template: _template,
+            images: _images,
+            primaryTitle: _primaryCtrl.text.trim(),
+            secondaryTitle: _secondaryCtrl.text.trim(),
+            backgroundSeed: _backgroundSeed,
+            accentColor:
+                _followTheme ? Theme.of(context).colorScheme.primary : null,
+          );
+    cached?.dispose();
+    _previewPicture = pic;
+    _previewKey = key;
+    return pic;
+  }
 
   /// 设为封面（本机）：所有人可用，无确认框，即点即生效。
   Future<void> _applyLocal() async {
+    LogService().log('Cover', '设为本地封面：开始导出');
     setState(() => _busy = true);
     try {
       final bytes = await _export();
+      LogService().log('Cover', '设为本地封面：导出 ${bytes.length}B，落盘');
       await _uploader.saveLocal(widget.library.id, bytes);
       await _saveDraft();
       if (!mounted) return;
-      showAppToast(context, '已设为封面');
+      showAppToast(context, '已设为本地封面');
       Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
@@ -464,13 +593,33 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   }
 
   Widget _buildTemplateStrip({required bool horizontal}) {
-    final cards = [
+    final cards = <Widget>[
       for (final t in CoverTemplate.builtin)
         _TemplateCard(
-          template: t,
-          selected: t.id == _template.id,
-          onTap: () => setState(() => _template = t),
+          label: t.name,
+          selected: _fabric == null && t.id == _template.id,
+          onTap: () => setState(() {
+            _fabric = null;
+            _template = t;
+          }),
         ),
+      // 753 P3：我的模板（社区导入；长按删除）。
+      for (final name in _importedNames)
+        _TemplateCard(
+          label: name,
+          selected: _fabric?.name == name,
+          onTap: () async {
+            final tpl = await ImportedTemplateStore.load(name);
+            if (tpl == null || !mounted) return;
+            setState(() => _fabric = tpl);
+          },
+          onLongPress: () => _confirmDeleteImported(name),
+        ),
+      _TemplateCard(
+        label: '社区模板…',
+        selected: false,
+        onTap: _openStore,
+      ),
     ];
     if (horizontal) {
       return SizedBox(
@@ -492,6 +641,43 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
         ],
       ],
     );
+  }
+
+  /// 打开社区商店；关闭后刷新「我的模板」。
+  Future<void> _openStore() async {
+    await showCoverStoreSheet(context);
+    if (!mounted) return;
+    final names = await ImportedTemplateStore.list();
+    if (mounted) setState(() => _importedNames = names);
+  }
+
+  /// 长按删除已导入模板（确认框拦截）。
+  Future<void> _confirmDeleteImported(String name) async {
+    final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('删除模板'),
+            content: Text('删除已导入的「$name」？'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('删除'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!ok || !mounted) return;
+    await ImportedTemplateStore.delete(name);
+    if (!mounted) return;
+    setState(() {
+      _importedNames = [for (final n in _importedNames) if (n != name) n];
+      if (_fabric?.name == name) _fabric = null;
+    });
   }
 
   Widget _buildTitleInputs(BuildContext context) {
@@ -577,7 +763,7 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   Widget _buildButtons(BuildContext context, {required bool stacked}) {
     final primary = _GlassActionButton(
       key: const ValueKey('coverApplyLocal'),
-      label: '设为封面（本机）',
+      label: '设为本地封面',
       icon: Icons.wallpaper_outlined,
       filled: true,
       onTap: _busy ? () {} : _applyLocal,
@@ -654,20 +840,23 @@ class _PreviewPainter extends CustomPainter {
 
 class _TemplateCard extends StatelessWidget {
   const _TemplateCard({
-    required this.template,
+    required this.label,
     required this.selected,
     required this.onTap,
+    this.onLongPress,
   });
 
-  final CoverTemplate template;
+  final String label;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     return TvFocusable(
       radius: 12,
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
@@ -681,7 +870,7 @@ class _TemplateCard extends StatelessWidget {
           ),
         ),
         child: Text(
-          template.name,
+          label,
           style: TextStyle(
             color: HimiText.primary(context),
             fontSize: 14,

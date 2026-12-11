@@ -1,0 +1,131 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:himi_syncwatch/services/cover_studio/cover_store_service.dart';
+import 'package:http/http.dart';
+import 'package:http/testing.dart';
+
+void main() {
+  late Directory tmp;
+
+  setUp(() {
+    tmp = Directory.systemTemp.createTempSync('himi_store_test');
+    ImportedTemplateStore.setDirForTest(tmp.path);
+  });
+
+  tearDown(() {
+    try {
+      tmp.deleteSync(recursive: true);
+    } catch (_) {}
+  });
+
+  MockClient _mockClient() => MockClient((req) async {
+        final path = req.url.path;
+        if (path.endsWith('classifications.json')) {
+          return Response.bytes(
+            utf8.encode(jsonEncode({
+              'version': 1,
+              'templates': {
+                '圆角叠卡': {
+                  'recommendedUses': ['library'],
+                  'tags': ['叠卡', '海报墙'],
+                },
+                '合集六幕系列': {
+                  'recommendedUses': ['collection'],
+                  'tags': ['收藏'],
+                },
+              },
+            })),
+            200,
+          );
+        }
+        if (path.contains('template.json')) {
+          return Response.bytes(
+            utf8.encode(jsonEncode({
+              'name': '圆角叠卡',
+              'author': {'name': 'HappyQuQu'},
+              'canvasJson': {
+                'width': 1920,
+                'height': 1080,
+                'background': '#111122',
+                'objects': [
+                  {
+                    'type': 'Textbox',
+                    'left': 0,
+                    'top': 0,
+                    'width': 500,
+                    'height': 80,
+                    'text': '{{primary_title}}',
+                    'fontSize': 48,
+                  },
+                ],
+              },
+            })),
+            200,
+          );
+        }
+        if (path.contains('preview.jpg')) {
+          return Response.bytes([1, 2, 3], 200);
+        }
+        return Response('not found', 404);
+      });
+
+  group('753 CoverStoreService（社区商店）', () {
+    test('目录获取 + 客户端搜索过滤', () async {
+      final svc = CoverStoreService(client: _mockClient());
+      final all = await svc.fetchCatalog();
+      expect(all, hasLength(2));
+
+      final byName = await svc.search('叠卡');
+      expect(byName.single.name, '圆角叠卡');
+
+      final byTag = await svc.search('收藏');
+      expect(byTag.single.name, '合集六幕系列');
+
+      final byUse = await svc.search('library');
+      expect(byUse, hasLength(1));
+    });
+
+    test('导入模板：解析 + 落盘 + 预览缓存', () async {
+      final svc = CoverStoreService(client: _mockClient());
+      final tpl = await svc.fetchTemplate('圆角叠卡');
+      expect(tpl.name, '圆角叠卡');
+      expect(tpl.authorName, 'HappyQuQu');
+
+      expect(await ImportedTemplateStore.list(), ['圆角叠卡']);
+      final loaded = await ImportedTemplateStore.load('圆角叠卡');
+      expect(loaded, isNotNull);
+      expect(loaded!.name, '圆角叠卡');
+
+      final preview = await svc.fetchPreview('圆角叠卡');
+      expect(preview, isNotNull);
+      expect(ImportedTemplateStore.previewPath('圆角叠卡'), isNotNull);
+    });
+
+    test('HTTP 失败抛错（UI 显示网络提示）', () async {
+      final svc = CoverStoreService(
+        client: MockClient((req) async => Response('boom', 500)),
+      );
+      expect(svc.fetchCatalog(), throwsException);
+    });
+  });
+
+  group('753 ImportedTemplateStore（本地模板仓库）', () {
+    test('离线导入 text + 删除', () async {
+      const text = '{"name":"离线模板","canvasJson":{"objects":[]}}';
+      final tpl = await ImportedTemplateStore.importText('x.json', text);
+      expect(tpl.name, '离线模板');
+      expect(await ImportedTemplateStore.list(), ['离线模板']);
+
+      await ImportedTemplateStore.delete('离线模板');
+      expect(await ImportedTemplateStore.list(), isEmpty);
+      expect(await ImportedTemplateStore.load('离线模板'), isNull);
+    });
+
+    test('损坏 JSON → load 返回 null（容错）', () async {
+      await File('${tmp.path}/坏模板.json').writeAsString('{ not json');
+      expect(await ImportedTemplateStore.load('坏模板'), isNull);
+    });
+  });
+}

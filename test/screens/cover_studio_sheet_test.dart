@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,7 +9,10 @@ import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/cover_studio/cover_studio_sheet.dart';
+import 'package:himi_syncwatch/screens/cover_studio/cover_store_sheet.dart';
 import 'package:himi_syncwatch/services/cover_studio/cover_studio_drafts.dart';
+import 'package:himi_syncwatch/services/cover_studio/cover_store_service.dart';
+import 'package:himi_syncwatch/services/cover_studio/fabric_template.dart';
 import 'package:himi_syncwatch/services/cover_studio/local_library_cover_store.dart';
 import 'package:himi_syncwatch/services/emby_service.dart';
 
@@ -127,6 +131,8 @@ void main() {
     tmp = Directory.systemTemp.createTempSync('himi_cover_ui');
     LocalLibraryCoverStore.setDirForTest(tmp.path);
     CoverStudioDrafts.setFileForTest('${tmp.path}${Platform.pathSeparator}drafts.json');
+    ImportedTemplateStore.setDirForTest(
+        '${tmp.path}${Platform.pathSeparator}templates');
   });
 
   tearDown(() {
@@ -143,6 +149,7 @@ void main() {
     expect(find.text('直列海报墙'), findsOneWidget);
     expect(find.text('斜切大图'), findsOneWidget);
     expect(find.text('柔雾居中标题'), findsOneWidget);
+    expect(find.text('设为本地封面'), findsOneWidget);
     expect(find.byKey(const ValueKey('coverApplyLocal')), findsOneWidget);
     expect(find.byKey(const ValueKey('coverReshuffle')), findsOneWidget);
     expect(find.byKey(const ValueKey('coverRestoreDefault')), findsOneWidget);
@@ -226,7 +233,9 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 1500));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+      // P1 看门狗让 showCoverStudioSheet 的返回晚 2s（真实时间）——留足
+      // 余量等 future 落定（全量并行时序滑移实证）。
+      await Future<void>.delayed(const Duration(milliseconds: 2500));
       await tester.pump();
     });
     await tester.pump();
@@ -239,4 +248,75 @@ void main() {
     final bytes = File(saved!).readAsBytesSync();
     expect(bytes.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47], reason: 'PNG 成品');
   });
+
+  testWidgets('753 社区商店面板：目录渲染 + 搜索 + 导入', (tester) async {
+    // 记录型 store：fetchCatalog/Template/Preview 全同步完成（无 http/
+    // 文件 IO），UI 行为与网络彻底解耦；落盘链路由服务测试覆盖。
+    final store = _RecordingStore();
+    final container = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWith((ref) => FakeSettingsNotifier()),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.runAsync(() async {
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => Center(
+                child: ElevatedButton(
+                  onPressed: () => showCoverStoreSheet(ctx, store: store),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+    });
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.text('社区模板商店'), findsOneWidget);
+    expect(find.text('圆角叠卡'), findsOneWidget);
+    expect(find.byKey(const ValueKey('coverStoreSearch')), findsOneWidget);
+
+    // 导入 → 「已导入」标记翻转。
+    await tester.tap(find.text('圆角叠卡'), warnIfMissed: true);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(store.fetched, ['圆角叠卡'], reason: '点击应触发导入');
+    expect(find.text('已导入'), findsOneWidget);
+  });
+}
+
+/// 记录型商店（全同步完成）。
+class _RecordingStore extends CoverStoreService {
+  final List<String> fetched = [];
+
+  @override
+  Future<List<CoverStoreTemplate>> fetchCatalog() async => const [
+        CoverStoreTemplate(
+            name: '圆角叠卡', uses: ['library'], tags: ['叠卡']),
+        CoverStoreTemplate(
+            name: '合集六幕', uses: ['collection'], tags: ['收藏']),
+      ];
+
+  @override
+  Future<FabricCoverTemplate> fetchTemplate(String name) async {
+    fetched.add(name);
+    return FabricCoverTemplate.fromJson({
+      'name': name,
+      'canvasJson': {'width': 1920, 'height': 1080, 'objects': []},
+    });
+  }
+
+  @override
+  Future<Uint8List?> fetchPreview(String name) async => null;
 }

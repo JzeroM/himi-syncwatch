@@ -12,6 +12,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 
 import 'cover_template.dart';
+import 'fabric_template.dart';
 
 /// 画布固定尺寸（16:9）。
 const double kCoverCanvasWidth = 1920;
@@ -77,6 +78,60 @@ class CoverRenderer {
       secondaryTitle: secondaryTitle,
       backgroundSeed: backgroundSeed,
       accentColor: accentColor,
+    );
+    final image = await picture.toImage(
+      kCoverCanvasWidth.toInt(),
+      kCoverCanvasHeight.toInt(),
+    );
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    picture.dispose();
+    return data!.buffer.asUint8List();
+  }
+
+  /// 社区模板（Fabric 通用指令）渲染入口：1920×1080 画布。
+  ///
+  /// [sourceWidth]/[sourceHeight] 非 1920×1080 时等比缩放到画布。
+  static ui.Picture buildPictureFromDrawables({
+    required List<CoverDrawable> drawables,
+    required List<ui.Image> images,
+    CoverPalette? background,
+    double sourceWidth = kCoverCanvasWidth,
+    double sourceHeight = kCoverCanvasHeight,
+  }) {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(
+      recorder,
+      const Rect.fromLTWH(0, 0, kCoverCanvasWidth, kCoverCanvasHeight),
+    );
+    if (sourceWidth != kCoverCanvasWidth ||
+        sourceHeight != kCoverCanvasHeight) {
+      canvas.scale(
+        kCoverCanvasWidth / sourceWidth,
+        kCoverCanvasHeight / sourceHeight,
+      );
+    }
+    if (background != null) _drawBackground(canvas, background);
+    for (final d in drawables) {
+      drawCoverDrawable(canvas, d, images);
+    }
+    return recorder.endRecording();
+  }
+
+  /// 社区模板成品导出（1920×1080 PNG）。
+  static Future<Uint8List> exportPngFromDrawables({
+    required List<CoverDrawable> drawables,
+    required List<ui.Image> images,
+    CoverPalette? background,
+    double sourceWidth = kCoverCanvasWidth,
+    double sourceHeight = kCoverCanvasHeight,
+  }) async {
+    final picture = buildPictureFromDrawables(
+      drawables: drawables,
+      images: images,
+      background: background,
+      sourceWidth: sourceWidth,
+      sourceHeight: sourceHeight,
     );
     final image = await picture.toImage(
       kCoverCanvasWidth.toInt(),
@@ -287,4 +342,148 @@ class _CoverPicturePainter extends CustomPainter {
   @override
   bool shouldRepaint(_CoverPicturePainter oldDelegate) =>
       oldDelegate.picture != picture;
+}
+
+/// 单指令绘制（绕中心旋转；投影 / 裁切 / 透明度 / 翻转）。社区模板与
+/// 通用指令共用的图元执行器。
+void drawCoverDrawable(
+  Canvas canvas,
+  CoverDrawable d,
+  List<ui.Image> images,
+) {
+  if (d.opacity <= 0) return;
+  canvas.save();
+  canvas.translate(d.left + d.width / 2, d.top + d.height / 2);
+  if (d.rotationDeg != 0) canvas.rotate(d.rotationDeg * pi / 180);
+  if (d is CoverImageDrawable && d.flipX) canvas.scale(-1, 1);
+  canvas.translate(-d.width / 2, -d.height / 2);
+
+  final rect = Rect.fromLTWH(0, 0, d.width, d.height);
+  final path = drawablePath(d, rect);
+
+  final shadow = d.shadow;
+  if (shadow != null && d is! CoverTextDrawable) {
+    final sp = Paint()
+      ..color = shadow.color
+      ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, shadow.blur);
+    canvas.save();
+    canvas.translate(shadow.dx, shadow.dy);
+    canvas.drawPath(path, sp);
+    canvas.restore();
+  }
+
+  if (d is CoverImageDrawable) {
+    if (images.isEmpty) {
+      canvas.restore();
+      return;
+    }
+    canvas.save();
+    canvas.clipPath(path);
+    if (d.blurSigma > 0) {
+      canvas.saveLayer(
+        rect.inflate(d.blurSigma * 2),
+        Paint()
+          ..maskFilter =
+              ui.MaskFilter.blur(ui.BlurStyle.normal, d.blurSigma),
+      );
+    }
+    paintImage(
+      canvas: canvas,
+      rect: rect,
+      image: images[d.imageIndex % images.length],
+      fit: BoxFit.cover,
+      opacity: d.opacity,
+      filterQuality: FilterQuality.medium,
+    );
+    if (d.blurSigma > 0) canvas.restore();
+    canvas.restore();
+  } else if (d is CoverTextDrawable) {
+    if (d.text.isEmpty) {
+      canvas.restore();
+      return;
+    }
+    final align = switch (d.align) {
+      'center' => TextAlign.center,
+      'right' => TextAlign.right,
+      _ => TextAlign.left,
+    };
+    final painter = TextPainter(
+      text: TextSpan(
+        text: d.text,
+        style: TextStyle(
+          fontFamily: 'MiSans',
+          fontSize: d.fontSize,
+          fontWeight: d.bold ? FontWeight.w800 : FontWeight.w400,
+          color: d.color.withValues(alpha: d.color.a * d.opacity),
+          letterSpacing: d.charSpacing / 1000 * d.fontSize,
+          shadows: shadow == null
+              ? null
+              : [
+                  Shadow(
+                    color: shadow.color,
+                    blurRadius: shadow.blur,
+                    offset: Offset(shadow.dx, shadow.dy),
+                  ),
+                ],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      textAlign: align,
+    )..layout(maxWidth: d.width <= 0 ? double.infinity : d.width);
+    painter.paint(canvas, Offset.zero);
+  } else if (d is CoverShapeDrawable) {
+    final paint = Paint()
+      ..color = d.color.withValues(alpha: d.color.a * d.opacity);
+    canvas.drawPath(path, paint);
+    final stroke = d.stroke;
+    if (stroke != null && d.strokeWidth > 0) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = d.strokeWidth
+          ..color = stroke.withValues(alpha: stroke.a * d.opacity),
+      );
+    }
+  }
+  canvas.restore();
+}
+
+/// 指令裁切/外形路径（对象本地坐标）。
+Path drawablePath(CoverDrawable d, Rect rect) {
+  if (d is CoverImageDrawable) {
+    final poly = d.clipPolygon;
+    if (poly != null && poly.length >= 3) {
+      final p = Path()..moveTo(poly.first.dx, poly.first.dy);
+      for (final o in poly.skip(1)) {
+        p.lineTo(o.dx, o.dy);
+      }
+      p.close();
+      return p;
+    }
+    if (d.clipEllipse) return Path()..addOval(rect);
+    return Path()
+      ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(d.radius)));
+  }
+  if (d is CoverShapeDrawable) {
+    switch (d.kind) {
+      case 'ellipse':
+        return Path()..addOval(rect);
+      case 'polygon':
+        final pts = d.points;
+        if (pts != null && pts.length >= 3) {
+          final p = Path()..moveTo(pts.first.dx, pts.first.dy);
+          for (final o in pts.skip(1)) {
+            p.lineTo(o.dx, o.dy);
+          }
+          p.close();
+          return p;
+        }
+        return Path()..addRect(rect);
+      default:
+        return Path()
+          ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(d.radius)));
+    }
+  }
+  return Path()..addRect(rect);
 }

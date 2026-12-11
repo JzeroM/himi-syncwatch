@@ -373,22 +373,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   /// 752：媒体库封面工作室入口（每库独立）。返回后若封面有变，
   /// 本地覆盖重新映射到媒体库栏。
+  ///
+  /// 753 P1：玻璃菜单 pop 转场（220ms）完成后再开弹层，避开同帧
+  /// pop/push 路由呈现竞态（Windows「点击即挂」根因嫌疑）；防重入锁
+  /// 防双事件重复 push 搞乱路由栈。
+  bool _coverStudioOpening = false;
+
   Future<void> _openCoverStudio(LibraryFolder lib) async {
-    final server = ref.read(embyConfigProvider);
-    if (server == null) return;
-    final changed = await showCoverStudioSheet(
-      context,
-      library: lib,
-      server: server,
-      service: ref.read(mediaServerProvider),
-    );
-    if (changed == true && mounted) {
-      setState(() {
-        _libraries = [
-          for (final l in _libraries)
-            LocalLibraryCoverStore.applyTo(l, server.id),
-        ];
-      });
+    if (_coverStudioOpening) {
+      LogService().log('Cover', '入口防重入：忽略重复点击');
+      return;
+    }
+    _coverStudioOpening = true;
+    try {
+      final server = ref.read(embyConfigProvider);
+      if (server == null) return;
+      LogService().log('Cover', '入口点击：${lib.name}（延时 260ms 避开菜单转场）');
+      await Future<void>.delayed(const Duration(milliseconds: 260));
+      if (!mounted) return;
+      final changed = await showCoverStudioSheet(
+        context,
+        library: lib,
+        server: server,
+        service: ref.read(mediaServerProvider),
+      );
+      if (changed == true && mounted) {
+        setState(() {
+          _libraries = [
+            for (final l in _libraries)
+              LocalLibraryCoverStore.applyTo(l, server.id),
+          ];
+        });
+      }
+    } catch (e) {
+      LogService().log('Cover', '入口异常：$e');
+    } finally {
+      _coverStudioOpening = false;
     }
   }
 

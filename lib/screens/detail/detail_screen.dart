@@ -2539,16 +2539,6 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                     SizedBox(height: tv ? 12 : 16),
                   ],
                 ],
-                // 751 P2：「资源渠道」所有模式恒显示（服务器模式也显示，
-                // 含飞牛多信号匹配）；副本 <2 时组件内部自动隐藏。
-                if (item.isMovie || item.isSeries) ...[
-                  TmdbServerSourcesSection(
-                    item: item,
-                    currentServerId:
-                        widget.serverId ?? ref.read(embyConfigProvider)?.id,
-                  ),
-                  const SizedBox(height: 18),
-                ],
                 // 简介已移至海报内浮层（v1.1.83：海报上「简介」控件展开，
                 // 正文区不再重复渲染）
                 // 顶部「版本/音频/字幕」媒体信息块已移除：底部媒体信息区块
@@ -2557,6 +2547,17 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                 if (showMovieVersions) ...[
                   _buildMediaSources(item),
                   const SizedBox(height: 20),
+                ],
+                // 751 P2：「资源渠道」所有模式恒显示（服务器模式也显示，
+                // 含飞牛多信号匹配）；副本 <2 时组件内部自动隐藏。
+                // 753：移到「可用版本」下方（用户拍板版式）。
+                if (item.isMovie || item.isSeries) ...[
+                  TmdbServerSourcesSection(
+                    item: item,
+                    currentServerId:
+                        widget.serverId ?? ref.read(embyConfigProvider)?.id,
+                  ),
+                  const SizedBox(height: 18),
                 ],
                 if (item.isSeries && _seasons.isNotEmpty) ...[
                   SeriesSections(

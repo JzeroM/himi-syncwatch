@@ -20,6 +20,7 @@ import 'package:himi_syncwatch/services/device_profile.dart';
 import 'package:himi_syncwatch/services/emby_auth_service.dart';
 import 'package:himi_syncwatch/services/egl_fault_detector.dart';
 import 'package:himi_syncwatch/services/himi_secure_storage.dart';
+import 'package:himi_syncwatch/services/cover_studio/cover_store_service.dart';
 import 'package:himi_syncwatch/services/cover_studio/local_library_cover_store.dart';
 import 'package:himi_syncwatch/services/local_avatar_store.dart';
 import 'package:himi_syncwatch/services/app_icon_service.dart';
@@ -215,6 +216,8 @@ Future<void> _bootstrap() async {
   unawaited(LocalAvatarStore.ensureReady());
   // 752：本地自定义库封面目录预热（getLibraries 映射同步读）。
   unawaited(LocalLibraryCoverStore.ensureReady());
+  // 753：社区模板目录预热（模板选择器预览路径同步读）。
+  unawaited(ImportedTemplateStore.ensureReady());
   // 桌面三端：窗口管理（播放器窗口全屏）依赖
   final isDesktopHost = Platform.isWindows ||
       Platform.isMacOS ||

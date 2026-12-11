@@ -52,9 +52,26 @@ class CoverMaterialSampler {
       for (final it in items)
         if ((it.posterUrl ?? '').isNotEmpty) it,
     ];
-    withPoster.shuffle(random ?? Random());
+    // 753：「从高分资源随机」（拍板）——评分 ≥ 7.0 进高分池；不足 [limit]
+    // 时按评分降序补足；全库无评分退回纯随机。池内洗牌后取前 [limit]，
+    // 「换一批」= 换种子重洗。
+    final rnd = random ?? Random();
+    final rated = [...withPoster]
+      ..sort((a, b) =>
+          (b.communityRating ?? 0).compareTo(a.communityRating ?? 0));
+    final pool = <MediaItem>[
+      for (final it in rated)
+        if ((it.communityRating ?? 0) >= 7.0) it,
+    ];
+    if (pool.length < limit) {
+      for (final it in rated) {
+        if (pool.length >= limit) break;
+        if (!pool.contains(it)) pool.add(it);
+      }
+    }
+    pool.shuffle(rnd);
     return [
-      for (final it in withPoster.take(limit))
+      for (final it in pool.take(limit))
         CoverMaterial(
           item: it,
           posterUrl: it.posterUrl!,
@@ -73,18 +90,19 @@ class CoverMaterialLoader {
   final http.Client _client;
   final Map<String, ui.Image> _cache = {};
 
-  /// 取图目标宽（封面图位最大 ~700px，800 档足够清晰）。
-  static const int _fetchWidth = 800;
+  /// 取图目标宽（753「图片质量要高」：模板最大图位 1375px——1400 档
+  /// 1:1 铺满无放大；飞牛 `w` 上限 1920 内安全）。
+  static const int _fetchWidth = 1400;
 
   /// 加载素材图；失败返回 null（该图位留背景色，不阻塞整图）。
   Future<ui.Image?> load(String rawUrl) async {
     final cached = _cache[rawUrl];
     if (cached != null) return cached;
-    final url = embyImageUrlFor(rawUrl, _fetchWidth) ?? rawUrl;
+    final url = embyImageUrlFor(rawUrl, _fetchWidth, quality: 90) ?? rawUrl;
     try {
       final resp = await _client
           .get(Uri.parse(url), headers: mediaAuthHeaders(url, token))
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 5));
       if (resp.statusCode != 200) return null;
       final codec = await ui.instantiateImageCodec(resp.bodyBytes);
       final frame = await codec.getNextFrame();
@@ -95,14 +113,20 @@ class CoverMaterialLoader {
     }
   }
 
-  /// 批量加载（单张失败不影响其它）。
+  /// 批量并发加载（并发 6、保持素材顺序；单张失败不影响其它）。
   Future<List<ui.Image>> loadAll(List<CoverMaterial> materials) async {
-    final out = <ui.Image>[];
-    for (final m in materials) {
-      final img = await load(m.posterUrl);
-      if (img != null) out.add(img);
+    final results = List<ui.Image?>.filled(materials.length, null);
+    var next = 0;
+    Future<void> worker() async {
+      while (true) {
+        final i = next++;
+        if (i >= materials.length) return;
+        results[i] = await load(materials[i].posterUrl);
+      }
     }
-    return out;
+
+    await Future.wait([for (var k = 0; k < 6; k++) worker()]);
+    return [for (final img in results) if (img != null) img];
   }
 
   void dispose() {

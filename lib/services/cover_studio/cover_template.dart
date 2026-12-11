@@ -19,11 +19,13 @@ class CoverShadow {
   const CoverShadow({
     this.color = const Color(0x33000000),
     this.blur = 18,
+    this.dx = 0,
     this.dy = 14,
   });
 
   final Color color;
   final double blur;
+  final double dx;
   final double dy;
 }
 

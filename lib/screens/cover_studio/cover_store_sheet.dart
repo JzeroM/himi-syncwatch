@@ -1,0 +1,335 @@
+/// 社区模板商店面板：浏览 / 搜索 / 导入社区模板（library-cover-store）。
+///
+/// 数据源 raw.githubusercontent 直取（无 token）；导入持久化到
+/// [ImportedTemplateStore] 并保留 author 署名；离线导入走
+/// `BackupFileIo.pick()`（选 template.json）。
+library;
+
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/services/backup/backup_file_io.dart';
+import 'package:himi_syncwatch/services/cover_studio/cover_store_service.dart';
+import 'package:himi_syncwatch/services/log_service.dart';
+import 'package:himi_syncwatch/widgets/app_toast.dart';
+import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+
+/// 打开商店面板；返回 true = 有新导入（调用方刷新模板选择器）。
+/// [store] 可注入（测试 mock）。
+Future<bool?> showCoverStoreSheet(
+  BuildContext context, {
+  CoverStoreService? store,
+}) {
+  return lg.GlassModalSheet.show<bool>(
+    context: context,
+    initialState: lg.GlassSheetState.full,
+    builder: (_) => Material(
+      type: MaterialType.transparency,
+      child: _CoverStoreSheet(store: store),
+    ),
+  );
+}
+
+class _CoverStoreSheet extends StatefulWidget {
+  const _CoverStoreSheet({this.store});
+
+  final CoverStoreService? store;
+
+  @override
+  State<_CoverStoreSheet> createState() => _CoverStoreSheetState();
+}
+
+class _CoverStoreSheetState extends State<_CoverStoreSheet> {
+  late final CoverStoreService _store = widget.store ?? CoverStoreService();
+  final TextEditingController _searchCtrl = TextEditingController();
+
+  List<CoverStoreTemplate> _entries = const [];
+  Set<String> _imported = {};
+  String _filter = 'all'; // all | library | collection
+  bool _loading = true;
+  String? _error;
+  bool _changed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final entries = await _store.search(_searchCtrl.text);
+      final imported = (await ImportedTemplateStore.list()).toSet();
+      if (!mounted) return;
+      setState(() {
+        _entries = entries;
+        _imported = imported;
+        _loading = false;
+      });
+    } catch (e) {
+      LogService().log('Cover', '商店目录获取失败：$e');
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '模板目录获取失败，请检查网络';
+      });
+    }
+  }
+
+  Future<void> _import(CoverStoreTemplate entry) async {
+    try {
+      await _store.fetchTemplate(entry.name);
+      await _store.fetchPreview(entry.name);
+      if (!mounted) return;
+      setState(() {
+        _changed = true;
+        _imported = {..._imported, entry.name};
+      });
+      showAppToast(context, '已导入「${entry.name}」');
+    } catch (e) {
+      LogService().log('Cover', '导入失败：${entry.name} $e');
+      if (mounted) showAppToast(context, '导入失败：$e');
+    }
+  }
+
+  Future<void> _offlineImport() async {
+    try {
+      final picked = await const BackupFileIo().pick();
+      if (picked == null || !mounted) return;
+      final tpl = await ImportedTemplateStore.importText(picked.name, picked.text);
+      if (!mounted) return;
+      setState(() {
+        _changed = true;
+        _imported = {..._imported, tpl.name};
+      });
+      showAppToast(context, '已导入「${tpl.name}」');
+    } catch (e) {
+      LogService().log('Cover', '离线导入失败：$e');
+      if (mounted) showAppToast(context, '导入失败：$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = [
+      for (final e in _entries)
+        if (_filter == 'all' || e.uses.contains(_filter)) e,
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '社区模板商店',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: HimiText.primary(context),
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _offlineImport,
+                icon: const Icon(Icons.upload_file, size: 18),
+                label: const Text('从文件导入'),
+              ),
+              IconButton(
+                key: const ValueKey('coverStoreClose'),
+                icon: Icon(Icons.close, color: HimiText.secondary(context)),
+                onPressed: () => Navigator.of(context).pop(_changed),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('coverStoreSearch'),
+            controller: _searchCtrl,
+            onChanged: (_) => _load(),
+            decoration: const InputDecoration(
+              hintText: '搜索模板 / 标签',
+              prefixIcon: Icon(Icons.search),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              _FilterChip(
+                label: '全部',
+                selected: _filter == 'all',
+                onTap: () => setState(() => _filter = 'all'),
+              ),
+              _FilterChip(
+                label: '媒体库',
+                selected: _filter == 'library',
+                onTap: () => setState(() => _filter = 'library'),
+              ),
+              _FilterChip(
+                label: '合集',
+                selected: _filter == 'collection',
+                onTap: () => setState(() => _filter = 'collection'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                : _error != null
+                    ? Center(
+                        child: Text(
+                          _error!,
+                          style: TextStyle(color: HimiText.secondary(context)),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: visible.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (context, i) =>
+                            _TemplateRow(entry: visible[i]),
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TemplateRow extends StatelessWidget {
+  const _TemplateRow({required this.entry});
+
+  final CoverStoreTemplate entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.findAncestorStateOfType<_CoverStoreSheetState>();
+    final imported = state?._imported.contains(entry.name) ?? false;
+    final previewPath = ImportedTemplateStore.previewPath(entry.name);
+    return TvFocusable(
+      radius: 12,
+      scale: 1.0,
+      onTap: imported ? () {} : () => state?._import(entry),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.07),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white24),
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                width: 96,
+                height: 54,
+                child: previewPath != null
+                    ? Image.file(File(previewPath), fit: BoxFit.cover)
+                    : Image.network(
+                        CoverStoreService.previewUrl(entry.name),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const ColoredBox(
+                          color: Color(0xFF2A2A2E),
+                          child: Icon(Icons.movie, size: 20),
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    entry.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: HimiText.primary(context),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    entry.tags.join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: HimiText.secondary(context),
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              imported ? '已导入' : '导入',
+              style: TextStyle(
+                color: imported
+                    ? Theme.of(context).colorScheme.primary
+                    : HimiText.primary(context),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TvFocusable(
+      radius: 10,
+      scale: 1.0,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: selected ? 0.16 : 0.07),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected
+                ? Theme.of(context).colorScheme.primary
+                : Colors.white24,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(color: HimiText.primary(context), fontSize: 12),
+        ),
+      ),
+    );
+  }
+}

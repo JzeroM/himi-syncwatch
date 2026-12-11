@@ -178,6 +178,39 @@ void main() {
           isNot(equals(a.map((m) => m.item.id).toList())),
           reason: '换批换顺序');
     });
+
+    test('753 高分池内随机：评分 ≥7 优先，不足按评分降序补足', () async {
+      MediaItem rated(String id, double? r) => MediaItem(
+            id: id,
+            name: '片$id',
+            type: 'Movie',
+            posterUrl: 'https://emby.test/Items/$id/Images/Primary',
+            communityRating: r,
+          );
+      final items = [
+        for (var i = 0; i < 10; i++) rated('high$i', 8.0 + i % 2),
+        for (var i = 0; i < 20; i++) rated('low$i', 5.0),
+        for (var i = 0; i < 10; i++) rated('none$i', null),
+      ];
+      final svc = _CoverFakeService(items: items);
+      const sampler = CoverMaterialSampler(limit: 24);
+
+      final a = await sampler.sample(svc, 'lib1', random: Random(1));
+      expect(a.length, 24);
+      final ids = a.map((m) => m.item.id).toList();
+      // 高分（10 张）必全入选。
+      expect(
+        ids.where((id) => id.startsWith('high')).length,
+        10,
+        reason: '评分 ≥7 全部进池',
+      );
+      // 补足的 14 张按评分降序来自 low（5.0）优先于 none（无评分）。
+      expect(
+        ids.where((id) => id.startsWith('none')).length,
+        0,
+        reason: '高分/有评分补足后不应轮到无评分',
+      );
+    });
   });
 
   group('752 本地覆盖仓库（LocalLibraryCoverStore）', () {
