@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/core/page_transitions.dart';
 import 'package:himi_syncwatch/widgets/artwork_ambient_background.dart';
 import 'package:himi_syncwatch/core/router.dart';
@@ -114,7 +115,7 @@ class HimiSyncApp extends ConsumerWidget {
   /// 映射——浅色主题如薄荷会被映成近白），onPrimary 按亮度选深/浅字。
   static ColorScheme _accentColorScheme(Brightness brightness, int? themeColor) {
     final accent =
-        themeColor != null ? Color(themeColor) : const Color(0xFF6366F1);
+        themeColor != null ? Color(themeColor) : UiTokens.defaultThemeColor;
     return ColorScheme.fromSeed(seedColor: accent, brightness: brightness)
         .copyWith(
       primary: accent,
@@ -150,8 +151,8 @@ class HimiSyncApp extends ConsumerWidget {
             // 曾因此落到框架兜底的 Zoom 缩放。
             pageTransitionsTheme: buildHimiPageTransitions(),
             // 聚焦可见反馈（TV 遥控器导航：ListTile/Switch/IconButton 等）
-            focusColor: const Color(0x886366F1),
-            hoverColor: const Color(0x336366F1),
+            focusColor: const Color(0x888B5CF6),
+            hoverColor: const Color(0x338B5CF6),
             // 顶栏玻璃条需透明，由各页 GlassBackdrop 提供模糊背景
             appBarTheme: AppBarTheme(
               backgroundColor: Colors.transparent,

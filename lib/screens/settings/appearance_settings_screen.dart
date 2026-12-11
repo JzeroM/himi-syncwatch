@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/utils/asset_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -207,7 +208,7 @@ class _ThemeColorSectionState extends ConsumerState<_ThemeColorSection> {
     super.initState();
     final stored = ref.read(settingsProvider).themeColor;
     _hsv = HSVColor.fromColor(
-      stored == null ? const Color(0xFF6366F1) : Color(stored),
+      stored == null ? UiTokens.defaultThemeColor : Color(stored),
     );
   }
 
@@ -251,7 +252,7 @@ class _ThemeColorSectionState extends ConsumerState<_ThemeColorSection> {
         Padding(
           padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
           child: Text(
-            '自定义首页与底部导航的背景渐变，「默认」跟随应用底色',
+            '自定义首页与底部导航的背景渐变，默认紫色，可自选颜色',
             style: TextStyle(fontSize: 12, color: HimiText.t62(context), height: 1.5),
           ),
         ),
@@ -263,7 +264,8 @@ class _ThemeColorSectionState extends ConsumerState<_ThemeColorSection> {
             children: [
               _block(
                 key: const ValueKey('themeColorDefault'),
-                color: null,
+                // 755：默认 = 紫色（视觉如实；点击仍存 null 走默认）。
+                color: UiTokens.defaultThemeColor,
                 selected: current == null,
                 onTap: () => ref
                     .read(settingsProvider.notifier)
@@ -306,7 +308,7 @@ class _ThemeColorSectionState extends ConsumerState<_ThemeColorSection> {
                 ),
                 child: Center(
                   child: Text(
-                    current == null ? '默认底色' : '预览',
+                    current == null ? '默认紫色' : '预览',
                     style: TextStyle(
                       fontSize: 12,
                       color: HimiText.secondary(context),

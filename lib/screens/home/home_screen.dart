@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:himi_syncwatch/services/log_service.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/core/ui_tokens.dart';
@@ -705,24 +706,72 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required List<MediaItem> resumeVisible,
   }) {
     if (showHero && index == 0) {
-      return HomeHeroCarousel(
+      final tv = ref.read(settingsProvider).tvMode;
+      void openCurrentHero() {
+        if (_heroItems.isEmpty) return;
+        final item =
+            _heroItems[_heroIndex.clamp(0, _heroItems.length - 1)];
+        final media = item.payload;
+        if (media is MediaItem) {
+          context.push('/detail/${media.id}');
+        }
+      }
+
+      final carousel = HomeHeroCarousel(
         items: _heroItems,
         controller: _heroController,
         height: heroHeight,
         ratingsService: ref.watch(heroRatingsServiceProvider),
         // 729：TV 宽屏 + 稳妥轻量（16:9 横图、无逐帧视差、8s 切换）。
-        wide: ref.read(settingsProvider).tvMode,
-        lean: ref.read(settingsProvider).tvMode,
-        interval: Duration(
-            seconds: ref.read(settingsProvider).tvMode ? 8 : 5),
-        onPageChanged: (i) =>
-            setState(() => _heroIndex = i),
+        wide: tv,
+        lean: tv,
+        interval: Duration(seconds: tv ? 8 : 5),
+        onPageChanged: (i) => setState(() => _heroIndex = i),
         onTap: (item) {
           final media = item.payload;
           if (media is MediaItem) {
             context.push('/detail/${media.id}');
           }
         },
+      );
+      if (!tv) return carousel;
+      // 755 P2/P3：TV 遥控轮播可聚焦——左右键换页（拦截防 PageView 吞键
+      // 卡焦点环）、OK 进当前 hero 详情、聚焦即页面回正（完整轮播可见）。
+      return TvFocusable(
+        key: const ValueKey('heroCarouselFocus'),
+        radius: 8,
+        scale: 1.0,
+        onTap: openCurrentHero,
+        onFocusChange: (gained) {
+          if (!gained) return;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_homeScrollController.hasClients) return;
+            _homeScrollController.animateTo(
+              0,
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOutCubic,
+            );
+          });
+        },
+        onKeyEvent: (node, event) {
+          if (event is! KeyDownEvent) return KeyEventResult.ignored;
+          if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+            _heroController.previousPage(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOutCubic,
+            );
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+            _heroController.nextPage(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOutCubic,
+            );
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: carousel,
       );
     }
     var i = index - (showHero ? 1 : 0);

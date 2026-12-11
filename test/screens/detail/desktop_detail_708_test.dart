@@ -186,8 +186,11 @@ void main() {
       expect(src, contains('_accentColorScheme(brightness, themeColor)'));
       expect(src, contains('primary: accent'));
       expect(src, contains('accent.computeLuminance() > 0.55'));
-      expect(src, contains("themeColor != null ? Color(themeColor) : const Color(0xFF6366F1)"),
-          reason: '未设主题色 = 靛蓝（视觉零变化）');
+      expect(
+          src,
+          contains(
+              "themeColor != null ? Color(themeColor) : UiTokens.defaultThemeColor"),
+          reason: '755：默认主题色改紫色——回退走 UiTokens.defaultThemeColor 单一来源');
     });
 
     test('导航选中标签文字跟随主题（四处）', () {

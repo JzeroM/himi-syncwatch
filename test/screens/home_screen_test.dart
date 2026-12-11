@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
@@ -1572,6 +1573,104 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('自定义封面'), findsOneWidget);
+    });
+  });
+
+  group('755 TV 轮播焦点（可达 / 换页 / 回正）', () {
+    testWidgets('TV：轮播可聚焦，左右键换页，聚焦页面回正', (tester) async {
+      await _pumpScreen(
+        tester,
+        auth: FakeEmbyAuthService(
+          serverIds: ['s1'],
+          sessions: {
+            's1':
+                _sessionJson(id: 'srv_a', serverId: 's1', serverUrl: 'https://a'),
+          },
+        ),
+        settings: const AppSettings(tvMode: true),
+        emby: FakeEmbyService(
+          libraries: [_lib('lib1', '电影')],
+          items: [
+            for (var i = 0; i < 5; i++)
+              MediaItem(
+                id: 'h$i',
+                name: '片$i',
+                type: 'Movie',
+                posterUrl: 'http://127.0.0.1:1/Items/h$i/Images/Primary?tag=t',
+              ),
+          ],
+        ),
+      );
+
+      final heroFinder = find.byKey(const ValueKey('heroCarouselFocus'));
+      expect(heroFinder, findsOneWidget, reason: 'TV 轮播可聚焦');
+      expect(find.byType(HomeHeroCarousel), findsOneWidget);
+
+      // 模拟页面滚到下方（取竖向 ListView 的 Scrollable）。
+      final states = find
+          .descendant(
+              of: find.byType(Scaffold), matching: find.byType(Scrollable))
+          .evaluate()
+          .map((e) => e.widget is Scrollable
+              ? (e as StatefulElement).state as ScrollableState
+              : null)
+          .whereType<ScrollableState>()
+          .where((st) => st.position.axis == Axis.vertical)
+          .toList();
+      final pos = states.first.position;
+      pos.jumpTo(200.0);
+      await tester.pump();
+      expect(pos.pixels, greaterThan(50), reason: '先滚离顶部');
+
+      // 聚焦轮播 → 页面回正（P3）。
+      final focusNode = tester
+          .widget<Focus>(find
+              .descendant(of: heroFinder, matching: find.byType(Focus))
+              .first)
+          .focusNode!;
+      focusNode.requestFocus();
+      await tester.pump();
+      // Ticker 首帧 elapsed=0：分两帧推进 300ms 回正动画。
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(pos.pixels, lessThan(2), reason: '聚焦后回到顶部，完整轮播可见');
+
+      // 左右键换页（P2）。
+      final ctrl =
+          tester.widget<HomeHeroCarousel>(find.byType(HomeHeroCarousel)).controller;
+      final before = ctrl.page ?? 0;
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 250));
+      final after = ctrl.page ?? 0;
+      expect(after, greaterThan(before + 0.5), reason: '右键切下一张');
+    });
+
+    testWidgets('非 TV：轮播不加焦点包裹（触屏原交互）', (tester) async {
+      await _pumpScreen(
+        tester,
+        settings: const AppSettings(homeCarousel: true),
+        auth: FakeEmbyAuthService(
+          serverIds: ['s1'],
+          sessions: {
+            's1':
+                _sessionJson(id: 'srv_a', serverId: 's1', serverUrl: 'https://a'),
+          },
+        ),
+        emby: FakeEmbyService(
+          libraries: [_lib('lib1', '电影')],
+          items: [
+            MediaItem(
+              id: 'h0',
+              name: '片',
+              type: 'Movie',
+              posterUrl: 'http://127.0.0.1:1/Items/h0/Images/Primary?tag=t',
+            ),
+          ],
+        ),
+      );
+      expect(find.byKey(const ValueKey('heroCarouselFocus')), findsNothing);
+      expect(find.byType(HomeHeroCarousel), findsOneWidget);
     });
   });
 }

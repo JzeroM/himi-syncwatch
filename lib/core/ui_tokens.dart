@@ -144,10 +144,14 @@ class UiTokens {
     return (target / frac).ceilToDouble();
   }
 
-  /// 导航选中态/组件图标主题色回退（705）：未设主题色时的薄荷绿。
-  static const Color navFallbackAccent = Color(0xFF86E3D6);
+  /// 755：默认主题色（**紫色**，拍板）——未设主题色时全应用回退的单一
+  /// 来源（seed / 导航选中态 / 焦点反馈统一引用）。
+  static const Color defaultThemeColor = Color(0xFF8B5CF6);
 
-  /// 705：选中态图标颜色**跟随主题色**（外观页「主题色」），未设回薄荷绿。
+  /// 导航选中态/组件图标主题色回退：未设主题色时 = 默认主题色（紫）。
+  static const Color navFallbackAccent = defaultThemeColor;
+
+  /// 705：选中态图标颜色**跟随主题色**（外观页「主题色」），未设回默认紫。
   /// 五个导航面（①玻璃水滴/②流体/③悬浮方块/桌面侧栏/TV 顶栏）统一走此口。
   static Color navAccent(int? themeColorValue) =>
       themeColorValue != null ? Color(themeColorValue) : navFallbackAccent;
