@@ -496,6 +496,12 @@ jobs:
       FVP_DEPS_SHA256: e492fd45f3a6828e44f75ce665708c9040abaa60602605437b71c95c714808e3
     steps:
       - uses: actions/checkout@v4
+      # 752：Windows runner 镜像偶发 PATH 缺 unzip（flutter-action 解压 SDK
+      # 报 `unzip: command not found`，exit 127，Run 48712841708 实证）。
+      # Git for Windows 自带 `usr/bin/unzip`，先行入 PATH 兜底（幂等无害）。
+      - name: Ensure unzip on PATH (Windows runner flake)
+        shell: bash
+        run: echo "C:\Program Files\Git\usr\bin" >> "$GITHUB_PATH"
       # 638：**不再注入自建 libmpv**。
       #
       # 真机崩溃实证（v1.5.56 / v1.5.57）：自建 libmpv-2.dll（mpvbuild
