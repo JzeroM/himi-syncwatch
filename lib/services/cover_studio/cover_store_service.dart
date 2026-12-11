@@ -374,4 +374,32 @@ class ImportedTemplateStore {
     await save(tpl.name.isNotEmpty ? tpl.name : name, text);
     return tpl;
   }
+
+  /// 756 F1：**meta 回填迁移**——旧版本导入的模板没有分类元数据（会被
+  /// 兜底误归「媒体库」）；商店目录拉到后按名称匹配回填 uses/tags。
+  /// 仅补缺失，不覆盖已有 meta。返回回填数量。
+  static Future<int> backfillMissingMeta(
+      List<CoverStoreTemplate> catalog) async {
+    final dirPath = await ensureReady();
+    var filled = 0;
+    try {
+      final dir = Directory(dirPath);
+      if (!dir.existsSync()) return 0;
+      final names = await list();
+      final byName = {for (final t in catalog) t.name: t};
+      for (final n in names) {
+        final metaFile = File(
+            '$dirPath${Platform.pathSeparator}${_safeName(n)}.meta.json');
+        if (await metaFile.exists()) continue;
+        final entry = byName[n];
+        if (entry == null) continue;
+        await metaFile.writeAsString(
+          jsonEncode({'uses': entry.uses, 'tags': entry.tags}),
+          flush: true,
+        );
+        filled++;
+      }
+    } catch (_) {}
+    return filled;
+  }
 }

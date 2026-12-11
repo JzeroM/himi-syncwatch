@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
+import 'package:himi_syncwatch/services/cover_studio/builtin_cover_templates.dart';
 import 'package:himi_syncwatch/services/cover_studio/cover_material_sampler.dart';
 import 'package:himi_syncwatch/services/cover_studio/cover_renderer.dart';
 import 'package:himi_syncwatch/services/cover_studio/cover_studio_drafts.dart';
@@ -165,10 +166,13 @@ class _CoverStudioSheet extends ConsumerStatefulWidget {
 }
 
 class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
-  CoverTemplate _template = CoverTemplate.builtin.first;
+  /// 756：当前模板——内置 7 套与社区导入统一为 [FabricCoverTemplate]，
+  /// 与官方同构的 textVar 单一渲染路径（官方内置同样用 textVar 标记）。
+  FabricCoverTemplate? _selected;
+  bool _selectedIsBuiltin = true;
 
-  /// 753 P3：社区模板（导入）当前选中；非 null 时渲染走 Fabric 指令路径。
-  FabricCoverTemplate? _fabric;
+  /// 756：官方内置 7 套（assets/cover_templates/，MIT 原版 JSON）。
+  List<FabricCoverTemplate> _builtin = const [];
 
   /// 754 P7：已导入模板（名 + 分类元数据）；分类 chips 过滤用。
   List<({String name, List<String> uses})> _imported = const [];
@@ -252,14 +256,22 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     super.dispose();
   }
 
-  String get _templateKey =>
-      _fabric == null ? _template.id : 'import:${_fabric!.name}';
+  String get _templateKey {
+    final sel = _selected;
+    if (sel == null) return '';
+    return (_selectedIsBuiltin ? 'builtin:' : 'import:') + sel.name;
+  }
+
+  /// 旧版内置模板 id → 官方名（草稿兼容迁移）。
+  static const Map<String, String> _legacyBuiltinNames = {
+    'stacked-cards': '圆角叠卡',
+    'poster-wall': '直列海报墙',
+    'diagonal-hero': '斜切大图',
+    'centered-title': '柔雾居中标题',
+  };
 
   /// 754 P4：当前模板实际引用的素材图位数（按需加载依据）。
-  int get _neededSlotCount {
-    final fabric = _fabric;
-    return fabric != null ? fabric.imageSlotCount : _template.imageSlotCount;
-  }
+  int get _neededSlotCount => _selected?.imageSlotCount ?? 1;
 
   /// 754 P7：导入模板分类归属（meta uses 含 collection → 合集，否则媒体库）。
   List<String> _usesOf(String name) {
@@ -270,6 +282,11 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   }
 
   Future<void> _restoreDraftAndLoad() async {
+    try {
+      _builtin = await BuiltinCoverTemplates.load();
+    } catch (e) {
+      LogService().log('Cover', '内置模板加载失败：$e');
+    }
     try {
       final names = await ImportedTemplateStore.list();
       final withMeta = <({String name, List<String> uses})>[];
@@ -283,28 +300,38 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     }
     try {
       final draft = await CoverStudioDrafts.load(_draftKey);
-      if (draft != null && mounted) {
-        // 753 P3：模板键支持 `import:<名>`（社区模板草稿回填）。
-        FabricCoverTemplate? fabric;
-        var template = _template;
-        var category = '内置';
-        if (draft.templateId.startsWith('import:')) {
-          final name = draft.templateId.substring('import:'.length);
-          fabric = await ImportedTemplateStore.load(name);
-          if (fabric != null) {
+      FabricCoverTemplate? selected;
+      var isBuiltin = true;
+      var category = '内置';
+      if (draft != null) {
+        final key = draft.templateId;
+        if (key.startsWith('import:')) {
+          final name = key.substring('import:'.length);
+          selected = await ImportedTemplateStore.load(name);
+          if (selected != null) {
+            isBuiltin = false;
             category = _usesOf(name).contains('collection') ? '合集' : '媒体库';
           }
         } else {
-          template = CoverTemplate.builtin.firstWhere(
-            (t) => t.id == draft.templateId,
-            orElse: () => _template,
-          );
+          // builtin:<名> 或旧 4 id（映射官方名）。
+          final name = key.startsWith('builtin:')
+              ? key.substring('builtin:'.length)
+              : (_legacyBuiltinNames[key] ?? '');
+          for (final t in _builtin) {
+            if (t.name == name) {
+              selected = t;
+              break;
+            }
+          }
         }
-        if (mounted) {
-          setState(() {
-            _template = template;
-            _fabric = fabric;
-            _category = category;
+      }
+      selected ??= _builtin.isNotEmpty ? _builtin.first : null;
+      if (mounted) {
+        setState(() {
+          _selected = selected;
+          _selectedIsBuiltin = isBuiltin;
+          _category = category;
+          if (draft != null) {
             _backgroundSeed = draft.backgroundSeed;
             _followTheme = draft.followTheme;
             if (draft.primaryTitle.isNotEmpty) {
@@ -313,8 +340,8 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
             if (draft.secondaryTitle.isNotEmpty) {
               _secondaryCtrl.text = draft.secondaryTitle;
             }
-          });
-        }
+          }
+        });
       }
     } catch (e) {
       LogService().log('Cover', '草稿回填失败：$e');
@@ -383,31 +410,22 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
         highs[i] ?? (i < _slots.length ? _slots[i] : null),
     ];
     try {
-      final fabric = _fabric;
-      if (fabric != null) {
-        return await CoverRenderer.exportPngFromDrawables(
-          drawables: fabric.toDrawables(
-            primaryTitle: _primaryCtrl.text.trim(),
-            secondaryTitle: _secondaryCtrl.text.trim(),
-          ),
-          images: imgs,
-          background: fabric.paletteFor(
-            _backgroundSeed,
-            accent:
-                _followTheme ? Theme.of(context).colorScheme.primary : null,
-          ),
-          sourceWidth: fabric.canvasWidth,
-          sourceHeight: fabric.canvasHeight,
-        );
-      }
-      return await CoverRenderer.exportPng(
-        template: _template,
+      // 756：单路径——内置/社区统一 Fabric 指令渲染（textVar 标题替换）。
+      final fabric = _selected;
+      return await CoverRenderer.exportPngFromDrawables(
+        drawables: fabric == null
+            ? const []
+            : fabric.toDrawables(
+                primaryTitle: _primaryCtrl.text.trim(),
+                secondaryTitle: _secondaryCtrl.text.trim(),
+              ),
         images: imgs,
-        primaryTitle: _primaryCtrl.text.trim(),
-        secondaryTitle: _secondaryCtrl.text.trim(),
-        backgroundSeed: _backgroundSeed,
-        accentColor:
-            _followTheme ? Theme.of(context).colorScheme.primary : null,
+        background: fabric?.paletteFor(
+          _backgroundSeed,
+          accent: _followTheme ? Theme.of(context).colorScheme.primary : null,
+        ),
+        sourceWidth: fabric?.canvasWidth ?? kCoverCanvasWidth,
+        sourceHeight: fabric?.canvasHeight ?? kCoverCanvasHeight,
       );
     } finally {
       CoverMaterialLoader.disposeHigh(highs);
@@ -415,39 +433,30 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   }
 
   /// 753 P1：预览 Picture 按参数指纹缓存（参数/素材不变不重建）。
-  /// 753 P3：社区模板走 Fabric 指令渲染分支。
   /// 754 P4：渐进槽位（未就绪图位渲染留背景，就绪一张画一张）。
+  /// 756：单路径——内置/社区统一 Fabric 指令渲染（textVar 标题替换）。
   ui.Picture _buildPreview() {
-    final fabric = _fabric;
+    final fabric = _selected;
     final key = '$_templateKey|${_primaryCtrl.text}|${_secondaryCtrl.text}|'
         '$_backgroundSeed|$_followTheme|'
         '${[for (final i in _slots) identityHashCode(i)].join(',')}';
     final cached = _previewPicture;
     if (cached != null && key == _previewKey) return cached;
-    final pic = fabric != null
-        ? CoverRenderer.buildPictureFromDrawables(
-            drawables: fabric.toDrawables(
+    final pic = CoverRenderer.buildPictureFromDrawables(
+      drawables: fabric == null
+          ? const []
+          : fabric.toDrawables(
               primaryTitle: _primaryCtrl.text.trim(),
               secondaryTitle: _secondaryCtrl.text.trim(),
             ),
-            images: _slots,
-            background: fabric.paletteFor(
-              _backgroundSeed,
-              accent:
-                  _followTheme ? Theme.of(context).colorScheme.primary : null,
-            ),
-            sourceWidth: fabric.canvasWidth,
-            sourceHeight: fabric.canvasHeight,
-          )
-        : CoverRenderer.buildPicture(
-            template: _template,
-            images: _slots,
-            primaryTitle: _primaryCtrl.text.trim(),
-            secondaryTitle: _secondaryCtrl.text.trim(),
-            backgroundSeed: _backgroundSeed,
-            accentColor:
-                _followTheme ? Theme.of(context).colorScheme.primary : null,
-          );
+      images: _slots,
+      background: fabric?.paletteFor(
+        _backgroundSeed,
+        accent: _followTheme ? Theme.of(context).colorScheme.primary : null,
+      ),
+      sourceWidth: fabric?.canvasWidth ?? kCoverCanvasWidth,
+      sourceHeight: fabric?.canvasHeight ?? kCoverCanvasHeight,
+    );
     cached?.dispose();
     _previewPicture = pic;
     _previewKey = key;
@@ -805,9 +814,10 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   List<Widget> _templateCardsForCategory() {
     switch (_category) {
       case '媒体库':
+        // 756 F1：双类模板（uses 同含 library/collection）两边都显示。
         return [
           for (final e in _imported)
-            if (!e.uses.contains('collection'))
+            if (e.uses.contains('library'))
               _importedCard(e.name),
         ];
       case '合集':
@@ -816,15 +826,15 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
             if (e.uses.contains('collection'))
               _importedCard(e.name),
         ];
-      default: // 内置
+      default: // 内置：官方 7 套原版
         return [
-          for (final t in CoverTemplate.builtin)
+          for (final t in _builtin)
             _TemplateCard(
               label: t.name,
-              selected: _fabric == null && t.id == _template.id,
+              selected: _selectedIsBuiltin && _selected?.name == t.name,
               onTap: () => setState(() {
-                _fabric = null;
-                _template = t;
+                _selected = t;
+                _selectedIsBuiltin = true;
               }),
             ),
         ];
@@ -833,11 +843,14 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
 
   Widget _importedCard(String name) => _TemplateCard(
         label: name,
-        selected: _fabric?.name == name,
+        selected: !_selectedIsBuiltin && _selected?.name == name,
         onTap: () async {
           final tpl = await ImportedTemplateStore.load(name);
           if (tpl == null || !mounted) return;
-          setState(() => _fabric = tpl);
+          setState(() {
+            _selected = tpl;
+            _selectedIsBuiltin = false;
+          });
         },
         onLongPress: () => _confirmDeleteImported(name),
       );
@@ -916,7 +929,11 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     if (!mounted) return;
     setState(() {
       _imported = [for (final e in _imported) if (e.name != name) e];
-      if (_fabric?.name == name) _fabric = null;
+      // 删的是当前选中的社区模板 → 回落第一套内置。
+      if (!_selectedIsBuiltin && _selected?.name == name) {
+        _selected = _builtin.isNotEmpty ? _builtin.first : null;
+        _selectedIsBuiltin = true;
+      }
     });
   }
 
@@ -927,7 +944,10 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
           key: const ValueKey('coverPrimaryTitle'),
           controller: _primaryCtrl,
           onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: '主标题'),
+          decoration: const InputDecoration(
+            labelText: '主标题',
+            hintText: '留空保留模板原文',
+          ),
           style: TextStyle(color: HimiText.primary(context)),
         ),
         const SizedBox(height: 8),
@@ -935,7 +955,10 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
           key: const ValueKey('coverSecondaryTitle'),
           controller: _secondaryCtrl,
           onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: '副标题'),
+          decoration: const InputDecoration(
+            labelText: '副标题',
+            hintText: '留空保留模板原文',
+          ),
           style: TextStyle(color: HimiText.primary(context)),
         ),
       ],

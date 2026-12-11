@@ -1,0 +1,171 @@
+{
+  "id": "7de80a91-0d2c-4d9a-8e3a-902c8d241106",
+  "name": "斜切大图",
+  "description": "左侧主副标题，右侧一张斜切大图铺到边缘，适合精选影片与分类封面。标题与图片自动替换，柔雾背景按样式随机配色。",
+  "canvas": {
+    "version": "6.0.0",
+    "width": 1920,
+    "height": 1080,
+    "randomOnGeneration": true,
+    "randomBackgroundStyle": "cinema-mesh",
+    "background": "#593468",
+    "backgroundImage": {
+      "version": "6.0.0",
+      "opacity": 1,
+      "visible": true,
+      "scaleX": 1,
+      "scaleY": 1,
+      "angle": 0,
+      "strokeWidth": 0,
+      "originX": "left",
+      "originY": "top",
+      "type": "Image",
+      "width": 1920,
+      "height": 1080,
+      "name": "柔雾渐变背景",
+      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOTIwIiBoZWlnaHQ9IjEwODAiPjxkZWZzPjxmaWx0ZXIgaWQ9ImJsdXIiPjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjE2MCIvPjwvZmlsdGVyPjwvZGVmcz48cmVjdCB3aWR0aD0iMTkyMCIgaGVpZ2h0PSIxMDgwIiBmaWxsPSIjNTkzNDY4Ii8+PGcgZmlsbD0iI2I1NmJjMSIgb3BhY2l0eT0iLjMyIiBmaWx0ZXI9InVybCgjYmx1cikiPjxlbGxpcHNlIGN4PSIyNTAiIGN5PSI4MCIgcng9IjQzMCIgcnk9IjM4MCIvPjxlbGxpcHNlIGN4PSIxNDAwIiBjeT0iODIwIiByeD0iNzAwIiByeT0iMzcwIi8+PC9nPjwvc3ZnPg=="
+    },
+    "objects": [
+      {
+        "version": "6.0.0",
+        "opacity": 1,
+        "visible": true,
+        "scaleX": 0.575,
+        "scaleY": 0.575,
+        "angle": 0,
+        "strokeWidth": 0,
+        "originX": "center",
+        "originY": "center",
+        "type": "Image",
+        "id": "hero-image",
+        "name": "右侧斜切大图",
+        "posterVar": "post1",
+        "isPoster": true,
+        "src": "/api/templates/posters/7.jpg",
+        "crossOrigin": "anonymous",
+        "width": 2000,
+        "height": 1878,
+        "cropX": 0,
+        "cropY": 395,
+        "left": 1345,
+        "top": 540,
+        "clipPath": {
+          "version": "6.0.0",
+          "opacity": 1,
+          "visible": true,
+          "scaleX": 1,
+          "scaleY": 1,
+          "angle": 0,
+          "strokeWidth": 0,
+          "originX": "left",
+          "originY": "top",
+          "type": "Polygon",
+          "absolutePositioned": true,
+          "left": 770,
+          "top": 0,
+          "width": 1150,
+          "height": 1080,
+          "points": [
+            {
+              "x": 1050,
+              "y": 0
+            },
+            {
+              "x": 1920,
+              "y": 0
+            },
+            {
+              "x": 1920,
+              "y": 1080
+            },
+            {
+              "x": 770,
+              "y": 1080
+            }
+          ],
+          "pathOffset": {
+            "x": 1345,
+            "y": 540
+          },
+          "fill": "#000000"
+        }
+      },
+      {
+        "version": "6.0.0",
+        "opacity": 1,
+        "visible": true,
+        "scaleX": 1,
+        "scaleY": 1,
+        "angle": 0,
+        "strokeWidth": 0,
+        "originX": "left",
+        "originY": "top",
+        "type": "Textbox",
+        "id": "primary-title",
+        "name": "主标题 · 媒体库变量",
+        "text": "剧集",
+        "textVar": "{{primary_title}}",
+        "left": 176,
+        "top": 330,
+        "width": 720,
+        "height": 297.6,
+        "fontSize": 248,
+        "fontFamily": "sans-serif",
+        "fontWeight": "bold",
+        "fill": "#ffffff",
+        "textAlign": "left",
+        "charSpacing": 0,
+        "lineHeight": 1.16,
+        "fitText": true
+      },
+      {
+        "version": "6.0.0",
+        "opacity": 1,
+        "visible": true,
+        "scaleX": 1,
+        "scaleY": 1,
+        "angle": 0,
+        "strokeWidth": 0,
+        "originX": "left",
+        "originY": "top",
+        "type": "Textbox",
+        "id": "secondary-title",
+        "name": "副标题 · 媒体库变量",
+        "text": "TV",
+        "textVar": "{{secondary_title}}",
+        "left": 176,
+        "top": 650,
+        "width": 720,
+        "height": 124.8,
+        "fontSize": 104,
+        "fontFamily": "sans-serif",
+        "fontWeight": "600",
+        "fill": "#ffffff",
+        "textAlign": "left",
+        "charSpacing": 0,
+        "lineHeight": 1.16,
+        "fitText": true
+      }
+    ]
+  },
+  "primaryTitle": "剧集",
+  "secondaryTitle": "TV",
+  "previewFile": "diagonal-hero.jpg",
+  "samplePosters": [
+    7,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "version": "1.0.0",
+  "author": {
+    "name": "HappyQuQu",
+    "url": "https://github.com/HappyQuQu"
+  },
+  "changelog": "首次发布；提供版本、作者与模板说明。"
+}

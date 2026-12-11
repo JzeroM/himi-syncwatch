@@ -91,9 +91,14 @@ class CoverTextDrawable extends CoverDrawable {
     this.align = 'left',
     this.charSpacing = 0,
     this.bold = true,
+    this.textVar,
   });
 
   final String text;
+
+  /// 756：官方标题位标记（`{{primary_title}}`/`{{secondary_title}}`）。
+  /// 带此标记的图元整段替换为用户标题（留空回退模板原文）。
+  final String? textVar;
   final double fontSize;
   final Color color;
 
@@ -144,7 +149,13 @@ class FabricCoverTemplate {
     required this.baseColor,
     required this.meshStyle,
     required this.objects,
+    this.defaultPrimaryTitle = '',
+    this.defaultSecondaryTitle = '',
   });
+
+  /// 官方信封自带的默认标题（756：用户留空时的 fallback 文案源）。
+  final String defaultPrimaryTitle;
+  final String defaultSecondaryTitle;
 
   final String name;
   final String? authorName;
@@ -161,18 +172,22 @@ class FabricCoverTemplate {
   /// 解析 `template.json` 信封（[json] 已 decode 的 Map；canvasJson 兼容
   /// 字符串/对象两种形态）。解析失败抛 [FormatException]。
   factory FabricCoverTemplate.fromJson(Map<String, dynamic> json) {
-    var canvas = json['canvasJson'];
+    // 756：官方应用内置模板信封用 `canvas`，社区 store 用 `canvasJson`——
+    // 两键都认（string/object 双形态）。
+    var canvas = json['canvasJson'] ?? json['canvas'];
     if (canvas is String) {
       canvas = _tryDecode(canvas);
     }
     if (canvas is! Map) {
-      throw const FormatException('template.json 缺少 canvasJson');
+      throw const FormatException('template.json 缺少 canvas/canvasJson');
     }
     final c = Map<String, dynamic>.from(canvas);
     final width = _num(c['width'], kFabricCanvasWidth);
     final height = _num(c['height'], kFabricCanvasHeight);
     final author = json['author'];
     return FabricCoverTemplate(
+      defaultPrimaryTitle: (json['primaryTitle'] ?? '').toString(),
+      defaultSecondaryTitle: (json['secondaryTitle'] ?? '').toString(),
       name: (json['name'] ?? '未命名模板').toString(),
       authorName: author is Map ? author['name']?.toString() : author?.toString(),
       authorUrl: author is Map ? author['url']?.toString() : null,
@@ -316,9 +331,19 @@ class FabricCoverTemplate {
       case 'Textbox':
       case 'IText':
         var text = (o['text'] ?? '').toString();
-        text = text
-            .replaceAll('{{primary_title}}', primaryTitle)
-            .replaceAll('{{secondary_title}}', secondaryTitle);
+        // 756：官方机制——`textVar` 标记标题位，用户标题整段替换该图元
+        // 文本；留空回退模板原文（官方 title() fallback 同语义）。
+        // 旧语义兼容：text 内直接含 {{}} 的仍按字面替换。
+        final textVar = (o['textVar'] ?? '').toString();
+        if (textVar == '{{primary_title}}' && primaryTitle.isNotEmpty) {
+          text = primaryTitle;
+        } else if (textVar == '{{secondary_title}}' && secondaryTitle.isNotEmpty) {
+          text = secondaryTitle;
+        } else {
+          text = text
+              .replaceAll('{{primary_title}}', primaryTitle)
+              .replaceAll('{{secondary_title}}', secondaryTitle);
+        }
         return CoverTextDrawable(
           left: x,
           top: y,
@@ -332,6 +357,7 @@ class FabricCoverTemplate {
           color: parseColor(o['fill']) ?? const Color(0xFFFFFFFF),
           align: (o['textAlign'] ?? 'left').toString(),
           charSpacing: _num(o['charSpacing']),
+          textVar: textVar.isEmpty ? null : textVar,
           bold: (o['fontWeight'] ?? 'bold').toString().contains('bold') ||
               _num(o['fontWeight']) >= 600,
         );

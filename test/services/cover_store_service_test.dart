@@ -128,6 +128,31 @@ void main() {
       expect(await ImportedTemplateStore.load('坏模板'), isNull);
     });
 
+    test('756 F1 meta 回填迁移：旧导入（无 meta）按商店目录归位', () async {
+      // 模拟旧版导入：只有 template.json，没有 meta.json。
+      await ImportedTemplateStore.ensureReady();
+      await File('${tmp.path}/旧合集.json')
+          .writeAsString('{"name":"旧合集","canvasJson":{"objects":[]}}');
+      var meta = await ImportedTemplateStore.metaFor('旧合集');
+      expect(meta.uses, ['library'], reason: '迁移前兜底媒体库');
+
+      final filled = await ImportedTemplateStore.backfillMissingMeta(const [
+        CoverStoreTemplate(
+            name: '旧合集', uses: ['collection'], tags: ['收藏']),
+        CoverStoreTemplate(name: '不相关', uses: ['library'], tags: []),
+      ]);
+      expect(filled, 1);
+      meta = await ImportedTemplateStore.metaFor('旧合集');
+      expect(meta.uses, ['collection'], reason: '回填后归位合集');
+      expect(meta.tags, ['收藏']);
+
+      // 已有 meta 不覆盖。
+      final again = await ImportedTemplateStore.backfillMissingMeta(const [
+        CoverStoreTemplate(name: '旧合集', uses: ['library'], tags: []),
+      ]);
+      expect(again, 0);
+    });
+
     test('754 分类元数据：导入携带 uses/tags，缺省媒体库', () async {
       await ImportedTemplateStore.save('带分类',
           '{"name":"带分类","canvasJson":{"objects":[]}}',

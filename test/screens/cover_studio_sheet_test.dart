@@ -320,30 +320,54 @@ void main() {
     expect(find.text('已导入'), findsOneWidget);
   });
 
-  testWidgets('754 P7 分类 chips：内置默认 + 社区模板独立按钮 + 分类切换',
+  testWidgets('754 P7/756 分类 chips：内置 7 套 + 双类两边显示 + 独立按钮',
       (tester) async {
     // 文件 IO 必须在 runAsync 域（fake 域 await 真实 IO 永不完成）。
-    await tester.runAsync(() => ImportedTemplateStore.save(
-        '合集模板', '{"name":"合集模板","canvasJson":{"objects":[]}}',
-        uses: ['collection']));
+    await tester.runAsync(() async {
+      await ImportedTemplateStore.save(
+          '合集模板', '{"name":"合集模板","canvasJson":{"objects":[]}}',
+          uses: ['collection']);
+      // 756 F1：双类模板（library + collection）两边都应显示。
+      await ImportedTemplateStore.save(
+          '双类模板', '{"name":"双类模板","canvasJson":{"objects":[]}}',
+          uses: ['library', 'collection']);
+    });
     await _pumpStudio(tester, fake: _CoverFake(items: _items()));
 
-    // 默认「内置」：4 套内置可见、社区导入不可见、独立按钮存在。
+    // 默认「内置」：官方 7 套可见（含新 3 套）、社区导入不可见、独立按钮存在。
     expect(find.text('圆角叠卡'), findsOneWidget);
+    expect(find.text('横幅背景海报列'), findsOneWidget, reason: '官方 7 套补齐');
+    expect(find.text('柔彩扇形'), findsOneWidget);
     expect(find.text('合集模板'), findsNothing);
     expect(find.byKey(const ValueKey('coverApplyLocal')), findsOneWidget);
     expect(find.text('社区模板'), findsOneWidget, reason: '独立按钮');
 
-    // 切「合集」：只显示 collection 模板。
+    // 切「合集」：collection 模板 + 双类模板。
     await tester.tap(find.text('合集'));
     await tester.pump();
     expect(find.text('合集模板'), findsOneWidget);
+    expect(find.text('双类模板'), findsOneWidget, reason: '双类两边显示');
     expect(find.text('圆角叠卡'), findsNothing);
 
-    // 切「媒体库」：空态提示。
+    // 切「媒体库」：双类模板同样显示（此前 bug：被 !contains('collection') 排除）。
     await tester.tap(find.text('媒体库'));
     await tester.pump();
-    expect(find.text('暂无导入的媒体库模板'), findsOneWidget);
+    expect(find.text('双类模板'), findsOneWidget, reason: '双类两边显示');
+    expect(find.text('合集模板'), findsNothing);
+  });
+
+  testWidgets('756 标题即时生效（textVar 整段替换进预览）', (tester) async {
+    await _pumpStudio(tester, fake: _CoverFake(items: _items()));
+    // 内置第一套（官方 manifest 顺序：柔彩扇形）默认选中——改主标题
+    // 不抛错且预览缓存键刷新（内部走 textVar 替换路径）。
+    await tester.enterText(
+        find.byKey(const ValueKey('coverPrimaryTitle')), '我的片库');
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.enterText(
+        find.byKey(const ValueKey('coverSecondaryTitle')), '');
+    await tester.pump();
+    expect(tester.takeException(), isNull, reason: '留空 = 保留模板原文');
   });
 
   testWidgets('754 换一批 = 重新采样 + 重新取图', (tester) async {

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:himi_syncwatch/services/cover_studio/builtin_cover_templates.dart';
 import 'package:himi_syncwatch/services/cover_studio/cover_renderer.dart';
 import 'package:himi_syncwatch/services/cover_studio/fabric_template.dart';
 
@@ -136,6 +137,115 @@ void main() {
       );
       expect(bytes.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
       expect(bytes.length, greaterThan(1024));
+    });
+
+    test('756 textVar：整段替换主/副标题；留空回退模板原文', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'canvasJson': {
+          'objects': [
+            {
+              'type': 'Textbox',
+              'textVar': '{{primary_title}}',
+              'text': '剧集',
+              'left': 0,
+              'top': 0,
+              'width': 500,
+              'height': 80,
+              'fontSize': 60,
+            },
+            {
+              'type': 'Textbox',
+              'textVar': '{{secondary_title}}',
+              'text': 'TV',
+              'left': 0,
+              'top': 100,
+              'width': 500,
+              'height': 40,
+              'fontSize': 20,
+            },
+            {
+              'type': 'Textbox',
+              'text': '固定词',
+              'left': 0,
+              'top': 200,
+              'width': 300,
+              'height': 30,
+              'fontSize': 12,
+            },
+          ],
+        },
+      });
+
+      // 填标题 → 整段替换（官方语义：替换整个 text 图元）。
+      var ds = tpl.toDrawables(primaryTitle: '动画电影', secondaryTitle: '385 部');
+      final texts = [for (final d in ds.whereType<CoverTextDrawable>()) d.text];
+      expect(texts, contains('动画电影'), reason: 'textVar 主标题整段替换');
+      expect(texts, contains('385 部'), reason: 'textVar 副标题整段替换');
+      expect(texts, contains('固定词'), reason: '无标记文字不动');
+      expect(texts, isNot(contains('剧集')));
+
+      // 留空 → 回退模板原文（官方 fallback 同语义）。
+      ds = tpl.toDrawables(primaryTitle: '', secondaryTitle: '');
+      final texts2 = [for (final d in ds.whereType<CoverTextDrawable>()) d.text];
+      expect(texts2, contains('剧集'), reason: '主标题留空保留原文');
+      expect(texts2, contains('TV'), reason: '副标题留空保留原文');
+    });
+
+    test('756 官方信封默认标题字段解析', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'primaryTitle': '动漫',
+        'secondaryTitle': 'ANIME',
+        'canvasJson': {'objects': []},
+      });
+      expect(tpl.defaultPrimaryTitle, '动漫');
+      expect(tpl.defaultSecondaryTitle, 'ANIME');
+    });
+
+    test('756 canvas 键兼容（官方应用内置信封形态）', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'y',
+        'canvas': {
+          'width': 1920,
+          'height': 1080,
+          'objects': [
+            {
+              'type': 'Textbox',
+              'textVar': '{{primary_title}}',
+              'text': '电影',
+              'left': 0,
+              'top': 0,
+              'width': 100,
+              'height': 30,
+              'fontSize': 20,
+            },
+          ],
+        },
+      });
+      expect(tpl.name, 'y');
+      expect(tpl.imageSlotCount, 1);
+    });
+
+    test('756 内置模板：官方 7 套 assets 全解析且全带 textVar 标题位', () async {
+      final list = await BuiltinCoverTemplates.load();
+      expect(list, hasLength(7));
+      final names = [for (final t in list) t.name];
+      expect(names, containsAll([
+        '圆角叠卡',
+        '直列海报墙',
+        '斜切大图',
+        '柔雾居中标题',
+        '倾斜圆角海报墙',
+        '柔彩扇形',
+        '横幅背景海报列',
+      ]));
+      for (final t in list) {
+        final ds = t.toDrawables(primaryTitle: 'A', secondaryTitle: 'B');
+        final texts = [for (final d in ds.whereType<CoverTextDrawable>()) d.text];
+        expect(texts.contains('A'), isTrue, reason: '${t.name} 主标题 textVar 位');
+        expect(texts.contains('B'), isTrue, reason: '${t.name} 副标题 textVar 位');
+      }
     });
 
     test('paletteFor：seed 变化派生不同 mesh 色（不崩）', () {

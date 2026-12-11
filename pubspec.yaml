@@ -1,7 +1,7 @@
 name: himi_syncwatch
 description: "HIMI - 私密多人异地同步观影客户端"
 publish_to: 'none'
-version: 1.6.75+755
+version: 1.6.76+756
 
 environment:
   sdk: ^3.6.0
@@ -170,6 +170,9 @@ flutter:
     - assets/icons/
     - assets/icons/nav/
     - assets/brand/
+    # 756：媒体库封面工作室内置模板（library-cover-studio 官方 defaults，
+    # MIT；7 套原版 JSON，textVar 标记，见 third_party/library-cover-studio/NOTICE.md）
+    - assets/cover_templates/
   # MiSans 全局默认字体（698 N10-A）：子集四字重（GB2312+拉丁+标点），
   # 许可见 third_party/misans/；生僻字经 fontFamilyFallback 回落系统字。
   fonts:

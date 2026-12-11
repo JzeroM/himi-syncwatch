@@ -71,6 +71,8 @@ class _CoverStoreSheetState extends State<_CoverStoreSheet> {
     });
     try {
       final entries = await _store.search(_searchCtrl.text);
+      // 756 F1：目录在手 → 旧导入模板缺失的分类元数据自动回填归位。
+      await ImportedTemplateStore.backfillMissingMeta(entries);
       final imported = (await ImportedTemplateStore.list()).toSet();
       if (!mounted) return;
       setState(() {
