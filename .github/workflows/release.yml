@@ -496,12 +496,42 @@ jobs:
       FVP_DEPS_SHA256: e492fd45f3a6828e44f75ce665708c9040abaa60602605437b71c95c714808e3
     steps:
       - uses: actions/checkout@v4
-      # 752：Windows runner 镜像偶发 PATH 缺 unzip（flutter-action 解压 SDK
-      # 报 `unzip: command not found`，exit 127，Run 48712841708 实证）。
-      # Git for Windows 自带 `usr/bin/unzip`，先行入 PATH 兜底（幂等无害）。
-      - name: Ensure unzip on PATH (Windows runner flake)
+      # 752/756：Windows runner 镜像**没有** unzip（Git for Windows 也不含；
+      # flutter-action setup.sh 解压 SDK 报 `unzip: command not found`，
+      # exit 127——Run 48712841708 / 48760351687 两次实证）。写一个基于
+      # Windows 自带 bsdtar（System32\tar.exe，支持 zip）的 unzip shim
+      # 放进 PATH：`unzip -q -o file.zip -d dir`（setup.sh 的唯一调用形态）
+      # 逐参数还原后转 tar 解包。
+      - name: Provide unzip shim (Windows runner lacks unzip)
         shell: bash
-        run: echo "C:\Program Files\Git\usr\bin" >> "$GITHUB_PATH"
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/unzip" <<'SH'
+          #!/bin/bash
+          file=""; dir=""; prev=""
+          for a in "$@"; do
+            case "$a" in
+              -q|-o|-qq|-n) : ;;
+              -d) prev="-d" ;;
+              *)
+                if [ "$prev" = "-d" ]; then
+                  dir="$a"; prev=""
+                elif [ -z "$file" ]; then
+                  file="$a"
+                fi ;;
+            esac
+          done
+          if [ -z "$file" ] || [ -z "$dir" ]; then
+            echo "unzip-shim: unsupported args: $*" >&2
+            exit 2
+          fi
+          mkdir -p "$dir"
+          exec /c/Windows/System32/tar.exe -xf "$file" -C "$dir"
+          SH
+          sed -i 's/^          //' "$RUNNER_TEMP/bin/unzip"
+          chmod +x "$RUNNER_TEMP/bin/unzip"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          echo "unzip shim installed at $RUNNER_TEMP/bin/unzip"
       # 638：**不再注入自建 libmpv**。
       #
       # 真机崩溃实证（v1.5.56 / v1.5.57）：自建 libmpv-2.dll（mpvbuild
