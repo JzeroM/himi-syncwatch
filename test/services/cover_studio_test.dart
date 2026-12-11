@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -285,6 +286,33 @@ void main() {
 
       expect(await CoverStudioDrafts.load(k2), isNull, reason: '别的库无草稿');
     });
+
+    test('759 旧草稿的微调字段自动忽略（P10 回退兼容）', () async {
+      // 模拟 v1.6.78 落盘的草稿（含 6 个标题微调字段）。
+      File(file).writeAsStringSync(jsonEncode({
+        'srv1|lib1': {
+          'templateId': 'builtin:圆角叠卡',
+          'primaryTitle': '旧标题',
+          'secondaryTitle': '',
+          'backgroundSeed': 3,
+          'followTheme': false,
+          'primaryFontScale': 1.4,
+          'secondaryFontScale': 0.8,
+          'primaryOffsetX': 12,
+          'primaryOffsetY': -30,
+          'secondaryOffsetX': 0,
+          'secondaryOffsetY': 0,
+          'primaryColor': 4294901760,
+        },
+      }));
+      final d = await CoverStudioDrafts.load('srv1|lib1');
+      expect(d?.primaryTitle, '旧标题', reason: '正常字段保留');
+      expect(d?.backgroundSeed, 3);
+      // 重新落盘只剩新字段（旧字段自然淘汰）。
+      await CoverStudioDrafts.save('srv1|lib1', d!);
+      final raw = jsonDecode(File(file).readAsStringSync())['srv1|lib1'];
+      expect(raw.containsKey('primaryFontScale'), isFalse);
+    });
   });
 
   group('752 权限与上传门面', () {
@@ -380,8 +408,7 @@ void main() {
           ),
       ];
       var progressCalls = 0;
-      final slots = await loader.loadAllPreview(mats,
-          onProgress: (_) => progressCalls++);
+      await loader.loadAllPreview(mats, onProgress: (_) => progressCalls++);
       expect(progressCalls, 3, reason: '逐张渐进回调');
       expect(
         requested.where((u) => u.contains('maxWidth=640')).length,

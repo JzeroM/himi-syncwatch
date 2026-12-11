@@ -13,8 +13,9 @@ HIMI「媒体库封面工作室」（`lib/services/cover_studio/`）的模板布
 `assets/cover_templates/` 的 7 套内置模板 + `manifest.json` 为该项目
 `backend/src/template/defaults/` **原版文件逐字节拷贝**（MIT）：
 soft-fan / upright-wall / tilted-wall / diagonal-hero / centered-title /
-stacked-cards / backdrop-strip。渲染走本项目自写的 Fabric 图元执行器
-（含官方 `textVar` 标题位语义），不含上游源码。
+stacked-cards / backdrop-strip。同目录的 7 张 `*.jpg` 为官方模板示例图
+（`previewFile`，759 起 vendor，模板选择卡展示用）。渲染走本项目自写的
+Fabric 图元执行器（含官方 `textVar` 标题位语义），不含上游源码。
 
 ## 说明
 

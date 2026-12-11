@@ -370,25 +370,6 @@ void main() {
     expect(tester.takeException(), isNull, reason: '留空 = 保留模板原文');
   });
 
-  testWidgets('758 P10 微调区渲染 + 字号滑杆/归零可交互', (tester) async {
-    await _pumpStudio(tester, fake: _CoverFake(items: _items()));
-
-    // 微调区：目标切换 / 字号 / 颜色 / 位置 / 归零 全在。
-    expect(find.text('主标题'), findsWidgets);
-    expect(find.text('副标题'), findsWidgets);
-    expect(find.text('字号'), findsOneWidget);
-    expect(find.text('位置'), findsOneWidget);
-    expect(find.text('归零'), findsOneWidget);
-
-    // 滑杆交互不炸（fontScale 逻辑由引擎单测覆盖）+ 归零回 100%。
-    await tester.drag(find.byType(Slider).first, const Offset(80, 0));
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-    await tester.tap(find.text('归零'));
-    await tester.pump();
-    expect(find.text('100%'), findsOneWidget, reason: '归零回模板原样');
-  });
-
   testWidgets('754 换一批 = 重新采样 + 重新取图', (tester) async {
     final fake = _CoverFake(items: _items());
     await _pumpStudio(tester, fake: fake);

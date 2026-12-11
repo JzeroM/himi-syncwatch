@@ -37,6 +37,14 @@ FabricCoverTemplate _loadFixture(String name) {
   );
 }
 
+/// mesh 背景层的首色（确定性比对用）。
+ui.Color _firstColor(List<CoverBackgroundLayer> layers) => switch (layers.first) {
+      CoverBackgroundPaint(:final fill) => fill.color,
+      CoverBackgroundMeshPaint(:final base) => base,
+      CoverBackgroundMesh() => const ui.Color(0xFF000000),
+      CoverBackgroundPoster() => const ui.Color(0xFF000000),
+    };
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -134,7 +142,7 @@ void main() {
       final bytes = await CoverRenderer.exportPngFromDrawables(
         drawables: tpl.toDrawables(primaryTitle: 'T', secondaryTitle: 'S'),
         images: images,
-        background: tpl.paletteFor(3),
+        background: tpl.backgroundFor(3),
       );
       expect(bytes.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
       expect(bytes.length, greaterThan(1024));
@@ -186,11 +194,12 @@ void main() {
       expect(texts, contains('固定词'), reason: '无标记文字不动');
       expect(texts, isNot(contains('剧集')));
 
-      // 留空 → 回退模板原文（官方 fallback 同语义）。
+      // 留空 → 主标题回退模板原文（官方 fallback）；
+      // 759 新语义：副标题留空 = 不显示（文字图元整个跳过）。
       ds = tpl.toDrawables(primaryTitle: '', secondaryTitle: '');
       final texts2 = [for (final d in ds.whereType<CoverTextDrawable>()) d.text];
       expect(texts2, contains('剧集'), reason: '主标题留空保留原文');
-      expect(texts2, contains('TV'), reason: '副标题留空保留原文');
+      expect(texts2, isNot(contains('TV')), reason: '副标题留空不显示');
     });
 
     test('756 官方信封默认标题字段解析', () {
@@ -241,7 +250,7 @@ void main() {
       expect(tiny, 50, reason: '再长也不低于 50%');
     });
 
-    test('758 P10 微调：字号倍率 / 偏移 / 颜色覆盖生效', () {
+    test('759 文本换行符画多行（\\n 分行；标题不自动换行）', () {
       final tpl = FabricCoverTemplate.fromJson({
         'name': 'x',
         'canvasJson': {
@@ -250,30 +259,289 @@ void main() {
               'type': 'Textbox',
               'textVar': '{{primary_title}}',
               'text': '剧集',
-              'left': 100,
-              'top': 200,
+              'left': 0,
+              'top': 0,
               'width': 500,
-              'height': 80,
+              'height': 200,
               'fontSize': 60,
-              'fill': '#ffffff',
             },
           ],
         },
       });
-      final ds = tpl.toDrawables(
-        primaryTitle: 'T',
-        secondaryTitle: '',
-        primaryStyle: const CoverTitleStyle(
-          fontScale: 1.5,
-          offset: ui.Offset(10, -20),
-          color: ui.Color(0xFFFF0000),
-        ),
-      );
+      final ds = tpl.toDrawables(primaryTitle: '第一行\n第二行', secondaryTitle: '');
       final t = ds.whereType<CoverTextDrawable>().single;
-      expect(t.fontSize, closeTo(90, 0.01), reason: '60 × 1.5');
-      expect(t.left, closeTo(110, 0.01), reason: '左偏移 +10');
-      expect(t.top, closeTo(180, 0.01), reason: '上偏移 -20');
-      expect(t.color, const ui.Color(0xFFFF0000), reason: '颜色覆盖');
+      expect(t.text, '第一行\n第二行', reason: '\\n 原样带入多行');
+      expect(t.lineHeight, closeTo(1.16, 0.001), reason: '官方默认行距');
+    });
+
+    test('759 fitText/wrapText/lineHeight/charSpacing 透传', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'canvasJson': {
+          'objects': [
+            {
+              'type': 'Textbox',
+              'text': 'HELLO WORLD',
+              'left': 0,
+              'top': 0,
+              'width': 200,
+              'height': 50,
+              'fontSize': 40,
+              'fitText': true,
+              'wrapText': true,
+              'lineHeight': 1.5,
+              'charSpacing': 200,
+            },
+          ],
+        },
+      });
+      final t = tpl.toDrawables(primaryTitle: '', secondaryTitle: '')
+          .whereType<CoverTextDrawable>()
+          .single;
+      expect(t.fitText, isTrue);
+      expect(t.wrapText, isTrue);
+      expect(t.lineHeight, closeTo(1.5, 0.001));
+      expect(t.charSpacing, 200);
+    });
+
+    test('759 wrapTextLines：按空格折行（中文无空格不折）', () {
+      final lines = wrapTextLines('aaa bbb ccc ddd', 120, 20);
+      expect(lines.length, greaterThan(1), reason: '英文按词折行');
+      expect(wrapTextLines('中文没有空格不会折', 10, 20), ['中文没有空格不会折']);
+      expect(wrapTextLines('a\nb', 1000, 20), ['a', 'b'], reason: '\\n 先分行');
+    });
+
+    test('759 clipPath 相对语义：clip.left 偏移进裁切多边形', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'canvasJson': {
+          'objects': [
+            {
+              'type': 'Image',
+              'posterVar': 'post1',
+              'left': 100,
+              'top': 100,
+              'width': 200,
+              'height': 200,
+              'clipPath': {
+                'type': 'Polygon',
+                'left': 50,
+                'top': 0,
+                'width': 200,
+                'height': 200,
+                'originX': 'center',
+                'originY': 'center',
+                'points': [
+                  {'x': 0, 'y': 0},
+                  {'x': 100, 'y': 0},
+                  {'x': 100, 'y': 100},
+                  {'x': 0, 'y': 100},
+                ],
+                'pathOffset': {'x': 50, 'y': 50},
+              },
+            },
+          ],
+        },
+      });
+      final img = tpl.toDrawables(primaryTitle: '', secondaryTitle: '')
+          .whereType<CoverImageDrawable>()
+          .single;
+      final poly = img.clipPolygon!;
+      // clip 中心 = 对象中心 (100,100) + clip.left(50) = (150,100)；
+      // 点列相对 pathOffset(50,50)。
+      expect(poly.first.dx, closeTo(150 - 50, 0.01));
+      expect(poly.first.dy, closeTo(100 - 50, 0.01));
+    });
+
+    test('759 absolutePositioned clipPath：世界坐标裁切矩形', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'canvasJson': {
+          'objects': [
+            {
+              'type': 'Image',
+              'posterVar': 'post1',
+              'left': 0,
+              'top': 0,
+              'width': 400,
+              'height': 300,
+              'clipPath': {
+                'type': 'Rect',
+                'absolutePositioned': true,
+                'left': 960,
+                'top': 0,
+                'width': 960,
+                'height': 1080,
+                'originX': 'left',
+                'originY': 'top',
+              },
+            },
+          ],
+        },
+      });
+      final img = tpl.toDrawables(primaryTitle: '', secondaryTitle: '')
+          .whereType<CoverImageDrawable>()
+          .single;
+      expect(img.absoluteClipRect, const ui.Rect.fromLTWH(960, 0, 960, 1080));
+    });
+
+    test('759 渐变填充解析（折页折痕的真身）', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'canvasJson': {
+          'objects': [
+            {
+              'type': 'Rect',
+              'left': 0,
+              'top': 0,
+              'width': 240,
+              'height': 454,
+              'fill': {
+                'type': 'linear',
+                'gradientUnits': 'pixels',
+                'coords': {'x1': 0, 'y1': 0, 'x2': 240, 'y2': 0},
+                'colorStops': [
+                  {'offset': 0, 'color': 'rgba(9,12,16,0)'},
+                  {'offset': 1, 'color': 'rgba(9,12,16,0.72)'},
+                ],
+              },
+            },
+          ],
+        },
+      });
+      final s = tpl.toDrawables(primaryTitle: '', secondaryTitle: '')
+          .whereType<CoverShapeDrawable>()
+          .single;
+      expect(s.fill.isSolid, isFalse, reason: '渐变而非纯色');
+      expect(s.fill.stops, hasLength(2));
+      // 'pixels' 坐标 = 对象本地居中坐标 → 左上原点空间 0..240。
+      expect(s.fill.mapX(s.fill.x1, 240), closeTo(0, 0.01));
+      expect(s.fill.mapX(s.fill.x2, 240), closeTo(240, 0.01));
+    });
+
+    test('759 visible:false / opacity:0 图元跳过（官方语义）', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'canvasJson': {
+          'objects': [
+            {
+              'type': 'Rect',
+              'visible': false,
+              'left': 0,
+              'top': 0,
+              'width': 10,
+              'height': 10,
+              'fill': '#ff0000',
+            },
+            {
+              'type': 'Rect',
+              'opacity': 0,
+              'left': 0,
+              'top': 0,
+              'width': 10,
+              'height': 10,
+              'fill': '#00ff00',
+            },
+            {
+              'type': 'Rect',
+              'left': 0,
+              'top': 0,
+              'width': 10,
+              'height': 10,
+              'fill': '#0000ff',
+            },
+          ],
+        },
+      });
+      expect(tpl.toDrawables(primaryTitle: '', secondaryTitle: ''), hasLength(1));
+    });
+
+    test('759 背景三优先级：posterBackground > random mesh > saved', () {
+      final pb = FabricCoverTemplate.fromJson({
+        'name': 'a',
+        'canvasJson': {
+          'background': '#202020',
+          'posterBackground': {'blur': 60, 'dim': 0.35},
+          'randomOnGeneration': true,
+          'randomBackgroundStyle': 'cinema-mesh',
+          'objects': [],
+        },
+      });
+      expect(pb.backgroundFor(0), hasLength(2));
+      expect(pb.backgroundFor(0).last, isA<CoverBackgroundPoster>());
+
+      final mesh = FabricCoverTemplate.fromJson({
+        'name': 'b',
+        'canvasJson': {
+          'background': '#116d72',
+          'randomOnGeneration': true,
+          'randomBackgroundStyle': 'cinema-mesh',
+          'objects': [],
+        },
+      });
+      expect(mesh.backgroundFor(0).single, isA<CoverBackgroundMesh>());
+
+      final saved = FabricCoverTemplate.fromJson({
+        'name': 'c',
+        'canvasJson': {
+          'background': '#101215',
+          'randomOnGeneration': false,
+          'objects': [],
+        },
+      });
+      final layers = saved.backgroundFor(0);
+      expect(layers.single, isA<CoverBackgroundPaint>());
+    });
+
+    test('759 mesh 三算法：seed 确定性 + 不同 seed 不同色', () {
+      for (final style in ['cinema-mesh', 'soft-mesh', 'muted-wall']) {
+        final a = buildMeshBackground(
+            style: style, seed: 42, width: 1920, height: 1080);
+        final b = buildMeshBackground(
+            style: style, seed: 42, width: 1920, height: 1080);
+        final c = buildMeshBackground(
+            style: style, seed: 7, width: 1920, height: 1080);
+        expect(a.length, b.length);
+        // 同 seed 派生同色。
+        expect(_firstColor(a), _firstColor(b), reason: '$style 同 seed 同色');
+        expect(_firstColor(a), isNot(_firstColor(c)),
+            reason: '$style 不同 seed 不同色');
+      }
+    });
+
+    test('759 backdrop 素材源判定（needsBackdrop）', () {
+      FabricCoverTemplate tpl(Map<String, dynamic> canvas) =>
+          FabricCoverTemplate.fromJson(
+              {'name': 'x', 'canvasJson': canvas});
+      expect(tpl({'objects': []}).needsBackdrop, isFalse);
+      expect(
+        tpl({
+          'posterSource': 'backdrop',
+          'objects': [
+            {'type': 'Image', 'posterVar': 'post1'}
+          ],
+        }).needsBackdrop,
+        isTrue,
+        reason: '模板级 posterSource=backdrop',
+      );
+      expect(
+        tpl({
+          'objects': [
+            {'type': 'Image', 'posterVar': 'post1', 'artworkSource': 'backdrop'}
+          ],
+        }).needsBackdrop,
+        isTrue,
+        reason: '对象级 artworkSource=backdrop',
+      );
+    });
+
+    test('759 内置 7 套：previewAsset 指向存在的官方示例图', () async {
+      final list = await BuiltinCoverTemplates.load();
+      for (final t in list) {
+        expect(t.previewAsset, isNotNull, reason: '${t.name} 带 previewFile');
+        expect(File(t.previewAsset!).existsSync(), isTrue,
+            reason: '${t.previewAsset} 文件存在（${t.name}）');
+      }
     });
 
     test('758 P9 超长标题渲染单行不换行（PNG 产出不崩）', () async {
@@ -314,6 +582,100 @@ void main() {
         final texts = [for (final d in ds.whereType<CoverTextDrawable>()) d.text];
         expect(texts.contains('A'), isTrue, reason: '${t.name} 主标题 textVar 位');
         expect(texts.contains('B'), isTrue, reason: '${t.name} 副标题 textVar 位');
+      }
+    });
+
+    test('759 折页保真（银幕折页参数级对照）：折痕渐变/面板裁切/图层顺序', () {
+      final tpl = _loadFixture('fold-screen.json');
+      final ds = tpl.toDrawables(primaryTitle: '电影', secondaryTitle: 'MOVIES');
+
+      // 图层顺序 = objects 数组顺序（折页叠压语义的命脉）。
+      expect(ds, hasLength(10), reason: '10 图元全保留（含装饰折痕）');
+
+      // obj0：全画布渐变底（#101215 → #272d33 → #101215 水平渐变）。
+      final bg = ds[0] as CoverShapeDrawable;
+      expect(bg.fill.isSolid, isFalse, reason: '底 Rect 是渐变');
+      expect(bg.fill.stops, hasLength(3));
+      expect(bg.fill.mapX(bg.fill.x1, 1920), closeTo(0, 0.01));
+      expect(bg.fill.mapX(bg.fill.x2, 1920), closeTo(1920, 0.01));
+
+      // obj2/3：两片折页面板（Polygon，4 点，斜边 82.94）。
+      for (final i in [2, 3]) {
+        final panel = ds[i] as CoverShapeDrawable;
+        expect(panel.kind, 'polygon');
+        expect(panel.points, hasLength(4));
+        expect(panel.fill.isSolid, isTrue);
+      }
+
+      // obj4/5：海报（Polygon clipPath 相对语义已解析进本地坐标）。
+      for (final i in [4, 5]) {
+        final img = ds[i] as CoverImageDrawable;
+        expect(img.clipPolygon, isNotNull);
+        expect(img.clipPolygon, hasLength(4));
+      }
+
+      // obj6：中缝（纯色）；obj7/8：折痕渐变（0→.72 / .72→0）——
+      // **这三块就是曾经「遮挡画面」的真凶**，必须是渐变而非纯色块。
+      expect((ds[6] as CoverShapeDrawable).fill.isSolid, isTrue,
+          reason: '中缝纯色');
+      final leftShade = ds[7] as CoverShapeDrawable;
+      final rightShade = ds[8] as CoverShapeDrawable;
+      expect(leftShade.fill.isSolid, isFalse, reason: '左折痕渐变');
+      expect(rightShade.fill.isSolid, isFalse, reason: '右折痕渐变');
+      expect(leftShade.fill.stops.first.color.a, closeTo(0, 0.01),
+          reason: '渐变从全透明起（不遮挡）');
+      expect(leftShade.fill.stops.last.color.a, closeTo(0.72, 0.01));
+      expect(rightShade.fill.stops.first.color.a, closeTo(0.72, 0.01));
+      expect(rightShade.fill.stops.last.color.a, closeTo(0, 0.01));
+
+      // 折痕 Rect 在海报**之后**绘制（叠在折页上）但渐变透明端不挡画面。
+      expect(ds[7].left, lessThan(ds[4].left + ds[4].width));
+    });
+
+    test('759 折页保真（横版合集折页连章）：backdrop 源 + 渐变页影', () {
+      final tpl = _loadFixture('fold-strip.json');
+      expect(tpl.needsBackdrop, isTrue, reason: 'posterSource=backdrop');
+      final ds = tpl.toDrawables(primaryTitle: '合集', secondaryTitle: '');
+      final imgs = ds.whereType<CoverImageDrawable>().toList();
+      expect(imgs.length, 4, reason: '4 片连章');
+      expect(imgs.every((e) => e.source == 'backdrop'), isTrue,
+          reason: '素材走 backdrop 池');
+      // 页影 Polygon 是渐变（不是纯色块压图）。
+      final polys = ds.whereType<CoverShapeDrawable>().toList();
+      expect(polys.any((s) => s.kind == 'polygon' && !s.fill.isSolid), isTrue);
+    });
+
+    test('759 折页渲染冒烟：渐变折痕 + 多边形裁切产出合法 PNG', () async {
+      final tpl = _loadFixture('fold-screen.json');
+      final images = [await _makeImage(120, 90, 60), await _makeImage(60, 90, 120)];
+      final bytes = await CoverRenderer.exportPngFromDrawables(
+        drawables: tpl.toDrawables(primaryTitle: '电影', secondaryTitle: 'MOVIES'),
+        images: images,
+        background: tpl.backgroundFor(0),
+      );
+      expect(bytes.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
+
+      final strip = _loadFixture('fold-strip.json');
+      final bytes2 = await CoverRenderer.exportPngFromDrawables(
+        drawables: strip.toDrawables(primaryTitle: '合集', secondaryTitle: ''),
+        images: images,
+        backdropImages: images,
+        background: strip.backgroundFor(0),
+      );
+      expect(bytes2.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
+    });
+
+    test('759 内置 7 套全渲染冒烟（背景层含 mesh/渐变/posterBg）', () async {
+      final list = await BuiltinCoverTemplates.load();
+      final images = [await _makeImage(200, 40, 40), await _makeImage(40, 200, 80)];
+      for (final t in list) {
+        final bytes = await CoverRenderer.exportPngFromDrawables(
+          drawables: t.toDrawables(primaryTitle: 'A', secondaryTitle: 'B'),
+          images: images,
+          background: t.backgroundFor(1),
+        );
+        expect(bytes.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47],
+            reason: '${t.name} 渲染产出 PNG');
       }
     });
 

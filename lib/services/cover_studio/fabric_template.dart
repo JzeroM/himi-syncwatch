@@ -5,9 +5,26 @@
 /// 或对象）。图元子集：Rect / Textbox / Image（posterVar post1~post24）/
 /// Ellipse / Circle / Polygon + clipPath{Rect,Circle,Ellipse,Polygon} +
 /// shadow + 旋转/透明度/缩放/原点 + `{{primary_title}}`/`{{secondary_title}}`
-/// 变量 + 3 种随机背景（cinema-mesh / muted-wall / soft-mesh）。
+/// 变量 + 3 种随机背景（cinema-mesh / muted-wall / soft-mesh）+ 渐变填充 +
+/// posterBackground + backdrop 素材源。
 /// 未知字段跳过容错；自定义字体无（69/69 不带 fonts/），fontFamily 一律
 /// 映射 MiSans。
+///
+/// 语义对齐官方渲染器（renderer.service.ts / shapeRenderer.service.ts /
+/// templateBackground.service.ts / posterBackground.service.ts，2026-12
+/// 读源码钉死）：
+/// - **cropX/cropY**：全部模板均为设计源图的居中裁切（数值实证），等价
+///   cover 居中——与官方 renderer（`sharp resize fit:'cover'` 忽略 crop）
+///   一致，不做特殊处理；
+/// - **clipPath 相对形态**：中心 = 对象中心 + (clip.left/top)×对象缩放，
+///   多边形点列相对 pathOffset（缺省取点 bbox 中心）；**absolutePositioned**
+///   形态 = 世界坐标裁切（clipLayerToCanvas 语义）；
+/// - **旋转**：绕未旋转 bbox 中心（官方 renderShape/sharp rotate 同语义）；
+/// - **渐变填充**：`gradientUnits: 'pixels'` 的 coords 是**对象本地居中
+///   坐标**（官方 paint() 的 `-w/2` 修正）；'percentage' 为 0~1 归一化；
+/// - **文字**：`\n` 分行（不自动换行）、fitText 超宽缩字、wrapText 按空格
+///   折行、lineHeight 行距、charSpacing 字距（1/1000 em）、fontWeight 数值
+///   字重；textVar 标题位整段替换（副标题留空 = 不显示，759 新语义）。
 ///
 /// 来源：HappyQuQu/library-cover-store（MIT，EvanQu 2026），见
 /// `third_party/library-cover-studio/NOTICE.md`。仅解析渲染，不含上游源码。
@@ -25,7 +42,121 @@ import 'cover_template.dart' show CoverPalette, CoverShadow;
 const double kFabricCanvasWidth = 1920;
 const double kFabricCanvasHeight = 1080;
 
-/// 通用绘制指令基类（画布绝对坐标；绕中心旋转）。
+/// 渐变色标。
+class CoverGradientStop {
+  const CoverGradientStop({required this.offset, required this.color});
+
+  final double offset;
+  final Color color;
+}
+
+/// Fabric fill：纯色或线性/径向渐变（759 P11 渐变填充——折页折痕的真身）。
+class CoverFill {
+  /// 纯色。
+  const CoverFill.solid(Color color)
+      : this._(
+          kind: _FillKind.solid,
+          color: color,
+          stops: const [],
+          x1: 0,
+          y1: 0,
+          x2: 0,
+          y2: 0,
+          r1: 0,
+          r2: 0,
+          percentage: false,
+          offsetX: 0,
+          offsetY: 0,
+        );
+
+  const CoverFill._({
+    required this.kind,
+    required this.color,
+    required this.stops,
+    required this.x1,
+    required this.y1,
+    required this.x2,
+    required this.y2,
+    required this.r1,
+    required this.r2,
+    required this.percentage,
+    required this.offsetX,
+    required this.offsetY,
+  });
+
+  final _FillKind kind;
+
+  /// 兜底色（渐变 = 首色标）。
+  final Color color;
+  final List<CoverGradientStop> stops;
+
+  /// 渐变坐标（'pixels' = 对象本地居中坐标；'percentage' = 0~1 归一化）。
+  final double x1, y1, x2, y2, r1, r2;
+  final bool percentage;
+  final double offsetX, offsetY;
+
+  bool get isSolid => kind == _FillKind.solid;
+
+  bool get isRadial => kind == _FillKind.radial;
+
+  /// 渐变起点/终点换算到对象本地 **左上原点** 坐标（0..w / 0..h）。
+  /// 官方 paint()：`x(v) = (percentage ? v*w : v) - w/2 + offsetX`
+  /// （中心原点）→ 左上原点空间再 +w/2。
+  double mapX(double v, double w) => (percentage ? v * w : v) + offsetX;
+
+  double mapY(double v, double h) => (percentage ? v * h : v) + offsetY;
+
+  /// 解析 Fabric fill（字符串色 / gradient 对象）。
+  static CoverFill? parse(Object? raw) {
+    if (raw == null) return null;
+    if (raw is String) {
+      final c = parseColor(raw);
+      return c == null ? null : CoverFill.solid(c);
+    }
+    if (raw is Map) {
+      final m = Map<String, dynamic>.from(raw);
+      final stops = <CoverGradientStop>[];
+      final rawStops = m['colorStops'];
+      if (rawStops is List) {
+        for (final s in rawStops) {
+          if (s is! Map) continue;
+          final c = parseColor(s['color']);
+          if (c == null) continue;
+          stops.add(CoverGradientStop(
+            offset: _num(s['offset']).clamp(0, 1).toDouble(),
+            color: c,
+          ));
+        }
+      }
+      if (stops.isEmpty) {
+        final c = parseColor(m['color']);
+        return c == null ? null : CoverFill.solid(c);
+      }
+      final coords = m['coords'];
+      final cx = coords is Map ? Map<String, dynamic>.from(coords) : const {};
+      final radial = m['type'] == 'radial';
+      return CoverFill._(
+        kind: radial ? _FillKind.radial : _FillKind.linear,
+        color: stops.first.color,
+        stops: stops,
+        x1: _num(cx['x1']),
+        y1: _num(cx['y1']),
+        x2: _num(cx['x2']),
+        y2: _num(cx['y2']),
+        r1: _num(cx['r1']),
+        r2: _num(cx['r2']),
+        percentage: m['gradientUnits'] == 'percentage',
+        offsetX: _num(m['offsetX']),
+        offsetY: _num(m['offsetY']),
+      );
+    }
+    return null;
+  }
+}
+
+enum _FillKind { solid, linear, radial }
+
+/// 通用绘制指令基类（画布绝对坐标；绕未旋转 bbox 中心旋转）。
 abstract class CoverDrawable {
   const CoverDrawable({
     required this.left,
@@ -62,6 +193,9 @@ class CoverImageDrawable extends CoverDrawable {
     this.clipEllipse = false,
     this.flipX = false,
     this.blurSigma = 0,
+    this.source = 'poster',
+    this.absoluteClipRect,
+    this.absoluteClipPolygon,
   });
 
   /// 绑定素材下标（post1 → 0；越界循环回绕）。
@@ -73,20 +207,13 @@ class CoverImageDrawable extends CoverDrawable {
   final bool clipEllipse;
   final bool flipX;
   final double blurSigma;
-}
 
-/// 758 P10：用户对某条标题（主/副）的微调——字号倍率 / 画布偏移 / 颜色
-/// 覆盖（null = 模板原样）。
-class CoverTitleStyle {
-  const CoverTitleStyle({
-    this.fontScale = 1.0,
-    this.offset = Offset.zero,
-    this.color,
-  });
+  /// 素材源（artworkSource：poster / backdrop，759 P11）。
+  final String source;
 
-  final double fontScale;
-  final Offset offset;
-  final Color? color;
+  /// absolutePositioned clipPath（世界坐标裁切，clipLayerToCanvas 语义）。
+  final Rect? absoluteClipRect;
+  final List<Offset>? absoluteClipPolygon;
 }
 
 /// 文字指令。
@@ -106,12 +233,16 @@ class CoverTextDrawable extends CoverDrawable {
     this.charSpacing = 0,
     this.bold = true,
     this.textVar,
+    this.lineHeight = 1.16,
+    this.fitText = false,
+    this.wrapText = false,
   });
 
   final String text;
 
   /// 756：官方标题位标记（`{{primary_title}}`/`{{secondary_title}}`）。
-  /// 带此标记的图元整段替换为用户标题（留空回退模板原文）。
+  /// 带此标记的图元整段替换为用户标题（主标题留空回退模板原文；
+  /// 759 新语义：副标题留空 = 该图元不显示）。
   final String? textVar;
   final double fontSize;
   final Color color;
@@ -122,6 +253,15 @@ class CoverTextDrawable extends CoverDrawable {
   /// Fabric charSpacing（1/1000 em）。
   final double charSpacing;
   final bool bold;
+
+  /// Fabric lineHeight 行距倍率（官方默认 1.16）。
+  final double lineHeight;
+
+  /// 超宽缩字（官方 fitText）。
+  final bool fitText;
+
+  /// 按空格折行（官方 wrapText；中文无空格 ≈ 不折）。
+  final bool wrapText;
 }
 
 /// 形状指令（rect / ellipse / polygon）。
@@ -132,7 +272,7 @@ class CoverShapeDrawable extends CoverDrawable {
     required super.width,
     required super.height,
     required this.kind,
-    required this.color,
+    required this.fill,
     super.rotationDeg,
     super.opacity,
     super.shadow,
@@ -140,15 +280,66 @@ class CoverShapeDrawable extends CoverDrawable {
     this.points,
     this.stroke,
     this.strokeWidth = 0,
+    this.absoluteClipRect,
+    this.absoluteClipPolygon,
   });
 
   /// rect / ellipse / polygon。
   final String kind;
-  final Color color;
+
+  /// 填充（纯色或渐变——折页折痕阴影的真身）。
+  final CoverFill fill;
   final double radius;
   final List<Offset>? points;
   final Color? stroke;
   final double strokeWidth;
+
+  /// absolutePositioned clipPath（世界坐标裁切）。
+  final Rect? absoluteClipRect;
+  final List<Offset>? absoluteClipPolygon;
+
+  /// 兜底便捷色（渐变 = 首色标）。
+  Color get color => fill.color;
+}
+
+/// 背景层指令（画布最底层）。
+sealed class CoverBackgroundLayer {
+  const CoverBackgroundLayer();
+}
+
+/// 纯色/渐变底（官方 `background`）。
+class CoverBackgroundPaint extends CoverBackgroundLayer {
+  const CoverBackgroundPaint(this.fill);
+  final CoverFill fill;
+}
+
+/// 随机 mesh 背景（官方 templateBackground.service.ts 三算法，seeded）。
+class CoverBackgroundMesh extends CoverBackgroundLayer {
+  const CoverBackgroundMesh({required this.style, required this.seed, this.accent});
+
+  /// cinema-mesh / soft-mesh / muted-wall。
+  final String style;
+  final int seed;
+
+  /// 759：跟随主题时以主题色 hue 驱动（官方式扩展）。
+  final Color? accent;
+}
+
+/// 海报/横图铺底 + 模糊 + 压暗（官方 posterBackground.service.ts）。
+class CoverBackgroundPoster extends CoverBackgroundLayer {
+  const CoverBackgroundPoster({
+    this.blur = 60,
+    this.dim = 0.35,
+    this.backdrop = false,
+    this.imageIndex = 0,
+  });
+
+  final double blur;
+  final double dim;
+
+  /// source == 'backdrop'（否则首张海报）。
+  final bool backdrop;
+  final int imageIndex;
 }
 
 /// 一份社区模板（解析结果）。
@@ -165,6 +356,11 @@ class FabricCoverTemplate {
     required this.objects,
     this.defaultPrimaryTitle = '',
     this.defaultSecondaryTitle = '',
+    this.randomOnGeneration = false,
+    this.posterSource = 'poster',
+    this.backgroundFill,
+    this.posterBackground,
+    this.previewAsset,
   });
 
   /// 官方信封自带的默认标题（756：用户留空时的 fallback 文案源）。
@@ -181,6 +377,22 @@ class FabricCoverTemplate {
 
   /// cinema-mesh / muted-wall / soft-mesh（null = 纯底色）。
   final String? meshStyle;
+
+  /// randomOnGeneration（官方：每次生成重掷 mesh 配色）。
+  final bool randomOnGeneration;
+
+  /// 模板级素材源（poster / backdrop）。
+  final String posterSource;
+
+  /// 画布底填充（`background` 字符串/渐变对象）。
+  final CoverFill? backgroundFill;
+
+  /// posterBackground 设置（null = 无）。
+  final CoverBackgroundPoster? posterBackground;
+
+  /// 官方 preview 示例图（assets 路径；759 P11 示例图诚实化）。
+  final String? previewAsset;
+
   final List<Map<String, dynamic>> objects;
 
   /// 解析 `template.json` 信封（[json] 已 decode 的 Map；canvasJson 兼容
@@ -208,8 +420,17 @@ class FabricCoverTemplate {
       description: json['description']?.toString(),
       canvasWidth: width,
       canvasHeight: height,
-      baseColor: parseColor(c['background']) ?? const Color(0xFF1A1A22),
+      baseColor: parseColor(c['background'] is String ? c['background'] : null) ??
+          const Color(0xFF1A1A22),
       meshStyle: c['randomBackgroundStyle']?.toString(),
+      randomOnGeneration: c['randomOnGeneration'] == true,
+      posterSource: c['posterSource'] == 'backdrop' ? 'backdrop' : 'poster',
+      backgroundFill: CoverFill.parse(c['background']) ??
+          CoverFill.parse(c['backgroundColor']),
+      posterBackground: _parsePosterBackground(c['posterBackground']),
+      previewAsset: json['previewFile'] is String && json['previewFile'].isNotEmpty
+          ? 'assets/cover_templates/${json['previewFile']}'
+          : null,
       objects: [
         for (final o in c['objects'] ?? const [])
           if (o is Map) Map<String, dynamic>.from(o),
@@ -217,20 +438,48 @@ class FabricCoverTemplate {
     );
   }
 
+  static CoverBackgroundPoster? _parsePosterBackground(Object? raw) {
+    if (raw is! Map) return null;
+    final m = Map<String, dynamic>.from(raw);
+    return CoverBackgroundPoster(
+      blur: _num(m['blur'], 60),
+      dim: _num(m['dim'], 0.35),
+      backdrop: m['source'] == 'backdrop',
+    );
+  }
+
   /// 转为绘制指令：[images] 按 postN 循环绑定；标题变量替换。
-  /// [primaryStyle]/[secondaryStyle]：758 P10 标题微调（字号/偏移/颜色）。
+  ///
+  /// 语义（官方 replaceVariables + 759 拍板）：
+  /// - `textVar` 标题位整段替换；**主标题留空 = 保留模板原文**（官方
+  ///   fallback）；**副标题留空 = 该图元不显示**（新拍板）；
+  /// - 文本内 `{{}}` 旧式占位符按字面替换（余量清空）；
+  /// - `visible:false` / `opacity:0` 图元跳过（官方 renderObject 同）；
+  /// - muted-wall 随机背景把 id='accent' 图元重着色（官方
+  ///   applyRandomBackground 同）。
   List<CoverDrawable> toDrawables({
     required String primaryTitle,
     required String secondaryTitle,
-    CoverTitleStyle primaryStyle = const CoverTitleStyle(),
-    CoverTitleStyle secondaryStyle = const CoverTitleStyle(),
+    int backgroundSeed = 0,
   }) {
     final out = <CoverDrawable>[];
+    final accentColor = _accentRecolor(backgroundSeed);
     for (final o in objects) {
-      final d = _convert(o, primaryTitle, secondaryTitle, primaryStyle, secondaryStyle);
+      if (o['visible'] == false || _num(o['opacity'], 1) == 0) continue;
+      // muted-wall：id='accent' 图元重着色（官方 applyRandomBackground 同）。
+      final source = (accentColor != null && o['id'] == 'accent')
+          ? {...o, 'fill': _colorToCss(accentColor)}
+          : o;
+      final d = _convert(source, primaryTitle, secondaryTitle);
       if (d != null) out.add(d);
     }
     return out;
+  }
+
+  /// muted-wall：id='accent' 图元的随机重着色（官方语义；仅 randomOnGeneration）。
+  Color? _accentRecolor(int seed) {
+    if (!randomOnGeneration || meshStyle != 'muted-wall') return null;
+    return mutedWallAccentColor(seed);
   }
 
   /// 754 P4：模板实际引用的最大 postN（按需加载依据）。
@@ -247,7 +496,41 @@ class FabricCoverTemplate {
     return maxIndex == 0 ? 1 : maxIndex;
   }
 
+  /// 759 P11：模板是否需要 backdrop 素材（artworkSource=backdrop 或
+  /// posterBackground.source=backdrop）。
+  bool get needsBackdrop {
+    if (posterBackground?.backdrop == true) return true;
+    for (final o in objects) {
+      if ((o['artworkSource'] ?? '') == 'backdrop') return true;
+      if ((o['artworkSource'] ?? '') == 'poster') continue;
+      if (posterSource == 'backdrop' &&
+          RegExp(r'^post(\d+)$').hasMatch((o['posterVar'] ?? '').toString())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// 759 P11：背景层组装（官方三优先级：posterBackground > random mesh >
+  /// saved background）。
+  List<CoverBackgroundLayer> backgroundFor(int seed, {Color? accent}) {
+    final pb = posterBackground;
+    if (pb != null) {
+      return [
+        CoverBackgroundPaint(backgroundFill ?? CoverFill.solid(baseColor)),
+        pb,
+      ];
+    }
+    if (randomOnGeneration && meshStyle != null) {
+      return [CoverBackgroundMesh(style: meshStyle!, seed: seed, accent: accent)];
+    }
+    return [
+      CoverBackgroundPaint(backgroundFill ?? CoverFill.solid(baseColor)),
+    ];
+  }
+
   /// 派生背景配色（mesh 风格 × seed 变化；跟随主题时用 accent 派生）。
+  /// （759 起渲染走 [backgroundFor]；本方法供旧路径/测试保留。）
   CoverPalette paletteFor(int seed, {Color? accent}) {
     final base = accent != null
         ? Color.fromARGB(
@@ -289,8 +572,6 @@ class FabricCoverTemplate {
     Map<String, dynamic> o,
     String primaryTitle,
     String secondaryTitle,
-    CoverTitleStyle primaryStyle,
-    CoverTitleStyle secondaryStyle,
   ) {
     final type = (o['type'] ?? '').toString();
     final left = _num(o['left']);
@@ -308,19 +589,47 @@ class FabricCoverTemplate {
     // originX/originY：center → left/top 是中心；left/top → 左上角。
     final originX = (o['originX'] ?? 'left').toString();
     final originY = (o['originY'] ?? 'top').toString();
-    final x = originX == 'center' ? left - w / 2 : left;
-    final y = originY == 'center' ? top - h / 2 : top;
+    final x = originX == 'center' ? left - w / 2 : (originX == 'right' ? left - w : left);
+    final y = originY == 'center' ? top - h / 2 : (originY == 'bottom' ? top - h : top);
+
+    // absolutePositioned clipPath：世界坐标裁切（clipLayerToCanvas 语义）。
+    final clip = o['clipPath'];
+    Rect? absRect;
+    List<Offset>? absPoly;
+    if (clip is Map && clip['absolutePositioned'] == true) {
+      final ct = (clip['type'] ?? '').toString().toLowerCase();
+      if (ct == 'rect' && _num(clip['angle']) == 0) {
+        final cw = _num(clip['width']) * _num(clip['scaleX'], 1);
+        final ch = _num(clip['height']) * _num(clip['scaleY'], 1);
+        final cox = (clip['originX'] ?? 'left').toString();
+        final coy = (clip['originY'] ?? 'top').toString();
+        final cl = _num(clip['left']) - (cox == 'center' ? cw / 2 : (cox == 'right' ? cw : 0));
+        final ct2 = _num(clip['top']) - (coy == 'center' ? ch / 2 : (coy == 'bottom' ? ch : 0));
+        absRect = Rect.fromLTWH(cl, ct2, cw, ch);
+      } else if (ct == 'polygon' && _num(clip['angle']) == 0) {
+        final pts = _pointsOf(Map<String, dynamic>.from(clip));
+        if (pts.isNotEmpty) {
+          final cs = _num(clip['scaleX'], 1);
+          final minXY = _bboxMin(pts);
+          final cl = _num(clip['left']);
+          final ct2 = _num(clip['top']);
+          absPoly = [
+            for (final p in pts)
+              Offset(cl + (p.dx - minXY.dx) * cs, ct2 + (p.dy - minXY.dy) * cs),
+          ];
+        }
+      }
+    }
 
     switch (type) {
       case 'Image':
         final posterVar = (o['posterVar'] ?? '').toString();
         final m = RegExp(r'^post(\d+)$').firstMatch(posterVar);
         final idx = m == null ? 0 : int.parse(m.group(1)!) - 1;
-        final clip = o['clipPath'];
         List<Offset>? polygon;
         var ellipse = false;
         var radius = 0.0;
-        if (clip is Map) {
+        if (clip is Map && clip['absolutePositioned'] != true) {
           final ct = (clip['type'] ?? '').toString();
           if (ct == 'Rect') {
             radius = _num(clip['rx'], _num(clip['ry'])) * sx;
@@ -329,8 +638,7 @@ class FabricCoverTemplate {
           } else if (ct == 'Ellipse') {
             ellipse = true;
           } else if (ct == 'Polygon') {
-            polygon =
-                _clipPolygon(Map<String, dynamic>.from(clip), w, h, sx, sy);
+            polygon = _relativeClipPolygon(Map<String, dynamic>.from(clip), w, h, sx, sy);
           }
         }
         return CoverImageDrawable(
@@ -346,46 +654,53 @@ class FabricCoverTemplate {
           clipPolygon: polygon,
           clipEllipse: ellipse,
           flipX: o['flipX'] == true,
+          source: (o['artworkSource'] == 'backdrop' ||
+                  (o['artworkSource'] != 'poster' && posterSource == 'backdrop'))
+              ? 'backdrop'
+              : 'poster',
+          absoluteClipRect: absRect,
+          absoluteClipPolygon: absPoly,
         );
       case 'Textbox':
       case 'IText':
         var text = (o['text'] ?? '').toString();
         // 756：官方机制——`textVar` 标记标题位，用户标题整段替换该图元
-        // 文本；留空回退模板原文（官方 title() fallback 同语义）。
-        // 旧语义兼容：text 内直接含 {{}} 的仍按字面替换。
+        // 文本；主标题留空回退模板原文（官方 title() fallback 同语义）；
+        // 759 新语义：副标题留空 = 该图元不显示。
         final textVar = (o['textVar'] ?? '').toString();
         final isPrimary = textVar == '{{primary_title}}';
         final isSecondary = textVar == '{{secondary_title}}';
-        // 758 P10：标题微调（字号倍率 / 画布偏移 / 颜色覆盖）。
-        final style = isPrimary
-            ? primaryStyle
-            : (isSecondary ? secondaryStyle : const CoverTitleStyle());
-        if (isPrimary && primaryTitle.isNotEmpty) {
-          text = primaryTitle;
-        } else if (isSecondary && secondaryTitle.isNotEmpty) {
-          text = secondaryTitle;
+        if (isSecondary && secondaryTitle.trim().isEmpty) return null;
+        if (isPrimary && primaryTitle.trim().isNotEmpty) {
+          text = primaryTitle.trim();
+        } else if (isSecondary && secondaryTitle.trim().isNotEmpty) {
+          text = secondaryTitle.trim();
         } else {
           text = text
               .replaceAll('{{primary_title}}', primaryTitle)
               .replaceAll('{{secondary_title}}', secondaryTitle);
         }
         return CoverTextDrawable(
-          left: x + style.offset.dx,
-          top: y + style.offset.dy,
+          left: x,
+          top: y,
           width: w,
           height: h,
           rotationDeg: angle,
           opacity: opacity,
           shadow: shadow,
           text: text,
-          fontSize:
-              _num(o['fontSize'], 40) * min(sx, sy) * style.fontScale,
-          color: style.color ?? parseColor(o['fill']) ?? const Color(0xFFFFFFFF),
+          fontSize: _num(o['fontSize'], 40) * min(sx, sy),
+          color: parseColor(o['fill'] is String ? o['fill'] : null) ??
+              const Color(0xFFFFFFFF),
           align: (o['textAlign'] ?? 'left').toString(),
           charSpacing: _num(o['charSpacing']),
           textVar: textVar.isEmpty ? null : textVar,
-          bold: (o['fontWeight'] ?? 'bold').toString().contains('bold') ||
-              _num(o['fontWeight']) >= 600,
+          bold: _fontWeight(o['fontWeight']) >= 600,
+          lineHeight: _num(o['lineHeight'], 1.16) <= 0
+              ? 1.16
+              : _num(o['lineHeight'], 1.16),
+          fitText: o['fitText'] == true,
+          wrapText: o['wrapText'] == true,
         );
       case 'Rect':
         return CoverShapeDrawable(
@@ -397,10 +712,13 @@ class FabricCoverTemplate {
           opacity: opacity,
           shadow: shadow,
           kind: 'rect',
-          color: parseColor(o['fill']) ?? const Color(0xFF333333),
+          fill: CoverFill.parse(o['fill']) ??
+              CoverFill.solid(const Color(0xFF333333)),
           radius: _num(o['rx'], _num(o['ry'])) * sx,
-          stroke: parseColor(o['stroke']),
+          stroke: parseColor(o['stroke'] is String ? o['stroke'] : null),
           strokeWidth: _num(o['strokeWidth']),
+          absoluteClipRect: absRect,
+          absoluteClipPolygon: absPoly,
         );
       case 'Ellipse':
       case 'Circle':
@@ -413,9 +731,12 @@ class FabricCoverTemplate {
           opacity: opacity,
           shadow: shadow,
           kind: 'ellipse',
-          color: parseColor(o['fill']) ?? const Color(0xFF333333),
-          stroke: parseColor(o['stroke']),
+          fill: CoverFill.parse(o['fill']) ??
+              CoverFill.solid(const Color(0xFF333333)),
+          stroke: parseColor(o['stroke'] is String ? o['stroke'] : null),
           strokeWidth: _num(o['strokeWidth']),
+          absoluteClipRect: absRect,
+          absoluteClipPolygon: absPoly,
         );
       case 'Polygon':
       case 'Polyline':
@@ -428,10 +749,13 @@ class FabricCoverTemplate {
           opacity: opacity,
           shadow: shadow,
           kind: 'polygon',
-          color: parseColor(o['fill']) ?? const Color(0xFF333333),
+          fill: CoverFill.parse(o['fill']) ??
+              CoverFill.solid(const Color(0xFF333333)),
           points: _polyPoints(o, w, h, sx, sy),
-          stroke: parseColor(o['stroke']),
+          stroke: parseColor(o['stroke'] is String ? o['stroke'] : null),
           strokeWidth: _num(o['strokeWidth']),
+          absoluteClipRect: absRect,
+          absoluteClipPolygon: absPoly,
         );
       default:
         return null; // 未知图元跳过（容错）。
@@ -449,18 +773,60 @@ class FabricCoverTemplate {
     );
   }
 
-  /// clipPath Polygon：Fabric 点列在对象本地空间（未缩放），居中映射。
-  static List<Offset>? _clipPolygon(
+  /// 字重（Fabric：'bold'/'normal'/数值）→ 数值（100~900）。
+  static int _fontWeight(Object? raw) {
+    if (raw is num) return raw.toInt().clamp(100, 900);
+    final s = (raw ?? '').toString().toLowerCase();
+    if (s.contains('bold') && !s.contains('semi') && !s.contains('demi')) return 700;
+    if (s.contains('black') || s.contains('heavy')) return 800;
+    if (s.contains('semi') || s.contains('demi')) return 600;
+    if (s.contains('medium')) return 500;
+    if (s.contains('light') || s.contains('thin')) return 300;
+    return 400;
+  }
+
+  /// 相对 clipPath Polygon：官方 renderPoster 语义——
+  /// clip 中心 = 对象中心 + (clip.left/top)×对象缩放 + 原点偏移，
+  /// 点列相对 pathOffset（缺省取点 bbox 中心）× (对象缩放×clip 缩放)。
+  static List<Offset>? _relativeClipPolygon(
     Map<String, dynamic> clip,
     double w,
     double h,
     double sx,
     double sy,
   ) {
-    final pts = _polyPoints(clip, w, h, sx, sy);
-    return pts.isEmpty ? null : pts;
+    final pts = _pointsOf(clip);
+    if (pts.isEmpty) return null;
+    final csx = sx * _num(clip['scaleX'], 1);
+    final csy = sy * _num(clip['scaleY'], 1);
+    final clipW = _num(clip['width']) * csx;
+    final clipH = _num(clip['height']) * csy;
+    final cox = (clip['originX'] ?? 'left').toString();
+    final coy = (clip['originY'] ?? 'top').toString();
+    // 官方 offsetX：center→0 / right→-clipW/2 / left→+clipW/2。
+    final offsetX = cox == 'center'
+        ? 0.0
+        : (cox == 'right' ? -clipW / 2 : clipW / 2);
+    final offsetY = coy == 'center'
+        ? 0.0
+        : (coy == 'bottom' ? -clipH / 2 : clipH / 2);
+    final cx = w / 2 + _num(clip['left']) * sx + offsetX * csx;
+    final cy = h / 2 + _num(clip['top']) * sy + offsetY * csy;
+    // pathOffset（缺省 = 点 bbox 中心）。
+    final rawOffset = clip['pathOffset'];
+    final Offset off;
+    if (rawOffset is Map) {
+      off = Offset(_num(rawOffset['x']), _num(rawOffset['y']));
+    } else {
+      off = _bboxCenter(pts);
+    }
+    return [
+      for (final p in pts)
+        Offset(cx + (p.dx - off.dx) * csx, cy + (p.dy - off.dy) * csy),
+    ];
   }
 
+  /// Polygon 形状点列：对象本地空间（bbox 中心对齐对象中心）。
   static List<Offset> _polyPoints(
     Map<String, dynamic> o,
     double w,
@@ -468,18 +834,32 @@ class FabricCoverTemplate {
     double sx,
     double sy,
   ) {
+    final pts = _pointsOf(o);
+    if (pts.isEmpty) return const [];
+    final scaled = [for (final p in pts) Offset(p.dx * sx, p.dy * sy)];
+    final rawOffset = o['pathOffset'];
+    final Offset off;
+    if (rawOffset is Map) {
+      off = Offset(_num(rawOffset['x']) * sx, _num(rawOffset['y']) * sy);
+    } else {
+      off = _bboxCenter(scaled);
+    }
+    return [
+      for (final p in scaled) Offset(p.dx - off.dx + w / 2, p.dy - off.dy + h / 2),
+    ];
+  }
+
+  static List<Offset> _pointsOf(Map<String, dynamic> o) {
     final raw = o['points'];
     if (raw is! List) return const [];
     final pts = <Offset>[];
     for (final p in raw) {
-      if (p is Map) {
-        pts.add(Offset(_num(p['x']) * sx, _num(p['y']) * sy));
-      }
+      if (p is Map) pts.add(Offset(_num(p['x']), _num(p['y'])));
     }
-    if (pts.isEmpty) return const [];
-    // Fabric 点列以对象本地空间为准（bbox 原点在对象左上）；clipPath 的点列
-    // 以中心为原点——两种约定按 bbox 位置自适应：整体平移使 bbox 居中于
-    // 对象中心（clipPath）或落在对象框内（Polygon）。
+    return pts;
+  }
+
+  static Offset _bboxCenter(List<Offset> pts) {
     var minX = double.infinity, minY = double.infinity;
     var maxX = double.negativeInfinity, maxY = double.negativeInfinity;
     for (final p in pts) {
@@ -488,11 +868,16 @@ class FabricCoverTemplate {
       maxX = max(maxX, p.dx);
       maxY = max(maxY, p.dy);
     }
-    final cx = (minX + maxX) / 2;
-    final cy = (minY + maxY) / 2;
-    return [
-      for (final p in pts) Offset(p.dx - cx + w / 2, p.dy - cy + h / 2),
-    ];
+    return Offset((minX + maxX) / 2, (minY + maxY) / 2);
+  }
+
+  static Offset _bboxMin(List<Offset> pts) {
+    var minX = double.infinity, minY = double.infinity;
+    for (final p in pts) {
+      minX = min(minX, p.dx);
+      minY = min(minY, p.dy);
+    }
+    return Offset(minX, minY);
   }
 
   static Map<String, dynamic>? _tryDecode(String s) {
@@ -511,6 +896,160 @@ double _num(Object? v, [double fallback = 0]) {
   if (v is num) return v.toDouble();
   if (v is String) return double.tryParse(v) ?? fallback;
   return fallback;
+}
+
+/// seed 驱动的确定性随机（官方 Math.random 的可复现版）。
+Random _seededRandom(int seed) => Random(seed ^ 0x5deece66d);
+
+/// Color → CSS rgba()（accent 重着色回填 Fabric fill 用）。
+String _colorToCss(Color c) =>
+    'rgba(${(c.r * 255).round()},${(c.g * 255).round()},${(c.b * 255).round()},${c.a})';
+
+/// 官方 templateBackground hsl()：H∈[0,360) S/L∈[0,100]。
+Color _hsl(double hue, double saturation, double lightness) =>
+    HSLColor.fromAHSL(
+      1,
+      hue % 360,
+      (saturation / 100).clamp(0, 1),
+      (lightness / 100).clamp(0, 1),
+    ).toColor();
+
+/// 随机背景三算法（官方 templateBackground.service.ts 同参数范围；[seed]
+/// 可复现）。返回画布底图指令供渲染器执行。
+List<CoverBackgroundLayer> buildMeshBackground({
+  required String style,
+  required int seed,
+  required double width,
+  required double height,
+  Color? accent,
+}) {
+  final rnd = _seededRandom(seed);
+  double range(double min, double max) => min + rnd.nextDouble() * (max - min);
+  final double hue;
+  if (accent != null) {
+    hue = HSLColor.fromColor(accent).hue;
+  } else {
+    hue = range(0, 360);
+  }
+  switch (style) {
+    case 'soft-mesh':
+      final base = _hsl(hue, range(40, 65), range(65, 78));
+      final secondHue = hue + range(130, 230);
+      final color = _hsl(secondHue, range(22, 45), range(48, 64));
+      final pale = _hsl(secondHue, range(24, 38), range(91, 96));
+      return [
+        CoverBackgroundPaint(CoverFill.solid(base)),
+        CoverBackgroundPaint(_meshSoftRadial(color, pale, base)),
+      ];
+    case 'cinema-mesh':
+      final base = _hsl(hue, range(35, 55), range(25, 36));
+      final glow = _hsl(hue + range(-15, 15), range(45, 65), range(53, 65));
+      return [CoverBackgroundMeshPaint(base: base, glow: glow)];
+    case 'muted-wall':
+      final saturation = range(20, 40);
+      final lightness = range(36, 50);
+      final fill = CoverFill._(
+        kind: _FillKind.linear,
+        color: _hsl(hue, saturation, lightness),
+        stops: [
+          CoverGradientStop(
+              offset: 0, color: _hsl(hue, saturation, lightness)),
+          CoverGradientStop(
+              offset: 1,
+              color: _hsl(hue, saturation, lightness + range(8, 14))),
+        ],
+        x1: 0,
+        y1: 0,
+        x2: 1,
+        y2: 0,
+        r1: 0,
+        r2: 0,
+        percentage: true,
+        offsetX: 0,
+        offsetY: 0,
+      );
+      return [CoverBackgroundPaint(fill)];
+    default:
+      // 官方 generateRandomGradient：两个随机 hsl 色 + 随机方向线性渐变。
+      return [CoverBackgroundPaint(_randomGradient(rnd))];
+  }
+}
+
+/// 官方 generateRandomGradient：随机双色线性渐变（4 向随机）。
+CoverFill _randomGradient(Random rnd) {
+  Color color() => _hsl(rnd.nextDouble() * 360,
+      rnd.nextDouble() * 40 + 40, rnd.nextDouble() * 40 + 30);
+  const dirs = [
+    (0.0, 0.0, 1.0, 1.0),
+    (0.0, 0.0, 0.0, 1.0),
+    (0.0, 0.0, 1.0, 0.0),
+    (1.0, 0.0, 0.0, 1.0),
+  ];
+  final c1 = color();
+  final c2 = color();
+  final d = dirs[rnd.nextInt(dirs.length)];
+  return CoverFill._(
+    kind: _FillKind.linear,
+    color: c1,
+    stops: [
+      CoverGradientStop(offset: 0, color: c1),
+      CoverGradientStop(offset: 1, color: c2),
+    ],
+    x1: d.$1,
+    y1: d.$2,
+    x2: d.$3,
+    y2: d.$4,
+    r1: 0,
+    r2: 0,
+    percentage: true,
+    offsetX: 0,
+    offsetY: 0,
+  );
+}
+
+/// muted-wall 的 accent 重着色（官方 applyRandomBackground 末段同随机序列：
+/// 背景 hue/sat/light 三次 draw 后，hue+range(120,210)/sat/light 再三次）。
+Color mutedWallAccentColor(int seed) {
+  final rnd = _seededRandom(seed);
+  double range(double min, double max) => min + rnd.nextDouble() * (max - min);
+  final hue = range(0, 360); // 与背景同源序列
+  range(20, 40); // 背景 saturation（消费保持序列）
+  range(36, 50); // 背景 lightness
+  range(8, 14); // 渐变第二色明度增量
+  return _hsl(
+    hue + range(120, 210),
+    range(45, 70),
+    range(68, 78),
+  );
+}
+
+/// soft-mesh 径向渐变（官方 SVG：objectBoundingBox cx=0,cy=0,r=1 → 左上角
+/// 起的椭圆渐变，色标 color → pale(.46,.92) → base(.95,透明)）。
+CoverFill _meshSoftRadial(Color color, Color pale, Color base) => CoverFill._(
+      kind: _FillKind.radial,
+      color: color,
+      stops: [
+        CoverGradientStop(offset: 0, color: color),
+        CoverGradientStop(offset: 0.46, color: pale.withValues(alpha: 0.92)),
+        CoverGradientStop(offset: 0.95, color: base.withValues(alpha: 0)),
+      ],
+      x1: 0,
+      y1: 0,
+      x2: 0,
+      y2: 0,
+      r1: 0,
+      r2: 1,
+      percentage: true,
+      offsetX: 0,
+      offsetY: 0,
+    );
+
+/// cinema-mesh 专用层：底色 + 两枚高斯光晕椭圆（官方 SVG 参数）。
+class CoverBackgroundMeshPaint extends CoverBackgroundLayer {
+  const CoverBackgroundMeshPaint({required this.base, required this.glow});
+
+  final Color base;
+  final Color glow;
 }
 
 /// CSS 颜色解析（#rgb / #rrggbb / rgb() / rgba()）。

@@ -3,6 +3,16 @@
 /// 同一 [buildPicture] 既出实时预览（缩放绘制）也出成品图（1920×1080
 /// PNG 导出），保证所见即所得。纯 `dart:ui` + `package:flutter/painting`，
 /// 不依赖任何新增包。
+///
+/// 759 P11 渲染保真（语义对照官方 renderer.service.ts / shapeRenderer /
+/// templateBackground / posterBackground 钉死）：
+/// - 背景三优先级：posterBackground（铺底+模糊+压暗）> random mesh（三算法
+///   照官方参数）> saved background（纯色/渐变）；
+/// - 图元填充支持线性/径向渐变（折页折痕的真身）；
+/// - clipPath 相对语义（对象中心 + clip.left/top）与 absolutePositioned
+///   世界裁切（clipLayerToCanvas 同）；
+/// - 文字 `\n` 分行（不自动换行）、fitText 超宽缩字、wrapText 空格折行、
+///   lineHeight 行距、charSpacing 字距。
 library;
 
 import 'dart:math';
@@ -93,10 +103,13 @@ class CoverRenderer {
   /// 社区模板（Fabric 通用指令）渲染入口：1920×1080 画布。
   ///
   /// [sourceWidth]/[sourceHeight] 非 1920×1080 时等比缩放到画布。
+  /// [background] 背景层（759 P11）；[backdropImages] backdrop 素材池
+  /// （posterBackground / artworkSource=backdrop 用；缺省回退 [images]）。
   static ui.Picture buildPictureFromDrawables({
     required List<CoverDrawable> drawables,
     required List<ui.Image?> images,
-    CoverPalette? background,
+    List<CoverBackgroundLayer>? background,
+    List<ui.Image?>? backdropImages,
     double sourceWidth = kCoverCanvasWidth,
     double sourceHeight = kCoverCanvasHeight,
   }) {
@@ -112,9 +125,20 @@ class CoverRenderer {
         kCoverCanvasHeight / sourceHeight,
       );
     }
-    if (background != null) _drawBackground(canvas, background);
+    if (background != null) {
+      for (final layer in background) {
+        drawBackgroundLayer(
+          canvas,
+          layer,
+          sourceWidth,
+          sourceHeight,
+          images: images,
+          backdropImages: backdropImages,
+        );
+      }
+    }
     for (final d in drawables) {
-      drawCoverDrawable(canvas, d, images);
+      drawCoverDrawable(canvas, d, images, backdropImages: backdropImages);
     }
     return recorder.endRecording();
   }
@@ -123,7 +147,8 @@ class CoverRenderer {
   static Future<Uint8List> exportPngFromDrawables({
     required List<CoverDrawable> drawables,
     required List<ui.Image?> images,
-    CoverPalette? background,
+    List<CoverBackgroundLayer>? background,
+    List<ui.Image?>? backdropImages,
     double sourceWidth = kCoverCanvasWidth,
     double sourceHeight = kCoverCanvasHeight,
   }) async {
@@ -131,6 +156,7 @@ class CoverRenderer {
       drawables: drawables,
       images: images,
       background: background,
+      backdropImages: backdropImages,
       sourceWidth: sourceWidth,
       sourceHeight: sourceHeight,
     );
@@ -145,6 +171,7 @@ class CoverRenderer {
   }
 
   /// 柔雾渐变背景：底色 + 多枚椭圆径向渐变（cinema-mesh 语义）。
+  /// （旧内置模板路径；Fabric 路径走 [drawBackgroundLayer]。）
   static void _drawBackground(Canvas canvas, CoverPalette palette) {
     canvas.drawRect(
       const Rect.fromLTWH(0, 0, kCoverCanvasWidth, kCoverCanvasHeight),
@@ -345,37 +372,230 @@ class _CoverPicturePainter extends CustomPainter {
       oldDelegate.picture != picture;
 }
 
-/// 758 P9：单行标题自适应缩字——**不换行**（铁律）。
+/// 单行/多行标题自适应缩字——**不换行**（铁律；显式 `\n` 允许多行）。
 ///
-/// 按 [baseStyle] 单行测量真实宽度：≤ [maxWidth] 原字号返回；超宽则按
-/// 比例缩字号（下限 [baseStyle.fontSize]×50%，再超以渲染层 ellipsis
-/// 兜底）。纯函数可单测。
+/// 按 [baseStyle] 逐行测量最宽行：≤ [maxWidth] 原字号返回；超宽则按比例
+/// 缩字号（下限 [baseStyle.fontSize]×[floorRatio]，默认 50%，再超以渲染
+/// 层 ellipsis 兜底）。纯函数可单测。
 double fitFontSize({
   required String text,
   required TextStyle baseStyle,
   required double maxWidth,
+  double floorRatio = 0.5,
 }) {
   final base = baseStyle.fontSize ?? 40;
   if (text.isEmpty || maxWidth.isInfinite) return base;
-  TextPainter measure(double fs) => TextPainter(
-        text: TextSpan(text: text, style: baseStyle.copyWith(fontSize: fs)),
+  TextPainter measure(String line, double fs) => TextPainter(
+        text: TextSpan(text: line, style: baseStyle.copyWith(fontSize: fs)),
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout(maxWidth: double.infinity);
-  final w = measure(base).width;
+  var w = 0.0;
+  for (final line in text.split('\n')) {
+    w = max(w, measure(line, base).width);
+  }
   if (w <= maxWidth) return base;
-  return (base * maxWidth / w).clamp(base * 0.5, base);
+  final floor = floorRatio <= 0 ? 1.0 : base * floorRatio;
+  return (base * maxWidth / w).clamp(floor, base);
 }
 
-/// 单指令绘制（绕中心旋转；投影 / 裁切 / 透明度 / 翻转）。社区模板与
-/// 通用指令共用的图元执行器。
+/// wrapText：按空格逐词折行（官方 renderText 语义；中文无空格 ≈ 不折）。
+List<String> wrapTextLines(String text, double boxWidth, double fontSize,
+    {double letterSpacing = 0}) {
+  TextPainter measure(String s) => TextPainter(
+        text: TextSpan(
+          text: s,
+          style: TextStyle(fontSize: fontSize, letterSpacing: letterSpacing),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout(maxWidth: double.infinity);
+  final out = <String>[];
+  for (final line in text.split('\n')) {
+    final words = line.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) {
+      out.add('');
+      continue;
+    }
+    var current = words.first;
+    for (final word in words.skip(1)) {
+      final candidate = '$current $word';
+      if (measure(candidate).width > boxWidth) {
+        out.add(current);
+        current = word;
+      } else {
+        current = candidate;
+      }
+    }
+    out.add(current);
+  }
+  return out;
+}
+
+/// 背景层执行（画布最底层；w/h = 源画布尺寸）。
+void drawBackgroundLayer(
+  Canvas canvas,
+  CoverBackgroundLayer layer,
+  double w,
+  double h, {
+  List<ui.Image?> images = const [],
+  List<ui.Image?>? backdropImages,
+}) {
+  switch (layer) {
+    case CoverBackgroundPaint(:final fill):
+      paintFill(canvas, fill, Rect.fromLTWH(0, 0, w, h));
+    case CoverBackgroundMesh(:final style, :final seed, :final accent):
+      for (final l in buildMeshBackground(
+        style: style,
+        seed: seed,
+        width: w,
+        height: h,
+        accent: accent,
+      )) {
+        drawBackgroundLayer(canvas, l, w, h,
+            images: images, backdropImages: backdropImages);
+      }
+    case CoverBackgroundMeshPaint(:final base, :final glow):
+      // 官方 cinema-mesh SVG：底色 + 两枚高斯光晕椭圆（opacity .32，
+      // stdDeviation = w/12）。
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, w, h),
+        Paint()..color = base,
+      );
+      final sigma = w / 12;
+      final glowPaint = Paint()
+        ..color = glow.withValues(alpha: 0.32)
+        ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, sigma);
+      canvas.drawOval(
+        Rect.fromLTWH(
+            0.13 * w - 0.22 * w, 0.07 * h - 0.35 * h, 0.44 * w, 0.70 * h),
+        glowPaint,
+      );
+      canvas.drawOval(
+        Rect.fromLTWH(
+            0.73 * w - 0.36 * w, 0.76 * h - 0.34 * h, 0.72 * w, 0.68 * h),
+        glowPaint,
+      );
+    case CoverBackgroundPoster(
+        :final blur,
+        :final dim,
+        :final backdrop,
+        :final imageIndex
+      ):
+      final pool = backdrop ? (backdropImages ?? images) : images;
+      final img =
+          pool.isEmpty ? null : pool[imageIndex % pool.length] ?? (pool.isNotEmpty ? pool.first : null);
+      if (img == null) return;
+      // 官方 posterBackground：放大 3×blur 边距后再模糊（防边缘发黑），
+      // 截中 + 压暗。
+      final sigma = blur.clamp(0, 150) * w / 1920;
+      final pad = (sigma * 3).ceilToDouble();
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, w, h));
+      canvas.saveLayer(
+        Rect.fromLTWH(-pad, -pad, w + pad * 2, h + pad * 2),
+        Paint()
+          ..maskFilter = ui.MaskFilter.blur(
+            ui.BlurStyle.normal,
+            max(0.3, sigma),
+          ),
+      );
+      paintImage(
+        canvas: canvas,
+        rect: Rect.fromLTWH(-pad, -pad, w + pad * 2, h + pad * 2),
+        image: img,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+      );
+      canvas.restore();
+      if (dim > 0) {
+        canvas.drawRect(
+          Rect.fromLTWH(0, 0, w, h),
+          Paint()..color = Color.fromARGB((dim.clamp(0, 0.8) * 255).round(), 0, 0, 0),
+        );
+      }
+      canvas.restore();
+  }
+}
+
+/// 填充绘制（纯色/线性/径向渐变；rect = 对象本地 0..w / 0..h 坐标）。
+/// 渐变坐标语义见 [CoverFill.mapX]（官方 paint() 的对象本地居中坐标）。
+void paintFill(Canvas canvas, CoverFill fill, Rect rect) {
+  if (fill.isSolid) {
+    canvas.drawRect(rect, Paint()..color = fill.color);
+    return;
+  }
+  final w = rect.width;
+  final h = rect.height;
+  final List<Color> colors = [for (final s in fill.stops) s.color];
+  final List<double> stops = [for (final s in fill.stops) s.offset];
+  final ui.Shader shader;
+  if (!fill.isRadial) {
+    shader = ui.Gradient.linear(
+      Offset(rect.left + fill.mapX(fill.x1, w), rect.top + fill.mapY(fill.y1, h)),
+      Offset(rect.left + fill.mapX(fill.x2, w), rect.top + fill.mapY(fill.y2, h)),
+      colors,
+      stops,
+    );
+  } else {
+    // 径向：percentage → 椭圆（rx = r2*w，ry = r2*h，官方 SVG
+    // objectBoundingBox 语义）；pixels → 圆（r2 缺省 w/2，官方
+    // shapeRenderer createRadialGradient 同）。
+    final cx = rect.left + fill.mapX(fill.x2, w);
+    final cy = rect.top + fill.mapY(fill.y2, h);
+    final r = fill.percentage
+        ? max(fill.r2, 0.0001) * w
+        : (fill.r2 > 0 ? fill.r2 : w / 2);
+    final ry = fill.percentage ? max(fill.r2, 0.0001) * h : r;
+    canvas.save();
+    if (fill.percentage && (ry - r).abs() > 0.01) {
+      canvas.translate(cx, cy);
+      canvas.scale(1, ry / r);
+      canvas.translate(-cx, -cy);
+    }
+    shader = ui.Gradient.radial(Offset(cx, cy), r, colors, stops);
+    canvas.drawRect(rect, Paint()..shader = shader);
+    canvas.restore();
+    return;
+  }
+  canvas.drawRect(rect, Paint()..shader = shader);
+}
+
+/// 单指令绘制（绕 bbox 中心旋转；投影 / 裁切 / 透明度 / 翻转）。社区模板与
+/// 通用指令共用的图元执行器。[backdropImages]：artworkSource=backdrop 池。
 void drawCoverDrawable(
   Canvas canvas,
   CoverDrawable d,
-  List<ui.Image?> images,
-) {
+  List<ui.Image?> images, {
+  List<ui.Image?>? backdropImages,
+}) {
   if (d.opacity <= 0) return;
   canvas.save();
+  // absolutePositioned clipPath：世界坐标裁切（整个图层含投影，clipLayerTo
+  // Canvas 同语义）。
+  final absRect = switch (d) {
+    CoverImageDrawable(:final absoluteClipRect) => absoluteClipRect,
+    CoverShapeDrawable(:final absoluteClipRect) => absoluteClipRect,
+    _ => null,
+  };
+  final absPoly = switch (d) {
+    CoverImageDrawable(:final absoluteClipPolygon) => absoluteClipPolygon,
+    CoverShapeDrawable(:final absoluteClipPolygon) => absoluteClipPolygon,
+    _ => null,
+  };
+  if (absRect != null) {
+    canvas.clipRect(absRect.intersect(
+        const Rect.fromLTWH(0, 0, kCoverCanvasWidth, kCoverCanvasHeight)));
+  }
+  if (absPoly != null && absPoly.length >= 3) {
+    final p = Path()..moveTo(absPoly.first.dx, absPoly.first.dy);
+    for (final o in absPoly.skip(1)) {
+      p.lineTo(o.dx, o.dy);
+    }
+    p.close();
+    canvas.clipPath(p);
+  }
+
   canvas.translate(d.left + d.width / 2, d.top + d.height / 2);
   if (d.rotationDeg != 0) canvas.rotate(d.rotationDeg * pi / 180);
   if (d is CoverImageDrawable && d.flipX) canvas.scale(-1, 1);
@@ -396,7 +616,8 @@ void drawCoverDrawable(
   }
 
   if (d is CoverImageDrawable) {
-    final img = images.isEmpty ? null : images[d.imageIndex % images.length];
+    final pool = d.source == 'backdrop' ? (backdropImages ?? images) : images;
+    final img = pool.isEmpty ? null : pool[d.imageIndex % pool.length];
     if (img == null) {
       canvas.restore();
       return;
@@ -431,23 +652,37 @@ void drawCoverDrawable(
       'right' => TextAlign.right,
       _ => TextAlign.left,
     };
-    // 758 P9：标题**不得换行**（铁律）——单行 maxLines:1 + 超宽等比缩字
-    // （[fitFontSize]，下限原字号 50%）+ 图元 rect clip 兜底：
-    // 无论多长的标题都不换行下坠、不压到副标题。
+    // 759 P11 文字语义（官方 renderText + 758 P9 铁律）：
+    // - 显式 `\n` 分行（不自动换行）；wrapText 按空格折行；
+    // - fitText / 标题位：超宽等比缩字（标题下限 50%）；
+    // - lineHeight 行距（官方默认 1.16）；charSpacing 字距（1/1000 em）。
+    final letterSpacing = d.charSpacing / 1000 * d.fontSize;
+    var lines = d.text.split('\n');
+    if (d.wrapText && d.width > 0) {
+      lines = wrapTextLines(d.text, d.width, d.fontSize,
+          letterSpacing: letterSpacing);
+    }
+    final text = lines.join('\n');
     final baseStyle = TextStyle(
       fontFamily: 'MiSans',
       fontSize: d.fontSize,
-      fontWeight: d.bold ? FontWeight.w800 : FontWeight.w400,
-      letterSpacing: d.charSpacing / 1000 * d.fontSize,
+      fontWeight: _weightOf(d),
+      letterSpacing: letterSpacing,
+      height: d.lineHeight,
     );
-    final fitted = fitFontSize(
-      text: d.text,
-      baseStyle: baseStyle,
-      maxWidth: d.width <= 0 ? double.infinity : d.width,
-    );
+    final isTitle = d.textVar != null;
+    double fitted = d.fontSize;
+    if ((d.fitText || isTitle) && d.width > 0) {
+      fitted = fitFontSize(
+        text: text,
+        baseStyle: baseStyle,
+        maxWidth: d.width - 2,
+        floorRatio: isTitle ? 0.5 : 0,
+      );
+    }
     final painter = TextPainter(
       text: TextSpan(
-        text: d.text,
+        text: text,
         style: baseStyle.copyWith(
           fontSize: fitted,
           letterSpacing: d.charSpacing / 1000 * fitted,
@@ -465,17 +700,15 @@ void drawCoverDrawable(
       ),
       textDirection: TextDirection.ltr,
       textAlign: align,
-      maxLines: 1,
-      ellipsis: '…',
     )..layout(maxWidth: d.width <= 0 ? double.infinity : d.width);
     canvas.save();
-    if (d.width > 0) canvas.clipRect(rect); // 文字永不画出图元区（防压行）
+    if (isTitle && d.width > 0) {
+      canvas.clipRect(rect); // 标题永不画出图元区（防压行铁律）
+    }
     painter.paint(canvas, Offset.zero);
     canvas.restore();
   } else if (d is CoverShapeDrawable) {
-    final paint = Paint()
-      ..color = d.color.withValues(alpha: d.color.a * d.opacity);
-    canvas.drawPath(path, paint);
+    paintFill(canvas, d.fill, rect);
     final stroke = d.stroke;
     if (stroke != null && d.strokeWidth > 0) {
       canvas.drawPath(
@@ -488,6 +721,11 @@ void drawCoverDrawable(
     }
   }
   canvas.restore();
+}
+
+FontWeight _weightOf(CoverTextDrawable d) {
+  // 四档映射（MiSans Regular/Medium/Demibold/Bold）。
+  return d.bold ? FontWeight.w700 : FontWeight.w400;
 }
 
 /// 指令裁切/外形路径（对象本地坐标）。
