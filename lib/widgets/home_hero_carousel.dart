@@ -236,14 +236,10 @@ class HomeHeroCarousel extends StatefulWidget {
     return carouselHeightForLean(size.width, size.height);
   }
 
-  /// 清晰图底部渐隐（v1.2.15）：底部渐隐到透明，露出下层同源虚化海报，
-  /// 消除「清晰图 → 虚化图」的内容硬切（详情页 SliverAppBar 同款处理）。
-  /// 698 N71：渐隐带加宽（0.62→0.52）——过渡分割感消除（更长溶解带）。
-  /// 698 N11：回退到 Releases v1.6.14 原版观感（0.62 起长渐隐柔和溶解，
-  /// 撤 N7/N9 的收窄与模糊坡——三层混叠发闷，不如原版自然）。
-  @visibleForTesting
-  /// 761 hero 观感统一（全端单源）：清晰大图底部渐隐——起点 0.55 长渐隐
-  /// 柔和溶解进全局氛围层（首页轮播 / 详情 hero 同款，防两页观感分家）。
+  /// 清晰图底部渐隐（761 hero 观感统一·全端单源）：底部渐隐到透明，溶进
+  /// 全局氛围层（首页轮播 / 详情 hero 同款，防两页观感分家）。历史：v1.2.15
+  /// 去「清晰→虚化」硬切；698 N71 加宽溶解带；698 N11 回退 v1.6.14 原版
+  /// 观感（撤 N7/N9 收窄与模糊坡）；761 起点收敛 0.55 两页同值。
   static const LinearGradient imageFadeGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
