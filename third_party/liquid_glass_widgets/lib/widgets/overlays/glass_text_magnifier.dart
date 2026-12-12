@@ -91,19 +91,21 @@ class GlassTextMagnifier extends StatefulWidget {
     ValueNotifier<MagnifierInfo> magnifierInfo,
   ) {
     if (kIsWeb) return null;
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.iOS:
-      case TargetPlatform.android:
-        return GlassTextMagnifier(
-          controller: controller,
-          magnifierInfo: magnifierInfo,
-        );
-      case TargetPlatform.fuchsia:
-      case TargetPlatform.linux:
-      case TargetPlatform.macOS:
-      case TargetPlatform.windows:
-        return null;
+    // [PATCH himi 766] 穷举 switch → 桌面名单 if：flutter_ohos 的
+    // TargetPlatform 枚举含 `ohos`（stock 无此值、字面量不能写），穷举
+    // switch 在鸿蒙 SDK 下报 exhaustive 编译失败。桌面禁用放大镜、
+    // 其余（含鸿蒙）按手机语义启用。
+    final p = defaultTargetPlatform;
+    if (p == TargetPlatform.fuchsia ||
+        p == TargetPlatform.linux ||
+        p == TargetPlatform.macOS ||
+        p == TargetPlatform.windows) {
+      return null;
     }
+    return GlassTextMagnifier(
+      controller: controller,
+      magnifierInfo: magnifierInfo,
+    );
   }
 
   /// Adaptive [TextMagnifierConfiguration] recommended as the default for
@@ -140,15 +142,13 @@ class GlassTextMagnifier extends StatefulWidget {
       ) {
         if (mobileOnly) {
           if (kIsWeb) return null;
-          switch (defaultTargetPlatform) {
-            case TargetPlatform.iOS:
-            case TargetPlatform.android:
-              break;
-            case TargetPlatform.fuchsia:
-            case TargetPlatform.linux:
-            case TargetPlatform.macOS:
-            case TargetPlatform.windows:
-              return null;
+          // [PATCH himi 766] 同上：穷举 switch → 桌面名单 if（鸿蒙枚举兼容）。
+          final p = defaultTargetPlatform;
+          if (p == TargetPlatform.fuchsia ||
+              p == TargetPlatform.linux ||
+              p == TargetPlatform.macOS ||
+              p == TargetPlatform.windows) {
+            return null;
           }
         }
         return GlassTextMagnifier(

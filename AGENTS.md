@@ -497,10 +497,12 @@ Flutter 3.41+ 的 `FilterQuality`/`PageTransitionsBuilder`/`overlayLocation`
 3. **`pub.dev hosted ^1.25.2` 不能用**：`flutter_ohos` 的版本串恒报 `3.35.7`
    （即使 3.41.9 分支，实际 Dart 3.11），hosted 的 `flutter: ">=3.41.0"` 会被
    拒。故 `pubspec.yaml` 用 **path 依赖 `third_party/liquid_glass_widgets`**
-   （官方 **1.27.0** 源码原样 + 两处本地补丁：①pubspec `flutter` 下限放宽到
+   （官方 **1.27.0** 源码原样 + 三处本地补丁：①pubspec `flutter` 下限放宽到
    `>=3.35.0`；②`shaders/progressive_blur.frag` `kMaxTaps` 128→64
    （`[PATCH himi 713]` 编译瘦身，`test/services/shader_diet_guard_test.dart`
-   钉死——重同步官方包后两补丁必须重打））。
+   钉死）；③`glass_text_magnifier.dart` 穷举 `switch(defaultTargetPlatform)`
+   改桌面名单 if（`[PATCH himi 766]`——flutter_ohos 枚举含 `TargetPlatform.ohos`，
+   穷举 switch 鸿蒙编译失败；重同步官方包后三补丁必须重打））。
    升级 SDK 后需 `rm -rf ohos/oh_modules ohos/entry/build` 清旧缓存再构建；
 4. `ohos/entry/src/main/ets/pages/Index.ets` 的 `FlutterPage` 在 3.41 已移除
    `xComponentOpaque` 参数，需删（向后兼容旧 SDK）。
