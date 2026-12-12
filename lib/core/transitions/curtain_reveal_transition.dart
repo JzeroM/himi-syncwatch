@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
 
-/// 762：**右向帘幕展开**页面转场（无卡入口的全站基座）。
+/// 762/763：**右向帘幕展开**页面转场（全站统一基座）。
 ///
-/// 新页从**右边缘向左拉开显形**（ClipRect 遮罩 tween，页面零位移只显形），
-/// 画卷/幕布的仪式感——纯遮罩动画没有位移重叠（687 横滑「双层反向位移」
-/// 的坑天然规避），顺滑度极高；与 M5 高光扫过（斜扫）同族动效语言。
+/// | 方向 | 动效 | 参数 |
+/// |---|---|---|
+/// | 前进 | 新页从右缘向左**拉开显形**（ClipRect 遮罩 tween，页面零位移）+ 轻淡入 | 280ms，easeOutCubic |
+/// | 后退 | 当前页**轻退淡出**（右移 5% + 淡出离场，下层原地不动） | 220ms，easeInCubic |
 ///
-/// | 层 | 动效 |
-/// |---|---|
-/// | 新页 | 右→左遮罩显形（280ms）+ 轻淡入 |
-/// | 旧页 | 原地不动（帘幕从其上拉开） |
+/// 与 M5 高光扫过（斜扫）同族动效语言；687 横滑的「双层反向位移重叠」坑
+/// 天然规避（前进零位移、后退单层）。
 ///
-/// 返回 = 帘幕向右收拢（220ms）。系统「减少动画」→ 纯淡入 120ms。
+/// ## 763 帘幕显形修复
+///
+/// 曾用 `Align(widthFactor: t)` 收窄实现遮罩——**路由紧约束下 widthFactor
+/// 被忽略**（Align 被撑满 → 无裁切 → 帘幕视觉死只剩淡入）。现用
+/// [RightRevealClipper]：裁剪矩形右缘锚定、宽 = t×W，紧约束下必然生效。
+///
+/// 系统「减少动画」→ 纯淡入 120ms（无障碍恒优先）。
 class CurtainRevealPageTransitionsBuilder extends PageTransitionsBuilder {
   const CurtainRevealPageTransitionsBuilder();
 
@@ -23,6 +28,9 @@ class CurtainRevealPageTransitionsBuilder extends PageTransitionsBuilder {
 
   /// 减少动画时的淡入时长。
   static const Duration reducedDuration = Duration(milliseconds: 120);
+
+  /// 轻退淡出的横向位移（屏宽比例）。
+  static const double exitSlideRatio = 0.05;
 
   @override
   Duration get transitionDuration => enterDuration;
@@ -38,7 +46,7 @@ class CurtainRevealPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    // 无障碍：系统关闭动画 → 纯淡入（无遮罩位移）。
+    // 无障碍：系统关闭动画 → 纯淡入（无遮罩/位移）。
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
       return FadeTransition(
         opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
@@ -46,29 +54,54 @@ class CurtainRevealPageTransitionsBuilder extends PageTransitionsBuilder {
       );
     }
 
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
-    );
+    final isPop = animation.status == AnimationStatus.reverse;
     return AnimatedBuilder(
-      animation: curved,
+      animation: animation,
       builder: (context, child) {
-        final t = curved.value;
-        // 帘幕：右边缘锚定、宽度比例 t（0 = 只见右缘一线，1 = 全开）。
-        // 页面零位移——Align(widthFactor) 让子项右对齐裁切 = 纯显形。
+        final raw = animation.value.clamp(0.0, 1.0);
+        if (isPop) {
+          // 后退：轻退淡出（右移 5% + 淡出，下层不动）。
+          final p = Curves.easeInCubic.transform(1 - raw); // 0→1 离场进度
+          return Opacity(
+            opacity: (1 - p).clamp(0.0, 1.0),
+            child: Transform.translate(
+              offset: Offset(exitSlideRatio * _widthOf(context) * p, 0),
+              child: child,
+            ),
+          );
+        }
+        // 前进：右向帘幕拉开（右缘锚定遮罩，页面零位移）+ 轻淡入。
+        final t = Curves.easeOutCubic.transform(raw);
         return Opacity(
           opacity: (0.4 + 0.6 * t).clamp(0.0, 1.0),
           child: ClipRect(
-            child: Align(
-              alignment: Alignment.centerRight,
-              widthFactor: t <= 0 ? 0.001 : t,
-              child: child,
-            ),
+            clipper: RightRevealClipper(t),
+            child: child,
           ),
         );
       },
       child: child,
     );
   }
+
+  double _widthOf(BuildContext context) =>
+      MediaQuery.maybeSizeOf(context)?.width ?? 0;
+}
+
+/// 帘幕遮罩（763）：裁剪矩形**右缘锚定**、宽 = t×W——页面零位移纯显形。
+/// t=0 不可见（宽 0），t=1 全开。紧约束下必然生效（Align 方案的坑）。
+class RightRevealClipper extends CustomClipper<Rect> {
+  const RightRevealClipper(this.t);
+
+  /// 显形比例（0~1）。
+  final double t;
+
+  @override
+  Rect getClip(Size size) {
+    final w = size.width * t.clamp(0.0, 1.0);
+    return Rect.fromLTWH(size.width - w, 0, w, size.height);
+  }
+
+  @override
+  bool shouldReclip(RightRevealClipper oldClipper) => oldClipper.t != t;
 }

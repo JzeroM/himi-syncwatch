@@ -412,11 +412,11 @@ void main() {
       final s = tpl.toDrawables(primaryTitle: '', secondaryTitle: '')
           .whereType<CoverShapeDrawable>()
           .single;
-      expect(s.fill.isSolid, isFalse, reason: '渐变而非纯色');
-      expect(s.fill.stops, hasLength(2));
+      expect(s.fill!.isSolid, isFalse, reason: '渐变而非纯色');
+      expect(s.fill!.stops, hasLength(2));
       // 'pixels' 坐标 = 对象本地居中坐标 → 左上原点空间 0..240。
-      expect(s.fill.mapX(s.fill.x1, 240), closeTo(0, 0.01));
-      expect(s.fill.mapX(s.fill.x2, 240), closeTo(240, 0.01));
+      expect(s.fill!.mapX(s.fill!.x1, 240), closeTo(0, 0.01));
+      expect(s.fill!.mapX(s.fill!.x2, 240), closeTo(240, 0.01));
     });
 
     test('759 visible:false / opacity:0 图元跳过（官方语义）', () {
@@ -758,7 +758,8 @@ void main() {
       // muted-wall（直列海报墙）：accent 图元默认保留模板原色，随机重着色。
       final wall = list.firstWhere((t) => t.name == '直列海报墙');
       List<ui.Color> shapeFills(List<CoverDrawable> ds) =>
-          [for (final s in ds.whereType<CoverShapeDrawable>()) s.fill.color];
+          [for (final s in ds.whereType<CoverShapeDrawable>())
+            s.fill?.color ?? const ui.Color(0xFF000000)];
       final dsDefault =
           wall.toDrawables(primaryTitle: 'A', secondaryTitle: 'B');
       final dsRandom = wall.toDrawables(
@@ -824,6 +825,104 @@ void main() {
       expect((await px(250, 50)).sublist(0, 3), [0, 255, 0]);
     });
 
+    test('763 折缝渲染增强：核心羽化 + 压暗肩收敛（拍板「又黑又宽」）', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'canvasJson': {
+          'objects': [
+            {
+              'type': 'Rect',
+              'left': 0,
+              'top': 0,
+              'width': 40,
+              'height': 454,
+              'fill': '#101215',
+            },
+            {
+              'type': 'Rect',
+              'left': 40,
+              'top': 0,
+              'width': 240,
+              'height': 454,
+              'fill': {
+                'type': 'linear',
+                'gradientUnits': 'pixels',
+                'coords': {'x1': 0, 'y1': 0, 'x2': 240, 'y2': 0},
+                'colorStops': [
+                  {'offset': 0, 'color': 'rgba(9,12,16,0)'},
+                  {'offset': 1, 'color': 'rgba(9,12,16,0.72)'},
+                ],
+              },
+            },
+          ],
+        },
+      });
+      final shapes = tpl.toDrawables(primaryTitle: '', secondaryTitle: '')
+          .whereType<CoverShapeDrawable>()
+          .toList();
+      // 核心条：羽化 alpha（0 → 1 → 1 → 0）。
+      final bar = shapes[0];
+      expect(bar.fill!.isSolid, isFalse, reason: '窄条已羽化');
+      final alphas = [for (final st in bar.fill!.stops) st.color.a];
+      expect(alphas.first, closeTo(0, 0.01), reason: '左缘渐隐');
+      expect(alphas.last, closeTo(0, 0.01), reason: '右缘渐隐');
+      expect(alphas[1], greaterThan(0.99));
+      // 压暗肩：暗端 α 封顶 0.5、外段保持透明（渐坡向缝压缩）。
+      final shoulder = shapes[1];
+      final sAlphas = [for (final st in shoulder.fill!.stops) st.color.a];
+      expect(sAlphas.reduce((a, b) => a > b ? a : b), closeTo(0.5, 0.01),
+          reason: '暗端 α≤0.5');
+      expect(sAlphas.first, closeTo(0, 0.01), reason: '外段透明');
+    });
+
+    test('763 无 fill = 空心（轨道环/涟漪环语义）+ 填充叠对象 opacity', () async {
+      // 椭圆仅描边（无 fill）→ 环内透明；另一椭圆实心 50% 透明度 → alpha 半。
+      final bytes = await CoverRenderer.exportPngFromDrawables(
+        drawables: const [
+          CoverShapeDrawable(
+            left: 0,
+            top: 0,
+            width: 100,
+            height: 100,
+            kind: 'ellipse',
+            fill: null,
+            stroke: ui.Color(0xFF00FF00),
+            strokeWidth: 4,
+          ),
+          CoverShapeDrawable(
+            left: 200,
+            top: 0,
+            width: 100,
+            height: 100,
+            kind: 'ellipse',
+            fill: CoverFill.solid(ui.Color(0xFFFF0000)),
+            opacity: 0.5,
+          ),
+        ],
+        images: const [],
+      );
+      Future<List<int>> px(int x, int y) async {
+        final codec = await ui.instantiateImageCodec(bytes);
+        final frame = await codec.getNextFrame();
+        final data =
+            (await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        final i = (y * frame.image.width + x) * 4;
+        return [
+          data.getUint8(i),
+          data.getUint8(i + 1),
+          data.getUint8(i + 2),
+          data.getUint8(i + 3),
+        ];
+      }
+
+      expect((await px(50, 50))[3], 0, reason: '无 fill = 空心（环内透明）');
+      expect((await px(50, 0))[1], 255, reason: '描边绿色（上缘线）');
+      final half = await px(250, 50);
+      expect(half[3], inInclusiveRange(118, 138), reason: '填充叠 50% opacity');
+      expect(half[0], inInclusiveRange(120, 136),
+          reason: '预乘红 ≈ 255×0.5（rawRgba 为预乘）');
+    });
+
     test('762 描边：虚线解析 + 宽度随对象缩放', () {
       final tpl = FabricCoverTemplate.fromJson({
         'name': 'x',
@@ -885,17 +984,17 @@ void main() {
 
       // obj0：全画布渐变底（#101215 → #272d33 → #101215 水平渐变）。
       final bg = ds[0] as CoverShapeDrawable;
-      expect(bg.fill.isSolid, isFalse, reason: '底 Rect 是渐变');
-      expect(bg.fill.stops, hasLength(3));
-      expect(bg.fill.mapX(bg.fill.x1, 1920), closeTo(0, 0.01));
-      expect(bg.fill.mapX(bg.fill.x2, 1920), closeTo(1920, 0.01));
+      expect(bg.fill!.isSolid, isFalse, reason: '底 Rect 是渐变');
+      expect(bg.fill!.stops, hasLength(3));
+      expect(bg.fill!.mapX(bg.fill!.x1, 1920), closeTo(0, 0.01));
+      expect(bg.fill!.mapX(bg.fill!.x2, 1920), closeTo(1920, 0.01));
 
       // obj2/3：两片折页面板（Polygon，4 点，斜边 82.94）。
       for (final i in [2, 3]) {
         final panel = ds[i] as CoverShapeDrawable;
         expect(panel.kind, 'polygon');
         expect(panel.points, hasLength(4));
-        expect(panel.fill.isSolid, isTrue);
+        expect(panel.fill!.isSolid, isTrue);
       }
 
       // obj4/5：海报（Polygon clipPath 相对语义已解析进本地坐标）。
@@ -907,17 +1006,25 @@ void main() {
 
       // obj6：中缝（纯色）；obj7/8：折痕渐变（0→.72 / .72→0）——
       // **这三块就是曾经「遮挡画面」的真凶**，必须是渐变而非纯色块。
-      expect((ds[6] as CoverShapeDrawable).fill.isSolid, isTrue,
-          reason: '中缝纯色');
+      // obj6：中缝 = 763 羽化折痕（核心色不变、两缘渐隐——拍板「不应该是
+      // 黑条」）；obj7/8：折痕渐变（0→0.5 收敛，坡向缝压缩）。
+      final seam = ds[6] as CoverShapeDrawable;
+      expect(seam.fill!.isSolid, isFalse, reason: '中缝已羽化（窄折痕）');
+      final seamAlphas = [for (final st in seam.fill!.stops) st.color.a];
+      expect(seamAlphas.first, closeTo(0, 0.01));
+      expect(seamAlphas.last, closeTo(0, 0.01));
       final leftShade = ds[7] as CoverShapeDrawable;
       final rightShade = ds[8] as CoverShapeDrawable;
-      expect(leftShade.fill.isSolid, isFalse, reason: '左折痕渐变');
-      expect(rightShade.fill.isSolid, isFalse, reason: '右折痕渐变');
-      expect(leftShade.fill.stops.first.color.a, closeTo(0, 0.01),
-          reason: '渐变从全透明起（不遮挡）');
-      expect(leftShade.fill.stops.last.color.a, closeTo(0.72, 0.01));
-      expect(rightShade.fill.stops.first.color.a, closeTo(0.72, 0.01));
-      expect(rightShade.fill.stops.last.color.a, closeTo(0, 0.01));
+      expect(leftShade.fill!.isSolid, isFalse, reason: '左折痕渐变');
+      expect(rightShade.fill!.isSolid, isFalse, reason: '右折痕渐变');
+      // 763 折缝增强：压暗肩收敛（暗端 α 封顶 0.5、坡向缝压缩）。
+      expect(leftShade.fill!.stops.last.color.a, closeTo(0.5, 0.01),
+          reason: '暗端 α≤0.5（拍板「又黑」）');
+      expect(rightShade.fill!.stops.first.color.a, closeTo(0.5, 0.01));
+      final lOuter = leftShade.fill!.stops.first.color.a;
+      final rOuter = rightShade.fill!.stops.last.color.a;
+      expect(lOuter, closeTo(0, 0.01), reason: '外段透明（「不宽」）');
+      expect(rOuter, closeTo(0, 0.01));
 
       // 折痕 Rect 在海报**之后**绘制（叠在折页上）但渐变透明端不挡画面。
       expect(ds[7].left, lessThan(ds[4].left + ds[4].width));
@@ -933,7 +1040,8 @@ void main() {
           reason: '素材走 backdrop 池');
       // 页影 Polygon 是渐变（不是纯色块压图）。
       final polys = ds.whereType<CoverShapeDrawable>().toList();
-      expect(polys.any((s) => s.kind == 'polygon' && !s.fill.isSolid), isTrue);
+      expect(polys.any((s) => s.kind == 'polygon' && !(s.fill?.isSolid ?? true)),
+          isTrue);
     });
 
     test('759 折页渲染冒烟：渐变折痕 + 多边形裁切产出合法 PNG', () async {

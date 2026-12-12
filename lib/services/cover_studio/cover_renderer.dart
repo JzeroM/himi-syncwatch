@@ -528,14 +528,17 @@ void drawBackgroundLayer(
 /// 762 形状回归修复：填充必须**沿形状路径**画（此前 drawRect 把多边形/
 /// 椭圆的填充画成整个矩形 =「图形形状不对」真凶）。渐变坐标语义见
 /// [CoverFill.mapX]（官方 paint() 的对象本地居中坐标）。
-void paintFill(Canvas canvas, CoverFill fill, Path path, Rect rect) {
+void paintFill(Canvas canvas, CoverFill fill, Path path, Rect rect,
+    {double opacity = 1}) {
+  // 763：填充叠对象 opacity（此前只有描边叠——透明形状填充过深）。
+  Color mul(Color c) => c.withValues(alpha: c.a * opacity.clamp(0.0, 1.0));
   if (fill.isSolid) {
-    canvas.drawPath(path, Paint()..color = fill.color);
+    canvas.drawPath(path, Paint()..color = mul(fill.color));
     return;
   }
   final w = rect.width;
   final h = rect.height;
-  final List<Color> colors = [for (final s in fill.stops) s.color];
+  final List<Color> colors = [for (final s in fill.stops) mul(s.color)];
   final List<double> stops = [for (final s in fill.stops) s.offset];
   final ui.Shader shader;
   if (!fill.isRadial) {
@@ -750,7 +753,11 @@ void drawCoverDrawable(
     painter.paint(canvas, Offset(0, -inkGap));
     canvas.restore();
   } else if (d is CoverShapeDrawable) {
-    paintFill(canvas, d.fill, path, rect);
+    // 763：fill null = 空心（只画描边）。
+    final fill = d.fill;
+    if (fill != null) {
+      paintFill(canvas, fill, path, rect, opacity: d.opacity);
+    }
     final stroke = d.stroke;
     if (stroke != null && d.strokeWidth > 0) {
       final paint = Paint()

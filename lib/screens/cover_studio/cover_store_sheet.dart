@@ -5,6 +5,7 @@
 /// `BackupFileIo.pick()`（选 template.json）。
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -47,9 +48,12 @@ Future<bool?> showCoverStoreSheet(
                 border: Border.all(color: Colors.white24),
               ),
               padding: const EdgeInsets.all(12),
-              child: ConstrainedBox(
-                constraints:
-                    const BoxConstraints(maxWidth: 960, maxHeight: 720),
+              child: SizedBox(
+                // 763：显式定界（Dialog 的 IntrinsicWidth 会按内容定宽高）。
+                width: (MediaQuery.sizeOf(context).width - 72)
+                    .clamp(320.0, 960.0),
+                height: (MediaQuery.sizeOf(context).height - 72)
+                    .clamp(360.0, 720.0),
                 child: sheet(),
               ),
             ),
@@ -115,6 +119,11 @@ class _CoverStoreSheetState extends State<_CoverStoreSheet> {
     try {
       // 758 P8：可见目录（竖版模板 + 黑名单剔除；商店未来新增竖版同样不显示）。
       final entries = await _store.searchVisible(_searchCtrl.text);
+      // 763：老数据一键迁移（JSON 名键 → 商店文件夹名，含孤儿预览收养）——
+      // 预览/已导入判定/命名错位的根治；幂等。
+      final catalog = await _store.fetchCatalog();
+      await ImportedTemplateStore.migrateLegacyKeys(
+          [for (final t in catalog) t.name]);
       // 756 F1：目录在手 → 旧导入模板缺失的分类元数据自动回填归位。
       await ImportedTemplateStore.backfillMissingMeta(entries);
       final imported = (await ImportedTemplateStore.list()).toSet();
@@ -124,6 +133,14 @@ class _CoverStoreSheetState extends State<_CoverStoreSheet> {
         _imported = imported;
         _loading = false;
       });
+      // 763：导入即带图（存量兜底）——后台回填缺预览的模板（官方图优先，
+      // 拉不到自渲染占位），完成后刷新卡片缩略。
+      unawaited(ImportedTemplateStore.backfillPreviews((key) async {
+        final bytes = await _store.fetchPreview(key);
+        return bytes != null;
+      }).then((_) {
+        if (mounted) setState(() {});
+      }));
     } catch (e) {
       LogService().log('Cover', '商店目录获取失败：$e');
       if (!mounted) return;

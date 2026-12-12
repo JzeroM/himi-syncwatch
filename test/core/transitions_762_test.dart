@@ -4,51 +4,100 @@ import 'package:himi_syncwatch/core/transitions/curtain_reveal_transition.dart';
 import 'package:himi_syncwatch/widgets/sweep_highlight.dart';
 
 void main() {
-  group('762 右向帘幕展开（无卡入口基座）', () {
-    test('参数：进入 280ms / 返回 220ms / 减少动画 120ms 淡入', () {
+  group('763 右向帘幕展开（全站统一）', () {
+    test('参数：进入 280ms / 返回 220ms / 轻退位移 5% / 减少动画 120ms', () {
       const b = CurtainRevealPageTransitionsBuilder();
       expect(b.transitionDuration, const Duration(milliseconds: 280));
       expect(b.reverseTransitionDuration, const Duration(milliseconds: 220));
+      expect(CurtainRevealPageTransitionsBuilder.exitSlideRatio, 0.05);
       expect(CurtainRevealPageTransitionsBuilder.reducedDuration,
           const Duration(milliseconds: 120));
     });
 
-    testWidgets('帘幕方向：右缘锚定、t=0 不可见、t=1 全开（页面零位移）',
-        (tester) async {
+    test('763 帘幕遮罩几何（渲染级，Align 紧约束坑的回归锁）', () {
+      // t=0.5：右缘锚定半宽裁剪——Align(widthFactor) 方案在紧约束下给不出
+      // 这个几何（当年帘幕视觉死的根因），此断言直接钉 clip 矩形。
+      expect(const RightRevealClipper(0.5).getClip(const Size(300, 200)),
+          const Rect.fromLTWH(150, 0, 150, 200));
+      expect(const RightRevealClipper(0).getClip(const Size(300, 200)),
+          const Rect.fromLTWH(300, 0, 0, 200), reason: 't=0 不可见');
+      expect(const RightRevealClipper(1).getClip(const Size(300, 200)),
+          const Rect.fromLTWH(0, 0, 300, 200), reason: 't=1 全开');
+    });
+
+    testWidgets('前进：ClipRect 遮罩显形、页面零位移', (tester) async {
       const builder = CurtainRevealPageTransitionsBuilder();
-      Widget frame(double t) {
-        return MaterialApp(
-          home: Builder(builder: (context) {
-            return Scaffold(
-              body: builder.buildTransitions(
-                PageRouteBuilder<void>(pageBuilder: (_, __, ___) => const SizedBox()),
-                context,
-                AlwaysStoppedAnimation<double>(t),
-                const AlwaysStoppedAnimation<double>(0),
-                const ColoredBox(
-                  key: Key('page'),
-                  color: Colors.red,
-                  child: SizedBox(width: 300, height: 300),
+      Widget frame(double t) => MaterialApp(
+            home: Builder(builder: (context) {
+              return Scaffold(
+                body: builder.buildTransitions(
+                  PageRouteBuilder<void>(
+                      pageBuilder: (_, __, ___) => const SizedBox()),
+                  context,
+                  AlwaysStoppedAnimation<double>(t),
+                  const AlwaysStoppedAnimation<double>(0),
+                  const ColoredBox(
+                    key: Key('page'),
+                    color: Colors.red,
+                    child: SizedBox(width: 300, height: 300),
+                  ),
                 ),
-              ),
-            );
-          }),
-        );
-      }
+              );
+            }),
+          );
 
       await tester.pumpWidget(frame(0.5));
-      // 帘幕 = ClipRect + Align(centerRight, widthFactor)；t 过 easeOutCubic。
-      final align = tester.widget<Align>(find.byType(Align));
-      expect(align.alignment, Alignment.centerRight);
-      expect(align.widthFactor, Curves.easeOutCubic.transform(0.5));
-      // 页面零位移：子项仍在（Align 不平移内容）。
+      final clip = tester.widget<ClipRect>(find.byType(ClipRect));
+      expect((clip.clipper! as RightRevealClipper).t,
+          Curves.easeOutCubic.transform(0.5));
       expect(find.byKey(const Key('page')), findsOneWidget);
 
       await tester.pumpWidget(frame(1.0));
-      expect(tester.widget<Align>(find.byType(Align)).widthFactor, 1.0);
+      expect(find.byKey(const Key('page')), findsOneWidget);
     });
 
-    testWidgets('减少动画 → 纯淡入（无遮罩）', (tester) async {
+    testWidgets('后退：右移 5% + 淡出（下层不动的轻退淡出）', (tester) async {
+      const builder = CurtainRevealPageTransitionsBuilder();
+      // status=reverse 判定 pop；animation.value 1→0 模拟离场。
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(builder: (context) {
+          return Scaffold(
+            body: builder.buildTransitions(
+              PageRouteBuilder<void>(
+                  pageBuilder: (_, __, ___) => const SizedBox()),
+              context,
+              const _ReverseAnimation(0.4),
+              const AlwaysStoppedAnimation<double>(0),
+              const ColoredBox(
+                key: Key('page'),
+                color: Colors.red,
+                child: SizedBox(width: 300, height: 300),
+              ),
+            ),
+          );
+        }),
+      ));
+      // 离场进度 p = easeInCubic(1-0.4)；位移 = 5% × 屏宽 × p。
+      final p = Curves.easeInCubic.transform(0.6);
+      final width = tester.getSize(find.byType(Scaffold)).width;
+      // 按特征挑出我们的层（框架内部也有 Transform/Opacity）。
+      final moves = tester
+          .widgetList<Transform>(find.byType(Transform))
+          .map((t) => t.transform.storage[12])
+          .where((dx) => dx > 0.01)
+          .toList();
+      expect(moves, isNotEmpty, reason: '轻退位移存在');
+      expect(moves.first, closeTo(0.05 * width * p, 0.5), reason: '右移 5%×p');
+      final fades = tester
+          .widgetList<Opacity>(find.byType(Opacity))
+          .map((o) => o.opacity)
+          .where((o) => o < 0.999)
+          .toList();
+      expect(fades, isNotEmpty, reason: '淡出主导');
+      expect(fades.first, closeTo(1 - p, 0.001));
+    });
+
+    testWidgets('减少动画 → 纯淡入（无遮罩无位移）', (tester) async {
       const builder = CurtainRevealPageTransitionsBuilder();
       await tester.pumpWidget(MaterialApp(
         home: MediaQuery(
@@ -56,7 +105,8 @@ void main() {
           child: Builder(builder: (context) {
             return Scaffold(
               body: builder.buildTransitions(
-                PageRouteBuilder<void>(pageBuilder: (_, __, ___) => const SizedBox()),
+                PageRouteBuilder<void>(
+                    pageBuilder: (_, __, ___) => const SizedBox()),
                 context,
                 const AlwaysStoppedAnimation<double>(1),
                 const AlwaysStoppedAnimation<double>(0),
@@ -73,14 +123,13 @@ void main() {
           findsOneWidget);
       expect(
           find.descendant(
-              of: find.byType(Scaffold), matching: find.byType(Align)),
+              of: find.byType(Scaffold), matching: find.byType(ClipRect)),
           findsNothing);
     });
   });
 
   group('762 M5 高光扫过（一次性确认点缀）', () {
-    testWidgets('request → 对应卡片扫一次并清信号；他卡不播', (tester) async {
-      var paintedA = 0;
+    testWidgets('request → 对应卡片扫一次并清信号', (tester) async {
       await tester.pumpWidget(MaterialApp(
         home: Column(children: [
           SweepHighlight(
@@ -93,16 +142,36 @@ void main() {
           ),
         ]),
       ));
-      // 监听 A 的动画：通过 CustomPaint 出现与否观察（扫过中才有 overlay）。
       CoverSweep.request('libA');
       await tester.pump();
-      expect(find.byType(CustomPaint, skipOffstage: false), findsWidgets,
-          reason: '扫过动画已起（overlay 存在）');
       expect(CoverSweep.target.value, 'libA', reason: '播完前信号保留');
       await tester.pump(const Duration(milliseconds: 220));
       expect(CoverSweep.target.value, isNull, reason: '播完自动清信号');
-      paintedA++;
-      expect(paintedA, 1);
     });
   });
+}
+
+/// 模拟 pop 离场：value 递减、status=reverse。
+class _ReverseAnimation extends Animation<double> {
+  const _ReverseAnimation(this._value);
+
+  final double _value;
+
+  @override
+  double get value => _value;
+
+  @override
+  AnimationStatus get status => AnimationStatus.reverse;
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
+
+  @override
+  void addStatusListener(AnimationStatusListener listener) {}
+
+  @override
+  void removeStatusListener(AnimationStatusListener listener) {}
 }

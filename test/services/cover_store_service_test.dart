@@ -263,6 +263,88 @@ void main() {
     });
   });
 
+  group('763 命名键统一 + 导入即带图', () {
+    test('fetchTemplate 落盘键 = 商店文件夹名（预览/已导入判定同键）', () async {
+      final client = MockClient((req) async {
+        if (req.url.path.endsWith('template.json')) {
+          return Response.bytes(
+              utf8.encode(jsonEncode({
+                'name': '深色试作 · 银幕折页',
+                'canvasJson': {'width': 1920, 'height': 1080, 'objects': []},
+              })),
+              200);
+        }
+        return Response.bytes(const [1], 200);
+      });
+      final svc = CoverStoreService(client: client);
+      await svc.fetchTemplate('银幕折页');
+      expect(await ImportedTemplateStore.list(), ['银幕折页'],
+          reason: '落盘键 = 文件夹名（不再存 JSON 名）');
+      final tpl = await ImportedTemplateStore.load('银幕折页');
+      expect(tpl?.name, '深色试作 · 银幕折页', reason: '内容 name 字段照旧保留');
+    });
+
+    test('migrateLegacyKeys：旧 JSON 名键三件套迁到文件夹名（含孤儿预览收养）',
+        () async {
+      // 模拟 v1.6.74~82 旧数据：模板存 '深色试作 · 银幕折页.json'，预览存
+      // '银幕折页.preview.jpg'（孤儿——旧流程的错位产物）。
+      const text =
+          '{"name":"深色试作 · 银幕折页","canvasJson":{"width":1920,"height":1080,"objects":[]}}';
+      await ImportedTemplateStore.save('深色试作 · 银幕折页', text);
+      final dir = await ImportedTemplateStore.ensureReady();
+      await File('$dir/银幕折页.preview.jpg').writeAsBytes(const [9, 9]);
+
+      await ImportedTemplateStore.migrateLegacyKeys(['银幕折页', '其他模板']);
+      expect(await ImportedTemplateStore.list(), ['银幕折页'],
+          reason: '旧键重命名到位');
+      expect(ImportedTemplateStore.previewPath('银幕折页'), isNotNull,
+          reason: '孤儿预览收养成功');
+      final tpl = await ImportedTemplateStore.load('银幕折页');
+      expect(tpl?.name, '深色试作 · 银幕折页');
+    });
+
+    test('backfillPreviews：缺图自渲染占位（导入即带图兜底）', () async {
+      await ImportedTemplateStore.save(
+          '涟漪留白',
+          '{"name":"涟漪留白","canvasJson":{"width":1920,"height":1080,'
+              '"background":"#dde8d6","objects":[]}}');
+      expect(ImportedTemplateStore.previewPath('涟漪留白'), isNull);
+      await ImportedTemplateStore.backfillPreviews((key) async => false);
+      final path = ImportedTemplateStore.previewPath('涟漪留白');
+      expect(path, isNotNull, reason: '自渲染缩略图已落盘');
+      final bytes = await File(path!).readAsBytes();
+      expect(bytes.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47], reason: '合法 PNG');
+    });
+
+    test('importText 离线导入即带图（自渲染占位）', () async {
+      await ImportedTemplateStore.importText(
+          'x.json',
+          '{"name":"票根收藏","canvasJson":{"width":1920,"height":1080,"objects":[]}}');
+      expect(ImportedTemplateStore.previewPath('票根收藏'), isNotNull,
+          reason: '离线导入也有示例图');
+    });
+  });
+
+  group('763 store_sizes 缓存泄漏', () {
+    test('list() 排除缓存旁车；delete 拒删缓存（删了又出现的根因）', () async {
+      await ImportedTemplateStore.save('银幕折页',
+          '{"name":"银幕折页","canvasJson":{"width":1920,"height":1080,"objects":[]}}');
+      // 模拟商店刷新后写入的缓存。
+      final dir = await ImportedTemplateStore.ensureReady();
+      final cache = File('$dir/store_sizes.json');
+      await cache.writeAsString('{"银幕折页":{"w":1920,"h":1080}}');
+      await File('$dir/store_source.txt').writeAsString('ghfast');
+
+      expect(await ImportedTemplateStore.list(), ['银幕折页'],
+          reason: '缓存旁车不再被当成模板');
+
+      await ImportedTemplateStore.delete('store_sizes');
+      expect(await cache.exists(), isTrue, reason: 'delete 拒删缓存');
+      await ImportedTemplateStore.delete('银幕折页');
+      expect(await ImportedTemplateStore.list(), isEmpty, reason: '真模板可删');
+    });
+  });
+
   group('762 选中键制 + 旧键软迁移', () {
     test('resolveKey：精确命中 + 按 tpl.name 反查旧键', () async {
       // 模拟 v1.6.73 旧数据：落盘键 = 商店文件夹名，JSON name 不同名

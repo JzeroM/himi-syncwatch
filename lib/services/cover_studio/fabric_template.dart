@@ -106,6 +106,31 @@ class CoverFill {
 
   double mapY(double v, double h) => (percentage ? v * h : v) + offsetY;
 
+  /// 线性渐变（公开构造——渲染增强用，如 763 细竖条羽化）。坐标 = 对象
+  /// 本地像素（0..w）。
+  factory CoverFill.gradient({
+    required List<CoverGradientStop> stops,
+    double x1 = 0,
+    double y1 = 0,
+    double x2 = 0,
+    double y2 = 0,
+  }) {
+    return CoverFill._(
+      kind: _FillKind.linear,
+      color: stops.isEmpty ? const Color(0xFF000000) : stops.first.color,
+      stops: stops,
+      x1: x1,
+      y1: y1,
+      x2: x2,
+      y2: y2,
+      r1: 0,
+      r2: 0,
+      percentage: false,
+      offsetX: 0,
+      offsetY: 0,
+    );
+  }
+
   /// 解析 Fabric fill（字符串色 / gradient 对象）。
   static CoverFill? parse(Object? raw) {
     if (raw == null) return null;
@@ -303,7 +328,9 @@ class CoverShapeDrawable extends CoverDrawable {
   final String kind;
 
   /// 填充（纯色或渐变——折页折痕阴影的真身）。
-  final CoverFill fill;
+  /// 763：**null = 空心**（Fabric fill 缺失即不填充——轨道环/涟漪环类纯
+  /// 描边形状；此前兜底灰实心块 =「图形不对」真凶之一）。
+  final CoverFill? fill;
   final double radius;
   final List<Offset>? points;
   final Color? stroke;
@@ -316,8 +343,8 @@ class CoverShapeDrawable extends CoverDrawable {
   final Rect? absoluteClipRect;
   final List<Offset>? absoluteClipPolygon;
 
-  /// 兜底便捷色（渐变 = 首色标）。
-  Color get color => fill.color;
+  /// 兜底便捷色（渐变 = 首色标；空心 = 黑）。
+  Color get color => fill?.color ?? const Color(0xFF000000);
 }
 
 /// 背景层指令（画布最底层）。
@@ -538,16 +565,94 @@ class FabricCoverTemplate {
     final out = <CoverDrawable>[];
     final accentColor =
         randomPalette ? _accentRecolor(backgroundSeed) : null;
+    // 763 折缝渲染增强（拍板「拼接处又黑又宽」）：先找窄实心竖条（折痕核），
+    // 相邻的等高压暗渐变肩（obj7/8 类）收敛——外 35% 透明、暗端 α≤0.5，
+    // 拼接区整体收窄变浅；核心条本体羽化见 [_convert] 的 _featheredBar。
+    final creases = <CoverShapeDrawable>[
+      for (final o in objects)
+        if (o['type'] == 'Rect' &&
+            o['visible'] != false &&
+            _num(o['opacity'], 1) > 0.5 &&
+            _num(o['width']) * _num(o['scaleX'], 1).abs() <= 60 &&
+            _num(o['height']) * _num(o['scaleY'], 1).abs() >=
+                3 * _num(o['width']) * _num(o['scaleX'], 1).abs())
+          _convert(o, primaryTitle, secondaryTitle) as CoverShapeDrawable,
+    ];
     for (final o in objects) {
       if (o['visible'] == false || _num(o['opacity'], 1) == 0) continue;
       // muted-wall：id='accent' 图元重着色（官方 applyRandomBackground 同）。
-      final source = (accentColor != null && o['id'] == 'accent')
+      var source = (accentColor != null && o['id'] == 'accent')
           ? {...o, 'fill': _colorToCss(accentColor)}
           : o;
+      // 相邻压暗肩收敛（贴着折痕核、等高 ±4%、渐变填充、暗端 α≥0.5）。
+      if (o['type'] == 'Rect' && creases.isNotEmpty) {
+        final w = _num(o['width']) * _num(o['scaleX'], 1).abs();
+        final h = _num(o['height']) * _num(o['scaleY'], 1).abs();
+        final top = _num(o['top']);
+        final left = _num(o['left']);
+        for (final c in creases) {
+          final adj = (left + w - c.left).abs() < 24 ||
+              (c.left + c.width - left).abs() < 24;
+          final sameBand =
+              (top - c.top).abs() < 20 && (h - c.height).abs() / max(h, 1) < 0.08;
+          if (adj &&
+              sameBand &&
+              w <= 300 &&
+              w > 60 &&
+              o['fill'] is Map &&
+              (o['fill'] as Map)['colorStops'] is List) {
+            source = {
+              ...o,
+              'fill': _softenEdgeShade(o['fill']),
+            };
+            break;
+          }
+        }
+      }
       final d = _convert(source, primaryTitle, secondaryTitle);
       if (d != null) out.add(d);
     }
     return out;
+  }
+
+  /// 763：折缝压暗肩收敛——暗端 α 封顶 0.5、外 35% 段保持透明（渐坡向缝
+  /// 压缩），拼接区观感收窄变浅。方向保持（哪端暗压哪端）。
+  static Map<String, dynamic> _softenEdgeShade(Map<String, dynamic> fill) {
+    final stops = <Map<String, dynamic>>[
+      for (final s in (fill['colorStops'] as List))
+        {
+          'offset': _num((s as Map)['offset']).clamp(0.0, 1.0),
+          'color': (s)['color'],
+        },
+    ];
+    if (stops.length < 2) return fill;
+    Color? cap(Color? c) => c == null
+        ? null
+        : c.a > 0.5
+            ? c.withValues(alpha: 0.5)
+            : c;
+    final first = parseColor(stops.first['color']);
+    final last = parseColor(stops.last['color']);
+    final firstDarker = (first?.a ?? 0) > (last?.a ?? 0);
+    final lightEnd = parseColor(
+        (firstDarker ? stops.last : stops.first)['color'].toString());
+    final darkEnd = cap(parseColor(
+        (firstDarker ? stops.first : stops.last)['color'].toString()));
+    if (lightEnd == null || darkEnd == null) return fill;
+    final rebuilt = firstDarker
+        ? [
+            {'offset': 0.0, 'color': _colorToCss(darkEnd)},
+            {'offset': 0.22, 'color': _colorToCss(darkEnd)},
+            {'offset': 0.65, 'color': _colorToCss(lightEnd)},
+            {'offset': 1.0, 'color': _colorToCss(lightEnd)},
+          ]
+        : [
+            {'offset': 0.0, 'color': _colorToCss(lightEnd)},
+            {'offset': 0.35, 'color': _colorToCss(lightEnd)},
+            {'offset': 0.78, 'color': _colorToCss(darkEnd)},
+            {'offset': 1.0, 'color': _colorToCss(darkEnd)},
+          ];
+    return {...fill, 'colorStops': rebuilt};
   }
 
   /// muted-wall：id='accent' 图元的随机重着色（官方语义；仅 randomOnGeneration）。
@@ -792,6 +897,17 @@ class FabricCoverTemplate {
           wrapText: o['wrapText'] == true,
         );
       case 'Rect':
+        var fill = CoverFill.parse(o['fill']);
+        // 763：窄实心竖条（折痕/分隔条）→ 羽化边（拍板「拼接处不应该是黑
+        // 条」）——核心色不变、左右缘 22% 渐隐，观感为「窄折痕」而非实心
+        // 条（几何不动，只软化边缘；银幕折页中缝类直接受益）。
+        if (fill != null &&
+            fill.isSolid &&
+            w <= 60 &&
+            h >= 3 * w &&
+            opacity > 0.5) {
+          fill = _featheredBar(fill.color, w);
+        }
         return CoverShapeDrawable(
           left: x,
           top: y,
@@ -801,8 +917,7 @@ class FabricCoverTemplate {
           opacity: opacity,
           shadow: shadow,
           kind: 'rect',
-          fill: CoverFill.parse(o['fill']) ??
-              CoverFill.solid(const Color(0xFF333333)),
+          fill: fill,
           radius: _num(o['rx'], _num(o['ry'])) * sx,
           stroke: parseColor(o['stroke'] is String ? o['stroke'] : null),
           strokeWidth: _num(o['strokeWidth']) * max(sx, sy),
@@ -821,8 +936,7 @@ class FabricCoverTemplate {
           opacity: opacity,
           shadow: shadow,
           kind: 'ellipse',
-          fill: CoverFill.parse(o['fill']) ??
-              CoverFill.solid(const Color(0xFF333333)),
+          fill: CoverFill.parse(o['fill']),
           stroke: parseColor(o['stroke'] is String ? o['stroke'] : null),
           strokeWidth: _num(o['strokeWidth']) * max(sx, sy),
           strokeDashes: _dashes(o),
@@ -840,8 +954,7 @@ class FabricCoverTemplate {
           opacity: opacity,
           shadow: shadow,
           kind: 'polygon',
-          fill: CoverFill.parse(o['fill']) ??
-              CoverFill.solid(const Color(0xFF333333)),
+          fill: CoverFill.parse(o['fill']),
           points: _polyPoints(o, w, h, sx, sy),
           stroke: parseColor(o['stroke'] is String ? o['stroke'] : null),
           strokeWidth: _num(o['strokeWidth']) * max(sx, sy),
@@ -862,6 +975,21 @@ class FabricCoverTemplate {
       blur: _num(raw['blur'], 16),
       dx: _num(raw['offsetX']),
       dy: _num(raw['offsetY'], 12),
+    );
+  }
+
+  /// 763：细竖条羽化填充——左右缘各 22% alpha 渐隐、核心 56% 保持原色
+  /// （窄折痕观感；实心硬边 =「黑条」的观感根因）。
+  static CoverFill _featheredBar(Color color, double w) {
+    Color at(double a) => color.withValues(alpha: color.a * a);
+    return CoverFill.gradient(
+      stops: [
+        CoverGradientStop(offset: 0, color: at(0)),
+        CoverGradientStop(offset: 0.22, color: at(1)),
+        CoverGradientStop(offset: 0.78, color: at(1)),
+        CoverGradientStop(offset: 1, color: at(0)),
+      ],
+      x2: w,
     );
   }
 

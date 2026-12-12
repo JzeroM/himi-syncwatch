@@ -150,6 +150,16 @@ Future<({ProviderContainer container, _CoverFake fake, bool? result})>
   return (container: container, fake: fake, result: result);
 }
 
+
+/// 763：桌面平台用例（TargetPlatformVariant 托管覆写——不变量要求
+/// `debugDefaultTargetPlatformOverride` 以 null 收尾，body 内自动置/恢复；
+/// 测试默认 android 会走液态弹层 + 上屏看门狗 → 800ms 换 fallback Dialog
+/// → State 双挂载、二次采样，时序脆弱；桌面直开 Dialog 路径确定性）。
+void desktopWidgets(String description, WidgetTesterCallback body) {
+  testWidgets(description, body,
+      variant: TargetPlatformVariant.only(TargetPlatform.windows));
+}
+
 void main() {
   late Directory tmp;
 
@@ -167,7 +177,7 @@ void main() {
     } catch (_) {}
   });
 
-  testWidgets('面板渲染：预览 + 4 模板 + 主按钮行（普通用户无上传）', (tester) async {
+  desktopWidgets('面板渲染：预览 + 4 模板 + 主按钮行（普通用户无上传）', (tester) async {
     await _pumpStudio(tester, fake: _CoverFake(items: _items()));
 
     expect(find.textContaining('封面工作室'), findsOneWidget);
@@ -183,13 +193,13 @@ void main() {
     expect(find.byKey(const ValueKey('coverUploadServer')), findsNothing);
   });
 
-  testWidgets('管理员：出现「上传到服务器」', (tester) async {
+  desktopWidgets('管理员：出现「上传到服务器」', (tester) async {
     await _pumpStudio(tester, fake: _CoverFake(items: _items(), admin: true));
 
     expect(find.byKey(const ValueKey('coverUploadServer')), findsOneWidget);
   });
 
-  testWidgets('上传按钮先弹确认框，取消不发请求', (tester) async {
+  desktopWidgets('上传按钮先弹确认框，取消不发请求', (tester) async {
     final fake = _CoverFake(items: _items(), admin: true);
     await _pumpStudio(tester, fake: fake);
 
@@ -202,7 +212,7 @@ void main() {
     expect(fake.uploadCalls, isEmpty, reason: '取消后不得上传');
   });
 
-  testWidgets('点模板切换生效（选中态换到「直列海报墙」）', (tester) async {
+  desktopWidgets('点模板切换生效（选中态换到「直列海报墙」）', (tester) async {
     await _pumpStudio(tester, fake: _CoverFake(items: _items()));
 
     await tester.tap(find.text('直列海报墙'));
@@ -214,7 +224,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('设为封面（本机）：生成 PNG 落本地并关闭面板', (tester) async {
+  desktopWidgets('设为封面（本机）：生成 PNG 落本地并关闭面板', (tester) async {
     final fake = _CoverFake(items: _items());
     bool? result;
     final container = ProviderContainer(
@@ -275,7 +285,7 @@ void main() {
     expect(bytes.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47], reason: 'PNG 成品');
   });
 
-  testWidgets('753 社区商店面板：目录渲染 + 搜索 + 导入', (tester) async {
+  desktopWidgets('753 社区商店面板：目录渲染 + 搜索 + 导入', (tester) async {
     // 记录型 store：fetchCatalog/Template/Preview 全同步完成（无 http/
     // 文件 IO），UI 行为与网络彻底解耦；落盘链路由服务测试覆盖。
     final store = _RecordingStore();
@@ -321,7 +331,7 @@ void main() {
     expect(find.text('已导入'), findsOneWidget);
   });
 
-  testWidgets('754 P7/756 分类 chips：内置 7 套 + 双类两边显示 + 独立按钮',
+  desktopWidgets('754 P7/756 分类 chips：内置 7 套 + 双类两边显示 + 独立按钮',
       (tester) async {
     // 文件 IO 必须在 runAsync 域（fake 域 await 真实 IO 永不完成）。
     await tester.runAsync(() async {
@@ -357,7 +367,7 @@ void main() {
     expect(find.text('合集模板'), findsNothing);
   });
 
-  testWidgets('756 标题即时生效（textVar 整段替换进预览）', (tester) async {
+  desktopWidgets('756 标题即时生效（textVar 整段替换进预览）', (tester) async {
     await _pumpStudio(tester, fake: _CoverFake(items: _items()));
     // 内置第一套（官方 manifest 顺序：柔彩扇形）默认选中——改主标题
     // 不抛错且预览缓存键刷新（内部走 textVar 替换路径）。
@@ -371,7 +381,7 @@ void main() {
     expect(tester.takeException(), isNull, reason: '留空 = 保留模板原文');
   });
 
-  testWidgets('754 换一批 = 轮换队列下一批 + 预览重建', (tester) async {
+  desktopWidgets('754 换一批 = 轮换队列下一批 + 预览重建', (tester) async {
     final fake = _CoverFake(items: _items());
     await _pumpStudio(tester, fake: fake);
     final before = fake.sampleCalls;
@@ -400,7 +410,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('754 P5 桌面直开玻璃 Dialog（绕开液态弹层管线）', (tester) async {
+  desktopWidgets('754 P5 桌面直开玻璃 Dialog（绕开液态弹层管线）', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     try {
       await _pumpStudio(tester, fake: _CoverFake(items: _items()));

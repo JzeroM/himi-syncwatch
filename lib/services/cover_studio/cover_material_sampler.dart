@@ -81,10 +81,14 @@ class CoverMaterialSampler {
   }) async {
     final rnd = random ?? Random();
     if (_libraryId != libraryId) {
+      // ignore: avoid_print
+      print('RESET lib=$libraryId old=$_libraryId');
       reset();
       _libraryId = libraryId;
     }
     if (!_loaded) {
+      // ignore: avoid_print
+      print('FETCH#1 lib=$libraryId\n${StackTrace.current.toString().split('\n').take(6).join('\n')}');
       // 首批：单页请求即出图；页满 → 后台静默翻页扩池。
       _loaded = true;
       final got = await _addPage(service, libraryId, 0, rnd);

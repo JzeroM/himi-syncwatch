@@ -483,10 +483,9 @@ void main() {
       expect(similar, isNot(contains('heroTag')));
     });
 
-    test('I5 详情页 hero 块大图 = Hero 落点（762 M1，0×0 占位退役）', () {
-      expect(detailScreen, contains("tag: 'poster_\${item.id}'"));
-      expect(detailScreen, isNot(contains('SizedBox(width: 0, height: 0)')),
-          reason: '687 的 0×0 隐藏落点已退役');
+    test('I5 详情页 Hero 落点已退役（763 M1 撤下，全站帘幕）', () {
+      expect(detailScreen, isNot(contains("Hero(tag:")),
+          reason: 'M1 撤下——详情不再挂 Hero 落点');
     });
   });
 

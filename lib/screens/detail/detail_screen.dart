@@ -2238,11 +2238,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                   // Releases v1.6.14 原版观感——0.55 起长渐隐柔和溶解进
                   // 同源虚化氛围层（撤 N9 σ12 模糊坡双层，回单层清晰图）。
                   // 698 N5-A/N7-D：hero 槽宁大勿糊（q90、cap 3000）+ 同宽解码。
-                  // 762 M1 卡片展开：Hero 落点 = hero 块大图（列表海报飞来
-                  // 长大到这里；687 时代的 0×0 占位退役）。
-                  Hero(
-                    tag: 'poster_${item.id}',
-                    child: Builder(builder: (context) {
+                  // 763 M1 撤下（拍板）：全站统一帘幕转场，Hero 落点退役。
+                  Builder(builder: (context) {
                     final dpr = MediaQuery.devicePixelRatioOf(context);
                     final width = MediaQuery.sizeOf(context).width;
                     final heroUrl = item.backdropUrl ?? item.posterUrl;
@@ -2269,8 +2266,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                         ),
                       ),
                     );
-                    }),
-                  ),
+                  }),
                   // 可读性压暗（v1.2.21）：底边归零，避免与正文氛围罩
                   // 在接缝处叠加出暗带/分割线；文字区由投影兜底对比度。
                   const DecoratedBox(

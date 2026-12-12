@@ -89,9 +89,14 @@ Future<bool?> showCoverStudioSheet(
                 border: Border.all(color: Colors.white24),
               ),
               padding: const EdgeInsets.all(12),
-              child: ConstrainedBox(
-                constraints:
-                    const BoxConstraints(maxWidth: 960, maxHeight: 720),
+              child: SizedBox(
+                // 763：显式定界（Dialog 的 IntrinsicWidth 会按内容定宽高，
+                // 撑破屏/矮内容溢出的根因）——屏 − 双侧边距，钳 320×360 ~
+                // 960×720。
+                width: (MediaQuery.sizeOf(context).width - 72)
+                    .clamp(320.0, 960.0),
+                height: (MediaQuery.sizeOf(context).height - 72)
+                    .clamp(360.0, 720.0),
                 child: sheet(),
               ),
             ),
@@ -654,10 +659,15 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   // ── 桌面（宽）：左预览+操作 / 右模板+参数 ────────────────────
 
   Widget _buildWideLayout(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+    // 763：左右结构（拍板）——**左：编辑（不滚动）**，预览按可用高度等比
+    // 自适应；**右：只选模板（仅右侧滚动）**，模板多不再挤爆页面。模板卡
+    // 全带官方示例图（与手机版同款缩略）。高度基准由弹层显式定界供给
+    //（Dialog 的 IntrinsicWidth 会按内容定尺寸——左列 Expanded 无基准、
+    // 矮内容溢出的根因，见 glassDialog 的 SizedBox 定界）。
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: Column(
@@ -665,25 +675,46 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
               children: [
                 _buildHeader(context),
                 const SizedBox(height: 12),
-                _buildPreviewBox(),
-                const SizedBox(height: 16),
-                _buildButtons(context, stacked: false),
+                Expanded(child: Center(child: _buildPreviewBox())),
+                // 763：底部编辑块 = loose Flexible(**flex:2 优先占内在高**)、
+                // 内部滚动兜底——①常态：块占 intrinsic（295），预览吃剩余；
+                // ②瞬时矮帧/小窗：块内滚动消化（溢出报错根因：固定块 299 >
+                // 动画首帧 283）。flex 与预览 1:1 会把块压扁、按钮滚出可视
+                // 区（tap 落空的根因）。
+                Flexible(
+                  fit: FlexFit.loose,
+                  flex: 2,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 14),
+                        _buildTitleInputs(context),
+                        const SizedBox(height: 8),
+                        _buildBackgroundOptions(context),
+                        const SizedBox(height: 14),
+                        _buildButtons(context, stacked: false),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
           const SizedBox(width: 20),
           SizedBox(
-            width: 300,
+            width: 320,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _buildCategoryRow(),
                 const SizedBox(height: 10),
-                _buildTemplateStrip(horizontal: false),
-                const SizedBox(height: 12),
-                _buildTitleInputs(context),
-                const SizedBox(height: 8),
-                _buildBackgroundOptions(context),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: _buildTemplateStrip(horizontal: false),
+                  ),
+                ),
               ],
             ),
           ),

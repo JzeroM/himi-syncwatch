@@ -23,6 +23,7 @@ import 'package:http/io_client.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../services/system_proxy.dart';
+import 'cover_preview_thumb.dart';
 import 'fabric_template.dart';
 
 /// 商店目录一条。
@@ -196,8 +197,11 @@ class CoverStoreService {
       throw const FormatException('该模板为竖版封面，不适用于媒体库封面');
     }
     if (persist) {
+      // 763：落盘键 = **商店文件夹名**（与预览/meta 同键）——此前存
+      // tpl.name（JSON 名）与预览文件夹名错位 =「导入没示例图」「已导入
+      // 判定失配」的共同根因。
       await ImportedTemplateStore.save(
-        tpl.name.isNotEmpty ? tpl.name : name,
+        name,
         text,
         uses: uses,
         tags: tags,
@@ -476,6 +480,15 @@ class ImportedTemplateStore {
         .writeAsBytes(bytes, flush: true);
   }
 
+  /// 763：目录内缓存旁车文件（不是模板——曾被 list() 当模板列出，
+  /// 「store_sizes 出现在媒体库分类、删除后又出现」的根因；删除会把缓存
+  /// 删掉、下次刷新重写 = 复现）。
+  static const Set<String> _sidecars = {
+    'store_sizes.json',
+    'store_source.txt',
+    'store_blacklist.txt',
+  };
+
   /// 已导入模板名称列表（按名排序；目录未初始化时自举）。
   static Future<List<String>> list() async {
     final dirPath = await ensureReady();
@@ -486,7 +499,8 @@ class ImportedTemplateStore {
         for (final f in dir.listSync())
           if (f is File &&
               f.path.endsWith('.json') &&
-              !f.path.endsWith('.meta.json'))
+              !f.path.endsWith('.meta.json') &&
+              !_sidecars.contains(f.uri.pathSegments.last))
             _decodeName(f.uri.pathSegments.last),
       ]..sort();
       return names;
@@ -550,6 +564,10 @@ class ImportedTemplateStore {
 
   /// 删除导入（模板 + 预览 + 元数据）。
   static Future<void> delete(String name) async {
+    // 763：缓存旁车不是模板——拒绝删除（此前删 store_sizes 会把缓存抹掉，
+    // 下次商店刷新又重写 = 用户看到「删了又出现」）。
+    if (_sidecars.contains('$name.json') || _sidecars.contains(name)) return;
+
     final dirPath = _dirPath;
     if (dirPath == null) return;
     for (final suffix in ['.json', '.meta.json', '.preview.jpg']) {
@@ -570,7 +588,12 @@ class ImportedTemplateStore {
     if (tpl.canvasHeight > tpl.canvasWidth) {
       throw const FormatException('该模板为竖版封面，不适用于媒体库封面');
     }
-    await save(tpl.name.isNotEmpty ? tpl.name : name, text);
+    final key = tpl.name.isNotEmpty ? tpl.name : name;
+    await save(key, text);
+    // 763：导入即带图——离线导入无官方预览 → 自渲染占位缩略图。
+    try {
+      await savePreview(key, await CoverPreviewThumb.render(tpl));
+    } catch (_) {}
     return tpl;
   }
 
@@ -590,6 +613,87 @@ class ImportedTemplateStore {
       if (t != null && t.name == key) return n;
     }
     return null;
+  }
+
+  /// 763：老数据一键迁移——v1.6.74~1.6.82 落盘键 = tpl.name（JSON 名），
+  /// 与商店文件夹名 62/69 不同名 → 预览/已导入判定/命名全错位。目录在手
+  /// 时把旧键三件套（json/meta/preview）重命名到文件夹名；旧流程存的
+  /// 孤儿预览（文件夹名.preview.jpg）顺势收养。幂等。
+  static Future<void> migrateLegacyKeys(List<String> catalogNames) async {
+    try {
+      final dirPath = await ensureReady();
+      final names = await list();
+      for (final e in catalogNames) {
+        if (names.contains(e)) continue; // 已是新键
+        // 找旧键候选（新键不动）：尾段/包含/共享前缀 ≥3 字。
+        final candidates = <String>[
+          for (final n in names)
+            if (!catalogNames.contains(n) && _namesRelated(n, e)) n,
+        ];
+        if (candidates.isEmpty) continue;
+        final oldKey = candidates.first;
+        final oldSafe = _safeName(oldKey);
+        final newSafe = _safeName(e);
+        Future<void> rename(String suffix) async {
+          final sep = Platform.pathSeparator;
+          final from = File('$dirPath$sep$oldSafe$suffix');
+          final to = File('$dirPath$sep$newSafe$suffix');
+          if (await from.exists() && !await to.exists()) {
+            await from.rename(to.path);
+          }
+        }
+
+        await rename('.json');
+        await rename('.meta.json');
+        await rename('.preview.jpg'); // 孤儿预览（新名下）不动
+      }
+    } catch (_) {}
+  }
+
+  /// 名称关联启发（763 迁移用）：同名 / 「·」尾段一致 / 互相包含 /
+  /// 共享前缀 ≥3 字（'横竖双图票根'↔'票根 · 横竖双映' 类）。
+  static bool _namesRelated(String a, String b) {
+    if (a == b) return true;
+    String tail(String s) {
+      final i = s.lastIndexOf('·');
+      return i < 0 ? s : s.substring(i + 1).trim();
+    }
+
+    final ta = tail(a);
+    final tb = tail(b);
+    if (ta == tb) return true;
+    if (a.endsWith(tb) || b.endsWith(ta)) return true;
+    var p = 0;
+    while (p < a.length && p < b.length && a[p] == b[p]) {
+      p++;
+    }
+    return p >= 3;
+  }
+
+  /// 763：预览回填（**导入即带图**存量兜底）——已导入缺预览的先拉官方
+  /// 示例图（[fetchOfficial] 传入商店 fetchPreview），拉不到自渲染占位。
+  static Future<void> backfillPreviews(
+    Future<bool> Function(String key) fetchOfficial,
+  ) async {
+    try {
+      for (final n in await list()) {
+        if (previewPath(n) != null) continue;
+        var ok = false;
+        try {
+          ok = await fetchOfficial(n);
+        } catch (_) {
+          ok = false;
+        }
+        if (ok && previewPath(n) != null) continue;
+        // 自渲染占位（模板自身布局/形状/文字保真）。
+        final tpl = await load(n);
+        if (tpl != null) {
+          try {
+            await savePreview(n, await CoverPreviewThumb.render(tpl));
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
   }
 
   /// 756 F1：**meta 回填迁移**——旧版本导入的模板没有分类元数据（会被

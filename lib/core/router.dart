@@ -220,16 +220,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/detail/:id',
-        // 762 M1 卡片展开：详情路由用轻淡入——Hero 飞行体（海报卡圆角形变
-        // 长大）是主角，路由转场不抢戏。
-        pageBuilder: (context, state) => _fadePage(DetailScreen(
+        // 763 M1 撤下（拍板）：全站统一帘幕转场（主题 builder）。
+        builder: (context, state) => DetailScreen(
           itemId: state.pathParameters['id']!,
           roomMode: state.uri.queryParameters['roomMode'] == 'true',
           roomCode: state.uri.queryParameters['roomCode'],
           serverId: state.uri.queryParameters['server'],
           focusEpisodeId: state.uri.queryParameters['episode'],
           aggregate: state.uri.queryParameters['aggregate'] == 'true',
-        )),
+        ),
       ),
       GoRoute(
         path: '/tmdb/section/:section',
