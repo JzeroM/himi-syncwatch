@@ -26,6 +26,8 @@ HIMI 是一款基于 **[Flutter](https://flutter.dev)** 的跨平台 **[Emby](ht
 | 功能 | 说明 |
 |------|------|
 | **Emby 媒体库** | 登录、浏览、搜索、收藏、详情页、选集、播放线路 |
+| **媒体库封面工作室** | 每库自定义封面：模板工作室（文字/形状/描边/折缝渲染）+ 模板商店（在线/离线导入），可上传到 Emby 服务器 |
+| **TMDB 榜单墙** | TMDB 榜单与流媒体平台海报墙浏览（设置扫码配置 TMDB） |
 | **高品质播放** | HDR 全链路、原生位图字幕/PGS、低延迟起播 |
 | **画质增强** | Anime4K 实时超分 + 线条锐化，低分辨率片源更清晰（MPV 着色器管线，默认关闭） |
 | **多人同步房间** | 房间码 / 二维码加入，播放控制全员同步 |
@@ -76,7 +78,7 @@ HIMI 是一款基于 **[Flutter](https://flutter.dev)** 的跨平台 **[Emby](ht
 |------|---------|---------|---------|
 | Android | 8.0（API 26） | MPV | ✅ 原生双窗（视频 + 资源面板） |
 | Android TV | 8.0+ | MDK / MPV | ✅ |
-| iOS / iPadOS | 12.0+ | Erika | ✅ |
+| iOS / iPadOS | 13.0+ | Erika | ✅ |
 | Windows x64 | 10+ | MPV（Qt 独立窗口 + HDR 直出） | ✅ 双窗并排 + 双向跟随 |
 | HarmonyOS | 6.0+（API 26） | MPV（XComponent + Vulkan） | ✅ 原生双窗 |
 
@@ -166,15 +168,18 @@ Qt 播放窗（左）+ Flutter 资源面板窗（右）并排：
 
 ```
 lib/
-├── core/          # 应用入口、主题、路由、TV 壳层
+├── main.dart      # 入口
+├── core/          # 路由、TV 壳层等基建
 ├── models/        # 数据模型（AppSettings 等）
 ├── player_core/   # player_core 迁移层（统一引擎抽象 + 适配器）
 ├── providers/     # Riverpod providers
-├── screens/       # 页面（home/detail/player/room/settings/...）
+├── screens/       # 页面（home/detail/player/room/settings/cover_studio/tmdb/...）
 ├── services/      # 业务服务
 │   ├── player/    #   多引擎抽象与平台会话（mpv_session_platform 等）
 │   ├── danmaku/   #   弹弹 Play 弹幕
+│   ├── cover_studio/  # 封面工作室 / 模板商店
 │   └── rtm/       #   声网 RTM 房间
+├── theme/         # 主题与配色
 ├── utils/         # 工具
 └── widgets/       # 通用组件
 
