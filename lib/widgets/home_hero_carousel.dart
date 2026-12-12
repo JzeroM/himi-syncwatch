@@ -242,18 +242,19 @@ class HomeHeroCarousel extends StatefulWidget {
   /// 698 N11：回退到 Releases v1.6.14 原版观感（0.62 起长渐隐柔和溶解，
   /// 撤 N7/N9 的收窄与模糊坡——三层混叠发闷，不如原版自然）。
   @visibleForTesting
+  /// 761 hero 观感统一（全端单源）：清晰大图底部渐隐——起点 0.55 长渐隐
+  /// 柔和溶解进全局氛围层（首页轮播 / 详情 hero 同款，防两页观感分家）。
+  @visibleForTesting
   static const LinearGradient imageFadeGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: [Colors.white, Colors.white, Colors.transparent],
-    stops: [0.0, 0.52, 1.0],
+    stops: [0.0, 0.55, 1.0],
   );
 
-  /// 可读性压暗罩（v1.2.17）：文字区维持 0x99（60%）可读性，但**底边必须
-  /// 归零**——本罩画在虚化背景（含背景蒙罩）之上，暗度是叠加关系：底边若
-  /// 保留 0x66（40%），接缝上方总暗度 ≈ 64% 而下方仅 40% → 约 24% 的台阶
-  /// 就是「分割线」的真正来源。底边归零后接缝两侧暗度均为背景蒙罩的
-  /// ~40%，颜色连续。
+  /// 可读性压暗罩（761 hero 观感统一：文字区 **~45%** 折中档——首页原
+  /// 60%↓、详情原 30%↑，两页同值）。**底边必须归零**——本罩与背景蒙罩
+  /// 暗度叠加，底边留值会形成台阶（分割线）；底边归零后接缝两侧暗度连续。
   @visibleForTesting
   static const LinearGradient scrimGradient = LinearGradient(
     begin: Alignment.topCenter,
@@ -261,22 +262,23 @@ class HomeHeroCarousel extends StatefulWidget {
     colors: [
       Colors.transparent,
       Color(0x33000000),
-      Color(0x99000000),
-      Color(0x99000000),
+      Color(0x73000000),
+      Color(0x73000000),
       Colors.transparent,
     ],
-    stops: [0.0, 0.40, 0.68, 0.84, 1.0],
+    stops: [0.0, 0.45, 0.70, 0.84, 1.0],
   );
 
   /// TV 稳妥轻量档更深的可读性压暗（远看 + 亮画面），底部仍归零防分割线。
+  /// 761：峰值收敛到 ~65%（与标准档 45% 保持「更深」关系，不再 75~80%）。
   static const LinearGradient leanScrimGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: [
       Colors.transparent,
       Color(0x33000000),
-      Color(0xC0000000),
-      Color(0xCC000000),
+      Color(0xA6000000),
+      Color(0xA6000000),
       Colors.transparent,
     ],
     stops: [0.0, 0.32, 0.62, 0.86, 1.0],

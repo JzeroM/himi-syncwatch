@@ -4,8 +4,10 @@
 /// - Emby：`Policy.IsAdministrator`；
 /// - 飞牛：`user/info` → `is_admin`（真机实证 0/1）。
 ///
-/// 管理员默认**不自动上传**——「上传到服务器」独立按钮、确认后手动触发；
-/// 上传成功同时落本地覆盖（防服务端图片缓存延迟）。
+/// 管理员默认**不自动上传**——「上传到服务器」独立按钮、确认后手动触发。
+/// 761 拍板：**上传只发服务器、不设置本地封面**（成功后清本地覆盖，展示
+/// 即服务器封面）；**恢复默认 = 加载服务器现有封面，不重置**（只清本地
+/// 覆盖，不再 restoreServer）。
 library;
 
 import 'dart:typed_data';
@@ -43,11 +45,12 @@ class LibraryCoverUploader {
       LocalLibraryCoverStore.save(serverId, libId, bytes);
 
   /// 上传服务器（管理员专用；调用方负责确认框与权限显隐）：
-  /// 服务端替换 + 同步落本地。
+  /// 761 拍板——**只发服务器，不落本地**；成功后清本地覆盖，展示即
+  /// 服务器封面（旧语义「同步落本地」废弃）。
   Future<void> uploadToServer(String libId, Uint8List bytes,
       {String contentType = 'image/png'}) async {
     await service.uploadLibraryCover(libId, bytes, contentType: contentType);
-    await saveLocal(libId, bytes);
+    await restoreLocal(libId);
   }
 
   /// 恢复默认（本机）。

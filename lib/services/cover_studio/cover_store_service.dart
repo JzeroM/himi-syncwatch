@@ -1,20 +1,28 @@
 /// 社区模板商店（HappyQuQu/library-cover-store，MIT）+ 本地模板仓库。
 ///
 /// **多源镜像链**（754 P6，国内网络可达性不赌任何单一源）：
-/// ① jsDelivr CDN → ② ghfast.top → ③ gh-proxy.com → ④ GitHub 官方 raw，
-/// 顺序降级 + 记住好源（会话内存 + 落盘），全部失败给「离线导入」提示。
+/// ① jsDelivr CDN → ② ghfast.top → ③ gh-proxy.com → ④ GitHub 官方 raw。
+/// 761：**并行竞速**（4 源同时发出、先成功先用，单源超时 5s——最坏 5s 出
+/// 结果，不再顺序降级烧 48s+）+ **失败快记**（全链失败记 60s 冷却，冷却内
+/// 秒出「暂不可达 + 离线导入」提示）+ **系统代理**（[SystemProxy] 读 Windows
+/// 注册表 IE 代理设置，根治「浏览器能开、应用直连被掐」）。好源优先+记住
+/// （会话内存 + 落盘），全部失败给「离线导入」提示。
 ///
 /// 导入持久化到 `<appSupport>/cover_templates/`（template.json + preview.jpg
 /// + 分类元数据 meta），保留 author 署名（MIT 要求）。
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../services/system_proxy.dart';
 import 'fabric_template.dart';
 
 /// 商店目录一条。
@@ -35,7 +43,17 @@ class CoverStoreTemplate {
 /// 社区模板商店客户端（多源镜像链）。
 class CoverStoreService {
   CoverStoreService({http.Client? client, this.persist = true})
-      : _client = client ?? http.Client();
+      : _client = client ?? _systemProxiedClient();
+
+  /// 默认客户端走系统代理（761）：浏览器能开 GitHub 而应用直连被掐的根治。
+  static http.Client _systemProxiedClient() {
+    try {
+      final io = HttpClient()..findProxy = SystemProxy.findProxy;
+      return IOClient(io);
+    } catch (_) {
+      return http.Client();
+    }
+  }
 
   /// false = 只拉取解析不落盘（widget 测试跳过文件 IO）。
   final bool persist;
@@ -203,6 +221,20 @@ class CoverStoreService {
 
   // ── 多源镜像链 ─────────────────────────────────────────────
 
+  /// 761：全链失败的冷却截止（静态——商店实例多、网络状态是全局的）。
+  static DateTime? _failedUntil;
+
+  /// 测试用：清网络状态（冷却）。
+  @visibleForTesting
+  static void debugClearNetworkState() => _failedUntil = null;
+
+  /// 测试用：清记住的好源。
+  @visibleForTesting
+  static void debugClearGoodSource() => _goodSourceName = null;
+
+  /// 全链失败冷却期（秒）：期间点开秒出「暂不可达 + 离线导入」，不重烧。
+  static const int _failCooldownSeconds = 60;
+
   ({String name, String Function(String path) build})? _sourceByName(
       String? name) {
     for (final s in sources) {
@@ -211,31 +243,61 @@ class CoverStoreService {
     return null;
   }
 
-  /// 顺序降级拉取：好源优先 → 其余依次；成功即记住。
+  /// 并行竞速拉取（761）：**好源优先单发**（记住的源 5s 超时直取——探测
+  /// 等多请求场景不放大流量）；无好源/失败 → 其余源**同时竞速**先成功先
+  /// 用（最坏 5s 出结果，旧顺序降级最坏 48s+，用户实测卡 60s）。成功即
+  /// 记住；全链失败记 60s 冷却。
   Future<Uint8List> _fetch(String path) async {
     await _loadGoodSource();
-    final ordered = <({String name, String Function(String path) build})>[
-      if (_goodSourceName != null && _sourceByName(_goodSourceName) != null)
-        _sourceByName(_goodSourceName)!,
+    final failedUntil = _failedUntil;
+    if (failedUntil != null && DateTime.now().isBefore(failedUntil)) {
+      throw Exception(
+          '模板源暂不可达（${failedUntil.difference(DateTime.now()).inSeconds + 1}s 后自动重试），可从文件导入');
+    }
+    final good = _sourceByName(_goodSourceName);
+    if (good != null) {
+      try {
+        final resp = await _client
+            .get(Uri.parse(good.build(path)))
+            .timeout(const Duration(seconds: 5));
+        if (resp.statusCode == 200) return resp.bodyBytes;
+      } catch (_) {}
+    }
+    final rest = <({String name, String Function(String path) build})>[
       for (final s in sources)
         if (s.name != _goodSourceName) s,
     ];
+    final completer = Completer<Uint8List>();
     Object? lastErr;
-    for (final src in ordered) {
-      try {
-        final resp = await _client
-            .get(Uri.parse(src.build(path)))
-            .timeout(const Duration(seconds: 12));
-        if (resp.statusCode == 200) {
-          _rememberSource(src.name);
-          return resp.bodyBytes;
+    var pending = rest.length;
+    for (final src in rest) {
+      () async {
+        try {
+          final resp = await _client
+              .get(Uri.parse(src.build(path)))
+              .timeout(const Duration(seconds: 5));
+          if (resp.statusCode == 200) {
+            if (!completer.isCompleted) {
+              _rememberSource(src.name);
+              completer.complete(resp.bodyBytes);
+            }
+          } else {
+            lastErr = 'HTTP ${resp.statusCode}';
+          }
+        } catch (e) {
+          lastErr = e;
+        } finally {
+          pending--;
+          if (pending == 0 && !completer.isCompleted) {
+            _failedUntil = DateTime.now()
+                .add(const Duration(seconds: _failCooldownSeconds));
+            completer.completeError(Exception(
+                '模板源均不可达（${sources.length} 条线路），可从文件导入（$lastErr）'));
+          }
         }
-        lastErr = 'HTTP ${resp.statusCode}';
-      } catch (e) {
-        lastErr = e;
-      }
+      }();
     }
-    throw Exception('模板源均不可达（${sources.length} 条线路），可从文件导入（$lastErr）');
+    return completer.future;
   }
 
   Future<void> _loadGoodSource() async {

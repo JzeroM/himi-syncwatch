@@ -265,6 +265,57 @@ void main() {
       expect(svc.startIndexes.every((i) => i < 60), isTrue);
     });
 
+    test('761 seriesKeyOf：同系列聚 key + 边界保护', () {
+      expect(CoverMaterialSampler.seriesKeyOf('教父2'), '教父');
+      expect(CoverMaterialSampler.seriesKeyOf('教父3'), '教父');
+      expect(CoverMaterialSampler.seriesKeyOf('Rocky II'), 'Rocky');
+      expect(CoverMaterialSampler.seriesKeyOf('复仇者联盟4：终局之战'), '复仇者联盟');
+      expect(CoverMaterialSampler.seriesKeyOf('银翼杀手 (2019)'), '银翼杀手');
+      expect(CoverMaterialSampler.seriesKeyOf('战狼2'), '战狼');
+      // 边界：纯数字名/前缀不足 2 字不剥。
+      expect(CoverMaterialSampler.seriesKeyOf('1917'), '1917');
+      expect(CoverMaterialSampler.seriesKeyOf('p29'), 'p29');
+      // 罗马数字须带分隔符（防 Bill→Bi 误伤）。
+      expect(CoverMaterialSampler.seriesKeyOf('Bill'), 'Bill');
+    });
+
+    test('761 同系列分散：同批最多 1 张同系列', () async {
+      // 10 系列 × 3 部 = 30 条；批 24 张 → 同系列必被分散。
+      final items = [
+        for (var s = 0; s < 10; s++)
+          for (var v = 1; v <= 3; v++) _posterItem('系列${s}第$v部'),
+      ];
+      final svc = _CoverFakeService(items: items);
+      final sampler = CoverMaterialSampler(limit: 24);
+      final a = await sampler.sample(svc, 'lib1', random: Random(5));
+      final keys = [
+        for (final m in a) CoverMaterialSampler.seriesKeyOf(m.item.name)
+      ];
+      // 去聚簇部分（前 10 张）必全不同系列；放宽部分不计。
+      expect(keys.take(10).toSet(), hasLength(10), reason: '同系列不进同批前排');
+      expect(keys.toSet().length, greaterThanOrEqualTo(10));
+    });
+
+    test('761 入队乱序：首批不按服务端顺序出团块', () async {
+      // 服务端按片名排序返回（相邻序号扎堆的形态）；洗牌后首批 24 张
+      // 不应出现连续 3 个相邻序号。
+      final items = [
+        for (var i = 0; i < 60; i++)
+          _posterItem('p${i.toString().padLeft(2, '0')}'),
+      ];
+      final svc = _CoverFakeService(items: items);
+      final sampler = CoverMaterialSampler(limit: 24);
+      final a = await sampler.sample(svc, 'lib1', random: Random(11));
+      final ids = [
+        for (final m in a) int.parse(m.item.id.substring(1)),
+      ];
+      var runs = 0;
+      for (var i = 2; i < ids.length; i++) {
+        if (ids[i] == ids[i - 1] + 1 && ids[i - 1] == ids[i - 2] + 1) runs++;
+      }
+      expect(runs, 0, reason: '洗牌后不应出现顺序三连团块');
+    });
+
     test('同种子同序列可复现（测试钉种子）', () async {
       Future<List<String>> run() async {
         final items = [for (var i = 0; i < 40; i++) _posterItem('p$i')];
@@ -390,23 +441,36 @@ void main() {
       } catch (_) {}
     });
 
-    test('管理员：uploadToServer 走服务端 + 落本地', () async {
+    test('761 管理员：uploadToServer 只发服务器 + 清本地覆盖（不落本地）', () async {
       final svc = _CoverFakeService();
       final up = LibraryCoverUploader(service: svc, server: _server());
       expect(await up.permission.isAdmin(), isTrue);
 
+      // 先落一张旧本地图（模拟此前「设为本地封面」）。
+      await up.saveLocal('lib1', Uint8List.fromList([1]));
+      expect(LocalLibraryCoverStore.resolve('srv1', 'lib1'), isNotNull);
+
       await up.uploadToServer('lib1', Uint8List.fromList([9, 9, 9]));
       expect(svc.uploadCalls.single.libId, 'lib1');
-      expect(LocalLibraryCoverStore.resolve('srv1', 'lib1'), isNotNull,
-          reason: '上传成功同时落本地');
+      expect(LocalLibraryCoverStore.resolve('srv1', 'lib1'), isNull,
+          reason: '761 拍板：上传只发服务器，清本地覆盖 → 展示即服务器封面');
     });
 
-    test('非管理员：isAdmin=false，restoreServer 可显式调用但 UI 不出现', () async {
+    test('761 恢复默认语义：只清本地、不重置服务器', () async {
+      final svc = _CoverFakeService();
+      final up = LibraryCoverUploader(service: svc, server: _server());
+      await up.saveLocal('lib1', Uint8List.fromList([1]));
+      await up.restoreLocal('lib1');
+      expect(LocalLibraryCoverStore.resolve('srv1', 'lib1'), isNull);
+      expect(svc.restoreCalls, isEmpty,
+          reason: '恢复默认 = 加载服务器现有封面，不重置（UI 不再调 restoreServer）');
+    });
+
+    test('restoreServer 门面保留可显式调用（UI 不再使用）', () async {
       final svc = _CoverFakeService(admin: false);
       final up = LibraryCoverUploader(service: svc, server: _server());
       expect(await up.permission.isAdmin(), isFalse);
 
-      await up.restoreLocal('lib1');
       await up.restoreServer('lib1');
       expect(svc.restoreCalls, ['lib1']);
     });

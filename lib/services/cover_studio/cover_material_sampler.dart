@@ -12,6 +12,7 @@ library;
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/services/media_auth_headers.dart';
@@ -70,8 +71,9 @@ class CoverMaterialSampler {
   Future<void> get expansionDone async => _expanding;
 
   /// 出一批素材：**均匀随机**（无评分门槛）+ 批间不重复（队列走完整圈
-  /// 才重洗）。首批只拉一页清单即返回（不等全库）；[random] 可注入
-  /// （测试钉种子）。
+  /// 才重洗）+ **同系列分散**（761 拍板 A：每批最多 1 张同系列——同封面
+  /// 上不出现「变形金刚 1/2/3」并排；批不满时放宽补满不枯竭）。首批只拉
+  /// 一页清单即返回（不等全库）；[random] 可注入（测试钉种子）。
   Future<List<CoverMaterial>> sample(
     MediaServerService service,
     String libraryId, {
@@ -85,7 +87,7 @@ class CoverMaterialSampler {
     if (!_loaded) {
       // 首批：单页请求即出图；页满 → 后台静默翻页扩池。
       _loaded = true;
-      final got = await _addPage(service, libraryId, 0);
+      final got = await _addPage(service, libraryId, 0, rnd);
       if (got >= pageSize && _catalog.length < maxPool) {
         _expanding = _expand(service, libraryId);
       }
@@ -94,13 +96,27 @@ class CoverMaterialSampler {
       await _expanding;
     }
     final batch = <MediaItem>[];
-    while (batch.length < limit) {
-      if (_unseen.isEmpty) {
-        if (_catalog.isEmpty) break;
-        // 一圈走完：全池重洗继续（批间不重复，圈内不挑图）。
-        _unseen = [..._catalog]..shuffle(rnd);
+    final skipped = <MediaItem>[];
+    final keys = <String>{};
+    // 第一轮：同系列去聚簇——同批每系列最多 1 张，撞系列的顺延（skipped
+    // 回队尾，下批先出）。每项只判一次（key 只增不减，同批内重试必败）。
+    while (batch.length < limit && _unseen.isNotEmpty) {
+      final it = _unseen.removeAt(_unseen.length - 1);
+      if (keys.add(seriesKeyOf(it.name))) {
+        batch.add(it);
+      } else {
+        skipped.add(it);
       }
+    }
+    // 放宽补满（同系列扎堆/池小不枯竭）：忽略系列约束，把同圈撞系列顺延
+    // 的（skipped）+ 剩余 unseen 打散续出（保持批间不重复），仍不满才全池
+    // 回绕。
+    _unseen = [...skipped, ..._unseen]..shuffle(rnd);
+    while (batch.length < limit && _unseen.isNotEmpty) {
       batch.add(_unseen.removeAt(_unseen.length - 1));
+    }
+    while (batch.length < limit && _catalog.isNotEmpty) {
+      batch.add(_catalog[rnd.nextInt(_catalog.length)]);
     }
     return [
       for (final it in batch)
@@ -112,19 +128,66 @@ class CoverMaterialSampler {
     ];
   }
 
+  /// 同系列启发 key（761）：剥尾部括注/序号/副标题——「教父2」「Rocky II」
+  /// 「复仇者联盟4：终局之战」聚到同一 key，出批时同 key 只出 1 张。
+  ///
+  /// 边界保护：纯数字名（「1917」）不剥；前缀不足 2 字不剥（「p29」）；
+  /// **罗马数字须带分隔符**（防「Bill→Bi」误伤）；阿拉伯/中文数字可直连
+  /// （「战狼2」）。启发式——误合并只会多分散，不会少分散。
+  @visibleForTesting
+  static String seriesKeyOf(String name) {
+    var s = name.trim();
+    if (s.isEmpty) return s;
+    if (RegExp(r'^\d+$').hasMatch(s)) return s;
+    // 尾部括注（「银翼杀手 (2019)」「XX【加长版】」）。
+    s = s
+        .replaceAll(RegExp(r'\s*[(\[【（][^)\]】）]*[)\]】）]\s*$'), '')
+        .trim();
+    // 序号尾：直连阿拉伯/中文数字（「战狼2」），罗马数字须带分隔
+    // （「Rocky II」）；可选「部/季/篇/集/章」。
+    final numTail = RegExp(
+        r'(?:[\s:：·.\-–—]+(?:[0-9]{1,4}|[IVXLivxl]{2,8}|[零一二三四五六七八九十百千]{1,6})'
+        r'|(?:[0-9]{1,4}|[零一二三四五六七八九十百千]{1,6}))'
+        r'\s*(?:部|季|篇|集|章)?$');
+    // 副标题尾（「碟中谍6：全面瓦解」的「：全面瓦解」）。
+    final subTail = RegExp(r'[\s:：·\-–—]+[^:：·\-–—]*$');
+    for (var i = 0; i < 4; i++) {
+      final before = s;
+      final m = numTail.firstMatch(s);
+      if (m != null &&
+          m.start > 0 &&
+          s.substring(0, m.start).trim().length >= 2) {
+        s = s
+            .substring(0, m.start)
+            .replaceAll(RegExp(r'[\s:：·.\-–—]+$'), '')
+            .trim();
+      }
+      final sub = subTail.firstMatch(s);
+      if (sub != null && sub.start >= 2) {
+        s = s.substring(0, sub.start).trim();
+      }
+      if (s == before || s.length < 2) break;
+    }
+    return s.length < 2 ? name.trim() : s;
+  }
+
   Future<void> _expand(MediaServerService service, String libraryId) async {
     for (var start = pageSize; _catalog.length < maxPool; start += pageSize) {
-      final got = await _addPage(service, libraryId, start);
+      final got = await _addPage(service, libraryId, start, Random());
       if (got < pageSize) break;
     }
   }
 
   /// 拉一页条目清单（元数据，不含图片本体）；有图的进清单与队列。
   /// 返回本页原始条目数（< pageSize = 翻到底）。
+  ///
+  /// 761：入队后**立即洗牌**——服务端列表按片名/年份排序，顺序入队会让
+  /// 「变形金刚 1/2/3」相邻出队扎堆同批（用户实测反馈）。
   Future<int> _addPage(
     MediaServerService service,
     String libraryId,
     int startIndex,
+    Random rnd,
   ) async {
     final items = await service.getItems(
       parentId: libraryId,
@@ -132,14 +195,17 @@ class CoverMaterialSampler {
       startIndex: startIndex,
       includeItemTypes: 'Movie,Series',
     );
+    var added = 0;
     for (final it in items) {
       if ((it.posterUrl ?? '').isEmpty) continue;
       if (_catalogIds.add(it.id)) {
         _catalog.add(it);
         _unseen.add(it);
+        added++;
       }
       if (_catalog.length >= maxPool) break;
     }
+    if (added > 0) _unseen.shuffle(rnd);
     return items.length;
   }
 }

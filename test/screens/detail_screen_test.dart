@@ -3673,10 +3673,11 @@ void main() {
   });
 
   group('详情页顶部压暗罩（v1.2.21 底边归零）', () {
-    test('heroScrimGradient 文字区 0x4D、底边透明', () {
+    test('761 heroScrimGradient 单源 ~45%、底边透明（与首页同值）', () {
       final g = DetailScreen.heroScrimGradient;
-      expect(g.colors[2], const Color(0x4D000000));
-      expect(g.colors[3], const Color(0x4D000000));
+      expect(g, same(HomeHeroCarousel.scrimGradient), reason: '单源常量（防观感分家）');
+      expect(g.colors[2], const Color(0x73000000));
+      expect(g.colors[3], const Color(0x73000000));
       expect(g.colors.last, Colors.transparent);
       expect(g.stops!.last, 1.0);
     });

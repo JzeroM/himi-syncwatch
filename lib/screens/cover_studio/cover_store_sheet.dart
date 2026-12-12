@@ -6,7 +6,9 @@
 library;
 
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/services/backup/backup_file_io.dart';
@@ -17,18 +19,59 @@ import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 /// 打开商店面板；返回 true = 有新导入（调用方刷新模板选择器）。
-/// [store] 可注入（测试 mock）。
+/// [store] 可注入（测试 mock / 调用方共享预热实例）。
+///
+/// 761：与工作室同款分发——**桌面直开玻璃 Dialog**（绕开液态弹层管线，
+/// 754 P5 真机实证的「构建但不上屏」隐形假死），移动端/TV 保留
+/// GlassModalSheet。面板**先进后加载**（骨架即上屏，目录后台竞速加载）。
 Future<bool?> showCoverStoreSheet(
   BuildContext context, {
   CoverStoreService? store,
 }) {
+  Widget sheet() => Material(
+        type: MaterialType.transparency,
+        child: _CoverStoreSheet(store: store),
+      );
+
+  Widget glassDialog() => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(24),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xCC1B1B20),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: Colors.white24),
+              ),
+              padding: const EdgeInsets.all(12),
+              child: ConstrainedBox(
+                constraints:
+                    const BoxConstraints(maxWidth: 960, maxHeight: 720),
+                child: sheet(),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  final desktop = !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.linux);
+  if (desktop) {
+    LogService().log('Cover', '商店：桌面直开玻璃 Dialog（绕开液态弹层管线）');
+    return showDialog<bool>(
+      context: context,
+      builder: (_) => glassDialog(),
+    );
+  }
   return lg.GlassModalSheet.show<bool>(
     context: context,
     initialState: lg.GlassSheetState.full,
-    builder: (_) => Material(
-      type: MaterialType.transparency,
-      child: _CoverStoreSheet(store: store),
-    ),
+    builder: (_) => sheet(),
   );
 }
 

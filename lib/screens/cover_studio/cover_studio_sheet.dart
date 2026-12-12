@@ -202,6 +202,9 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   late final LibraryCoverUploader _uploader =
       LibraryCoverUploader(service: widget.service, server: widget.server);
 
+  /// 761：商店服务共享实例（预热缓存随实例走，商店面板复用）。
+  final CoverStoreService _storeService = CoverStoreService();
+
   /// 754 P4：素材（按模板图位数裁剪）+ 渐进就绪槽位（对齐 _materials）。
   List<CoverMaterial> _materials = const [];
   List<ui.Image?> _slots = const [];
@@ -292,6 +295,13 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   }
 
   Future<void> _restoreDraftAndLoad() async {
+    // 761：预热商店目录（后台并行竞速 + 尺寸探测缓存）——点「社区模板」
+    // 大概率秒进（拍板：先进商店再加载，预热只是让「加载」更常已完成）。
+    _storeService.fetchCatalogVisible().then((_) {
+      LogService().log('Cover', '商店目录预热完成');
+    }).catchError((Object e) {
+      LogService().log('Cover', '商店目录预热失败：$e');
+    });
     try {
       _builtin = await BuiltinCoverTemplates.load();
     } catch (e) {
@@ -520,7 +530,8 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     }
   }
 
-  /// 上传到服务器（仅管理员；确认框拦截；成功同时落本地）。
+  /// 上传到服务器（仅管理员；确认框拦截）。761 拍板：**只发服务器、不落
+  /// 本地**（成功后清本地覆盖，展示即服务器封面）。
   Future<void> _uploadToServer() async {
     final ok = await showDialog<bool>(
           context: context,
@@ -560,35 +571,13 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     }
   }
 
-  /// 恢复默认：本机即时生效；管理员额外恢复服务器封面（确认框拦截）。
+  /// 恢复默认（所有人）：761 拍板——**加载服务器现有封面，不重置**：只清
+  /// 本地覆盖，不动服务器（撤「管理员恢复服务器默认封面」的重置动作与
+  /// 确认框）。
   Future<void> _restoreDefault() async {
-    if (_isAdmin) {
-      final ok = await showDialog<bool>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: const Text('恢复默认封面'),
-              content: const Text(
-                '将清除本机自定义封面，并恢复该媒体库在服务器上的默认封面。',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(false),
-                  child: const Text('取消'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.of(ctx).pop(true),
-                  child: const Text('确认恢复'),
-                ),
-              ],
-            ),
-          ) ??
-          false;
-      if (!ok || !mounted) return;
-    }
     setState(() => _busy = true);
     try {
       await _uploader.restoreLocal(widget.library.id);
-      if (_isAdmin) await _uploader.restoreServer(widget.library.id);
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (e) {
@@ -939,7 +928,7 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
 
   /// 打开社区商店；关闭后刷新「我的模板」（含分类元数据）。
   Future<void> _openStore() async {
-    await showCoverStoreSheet(context);
+    await showCoverStoreSheet(context, store: _storeService);
     if (!mounted) return;
     final names = await ImportedTemplateStore.list();
     final withMeta = <({String name, List<String> uses})>[];

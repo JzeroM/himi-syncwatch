@@ -96,20 +96,19 @@ void main() {
       expect(g.stops, isNotNull);
       expect(g.stops!.last, 1.0);
       expect(g.stops![0], 0.0);
-      expect(g.stops, orderedEquals(<double>[0.0, 0.52, 1.0]),
-          reason: '698 N11：过渡回退 Releases v1.6.14 原版观感——'
-              '0.52 起长渐隐（N71 加宽溶解带）柔和溶解进同源虚化底');
+      expect(g.stops, orderedEquals(<double>[0.0, 0.55, 1.0]),
+          reason: '761 hero 观感统一：0.55 起长渐隐（与详情 hero 同款单源）');
     });
 
     test('过渡 = 渐隐带 N71 加宽（0.52）/接缝/压暗罩锁', () {
       expect(HomeHeroCarousel.imageFadeGradient.stops,
-          orderedEquals(<double>[0.0, 0.52, 1.0]));
+          orderedEquals(<double>[0.0, 0.55, 1.0]));
       expect(HomeHeroBackground.seamFadeGradient.stops,
           orderedEquals(<double>[0.0, 0.5, 0.73, 1.0]),
           reason: '接缝镜像层渐隐（v1.2.16）保持原样');
       expect(HomeHeroCarousel.scrimGradient.stops,
-          orderedEquals(<double>[0.0, 0.40, 0.68, 0.84, 1.0]),
-          reason: '压暗罩（v1.2.17）保持原样');
+          orderedEquals(<double>[0.0, 0.45, 0.70, 0.84, 1.0]),
+          reason: '761 hero 观感统一：压暗罩 ~45% 折中档（两页同源）');
     });
 
     test('压暗罩底边归零：接缝暗度完全由背景蒙罩提供，无叠加台阶', () {
@@ -118,8 +117,8 @@ void main() {
           reason: '底边若保留暗度会与背景蒙罩叠成台阶（分割线根因）');
       expect(g.colors.last.a, 0.0);
       expect(g.stops!.last, 1.0);
-      expect(g.colors[2], const Color(0x99000000), reason: '文字区维持 60% 可读性压暗');
-      expect(g.colors[3], const Color(0x99000000));
+      expect(g.colors[2], const Color(0x73000000), reason: '761：文字区 ~45% 折中压暗');
+      expect(g.colors[3], const Color(0x73000000));
       expect(g.stops![3], 0.84, reason: '0.84 前保持台面，仅末段渐隐');
     });
 

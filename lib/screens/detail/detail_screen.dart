@@ -122,23 +122,12 @@ class DetailScreen extends ConsumerStatefulWidget {
   static int _episodeOrder(MediaItem e) =>
       ((e.parentIndexNumber ?? 0) << 16) | (e.indexNumber ?? 0);
 
-  /// 顶部海报底部可读性压暗罩（v1.2.21）：文字区维持 0x4D（30%），但
-  /// **底边归零**——本罩与正文虚化氛围罩在接缝处叠加会形成暗带/分割线
-  /// （同 v1.2.17 首页轮播的处理）；底边归零后接缝暗度仅由正文氛围罩
-  /// 连续提供。底边变亮后由 [heroTextShadows] 兜底对比度。
+  /// 顶部海报底部可读性压暗罩（761 hero 观感统一）：**单源常量**——与首页
+  /// 轮播共用 [HomeHeroCarousel.scrimGradient]（文字区 ~45% 折中档，底边
+  /// 归零防接缝台阶），防两页观感分家。
   @visibleForTesting
-  static const LinearGradient heroScrimGradient = LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [
-      Colors.transparent,
-      Color(0x1A000000),
-      Color(0x4D000000),
-      Color(0x4D000000),
-      Colors.transparent,
-    ],
-    stops: [0.0, 0.5, 0.72, 0.84, 1.0],
-  );
+  static const LinearGradient heroScrimGradient =
+      HomeHeroCarousel.scrimGradient;
 
   /// 轻微文字投影（v1.2.21）：压暗罩底边归零后，浅色海报上的白色片名/
   /// 信息行需兜底对比度。
@@ -2245,7 +2234,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           // 729：TV 也使用与桌面同源的 hero 大图高度（宽屏 16:9 档）；此前
           // TV 固定 220 显得小、与 Windows 不一致。
           expandedHeight: HomeHeroCarousel.detailHeightOf(context, wide: tv),
-          pinned: true,
+          // 761 整体滚动（拍板 C）：pinned:false → FlexibleSpaceBar 不折叠，
+          // hero 图与正文**同速整体滚动**（此前 pinned 视差折叠 = 图 0.5×/
+          // 内容 1× 两速分层，「内容盖住图」的真因）；返回键随图滚走，
+          // 顶部无常驻控件。
+          pinned: false,
           // 透明 AppBar：非 TV 时清晰海报底部渐隐后，露出正文虚化氛围层，
           // 两层同源图片在接缝处柔化过渡，无硬边。
           backgroundColor: Colors.transparent,
@@ -2316,17 +2309,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                     // 时只搬合成层，不逐帧重算 ShaderMask。
                     return RepaintBoundary(
                       child: ShaderMask(
-                        shaderCallback: (rect) => const LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            // 海报叠字遮罩恒白（N43 ③ 反转例外）。
-                            Colors.white,
-                            Colors.white,
-                            Colors.transparent,
-                          ],
-                          stops: [0.0, 0.55, 1.0],
-                        ).createShader(rect),
+                        // 761 hero 观感统一：渐隐起点/形态与首页轮播同款
+                        //（单源 [HomeHeroCarousel.imageFadeGradient]）。
+                        shaderCallback: (rect) => HomeHeroCarousel
+                            .imageFadeGradient
+                            .createShader(rect),
                         blendMode: BlendMode.dstIn,
                         child: EmbyImage(
                           url: embyImageUrlForSlot(

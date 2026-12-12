@@ -71,6 +71,25 @@ class DotsEllipsisText extends StatelessWidget {
     )..layout(maxWidth: maxWidth);
   }
 
+  /// 整块绘制 x（761 修轮播简介贴左）：无避让分支的段落**行对齐基准是段落
+  /// 自身块宽**（最长行宽），块宽 < 盒宽时按 (0,0) 贴左绘制 = 整块贴左——
+  /// 首页轮播简介（单行短简介）就是这个形态。按 [textAlign] 在满宽内给
+  /// 整块补偏移：center → (满宽−块宽)/2（块内各行以块中心对齐，平移后逐
+  /// 行居中）；right → 贴右；left/块已满宽 → 0。
+  @visibleForTesting
+  static double blockOffsetX({
+    required double maxWidth,
+    required double blockWidth,
+    required TextAlign textAlign,
+  }) {
+    if (blockWidth >= maxWidth) return 0;
+    return switch (textAlign) {
+      TextAlign.center || TextAlign.justify => (maxWidth - blockWidth) / 2,
+      TextAlign.right || TextAlign.end => maxWidth - blockWidth,
+      _ => 0.0,
+    };
+  }
+
   /// 首行断点切分（698 N16，@visibleForTesting）：返回 (首行文本, 余下文本)。
   ///
   /// 断点取满宽排版下第一行行尾；余下文本去前导空白（换行处的空格）。
@@ -150,7 +169,7 @@ class DotsEllipsisText extends StatelessWidget {
     return LayoutBuilder(builder: (context, constraints) {
       final w = constraints.maxWidth;
 
-      // 旧行为（无避让）：单 painter 整段排版。
+      // 旧行为（无避让）：单 painter 整段排版 + 整块对齐偏移（761）。
       if (lastLineInset <= 0 && firstLineInset <= 0) {
         final painter = buildPainter(
           text: text,
@@ -163,6 +182,11 @@ class DotsEllipsisText extends StatelessWidget {
         return _wrap(
           painter: painter,
           size: Size(w, painter.height),
+          offsetX: blockOffsetX(
+            maxWidth: w,
+            blockWidth: painter.width,
+            textAlign: textAlign,
+          ),
         );
       }
 

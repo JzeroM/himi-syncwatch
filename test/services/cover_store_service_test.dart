@@ -7,6 +7,11 @@ import 'package:http/http.dart';
 import 'package:http/testing.dart';
 
 void main() {
+  setUp(() {
+    // 761：竞速/冷却/好源是静态状态——每例清零（测试隔离）。
+    CoverStoreService.debugClearNetworkState();
+    CoverStoreService.debugClearGoodSource();
+  });
   late Directory tmp;
 
   setUp(() {
@@ -255,6 +260,47 @@ void main() {
       expect(probed.where((p) => p.endsWith('template.json')), isEmpty,
           reason: '尺寸走落盘缓存');
       expect(first, 2);
+    });
+  });
+
+  group('761 竞速 + 失败快记', () {
+    test('好源缺失 → 竞速其余源，先成先用', () async {
+      // jsdelivr 500；gh-proxy 秒成；ghfast/github 慢成——竞速 gh-proxy 赢。
+      Response ok() => Response.bytes(
+          utf8.encode(jsonEncode({'version': 1, 'templates': {}})), 200);
+      final client = MockClient((req) async {
+        final host = req.url.host;
+        if (host == 'cdn.jsdelivr.net') return Response('down', 500);
+        if (host == 'gh-proxy.com') return ok();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        return ok();
+      });
+      final svc = CoverStoreService(client: client);
+      final sw = Stopwatch()..start();
+      await svc.fetchCatalog();
+      expect(sw.elapsedMilliseconds, lessThan(300),
+          reason: '不等慢源（竞速先成先用）');
+      expect(svc.currentSource, 'gh-proxy');
+    });
+
+    test('全部失败后 60s 冷却：秒出「暂不可达」，不再打网络', () async {
+      var hits = 0;
+      final client = MockClient((req) async {
+        hits++;
+        return Response('down', 500);
+      });
+      await expectLater(
+        CoverStoreService(client: client).fetchCatalog(),
+        throwsA(predicate((e) => '$e'.contains('从文件导入'))),
+      );
+      final hitsAfter = hits;
+      final sw = Stopwatch()..start();
+      await expectLater(
+        CoverStoreService(client: client).fetchCatalog(),
+        throwsA(predicate((e) => '$e'.contains('暂不可达'))),
+      );
+      expect(hits, hitsAfter, reason: '冷却内不打网络');
+      expect(sw.elapsedMilliseconds, lessThan(300), reason: '秒出（不重烧链）');
     });
   });
 

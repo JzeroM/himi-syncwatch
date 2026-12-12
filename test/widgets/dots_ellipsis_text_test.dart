@@ -82,6 +82,33 @@ void main() {
       expect(r2, isEmpty, reason: '单行文本无余下 → 按末行处理');
     });
 
+    test('761 整块绘制 x：短块按对齐补偏移（轮播简介贴左真因）', () {
+      // 段落块宽 < 盒宽时（单行/短简介）必须整块补偏移——否则贴左。
+      expect(
+        DotsEllipsisText.blockOffsetX(
+            maxWidth: 400, blockWidth: 200, textAlign: TextAlign.center),
+        100,
+        reason: '居中：(400-200)/2',
+      );
+      expect(
+        DotsEllipsisText.blockOffsetX(
+            maxWidth: 400, blockWidth: 200, textAlign: TextAlign.left),
+        0,
+      );
+      expect(
+        DotsEllipsisText.blockOffsetX(
+            maxWidth: 400, blockWidth: 200, textAlign: TextAlign.right),
+        200,
+        reason: '右对齐：贴右',
+      );
+      expect(
+        DotsEllipsisText.blockOffsetX(
+            maxWidth: 400, blockWidth: 400, textAlign: TextAlign.center),
+        0,
+        reason: '块已满宽不偏移',
+      );
+    });
+
     test('末行绘制 x：居中钳位——不进右侧避让区，超宽行从 0 起画', () {
       // 超宽末行（占满 W−inset）→ 起画 0（右端恰在截断位）。
       expect(
