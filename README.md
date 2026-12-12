@@ -83,7 +83,7 @@ HIMI 是一款基于 **[Flutter](https://flutter.dev)** 的跨平台 **[Emby](ht
 补充说明：
 
 - Windows 7 不支持（Flutter 桌面运行时基线限制）。
-- HarmonyOS 通过 AppGallery 官方分发测试；DoVi 支持详见「HDR 与杜比视界」一节。
+- HarmonyOS 包不随 GitHub Release 发布，走本地构建产物（`.hap` / `.app`）单独分发；DoVi 支持详见「HDR 与杜比视界」一节。
 - macOS / Linux 暂停支持（多人观影 RTM 无对应原生实现，已从发版产物移除）。
 
 ## 房间模式
@@ -117,14 +117,26 @@ Qt 播放窗（左）+ Flutter 资源面板窗（右）并排：
 
 ## 下载安装
 
-前往 [Releases](https://github.com/JzeroM/himi-syncwatch/releases) 下载：
+**正式版**：前往 [Releases](https://github.com/JzeroM/himi-syncwatch/releases) 下载：
 
-- `himi-sync-<版本>-<abi>.apk` — Android / Android TV（arm64-v8a / armeabi-v7a / x86_64）
-- `himi-sync-windows-<版本>-setup.exe` — Windows x64 安装包
-- `himi-sync-windows-<版本>.zip` — Windows x64 免安装包
-- `himi-sync-ios-unsigned-<版本>.ipa` — iOS（需自签工具安装）
+| 产物 | 适用 | 说明 |
+|------|------|------|
+| `himi-sync-<版本>-phone-arm64-v8a.apk` | Android 手机 | 直接安装 |
+| `himi-sync-<版本>-tv-arm64-v8a.apk` / `-tv-armeabi-v7a.apk` | Android TV | 按 TV 架构选装 |
+| `himi-sync-windows-<版本>-setup.exe` | Windows x64 | 安装包 |
+| `himi-sync-windows-<版本>.zip` | Windows x64 | 免安装便携包 |
+| `himi-sync-ios-unsigned-<版本>.ipa` | iOS / iPadOS | 未签名，需自签工具侧载（AltStore / Sideloadly / TrollStore 等） |
 
-HarmonyOS 不在 GitHub Release 提供 HAP，通过 AppGallery 官方分发测试。
+**测试包**：新批次改动先出测试包（不发 Release）。到 [Actions](https://github.com/JzeroM/himi-syncwatch/actions) 打开 `Build & Release` 的最新运行记录，在 **Artifacts** 区下载（需登录 GitHub 账号）：
+
+- `android-apk` — 手机 + TV 全架构 APK 集
+- `ios-build` — 内含未签名 ipa
+- `windows-exe` — 免安装便携包
+- `windows-setup` — 安装包
+
+**HarmonyOS**：不随 GitHub Release 发布——鸿蒙包走本地构建产物（`.hap` / `.app`）单独分发，AppGallery 上架以官方公告为准。
+
+> 注：早期版本（v1.5 及以前）安卓产物为 `himi-sync-<版本>-<abi>.apk` 命名（不分 phone/tv，含 x86_64）。
 
 ## 快速开始
 
