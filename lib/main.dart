@@ -381,7 +381,14 @@ Future<void> _bootstrap() async {
   // 玻璃面板时大概率已就绪（未就绪则占位帧/白闪一次，与旧版最坏一致）。
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     try {
-      await LiquidGlassWidgets.initialize().timeout(const Duration(seconds: 3));
+      await LiquidGlassWidgets.initialize(
+        // 766：显式 always——1.26.0 起 `auto` 在安卓跳过全部 shader 预载
+        // （防 Flutter 3.50+ GLES 后端阻塞图片解码，#616）。HIMI 固定
+        // Flutter 3.47 不受该问题影响，且本调用已在首帧后后台跑（710 脱离
+        // 阻塞链）——保持既有「启动期编译完、首用零编译」语义，不让升级
+        // 静默改变预热行为。
+        warmUpMode: GlassWarmUpMode.always,
+      ).timeout(const Duration(seconds: 3));
     } catch (e, st) {
       LogService().log('FATAL', '液态玻璃预热失败/超时（降级继续）: $e\n$st');
     }

@@ -16,15 +16,25 @@ namespace {
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
 
-constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
+// 766：Win11 22H2+ 标题栏配色属性（旧 SDK 无定义时兜底）。
+#ifndef DWMWA_BORDER_COLOR
+#define DWMWA_BORDER_COLOR 34
+#endif
+#ifndef DWMWA_CAPTION_COLOR
+#define DWMWA_CAPTION_COLOR 35
+#endif
+#ifndef DWMWA_TEXT_COLOR
+#define DWMWA_TEXT_COLOR 36
+#endif
 
-/// Registry key for app theme preference.
-///
-/// A value of 0 indicates apps should use dark mode. A non-zero or missing
-/// value indicates apps should use light mode.
-constexpr const wchar_t kGetPreferredBrightnessRegKey[] =
-  L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
-constexpr const wchar_t kGetPreferredBrightnessRegValue[] = L"AppsUseLightTheme";
+// 766：HIMI 标题栏配色（COLORREF = 0x00BBGGRR）——近黑底 #121216 /
+// 白字 / 深灰边框 #2A2A32，与 app「近黑渐变」玻璃面板同族，系统栏与
+// 玻璃 UI 融为一体（用户反馈「现状太违和」）。
+constexpr DWORD kHimiCaptionColor = 0x00161212;
+constexpr DWORD kHimiCaptionTextColor = 0x00FFFFFF;
+constexpr DWORD kHimiCaptionBorderColor = 0x00322A2A;
+
+constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
 // The number of Win32Window objects that currently exist.
 static int g_active_window_count = 0;
@@ -284,16 +294,17 @@ void Win32Window::OnDestroy() {
 }
 
 void Win32Window::UpdateTheme(HWND const window) {
-  DWORD light_mode;
-  DWORD light_mode_size = sizeof(light_mode);
-  LSTATUS result = RegGetValue(HKEY_CURRENT_USER, kGetPreferredBrightnessRegKey,
-                               kGetPreferredBrightnessRegValue,
-                               RRF_RT_REG_DWORD, nullptr, &light_mode,
-                               &light_mode_size);
-
-  if (result == ERROR_SUCCESS) {
-    BOOL enable_dark_mode = light_mode == 0;
-    DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
-                          &enable_dark_mode, sizeof(enable_dark_mode));
-  }
+  // 766：标题栏 HIMI 化——**恒深色**（698 N48 只留暗版），不再跟随系统
+  // 浅色；Win11（22H2+）另设标题栏/文字/边框配色与玻璃 UI 融合。Win10
+  // 只认 DWMWA_USE_IMMERSIVE_DARK_MODE（按钮同步深色样式）；再旧的系统
+  // DwmSetWindowAttribute 返回 E_INVALIDARG，静默忽略（观感仅降级）。
+  BOOL enable_dark_mode = TRUE;
+  DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                        &enable_dark_mode, sizeof(enable_dark_mode));
+  DWORD caption = kHimiCaptionColor;
+  DWORD text = kHimiCaptionTextColor;
+  DWORD border = kHimiCaptionBorderColor;
+  DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, &caption, sizeof(caption));
+  DwmSetWindowAttribute(window, DWMWA_TEXT_COLOR, &text, sizeof(text));
+  DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, &border, sizeof(border));
 }

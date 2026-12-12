@@ -289,6 +289,14 @@ class GlassModalSheet extends StatefulWidget {
   /// it programmatically via the controller. Default: true.
   final bool dismissible;
 
+  /// Asked before the sheet hides: on a swipe down, a barrier tap, the drag
+  /// handle's screen-reader tap, or a controller's
+  /// `snapToState(GlassSheetState.hidden)`. Returning false keeps the sheet
+  /// at the detent it rests at. [GlassModalSheet.show] answers it from the
+  /// route, so a [PopScope] that cannot pop holds the sheet open (and hears
+  /// of the attempt) as it holds a page; `Navigator.pop` still closes it.
+  final bool Function()? canDismiss;
+
   // ===========================================================================
   // Drag Indicator Properties
   // ===========================================================================
@@ -298,6 +306,14 @@ class GlassModalSheet extends StatefulWidget {
 
   /// Custom color for the drag handle.
   final Color? dragIndicatorColor;
+
+  /// What screen readers announce for the drag handle, in place of the
+  /// English "Drag handle". Pass a localized string.
+  final String? dragIndicatorSemanticLabel;
+
+  /// The hint screen readers give for the drag handle, in place of the
+  /// English "Swipe down to dismiss". Pass a localized string.
+  final String? dragIndicatorSemanticHint;
 
   /// Width of the drag handle pill in logical pixels. Defaults to 36
   /// (iOS native). Bump higher (e.g. 64) for sheets where the handle
@@ -364,6 +380,8 @@ class GlassModalSheet extends StatefulWidget {
     this.fillTransition = GlassFillTransition.instant,
     this.showDragIndicator = true,
     this.dragIndicatorColor,
+    this.dragIndicatorSemanticLabel,
+    this.dragIndicatorSemanticHint,
     this.dragIndicatorWidth = 36,
     this.dragIndicatorHeight = 5,
     this.dragIndicatorTopPadding = 5,
@@ -377,6 +395,7 @@ class GlassModalSheet extends StatefulWidget {
     this.fullStateContentSettings,
     this.detents = const {GlassSheetDetent.medium, GlassSheetDetent.large},
     this.dismissible = true,
+    this.canDismiss,
     this.peekHorizontalMargin,
     this.peekBottomMargin,
     this.peekWidth,
@@ -466,6 +485,10 @@ class GlassModalSheet extends StatefulWidget {
   /// slide transition is untouched. [morphSpeed] tunes the spring profile; the
   /// default [MorphSpeed.normal] is the 375 ms native-parity profile.
   ///
+  /// [morphFollowsFingerSideways] lets a morphed sheet being swiped away
+  /// follow the finger left and right, as iOS 26 does. Pass false to keep the
+  /// swipe-away on the vertical axis: the card only falls and shrinks.
+  ///
   /// [sheetAnimationStyle] sets the slide's durations and curves; the slide
   /// otherwise takes 500 ms each way on [Curves.easeOutQuart]. A null
   /// `reverseDuration` takes `duration`, and a null `reverseCurve` takes
@@ -521,6 +544,9 @@ class GlassModalSheet extends StatefulWidget {
     GlassFillTransition fillTransition = GlassFillTransition.instant,
     bool showDragIndicator = true,
     Color? dragIndicatorColor,
+    String? dragIndicatorSemanticLabel,
+    String? dragIndicatorSemanticHint,
+    String? barrierLabel,
     double dragIndicatorWidth = 36,
     double dragIndicatorHeight = 5,
     double dragIndicatorTopPadding = 5,
@@ -556,6 +582,7 @@ class GlassModalSheet extends StatefulWidget {
     GlassMorphAnchor? morphFrom,
     Rect? morphFromRect,
     MorphSpeed morphSpeed = MorphSpeed.normal,
+    bool morphFollowsFingerSideways = true,
     AnimationStyle? sheetAnimationStyle,
   }) {
     assert(
@@ -643,7 +670,12 @@ class GlassModalSheet extends StatefulWidget {
     return navigator.push<T>(_GlassModalSheetRoute<T>(
       anchorPoint: subScreen?.center,
       barrierDismissible: isDismissible,
-      barrierLabel: 'Dismiss',
+      barrierLabel: barrierLabel ??
+          Localizations.of<CupertinoLocalizations>(
+            context,
+            CupertinoLocalizations,
+          )?.modalBarrierDismissLabel ??
+          'Dismiss',
       barrierColor: morphing
           // When morphing, the presenter drives the scrim itself via the liquid
           // spring so it stays in lockstep with the blob. A route-level barrier
@@ -699,6 +731,8 @@ class GlassModalSheet extends StatefulWidget {
           fillTransition: fillTransition,
           showDragIndicator: showDragIndicator,
           dragIndicatorColor: dragIndicatorColor,
+          dragIndicatorSemanticLabel: dragIndicatorSemanticLabel,
+          dragIndicatorSemanticHint: dragIndicatorSemanticHint,
           dragIndicatorWidth: dragIndicatorWidth,
           dragIndicatorHeight: dragIndicatorHeight,
           dragIndicatorTopPadding: dragIndicatorTopPadding,
@@ -722,6 +756,18 @@ class GlassModalSheet extends StatefulWidget {
           fullStateContentSettings: fullStateContentSettings,
           detents: detents,
           dismissible: dismissible,
+          // A sheet is the route's page, so it asks the route before it
+          // goes, as Navigator.maybePop does: a PopScope that cannot pop
+          // keeps it, and its onPopInvokedWithResult hears of the attempt.
+          canDismiss: () {
+            final route = ModalRoute.of(context);
+            if (route == null ||
+                route.popDisposition != RoutePopDisposition.doNotPop) {
+              return true;
+            }
+            route.onPopInvokedWithResult(false, null);
+            return false;
+          },
           barrierDismissible: isDismissible,
           peekHorizontalMargin: peekHorizontalMargin,
           peekBottomMargin: peekBottomMargin,
@@ -748,6 +794,7 @@ class GlassModalSheet extends StatefulWidget {
             triggerRect: morphTriggerRect,
             anchor: morphFrom,
             speed: morphSpeed,
+            followsFingerSideways: morphFollowsFingerSideways,
             restingState: resolvedInitialState,
             controller: effectiveController,
             // Built from the same inputs as the sheet's own _buildGeometry, so

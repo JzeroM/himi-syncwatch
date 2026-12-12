@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/core/no_barrier_page.dart';
-import 'package:himi_syncwatch/core/transitions/crt_transition.dart';
 import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
 import 'package:himi_syncwatch/screens/home/home_screen.dart';
 import 'package:himi_syncwatch/screens/detail/detail_screen.dart';
@@ -291,13 +290,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return CustomTransitionPage<void>(
             key: state.pageKey,
             opaque: false,
-            // 706：CRT 老电视特效——开机 520ms（亮点→亮线→上下拉开→余辉），
-            // 关机 380ms（压扁→聚线→收灭）。减少动画时组件内部降级纯淡入。
-            transitionDuration: CrtTransition.openDuration,
-            reverseTransitionDuration: CrtTransition.closeDuration,
-            transitionsBuilder: (_, animation, __, ch) => CrtTransition.open(
-              child: ch,
-            ),
+            // 766：CRT 老电视特效**只在退出播放器用**（点返回时本页
+            // `_crtClosing` 关机叠层播 380ms「压扁→聚线→收灭」再 pop）。
+            //
+            // 【为什么进场摘掉 CRT】开机 520ms 期间 `opaque:false` 让下层
+            // 首页玻璃树 + 播放页玻璃树**逐帧实绘**（玻璃 BackdropFilter/
+            // ShaderFilter 杀掉转场快照合成），叠加窗口摆位与着色器编译，
+            // 进房「卡一会儿」（766 真机取证：首帧前 4.4s 空洞）。进场改
+            // 纯淡入 150ms；减少动画时直出（瞬时）。
+            transitionDuration: const Duration(milliseconds: 150),
+            reverseTransitionDuration: const Duration(milliseconds: 150),
+            transitionsBuilder: (context, animation, __, ch) {
+              final reduce =
+                  MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+              if (reduce) return ch;
+              return FadeTransition(
+                opacity: CurvedAnimation(
+                  parent: animation,
+                  curve: Curves.easeOut,
+                ),
+                child: ch,
+              );
+            },
             child: child,
           );
         },

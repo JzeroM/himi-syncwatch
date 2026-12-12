@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 /// 703d I4：启动期管线预热——把重渲染管线在启动头几百毫秒**真实绘制**
@@ -142,6 +143,20 @@ class _GlassPipelineWarmupState extends State<GlassPipelineWarmup> {
           // 面板同款管线（弹层/浮层玻璃）——全平台都会用，保留；
           // 723 W2：置于 GlassMotionScope 内预热动态高光。
           warmGlass,
+          // 766（W4）：进房玻璃栈——房间面板同款**包装层**变体（popup
+          // 深色磨砂弹层面 + 普通面板面），真实绘制数帧（703d 真绘哲学）。
+          // 手机端覆盖 popup 变体装配/着色路径；桌面端走原生磨砂分支
+          // （零 shader）白画无害，仍覆盖包装层 Consumer 装配。
+          SizedBox(
+            width: 220,
+            height: 80,
+            child: GlassContainer(popup: true, child: const SizedBox.expand()),
+          ),
+          SizedBox(
+            width: 220,
+            height: 60,
+            child: GlassContainer(child: const SizedBox.expand()),
+          ),
         ],
       ),
     );

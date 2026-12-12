@@ -804,9 +804,19 @@ int main(int argc, char* argv[]) {
                                     QLatin1String("setWindowVisible")) {
                              // 678：房间弹窗期间让位（分享/搜索/确认框
                              // 会被顶层 Qt 窗盖住）。
-                             mpv.setWindowVisible(
+                             const bool visible =
                                  cmd.value(QLatin1String("visible"))
-                                     .toBool(true));
+                                     .toBool(true);
+                             mpv.setWindowVisible(visible);
+                             // 766：预热窗口（670 隐藏待命）的**首次显示**
+                             // 走 showWindows 全套（show + 680 任务栏条目 +
+                             // overlay）——空房进房永远没有 load，不补就
+                             // 「只剩面板窗」（真机回归 hostVisible 恒
+                             // false）。后续 678 让位恢复只 setVisible，
+                             // 不抢焦点（windowsShown 已置位）。
+                             if (visible && !windowsShown) {
+                                 showWindows();
+                             }
                          } else if (type == QLatin1String("stop")) {
                              // 680：删除「正在播放的资源」→ 卸载媒体
                              //（只 pause 会让画面停在最后一帧）

@@ -85,6 +85,38 @@ QString nodeString(const mpv_node& node, const char* key) {
     return QString();
 }
 
+// 766：HIMI 标题栏配色（COLORREF = 0x00BBGGRR）——与 Flutter runner
+// `win32_window.cpp` 同值：近黑底 #121216 / 白字 / 深灰边框 #2A2A32，
+// 系统栏与玻璃 UI 融为一体。Win11 22H2+ 生效；旧系统 DwmSetWindowAttribute
+// 返回 E_INVALIDARG，静默忽略（观感仅降级）。
+constexpr DWORD kHimiCaptionColor = 0x00161212;
+constexpr DWORD kHimiCaptionTextColor = 0x00FFFFFF;
+constexpr DWORD kHimiCaptionBorderColor = 0x00322A2A;
+
+#ifndef DWMWA_BORDER_COLOR
+#define DWMWA_BORDER_COLOR 34
+#endif
+#ifndef DWMWA_CAPTION_COLOR
+#define DWMWA_CAPTION_COLOR 35
+#endif
+#ifndef DWMWA_TEXT_COLOR
+#define DWMWA_TEXT_COLOR 36
+#endif
+
+void applyHimiTitleBar(HWND hwnd) {
+    if (hwnd == nullptr) return;
+    BOOL dark = TRUE;
+    ::DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark,
+                            sizeof(dark));
+    DWORD caption = kHimiCaptionColor;
+    DWORD text = kHimiCaptionTextColor;
+    DWORD border = kHimiCaptionBorderColor;
+    ::DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &caption,
+                            sizeof(caption));
+    ::DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, &text, sizeof(text));
+    ::DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &border, sizeof(border));
+}
+
 }  // namespace
 
 MpvWindow::MpvWindow(QObject* parent) : QObject(parent) {}
@@ -173,6 +205,9 @@ bool MpvWindow::attach(QWindow* host, bool hdr, bool hlg) {
         emit raisedToFront();
     });
     if (host_hwnd_ == nullptr) return false;
+
+    // 766：标题栏 HIMI 化（恒深色 + Win11 配色）——与 Flutter 主窗同款。
+    applyHimiTitleBar(host_hwnd_);
 
     hdrRequested_ = hdr;
     createVideoWindow();

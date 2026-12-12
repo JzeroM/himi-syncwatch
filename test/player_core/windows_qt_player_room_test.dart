@@ -1343,9 +1343,28 @@ void main() {
       expect(ets, contains('ROOM_GROUP_GLASS_BG'));
     });
   });
+
+  group('766 空房视频窗显示（预热隐藏态解除）', () {
+    test('Qt 侧：setWindowVisible(true) 首次显示走 showWindows 全套', () {
+      // 预热窗口（670 隐藏待命）首次显示必须补 showWindows()（show +
+      // 680 任务栏条目 + overlay）——空房进房永远没有 load，不补则
+      // hostVisible 恒 false（真机回归：只剩面板窗）。
+      final idx = mainCpp.indexOf('QLatin1String("setWindowVisible")');
+      expect(idx, greaterThan(0), reason: 'setWindowVisible 命令分支缺失');
+      final branch = mainCpp.substring(idx, idx + 900);
+      expect(branch, contains('if (visible && !windowsShown)'));
+      expect(branch, contains('showWindows();'));
+    });
+
+    test('Dart 侧：进房接线即发 setWindowVisible(true)', () {
+      // _wireRoomQtAdapter 尾部必须发显示命令（幂等；与 load 弹出不冲突）。
+      expect(playerScreen, contains('adapter.setWindowVisible(true);'));
+    });
+  });
 }
 
 /// 从源码里截取一个方法/函数的实现体（按大括号配平）。
+
 ///
 /// 【必须跳过参数列表里的花括号】Dart 的命名参数写成 `({int? x})`，
 /// 直接数 `{` 会在参数列表处误判（`_switchToEpisode` / `_startQtPlayer`

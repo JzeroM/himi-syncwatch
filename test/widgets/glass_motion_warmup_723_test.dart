@@ -1,8 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:himi_syncwatch/models/app_settings.dart';
+import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_pipeline_warmup.dart';
+
+import '../helpers/test_fakes.dart';
 
 /// 723 E：动态光角预热守卫——Windows 首滚动黑闪根因（动态高光管线
 /// 首次现场编译）修复：预热期用 GlassMotionScope 广播非静止角度，
@@ -14,8 +19,15 @@ void main() {
 
   testWidgets('预热 widget 正常构建（GlassMotionScope 覆盖 GlassContainer）',
       (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: Scaffold(body: GlassPipelineWarmup()),
+    // 766：预热体含包装层 GlassContainer（ConsumerWidget）——需 ProviderScope。
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith(
+            (ref) => FakeSettingsNotifier(const AppSettings(glassUi: true))),
+      ],
+      child: const MaterialApp(
+        home: Scaffold(body: GlassPipelineWarmup()),
+      ),
     ));
     await tester.pump(); // post-frame 广播非静止角度
     expect(tester.takeException(), isNull);

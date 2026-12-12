@@ -441,6 +441,7 @@ class SearchableTabIndicatorState extends State<SearchableTabIndicator>
                       lead: value,
                       itemCount: widget.tabCount,
                       dragging: tabIsDragging,
+                      usePointVelocity: true,
                       physics: jellyPhysics,
                       builder: (context, nativeJelly, _) {
                         final jelly = jellyPhysics.enabled ? nativeJelly : null;
@@ -1421,6 +1422,8 @@ class SearchPillState extends State<SearchPill> {
               keyboardType: config.keyboardType,
               autocorrect: config.autocorrect,
               enableSuggestions: config.enableSuggestions,
+              contextMenuBuilder: config.contextMenuBuilder,
+              magnifierConfiguration: config.magnifierConfiguration,
               style: effectiveTextStyle,
               // When null, Flutter's standard cursor-color resolution
               // kicks in (textSelectionTheme → Cupertino primaryColor

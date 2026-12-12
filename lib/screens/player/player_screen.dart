@@ -2423,6 +2423,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _startOrientationSensor();
 
     if (widget.roomCode != null) {
+      // 766 取证打点：push→首帧→转场→摆位时间线（残余「卡一会儿」定位）。
+      LogService().log('Room', '[打点] 进房页面 initState（push→此处即路由构建耗时）');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_disposed) {
+          LogService().log('Room', '[打点] 进房首帧完成');
+        }
+      });
       // 【613 真机回归：空房间/初始未播放时房间头部三控件不显示】
       // `_roomData` 原在 async 的 `_setupRoomSync()` 里才赋值，而 Flutter
       // 头部条件依赖它 → 初始为 null → 三控件不显示。
@@ -4011,6 +4018,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     };
     // 房间并排：Qt 算矩形（它有 QScreen，多屏/DPI 都准），Dart 应用面板侧
     unawaited(_enterRoomSplitLayout());
+    // 766：**空房视频窗显示**——Qt 预热是隐藏待命（670 收到 load 才弹出），
+    // 空房永远没有 load → 播放窗不显示（真机回归：只剩面板窗、hostVisible
+    // 恒 false）。进房接线即显示；幂等，且 Qt 侧首次显示走 showWindows
+    // 全套（任务栏条目/overlay），有媒体时与 load 弹出不冲突。
+    adapter.setWindowVisible(true);
   }
 
   /// 677：Qt 播放窗的用户播放控制意图 → 房间命令。
@@ -4123,6 +4135,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (!_roomSplitRequested) return;  // 非房间/未请求
     final qt = MpvSessionPlatform.activeQtAdapter;
     if (qt == null || !qt.isAlive) return;
+    // 766：**摆位延后到首帧+转场之后**——setBounds/FRAMECHANGED 会重建
+    // 窗口渲染 surface，若叠进进场淡入（150ms）与首帧合成，进房会「卡
+    // 一会儿」（真机取证：首帧前 4.4s 空洞）。等首帧落定 + 转场余量再动
+    // 窗口几何。取证打点（push→首帧→摆位）供残余卡顿定位。
+    LogService().log('Room', '[打点] 摆位请求收到，排队等首帧+转场');
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || _disposed) return;
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (!mounted || _disposed) return;
+    LogService().log('Room', '[打点] 摆位开始（首帧+转场后）');
     try {
       if (data['ok'] != true) {
         LogService().log('Room', '工作区放不下双窗并排，退回单窗');
@@ -10700,7 +10722,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               ? _nextEpisodeFocusNode
               : _playPauseFocusNode,
         ),
-        // 9-动效：播放器入场「淡入」（706 去缩放——路由层走 CRT 老电视特效）
+        // 9-动效：播放器入场「淡入」（706 去缩放；766 路由进场也是淡入——
+        // CRT 老电视特效收敛为只在退出播放器用）
         child: Stack(
           fit: StackFit.expand,
           children: [

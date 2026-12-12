@@ -210,10 +210,18 @@ void main() {
         "guard('AgoraConfigNotifier.load', () => agoraNotifier.load())",
         "guard('SettingsNotifier.load', () => settingsNotifier.load())",
         'DeviceProfileService.instance.probe()',
-        'LiquidGlassWidgets.initialize().timeout',
+        'LiquidGlassWidgets.initialize(',
       ]) {
         expect(src, contains(item), reason: '$item 必须有超时兜底');
       }
+      // 766：initialize 起带 warmUpMode 参数（多行调用），.timeout 兜底
+      // 语义不变——正则钉「initialize(...) 后必接 .timeout」。
+      expect(
+        RegExp(r'LiquidGlassWidgets\.initialize\([^;]*\)\.timeout')
+            .hasMatch(src),
+        isTrue,
+        reason: 'LiquidGlassWidgets.initialize() 必须有 3s 超时兜底',
+      );
       // guard 体内统一 3s 超时（并行段所有项共用）
       expect(
         src,

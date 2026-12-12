@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:himi_syncwatch/core/transitions/curtain_reveal_transition.dart';
@@ -147,6 +149,38 @@ void main() {
       expect(CoverSweep.target.value, 'libA', reason: '播完前信号保留');
       await tester.pump(const Duration(milliseconds: 220));
       expect(CoverSweep.target.value, isNull, reason: '播完自动清信号');
+    });
+  });
+
+  group('766 CRT 老电视转场只在退出播放器用', () {
+    String src(String p) => File(p).readAsStringSync();
+
+    test('进场摘掉 CRT：/player 路由不含 CrtTransition.open', () {
+      // 766 拍板「CRT 改成只在退出播放器用」+ 真机取证：开机 520ms 期间
+      // opaque:false 双玻璃树逐帧实绘 = 进房「卡一会儿」。进场改纯淡入。
+      final router = src('lib/core/router.dart');
+      expect(router, isNot(contains('CrtTransition.open')),
+          reason: '路由进场不得再接 CRT 开机段');
+      expect(router, isNot(contains('CrtTransition.closeDuration')),
+          reason: '路由反向也不用 CRT 时长（退出关机由 _crtClosing 叠层承担）');
+      expect(
+          router,
+          contains(
+              'transitionDuration: const Duration(milliseconds: 150)'),
+          reason: '进场 = 纯淡入 150ms');
+    });
+
+    test('退出保留 CRT 关机：_crtClosing 播 380ms 再 pop', () {
+      final ps = src('lib/screens/player/player_screen.dart');
+      expect(ps, contains('CrtTransition.close('),
+          reason: '退出关机叠层（压扁→聚线→收灭）保留');
+      expect(ps, contains('CrtTransition.closeDuration'),
+          reason: 'pop 前等待关机动画播完（706 拍板「等播完再 pop」）');
+    });
+
+    test('CrtTransition.open 仅存实现不接线（组件注释标注 766）', () {
+      final crt = src('lib/core/transitions/crt_transition.dart');
+      expect(crt, contains('766'), reason: '组件文档标注收敛语义');
     });
   });
 }
