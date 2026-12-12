@@ -190,7 +190,8 @@ class CoverImageDrawable extends CoverDrawable {
     super.shadow,
     this.radius = 0,
     this.clipPolygon,
-    this.clipEllipse = false,
+    this.clipEllipseRect,
+    this.clipRectWindow,
     this.flipX = false,
     this.blurSigma = 0,
     this.source = 'poster',
@@ -201,10 +202,15 @@ class CoverImageDrawable extends CoverDrawable {
   /// 绑定素材下标（post1 → 0；越界循环回绕）。
   final int imageIndex;
 
-  /// 圆角矩形半径（0 = 直角；与 clipPolygon/clipEllipse 互斥）。
+  /// 圆角矩形半径（0 = 直角；与 clipPolygon/clipEllipseRect 互斥）。
   final double radius;
   final List<Offset>? clipPolygon;
-  final bool clipEllipse;
+
+  /// 759-2：Ellipse/Circle 裁切的精确几何（对象本地坐标；null = 无）。
+  final Rect? clipEllipseRect;
+
+  /// 759-2：Rect 裁切的小窗几何（null = 整框 + [radius]）。
+  final Rect? clipRectWindow;
   final bool flipX;
   final double blurSigma;
 
@@ -231,7 +237,7 @@ class CoverTextDrawable extends CoverDrawable {
     super.shadow,
     this.align = 'left',
     this.charSpacing = 0,
-    this.bold = true,
+    this.fontWeight = 700,
     this.textVar,
     this.lineHeight = 1.16,
     this.fitText = false,
@@ -252,7 +258,11 @@ class CoverTextDrawable extends CoverDrawable {
 
   /// Fabric charSpacing（1/1000 em）。
   final double charSpacing;
-  final bool bold;
+
+  /// 759-2：数值字重（100~900；四档映射 MiSans Regular/Medium/Demibold/
+  /// Bold）。
+  final int fontWeight;
+  bool get bold => fontWeight >= 600;
 
   /// Fabric lineHeight 行距倍率（官方默认 1.16）。
   final double lineHeight;
@@ -359,6 +369,7 @@ class FabricCoverTemplate {
     this.randomOnGeneration = false,
     this.posterSource = 'poster',
     this.backgroundFill,
+    this.savedMesh,
     this.posterBackground,
     this.previewAsset,
   });
@@ -386,6 +397,10 @@ class FabricCoverTemplate {
 
   /// 画布底填充（`background` 字符串/渐变对象）。
   final CoverFill? backgroundFill;
+
+  /// 759-2 模板原配色（`backgroundImage` SVG 里保存的作者设计配色 = 官方
+  /// 示例图的样子；null = 模板未存 mesh）。
+  final List<CoverBackgroundLayer>? savedMesh;
 
   /// posterBackground 设置（null = 无）。
   final CoverBackgroundPoster? posterBackground;
@@ -427,6 +442,7 @@ class FabricCoverTemplate {
       posterSource: c['posterSource'] == 'backdrop' ? 'backdrop' : 'poster',
       backgroundFill: CoverFill.parse(c['background']) ??
           CoverFill.parse(c['backgroundColor']),
+      savedMesh: _meshLayersFromCanvas(c),
       posterBackground: _parsePosterBackground(c['posterBackground']),
       previewAsset: json['previewFile'] is String && json['previewFile'].isNotEmpty
           ? 'assets/cover_templates/${json['previewFile']}'
@@ -448,6 +464,54 @@ class FabricCoverTemplate {
     );
   }
 
+  /// 759-2：解析 `backgroundImage.src`（官方 mesh 生成器的 SVG，base64
+  /// data-uri）→ 模板原配色背景层（= 官方示例图的配色）。
+  /// 识别两种官方图案：cinema-mesh（底色+高斯光晕椭圆）/ soft-mesh（底色+
+  /// 角部径向渐变）。
+  static List<CoverBackgroundLayer>? _meshLayersFromCanvas(
+      Map<String, dynamic> canvas) {
+    final bg = canvas['backgroundImage'];
+    if (bg is! Map || bg['src'] is! String) return null;
+    final src = bg['src'] as String;
+    if (!src.startsWith('data:image/svg+xml;base64,')) return null;
+    String? svg;
+    try {
+      svg = utf8.decode(base64.decode(src.split(',').last));
+    } catch (_) {
+      return null;
+    }
+    final fills = [
+      for (final m in RegExp(r'fill="([^"]+)"').allMatches(svg))
+        if (!m.group(1)!.startsWith('url(')) m.group(1)!,
+    ];
+    final stops = [
+      for (final m in RegExp(r'stop-color="([^"]+)"').allMatches(svg))
+        m.group(1)!,
+    ];
+    if (svg.contains('feGaussianBlur') && fills.length >= 2) {
+      // cinema-mesh：`<rect fill=BASE/><g fill=GLOW ...>`。
+      final base = parseColor(fills[0]);
+      final glow = parseColor(fills[1]);
+      if (base == null || glow == null) return null;
+      return [CoverBackgroundMeshPaint(base: base, glow: glow)];
+    }
+    if (svg.contains('radialGradient') && fills.isNotEmpty && stops.length >= 3) {
+      // soft-mesh：`<rect fill=BASE/>` + radial stop(color→pale→base)。
+      final base = parseColor(fills[0]);
+      final color = parseColor(stops[0]);
+      final pale = parseColor(stops[1]);
+      final base2 = parseColor(stops[2]);
+      if (base == null || color == null || pale == null || base2 == null) {
+        return null;
+      }
+      return [
+        CoverBackgroundPaint(CoverFill.solid(base)),
+        CoverBackgroundPaint(_meshSoftRadial(color, pale, base2)),
+      ];
+    }
+    return null;
+  }
+
   /// 转为绘制指令：[images] 按 postN 循环绑定；标题变量替换。
   ///
   /// 语义（官方 replaceVariables + 759 拍板）：
@@ -461,9 +525,11 @@ class FabricCoverTemplate {
     required String primaryTitle,
     required String secondaryTitle,
     int backgroundSeed = 0,
+    bool randomPalette = false,
   }) {
     final out = <CoverDrawable>[];
-    final accentColor = _accentRecolor(backgroundSeed);
+    final accentColor =
+        randomPalette ? _accentRecolor(backgroundSeed) : null;
     for (final o in objects) {
       if (o['visible'] == false || _num(o['opacity'], 1) == 0) continue;
       // muted-wall：id='accent' 图元重着色（官方 applyRandomBackground 同）。
@@ -513,7 +579,14 @@ class FabricCoverTemplate {
 
   /// 759 P11：背景层组装（官方三优先级：posterBackground > random mesh >
   /// saved background）。
-  List<CoverBackgroundLayer> backgroundFor(int seed, {Color? accent}) {
+  ///
+  /// 759-2 拍板：默认**模板原配色**（[savedMesh] = 作者设计配色 = 官方示例
+  /// 图的样子）；[randomPalette] 才按 seed 随机掷色（官方生成行为）。
+  List<CoverBackgroundLayer> backgroundFor(
+    int seed, {
+    Color? accent,
+    bool randomPalette = false,
+  }) {
     final pb = posterBackground;
     if (pb != null) {
       return [
@@ -521,8 +594,13 @@ class FabricCoverTemplate {
         pb,
       ];
     }
-    if (randomOnGeneration && meshStyle != null) {
-      return [CoverBackgroundMesh(style: meshStyle!, seed: seed, accent: accent)];
+    if (randomOnGeneration) {
+      if (!randomPalette && savedMesh != null) return savedMesh!;
+      if (meshStyle != null) {
+        return [
+          CoverBackgroundMesh(style: meshStyle!, seed: seed, accent: accent)
+        ];
+      }
     }
     return [
       CoverBackgroundPaint(backgroundFill ?? CoverFill.solid(baseColor)),
@@ -627,18 +705,19 @@ class FabricCoverTemplate {
         final m = RegExp(r'^post(\d+)$').firstMatch(posterVar);
         final idx = m == null ? 0 : int.parse(m.group(1)!) - 1;
         List<Offset>? polygon;
-        var ellipse = false;
+        Rect? ellipseRect;
+        Rect? clipWindow;
         var radius = 0.0;
         if (clip is Map && clip['absolutePositioned'] != true) {
+          final cm = Map<String, dynamic>.from(clip);
           final ct = (clip['type'] ?? '').toString();
           if (ct == 'Rect') {
             radius = _num(clip['rx'], _num(clip['ry'])) * sx;
-          } else if (ct == 'Circle') {
-            ellipse = true;
-          } else if (ct == 'Ellipse') {
-            ellipse = true;
+            clipWindow = _relativeClipRect(cm, w, h, sx, sy);
+          } else if (ct == 'Circle' || ct == 'Ellipse') {
+            ellipseRect = _relativeClipEllipse(cm, w, h, sx, sy);
           } else if (ct == 'Polygon') {
-            polygon = _relativeClipPolygon(Map<String, dynamic>.from(clip), w, h, sx, sy);
+            polygon = _relativeClipPolygon(cm, w, h, sx, sy, x, y);
           }
         }
         return CoverImageDrawable(
@@ -652,7 +731,8 @@ class FabricCoverTemplate {
           imageIndex: idx < 0 ? 0 : idx,
           radius: radius,
           clipPolygon: polygon,
-          clipEllipse: ellipse,
+          clipEllipseRect: ellipseRect,
+          clipRectWindow: clipWindow,
           flipX: o['flipX'] == true,
           source: (o['artworkSource'] == 'backdrop' ||
                   (o['artworkSource'] != 'poster' && posterSource == 'backdrop'))
@@ -695,7 +775,7 @@ class FabricCoverTemplate {
           align: (o['textAlign'] ?? 'left').toString(),
           charSpacing: _num(o['charSpacing']),
           textVar: textVar.isEmpty ? null : textVar,
-          bold: _fontWeight(o['fontWeight']) >= 600,
+          fontWeight: _fontWeight(o['fontWeight']),
           lineHeight: _num(o['lineHeight'], 1.16) <= 0
               ? 1.16
               : _num(o['lineHeight'], 1.16),
@@ -785,33 +865,66 @@ class FabricCoverTemplate {
     return 400;
   }
 
-  /// 相对 clipPath Polygon：官方 renderPoster 语义——
-  /// clip 中心 = 对象中心 + (clip.left/top)×对象缩放 + 原点偏移，
-  /// 点列相对 pathOffset（缺省取点 bbox 中心）× (对象缩放×clip 缩放)。
-  static List<Offset>? _relativeClipPolygon(
+  /// clipPath 中心（官方 renderPoster mask 公式；759-2 修正 offset 双重
+  /// 缩放 bug——offsetX 基于**未缩放** clip 宽，整体再 ×csx）：
+  /// `cx = objW/2 + clip.left×objSx + offsetX×objSx×clipSx`
+  /// （offsetX：originX center→0 / right→-clipW/2 / left→+clipW/2）。
+  static Offset _clipCenter(
     Map<String, dynamic> clip,
     double w,
     double h,
     double sx,
     double sy,
   ) {
+    final csx = sx * _num(clip['scaleX'], 1);
+    final csy = sy * _num(clip['scaleY'], 1);
+    final ct = (clip['type'] ?? '').toString().toLowerCase();
+    // 官方：clipWidth = clip.width ?? (circle ? radius*2 : rx*2)——未缩放。
+    final double rawW;
+    final double rawH;
+    if (ct == 'polygon') {
+      final bb = _bboxOf(_pointsOf(clip));
+      rawW = _num(clip['width'], bb.width);
+      rawH = _num(clip['height'], bb.height);
+    } else if (ct == 'circle') {
+      rawW = _num(clip['width'], _num(clip['radius']) * 2);
+      rawH = _num(clip['height'], _num(clip['radius']) * 2);
+    } else {
+      rawW = _num(clip['width'], _num(clip['rx']) * 2);
+      rawH = _num(clip['height'], _num(clip['ry']) * 2);
+    }
+    final cox = (clip['originX'] ?? 'left').toString();
+    final coy = (clip['originY'] ?? 'top').toString();
+    final offsetX = cox == 'center'
+        ? 0.0
+        : (cox == 'right' ? -rawW / 2 : rawW / 2);
+    final offsetY = coy == 'center'
+        ? 0.0
+        : (coy == 'bottom' ? -rawH / 2 : rawH / 2);
+    return Offset(
+      w / 2 + _num(clip['left']) * sx + offsetX * csx,
+      h / 2 + _num(clip['top']) * sy + offsetY * csy,
+    );
+  }
+
+  /// 相对 clipPath Polygon：官方 renderPoster 语义——clip 中心见
+  /// [_clipCenter]；点列相对 pathOffset（缺省取点 bbox 中心）× (对象缩放
+  /// ×clip 缩放)。（Fabric relative clip = 对象本地空间；世界坐标裁切走
+  /// absolutePositioned 分支，如 diagonal-hero 的斜切。）
+  static List<Offset>? _relativeClipPolygon(
+    Map<String, dynamic> clip,
+    double w,
+    double h,
+    double sx,
+    double sy,
+    double objLeft,
+    double objTop,
+  ) {
     final pts = _pointsOf(clip);
     if (pts.isEmpty) return null;
     final csx = sx * _num(clip['scaleX'], 1);
     final csy = sy * _num(clip['scaleY'], 1);
-    final clipW = _num(clip['width']) * csx;
-    final clipH = _num(clip['height']) * csy;
-    final cox = (clip['originX'] ?? 'left').toString();
-    final coy = (clip['originY'] ?? 'top').toString();
-    // 官方 offsetX：center→0 / right→-clipW/2 / left→+clipW/2。
-    final offsetX = cox == 'center'
-        ? 0.0
-        : (cox == 'right' ? -clipW / 2 : clipW / 2);
-    final offsetY = coy == 'center'
-        ? 0.0
-        : (coy == 'bottom' ? -clipH / 2 : clipH / 2);
-    final cx = w / 2 + _num(clip['left']) * sx + offsetX * csx;
-    final cy = h / 2 + _num(clip['top']) * sy + offsetY * csy;
+    final c = _clipCenter(clip, w, h, sx, sy);
     // pathOffset（缺省 = 点 bbox 中心）。
     final rawOffset = clip['pathOffset'];
     final Offset off;
@@ -822,8 +935,54 @@ class FabricCoverTemplate {
     }
     return [
       for (final p in pts)
-        Offset(cx + (p.dx - off.dx) * csx, cy + (p.dy - off.dy) * csy),
+        Offset(c.dx + (p.dx - off.dx) * csx, c.dy + (p.dy - off.dy) * csy),
     ];
+  }
+
+  /// 相对 clipPath Circle/Ellipse：精确几何（官方 mask rx/ry/radius ×
+  /// 双缩放；759-2 修正「整框近似」）。
+  static Rect? _relativeClipEllipse(
+    Map<String, dynamic> clip,
+    double w,
+    double h,
+    double sx,
+    double sy,
+  ) {
+    final csx = sx * _num(clip['scaleX'], 1);
+    final csy = sy * _num(clip['scaleY'], 1);
+    final isCircle = (clip['type'] ?? '').toString().toLowerCase() == 'circle';
+    final rx = (isCircle ? _num(clip['radius']) : _num(clip['rx'])) * csx;
+    final ry = (isCircle ? _num(clip['radius']) : _num(clip['ry'])) * csy;
+    if (rx <= 0 || ry <= 0) return null;
+    final c = _clipCenter(clip, w, h, sx, sy);
+    return Rect.fromLTWH(c.dx - rx, c.dy - ry, rx * 2, ry * 2);
+  }
+
+  /// 相对 clipPath Rect：小窗几何（Fabric 精确语义；759-2）。窗 = 整框时
+  /// 返回 null（走「整框 + 圆角」快路径，官方 renderer 同形）。
+  static Rect? _relativeClipRect(
+    Map<String, dynamic> clip,
+    double w,
+    double h,
+    double sx,
+    double sy,
+  ) {
+    final csx = sx * _num(clip['scaleX'], 1);
+    final csy = sy * _num(clip['scaleY'], 1);
+    final cw = _num(clip['width'], w) * csx;
+    final ch = _num(clip['height'], h) * csy;
+    if (cw <= 0 || ch <= 0) return null;
+    final c = _clipCenter(clip, w, h, sx, sy);
+    final win = Rect.fromLTWH(c.dx - cw / 2, c.dy - ch / 2, cw, ch);
+    final full = Rect.fromLTWH(0, 0, w, h);
+    const eps = 0.5;
+    if ((win.left - full.left).abs() < eps &&
+        (win.top - full.top).abs() < eps &&
+        (win.width - full.width).abs() < eps &&
+        (win.height - full.height).abs() < eps) {
+      return null;
+    }
+    return win;
   }
 
   /// Polygon 形状点列：对象本地空间（bbox 中心对齐对象中心）。
@@ -860,6 +1019,11 @@ class FabricCoverTemplate {
   }
 
   static Offset _bboxCenter(List<Offset> pts) {
+    final r = _bboxOf(pts);
+    return Offset(r.left + r.width / 2, r.top + r.height / 2);
+  }
+
+  static Rect _bboxOf(List<Offset> pts) {
     var minX = double.infinity, minY = double.infinity;
     var maxX = double.negativeInfinity, maxY = double.negativeInfinity;
     for (final p in pts) {
@@ -868,7 +1032,7 @@ class FabricCoverTemplate {
       maxX = max(maxX, p.dx);
       maxY = max(maxY, p.dy);
     }
-    return Offset((minX + maxX) / 2, (minY + maxY) / 2);
+    return Rect.fromLTRB(minX, minY, maxX, maxY);
   }
 
   static Offset _bboxMin(List<Offset> pts) {

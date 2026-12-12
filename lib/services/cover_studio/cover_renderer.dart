@@ -701,11 +701,19 @@ void drawCoverDrawable(
       textDirection: TextDirection.ltr,
       textAlign: align,
     )..layout(maxWidth: d.width <= 0 ? double.infinity : d.width);
+    // 759-2：官方 renderText 是「画完 trim 透明边、墨迹顶贴对象顶」——把
+    // 行盒顶再上移「行盒顶→墨迹顶」间距（MiSans 字面顶 ≈ typoAsc 0.89em，
+    // 度量实测；官方 preview 数值检测确认墨迹顶 = 对象顶）。
+    var inkGap = 0.0;
+    try {
+      final lm = painter.computeLineMetrics().first;
+      inkGap = lm.baseline - 0.89 * fitted;
+    } catch (_) {}
     canvas.save();
     if (isTitle && d.width > 0) {
       canvas.clipRect(rect); // 标题永不画出图元区（防压行铁律）
     }
-    painter.paint(canvas, Offset.zero);
+    painter.paint(canvas, Offset(0, -inkGap));
     canvas.restore();
   } else if (d is CoverShapeDrawable) {
     paintFill(canvas, d.fill, rect);
@@ -724,8 +732,15 @@ void drawCoverDrawable(
 }
 
 FontWeight _weightOf(CoverTextDrawable d) {
-  // 四档映射（MiSans Regular/Medium/Demibold/Bold）。
-  return d.bold ? FontWeight.w700 : FontWeight.w400;
+  // 759-2：四档映射（MiSans Regular/Medium/Demibold/Bold）。
+  return switch (d.fontWeight) {
+    <= 300 => FontWeight.w300,
+    <= 400 => FontWeight.w400,
+    <= 500 => FontWeight.w500,
+    <= 600 => FontWeight.w600,
+    <= 700 => FontWeight.w700,
+    _ => FontWeight.w800,
+  };
 }
 
 /// 指令裁切/外形路径（对象本地坐标）。
@@ -740,9 +755,13 @@ Path drawablePath(CoverDrawable d, Rect rect) {
       p.close();
       return p;
     }
-    if (d.clipEllipse) return Path()..addOval(rect);
-    return Path()
-      ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(d.radius)));
+    // 759-2：Ellipse/Circle 精确几何（不再整框近似）。
+    final ellipseRect = d.clipEllipseRect;
+    if (ellipseRect != null) return Path()..addOval(ellipseRect);
+    // 759-2：Rect 小窗（null = 整框）+ 圆角。
+    final window = d.clipRectWindow ?? rect;
+    final r = d.radius.clamp(0.0, min(window.width, window.height) / 2);
+    return Path()..addRRect(RRect.fromRectAndRadius(window, Radius.circular(r)));
   }
   if (d is CoverShapeDrawable) {
     switch (d.kind) {

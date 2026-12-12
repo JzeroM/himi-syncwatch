@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
@@ -370,18 +371,33 @@ void main() {
     expect(tester.takeException(), isNull, reason: '留空 = 保留模板原文');
   });
 
-  testWidgets('754 换一批 = 重新采样 + 重新取图', (tester) async {
+  testWidgets('754 换一批 = 轮换队列下一批 + 预览重建', (tester) async {
     final fake = _CoverFake(items: _items());
     await _pumpStudio(tester, fake: fake);
     final before = fake.sampleCalls;
 
+    ui.Picture previewPic() {
+      for (final w in tester.widgetList<CustomPaint>(find.byType(CustomPaint))) {
+        final p = w.painter;
+        if (p != null && '$p'.contains('_PreviewPainter')) {
+          return (p as dynamic).picture as ui.Picture;
+        }
+      }
+      fail('预览 painter 未找到');
+    }
+
+    final picBefore = previewPic();
     await tester.tap(find.byKey(const ValueKey('coverReshuffle')));
     await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 300)));
     for (var i = 0; i < 3; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(fake.sampleCalls, greaterThan(before), reason: '重新采样');
+    // 759-2：换一批 = 队列下一批（清单不重拉，素材照常重新取图）。
+    expect(fake.sampleCalls, before, reason: '轮换队列供批，不再拉条目清单');
+    expect(identical(previewPic(), picBefore), isFalse,
+        reason: '预览随新批次重建');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('754 P5 桌面直开玻璃 Dialog（绕开液态弹层管线）', (tester) async {

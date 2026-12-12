@@ -70,6 +70,37 @@ class _CoverFakeService extends FakeEmbyService {
   }
 }
 
+/// 759-2 分页假件：按 startIndex/limit 切片返回 + 记录调用（扩池断言用）。
+class _PagingFakeService extends FakeEmbyService {
+  _PagingFakeService({required super.items});
+
+  final List<int> startIndexes = [];
+  int calls = 0;
+
+  @override
+  Future<List<MediaItem>> getItems({
+    String? parentId,
+    String? includeItemTypes,
+    int? limit,
+    int? startIndex,
+    String? fields,
+    String? sortBy,
+    String? sortOrder,
+    String? filters,
+    String? ids,
+    List<String>? anyProviderIds,
+    String? genres,
+    String? years,
+    String? officialRatings,
+    Map<String, Object?>? filterTags,
+  }) async {
+    calls++;
+    startIndexes.add(startIndex ?? 0);
+    final start = startIndex ?? 0;
+    return items.skip(start).take(limit ?? items.length).toList();
+  }
+}
+
 EmbyServerConfig _server({String type = ServerTypes.emby}) => EmbyServerConfig(
       id: 'srv1',
       serverType: type,
@@ -158,62 +189,92 @@ void main() {
     });
   });
 
-  group('752 素材采样器', () {
-    test('随机换批：有图优先、上限 24、按种子稳定', () async {
+  group('759-2 素材采样（全库轮换）', () {
+    test('无高分限制：低分/无评分条目同样进池（均匀随机）', () async {
       final items = [
-        for (var i = 0; i < 40; i++)
-          i < 30
-              ? _posterItem('p$i')
-              : MediaItem(id: 'n$i', name: '无图$i', type: 'Movie'),
+        for (var i = 0; i < 12; i++)
+          MediaItem(
+            id: 'low$i',
+            name: '片$i',
+            type: 'Movie',
+            posterUrl: 'https://emby.test/Items/low$i/Images/Primary',
+            communityRating: 3.0,
+          ),
+        for (var i = 0; i < 28; i++)
+          MediaItem(id: 'n$i', name: '无图$i', type: 'Movie'),
       ];
       final svc = _CoverFakeService(items: items);
-      const sampler = CoverMaterialSampler(limit: 24);
-
+      final sampler = CoverMaterialSampler(limit: 24);
       final a = await sampler.sample(svc, 'lib1', random: Random(1));
-      final b = await sampler.sample(svc, 'lib1', random: Random(2));
-      final a2 = await sampler.sample(svc, 'lib1', random: Random(1));
-
-      expect(a.length, 24, reason: '上限 24');
+      expect(a.length, 24, reason: '不足一批回绕补满');
+      expect(a.map((m) => m.item.id).toSet(), hasLength(12),
+          reason: '12 条低分有图条目全部进池（无高分门槛）');
       expect(a.every((m) => m.posterUrl.isNotEmpty), isTrue,
           reason: '无图条目被过滤');
-      expect(a2.map((m) => m.item.id).toList(), a.map((m) => m.item.id).toList(),
-          reason: '同种子可复现');
-      expect(b.map((m) => m.item.id).toList(),
-          isNot(equals(a.map((m) => m.item.id).toList())),
-          reason: '换批换顺序');
     });
 
-    test('753 高分池内随机：评分 ≥7 优先，不足按评分降序补足', () async {
-      MediaItem rated(String id, double? r) => MediaItem(
-            id: id,
-            name: '片$id',
-            type: 'Movie',
-            posterUrl: 'https://emby.test/Items/$id/Images/Primary',
-            communityRating: r,
-          );
-      final items = [
-        for (var i = 0; i < 10; i++) rated('high$i', 8.0 + i % 2),
-        for (var i = 0; i < 20; i++) rated('low$i', 5.0),
-        for (var i = 0; i < 10; i++) rated('none$i', null),
-      ];
+    test('批间不重复直到轮完一圈（50 条池）', () async {
+      final items = [for (var i = 0; i < 50; i++) _posterItem('p$i')];
       final svc = _CoverFakeService(items: items);
-      const sampler = CoverMaterialSampler(limit: 24);
-
+      final sampler = CoverMaterialSampler(limit: 24);
       final a = await sampler.sample(svc, 'lib1', random: Random(1));
-      expect(a.length, 24);
-      final ids = a.map((m) => m.item.id).toList();
-      // 高分（10 张）必全入选。
-      expect(
-        ids.where((id) => id.startsWith('high')).length,
-        10,
-        reason: '评分 ≥7 全部进池',
-      );
-      // 补足的 14 张按评分降序来自 low（5.0）优先于 none（无评分）。
-      expect(
-        ids.where((id) => id.startsWith('none')).length,
-        0,
-        reason: '高分/有评分补足后不应轮到无评分',
-      );
+      final b = await sampler.sample(svc, 'lib1', random: Random(1));
+      final idsA = a.map((m) => m.item.id).toSet();
+      final idsB = b.map((m) => m.item.id).toSet();
+      expect(idsA.length, 24);
+      expect(idsB.length, 24);
+      expect(idsA.intersection(idsB), isEmpty, reason: '批间不重复（同圈内）');
+    });
+
+    test('一圈走完自动重洗继续（不枯竭）', () async {
+      final items = [for (var i = 0; i < 30; i++) _posterItem('p$i')];
+      final svc = _CoverFakeService(items: items);
+      final sampler = CoverMaterialSampler(limit: 24);
+      final seen = <String>{};
+      for (var k = 0; k < 4; k++) {
+        final b = await sampler.sample(svc, 'lib1', random: Random(7));
+        expect(b.length, 24, reason: '每批满 24（不足回绕补齐）');
+        seen.addAll(b.map((m) => m.item.id));
+      }
+      expect(seen.length, 30, reason: '四批覆盖全池（含重洗续批）');
+    });
+
+    test('首批只拉一页即出图；后台分页扩池进队列', () async {
+      // 3 页 ×20 条；页 1 到手即出批，后台翻页 2/3。
+      final items = [for (var i = 0; i < 45; i++) _posterItem('p$i')];
+      final svc = _PagingFakeService(items: items);
+      final sampler = CoverMaterialSampler(pageSize: 20, limit: 24);
+      final a = await sampler.sample(svc, 'lib1', random: Random(3));
+      expect(a.length, 24, reason: '首页 20 条 + 回绕 4 条先出图');
+      await sampler.expansionDone;
+      expect(svc.calls, greaterThan(1), reason: '后台翻页扩池');
+      final b = await sampler.sample(svc, 'lib1', random: Random(3));
+      final idsB = b.map((m) => m.item.id).toSet();
+      expect(idsB.any((id) => int.parse(id.substring(1)) >= 20), isTrue,
+          reason: '扩池后批次含后续页条目');
+    });
+
+    test('maxPool 上限不无界增长', () async {
+      final items = [for (var i = 0; i < 60; i++) _posterItem('p$i')];
+      final svc = _PagingFakeService(items: items);
+      final sampler = CoverMaterialSampler(pageSize: 10, maxPool: 30, limit: 24);
+      await sampler.sample(svc, 'lib1', random: Random(5));
+      await sampler.expansionDone;
+      // 30 条封顶：翻到第 4 页（startIndex=30）不再拉。
+      expect(svc.startIndexes.where((i) => i < 30).length, lessThanOrEqualTo(3));
+      expect(svc.startIndexes.every((i) => i < 60), isTrue);
+    });
+
+    test('同种子同序列可复现（测试钉种子）', () async {
+      Future<List<String>> run() async {
+        final items = [for (var i = 0; i < 40; i++) _posterItem('p$i')];
+        final svc = _CoverFakeService(items: items);
+        final sampler = CoverMaterialSampler(limit: 24);
+        final a = await sampler.sample(svc, 'lib1', random: Random(1));
+        return a.map((m) => m.item.id).toList();
+      }
+
+      expect(await run(), await run());
     });
   });
 

@@ -184,6 +184,10 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   int _backgroundSeed = 0;
   bool _followTheme = false;
 
+  /// 759-2：配色随机开关（默认关 = 模板原配色，拍板 A；「随机」= 每次生成
+  /// 掷 mesh 配色，官方生成行为）。
+  bool _randomPalette = false;
+
   bool _busy = false;
   bool _isAdmin = false;
 
@@ -192,7 +196,7 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   late final TextEditingController _secondaryCtrl =
       TextEditingController(text: '甄选合集');
 
-  final CoverMaterialSampler _sampler = const CoverMaterialSampler();
+  final CoverMaterialSampler _sampler = CoverMaterialSampler();
   late final CoverMaterialLoader _loader =
       CoverMaterialLoader(token: widget.server.accessToken ?? '');
   late final LibraryCoverUploader _uploader =
@@ -342,6 +346,7 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
           if (draft != null) {
             _backgroundSeed = draft.backgroundSeed;
             _followTheme = draft.followTheme;
+            _randomPalette = draft.randomPalette;
             if (draft.primaryTitle.isNotEmpty) {
               _primaryCtrl.text = draft.primaryTitle;
             }
@@ -412,6 +417,7 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
           secondaryTitle: _secondaryCtrl.text,
           backgroundSeed: _backgroundSeed,
           followTheme: _followTheme,
+          randomPalette: _randomPalette,
         ),
       );
 
@@ -440,12 +446,14 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
                 primaryTitle: _primaryCtrl.text.trim(),
                 secondaryTitle: _secondaryCtrl.text.trim(),
                 backgroundSeed: _backgroundSeed,
+                randomPalette: _randomPalette,
               ),
         images: imgs,
         background: fabric?.backgroundFor(
           _backgroundSeed,
           accent:
               _followTheme ? Theme.of(context).colorScheme.primary : null,
+          randomPalette: _randomPalette,
         ),
         backdropImages: _backdropSlots.isEmpty ? null : _backdropSlots,
         sourceWidth: fabric?.canvasWidth ?? kCoverCanvasWidth,
@@ -462,7 +470,7 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   ui.Picture _buildPreview() {
     final fabric = _selected;
     final key = '$_templateKey|${_primaryCtrl.text}|${_secondaryCtrl.text}|'
-        '$_backgroundSeed|$_followTheme|'
+        '$_backgroundSeed|$_followTheme|$_randomPalette|'
         '${[for (final i in _slots) identityHashCode(i)].join(',')}|'
         '${[for (final i in _backdropSlots) identityHashCode(i)].join(',')}';
     final cached = _previewPicture;
@@ -474,11 +482,13 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
               primaryTitle: _primaryCtrl.text.trim(),
               secondaryTitle: _secondaryCtrl.text.trim(),
               backgroundSeed: _backgroundSeed,
+              randomPalette: _randomPalette,
             ),
       images: _slots,
       background: fabric?.backgroundFor(
         _backgroundSeed,
         accent: _followTheme ? Theme.of(context).colorScheme.primary : null,
+        randomPalette: _randomPalette,
       ),
       backdropImages: _backdropSlots.isEmpty ? null : _backdropSlots,
       sourceWidth: fabric?.canvasWidth ?? kCoverCanvasWidth,
@@ -1043,11 +1053,23 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
             style: TextStyle(color: HimiText.secondary(context), fontSize: 13),
           ),
         ),
+        // 759-2 拍板：默认模板原配色（= 官方示例图配色）；「随机」= 官方
+        // 生成行为（每次掷色）；「跟随主题」= 主题色派生。
         _OptionChip(
-          label: '随机',
-          selected: !_followTheme,
+          label: '原色',
+          selected: !_followTheme && !_randomPalette,
           onTap: () => setState(() {
             _followTheme = false;
+            _randomPalette = false;
+          }),
+        ),
+        const SizedBox(width: 8),
+        _OptionChip(
+          label: '随机',
+          selected: _randomPalette && !_followTheme,
+          onTap: () => setState(() {
+            _followTheme = false;
+            _randomPalette = true;
             _backgroundSeed = CoverTemplate.newSeed();
           }),
         ),

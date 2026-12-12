@@ -585,6 +585,192 @@ void main() {
       }
     });
 
+    test('759-2 clip 裁切语义：diagonal-hero 世界裁切（absolutePositioned）+ 折页本地缩放', () {
+      // diagonal-hero：clipPath 带 absolutePositioned → **世界坐标裁切**
+      // （Fabric 语义；斜切点即画布坐标）。此前因漏看标志 + offset 双重缩放
+      // bug 斜切错位 ~140px。
+      final hero = FabricCoverTemplate.fromJson(Map<String, dynamic>.from(
+          jsonDecode(File('assets/cover_templates/diagonal-hero.json')
+              .readAsStringSync()) as Map));
+      final img = hero.toDrawables(primaryTitle: 'A', secondaryTitle: 'B')
+          .whereType<CoverImageDrawable>()
+          .first;
+      final poly = img.absoluteClipPolygon!;
+      expect(img.clipPolygon, isNull, reason: '世界裁切不走相对分支');
+      // 世界点 (1050,0),(1920,0),(1920,1080),(770,1080)（= 斜切大图区域）。
+      expect(poly[0].dx, closeTo(1050, 1), reason: '斜切顶点世界 x');
+      expect(poly[0].dy, closeTo(0, 1), reason: '斜切顶点世界 y');
+      expect(poly[3].dx, closeTo(770, 1), reason: '斜切底点世界 x');
+      expect(poly[3].dy, closeTo(1080, 1), reason: '斜切底点世界 y');
+
+      // 银幕折页 obj4：relative clip → 对象本地空间 + 随对象缩放（×0.782）。
+      final fold = _loadFixture('fold-screen.json');
+      final fimg = fold.toDrawables(primaryTitle: 'A', secondaryTitle: 'B')
+          .whereType<CoverImageDrawable>()
+          .first;
+      final fpoly = fimg.clipPolygon!;
+      expect(fpoly[0].dx, closeTo(0, 1), reason: '本地空间顶点');
+      expect(fpoly[0].dy, closeTo(0, 1));
+      expect(fpoly[1].dx, closeTo(782, 1), reason: '1000×0.782 显示宽');
+      expect(fpoly[1].dy, closeTo(79.3, 0.5), reason: '101.4×0.782 斜边');
+    });
+
+    test('759-2 Ellipse/Circle 裁切精确几何（rx/ry 不再整框近似）', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'canvasJson': {
+          'objects': [
+            {
+              'type': 'Image',
+              'posterVar': 'post1',
+              'left': 100,
+              'top': 100,
+              'width': 400,
+              'height': 400,
+              'clipPath': {
+                'type': 'Ellipse',
+                'rx': 100,
+                'ry': 50,
+                'left': 20,
+                'top': 10,
+                'width': 200,
+                'height': 100,
+                'originX': 'center',
+                'originY': 'center',
+              },
+            },
+          ],
+        },
+      });
+      final img = tpl.toDrawables(primaryTitle: '', secondaryTitle: '')
+          .whereType<CoverImageDrawable>()
+          .single;
+      // clip 中心 = 对象中心 (200,200) + (20,10) = (220,210)；rx=100 ry=50。
+      expect(img.clipEllipseRect,
+          const ui.Rect.fromLTRB(120, 160, 320, 260));
+    });
+
+    test('759-2 Rect 裁切小窗几何（left/top/宽高生效）', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'canvasJson': {
+          'objects': [
+            {
+              'type': 'Image',
+              'posterVar': 'post1',
+              'left': 100,
+              'top': 100,
+              'width': 400,
+              'height': 400,
+              'clipPath': {
+                'type': 'Rect',
+                'left': 50,
+                'top': 0,
+                'width': 200,
+                'height': 200,
+                'rx': 16,
+                'originX': 'center',
+                'originY': 'center',
+              },
+            },
+          ],
+        },
+      });
+      final img = tpl.toDrawables(primaryTitle: '', secondaryTitle: '')
+          .whereType<CoverImageDrawable>()
+          .single;
+      expect(img.clipRectWindow,
+          const ui.Rect.fromLTWH(150, 100, 200, 200));
+      // 窗 = 整框时走快路径（null）。
+      final tpl2 = FabricCoverTemplate.fromJson({
+        'name': 'y',
+        'canvasJson': {
+          'objects': [
+            {
+              'type': 'Image',
+              'posterVar': 'post1',
+              'left': 0,
+              'top': 0,
+              'width': 400,
+              'height': 400,
+              'clipPath': {
+                'type': 'Rect',
+                'width': 400,
+                'height': 400,
+                'rx': 20,
+                'originX': 'center',
+                'originY': 'center',
+              },
+            },
+          ],
+        },
+      });
+      expect(
+          tpl2.toDrawables(primaryTitle: '', secondaryTitle: '')
+              .whereType<CoverImageDrawable>()
+              .single
+              .clipRectWindow,
+          isNull,
+          reason: '整框 clip 走圆角快路径');
+    });
+
+    test('759-2 字重四档透传（500/600 不再压成两档）', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'canvasJson': {
+          'objects': [
+            for (final (i, w) in [('normal', 400), ('500', 500), ('600', 600), ('bold', 700)])
+              {
+                'type': 'Textbox',
+                'text': 'T$i',
+                'left': 0,
+                'top': i.length.toDouble(),
+                'width': 100,
+                'height': 30,
+                'fontSize': 20,
+                'fontWeight': w,
+              },
+          ],
+        },
+      });
+      final weights = [
+        for (final t in tpl.toDrawables(primaryTitle: '', secondaryTitle: '')
+            .whereType<CoverTextDrawable>())
+          t.fontWeight
+      ];
+      expect(weights, [400, 500, 600, 700]);
+    });
+
+    test('759-2 模板原配色（拍板 A）：savedMesh 重放 + 随机开关', () async {
+      final list = await BuiltinCoverTemplates.load();
+      final fan = list.firstWhere((t) => t.name == '柔彩扇形');
+      expect(fan.savedMesh, isNotNull, reason: 'soft-mesh 示例图配色已提取');
+      final base = _firstColor(fan.backgroundFor(0));
+      expect(_firstColor(fan.backgroundFor(7)), base,
+          reason: '默认模板原配色（不随 seed 变）');
+      expect(
+          _firstColor(fan.backgroundFor(7, randomPalette: true)), isNot(base),
+          reason: '随机开关 = seed 掷色');
+
+      final cards = list.firstWhere((t) => t.name == '圆角叠卡');
+      expect(cards.savedMesh, isNotNull, reason: 'cinema-mesh 示例图配色已提取');
+
+      // muted-wall（直列海报墙）：accent 图元默认保留模板原色，随机重着色。
+      final wall = list.firstWhere((t) => t.name == '直列海报墙');
+      List<ui.Color> shapeFills(List<CoverDrawable> ds) =>
+          [for (final s in ds.whereType<CoverShapeDrawable>()) s.fill.color];
+      final dsDefault =
+          wall.toDrawables(primaryTitle: 'A', secondaryTitle: 'B');
+      final dsRandom = wall.toDrawables(
+          primaryTitle: 'A',
+          secondaryTitle: 'B',
+          backgroundSeed: 3,
+          randomPalette: true);
+      expect(shapeFills(dsDefault), isNotEmpty);
+      expect(shapeFills(dsRandom), isNot(equals(shapeFills(dsDefault))),
+          reason: '随机模式 accent 重着色');
+    });
+
     test('759 折页保真（银幕折页参数级对照）：折痕渐变/面板裁切/图层顺序', () {
       final tpl = _loadFixture('fold-screen.json');
       final ds = tpl.toDrawables(primaryTitle: '电影', secondaryTitle: 'MOVIES');

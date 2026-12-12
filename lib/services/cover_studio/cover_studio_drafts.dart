@@ -20,6 +20,7 @@ class CoverStudioDraft {
     this.secondaryTitle = '',
     this.backgroundSeed = 0,
     this.followTheme = false,
+    this.randomPalette = false,
   });
 
   final String templateId;
@@ -28,6 +29,9 @@ class CoverStudioDraft {
   final int backgroundSeed;
   final bool followTheme;
 
+  /// 759-2：配色随机（false = 模板原配色默认）。
+  final bool randomPalette;
+
   factory CoverStudioDraft.fromJson(Map<String, dynamic> json) =>
       CoverStudioDraft(
         templateId: (json['templateId'] as String?) ?? 'stacked-cards',
@@ -35,6 +39,7 @@ class CoverStudioDraft {
         secondaryTitle: (json['secondaryTitle'] as String?) ?? '',
         backgroundSeed: (json['backgroundSeed'] as num?)?.toInt() ?? 0,
         followTheme: json['followTheme'] == true,
+        randomPalette: json['randomPalette'] == true,
       );
 
   Map<String, dynamic> toJson() => {
@@ -43,6 +48,7 @@ class CoverStudioDraft {
         'secondaryTitle': secondaryTitle,
         'backgroundSeed': backgroundSeed,
         'followTheme': followTheme,
+        'randomPalette': randomPalette,
       };
 }
 

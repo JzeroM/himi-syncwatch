@@ -1,7 +1,12 @@
 /// 媒体库封面工作室 · 素材采样与加载。
 ///
-/// 从对应媒体库随机抽海报（有图优先，上限 24 张，「换一批」重抽不重复），
+/// 从对应媒体库随机抽海报（有图优先，上限 24 张），
 /// 并把图加载为 [ui.Image] 供渲染器使用。
+///
+/// 759-2 取图范围扩大（拍板）：**去掉高分限制**——全库有图条目均匀随机；
+/// 条目清单**分页拉全库**（首页单请求即出第一批，后台静默翻页扩池，上限
+/// [maxPool]）；**轮换队列**：一批从「未取过」队列出，走完整圈才重洗——
+/// 「换一批」= 队列下一批，批间不重复（治「换来换去就那几个」）。
 library;
 
 import 'dart:math';
@@ -27,57 +32,115 @@ class CoverMaterial {
   final String? backdropUrl;
 }
 
-/// 从媒体库随机采样素材。
+/// 全库素材轮换采样器（759-2）。
 class CoverMaterialSampler {
-  const CoverMaterialSampler({this.poolSize = 80, this.limit = 24});
+  CoverMaterialSampler({
+    this.pageSize = 200,
+    this.maxPool = 2000,
+    this.limit = 24,
+  });
 
-  /// 每次拉取的候选池大小（从中随机抽 [limit] 张）。
-  final int poolSize;
+  /// 每页条目数（一次 Items 请求）。
+  final int pageSize;
+
+  /// 全库清单上限（有图条目；防超大库无界增长）。
+  final int maxPool;
 
   /// 素材上限（参考项目 post1~post24 同口径）。
   final int limit;
 
-  /// 随机抽样：有图优先，[random] 可注入（测试钉种子；「换一批」传新种子）。
+  final List<MediaItem> _catalog = [];
+  final Set<String> _catalogIds = {};
+  List<MediaItem> _unseen = [];
+  String? _libraryId;
+  bool _loaded = false;
+  Future<void>? _expanding;
+
+  /// 重置轮换队列（换库自动触发；测试可显式调）。
+  void reset() {
+    _catalog.clear();
+    _catalogIds.clear();
+    _unseen = [];
+    _libraryId = null;
+    _loaded = false;
+    _expanding = null;
+  }
+
+  /// 后台扩池完成（测试可 await；无扩池时立即完成）。
+  Future<void> get expansionDone async => _expanding;
+
+  /// 出一批素材：**均匀随机**（无评分门槛）+ 批间不重复（队列走完整圈
+  /// 才重洗）。首批只拉一页清单即返回（不等全库）；[random] 可注入
+  /// （测试钉种子）。
   Future<List<CoverMaterial>> sample(
     MediaServerService service,
     String libraryId, {
     Random? random,
   }) async {
-    final items = await service.getItems(
-      parentId: libraryId,
-      limit: poolSize,
-      includeItemTypes: 'Movie,Series',
-    );
-    final withPoster = <MediaItem>[
-      for (final it in items)
-        if ((it.posterUrl ?? '').isNotEmpty) it,
-    ];
-    // 753：「从高分资源随机」（拍板）——评分 ≥ 7.0 进高分池；不足 [limit]
-    // 时按评分降序补足；全库无评分退回纯随机。池内洗牌后取前 [limit]，
-    // 「换一批」= 换种子重洗。
     final rnd = random ?? Random();
-    final rated = [...withPoster]
-      ..sort((a, b) =>
-          (b.communityRating ?? 0).compareTo(a.communityRating ?? 0));
-    final pool = <MediaItem>[
-      for (final it in rated)
-        if ((it.communityRating ?? 0) >= 7.0) it,
-    ];
-    if (pool.length < limit) {
-      for (final it in rated) {
-        if (pool.length >= limit) break;
-        if (!pool.contains(it)) pool.add(it);
-      }
+    if (_libraryId != libraryId) {
+      reset();
+      _libraryId = libraryId;
     }
-    pool.shuffle(rnd);
+    if (!_loaded) {
+      // 首批：单页请求即出图；页满 → 后台静默翻页扩池。
+      _loaded = true;
+      final got = await _addPage(service, libraryId, 0);
+      if (got >= pageSize && _catalog.length < maxPool) {
+        _expanding = _expand(service, libraryId);
+      }
+    } else if (_unseen.length < limit && _expanding != null) {
+      // 队列快空：等后台扩池收尾再出批（避免和扩池抢同一页）。
+      await _expanding;
+    }
+    final batch = <MediaItem>[];
+    while (batch.length < limit) {
+      if (_unseen.isEmpty) {
+        if (_catalog.isEmpty) break;
+        // 一圈走完：全池重洗继续（批间不重复，圈内不挑图）。
+        _unseen = [..._catalog]..shuffle(rnd);
+      }
+      batch.add(_unseen.removeAt(_unseen.length - 1));
+    }
     return [
-      for (final it in pool.take(limit))
+      for (final it in batch)
         CoverMaterial(
           item: it,
           posterUrl: it.posterUrl!,
           backdropUrl: it.backdropUrl,
         ),
     ];
+  }
+
+  Future<void> _expand(MediaServerService service, String libraryId) async {
+    for (var start = pageSize; _catalog.length < maxPool; start += pageSize) {
+      final got = await _addPage(service, libraryId, start);
+      if (got < pageSize) break;
+    }
+  }
+
+  /// 拉一页条目清单（元数据，不含图片本体）；有图的进清单与队列。
+  /// 返回本页原始条目数（< pageSize = 翻到底）。
+  Future<int> _addPage(
+    MediaServerService service,
+    String libraryId,
+    int startIndex,
+  ) async {
+    final items = await service.getItems(
+      parentId: libraryId,
+      limit: pageSize,
+      startIndex: startIndex,
+      includeItemTypes: 'Movie,Series',
+    );
+    for (final it in items) {
+      if ((it.posterUrl ?? '').isEmpty) continue;
+      if (_catalogIds.add(it.id)) {
+        _catalog.add(it);
+        _unseen.add(it);
+      }
+      if (_catalog.length >= maxPool) break;
+    }
+    return items.length;
   }
 }
 
