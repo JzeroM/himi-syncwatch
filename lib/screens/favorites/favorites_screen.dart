@@ -11,10 +11,11 @@ import 'package:himi_syncwatch/widgets/favorite_episode_card.dart';
 import 'package:himi_syncwatch/widgets/favorites_search_bar.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:himi_syncwatch/widgets/hover_scroll_row.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
 
 /// 收藏页（壳层分支，导航栏 index 1）：电影 / 电视剧 / 集 三分区，
-/// 每区全部铺开，右上「查看所有」为可选入口；数据源为当前服务器
+/// 764：每区一行横滑（首页分类同款），右上「查看所有」进全量网格；数据源为当前服务器
 /// Emby 收藏（[favoriteItemsProvider]）。背景同主题色三段渐变。
 class FavoritesScreen extends ConsumerWidget {
   const FavoritesScreen({super.key});
@@ -206,7 +207,7 @@ class FavoritesScreen extends ConsumerWidget {
   }
 }
 
-/// 单个分区：标题 + 「查看所有」+ 全部卡片（Wrap 铺开）。
+/// 单个分区：标题 + 「查看所有」+ 单行横滑卡片（764，HoverScrollRow）。
 class _FavoriteSection extends StatelessWidget {
   const _FavoriteSection({
     required this.title,
@@ -251,39 +252,47 @@ class _FavoriteSection extends StatelessWidget {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Wrap(
-            spacing: 12,
-            runSpacing: 16,
-            children: [
-              for (final entry in items)
-                SizedBox(
-                  width: cardWidth,
-                  child: episodeStyle
-                      ? FavoriteEpisodeCard(
-                          item: entry.item,
-                          width: cardWidth,
-                          // 721：跨服务器图片用来源服务器鉴权。
-                          accessToken: entry.server?.accessToken,
-                          userAgent: entry.server?.userAgent,
-                          onTap: () => onOpen(entry),
-                        )
-                      : PosterCard(
-                          // 687：Hero 共享元素（收藏 → 详情页）
-                          heroTag: 'poster_${entry.item.id}',
-                          item: entry.item,
-                          width: cardWidth,
-                          serverBadge:
-                              aggregateMode ? entry.server?.label : null,
-                          // 721：跨服务器图片用来源服务器鉴权。
-                          accessToken: entry.server?.accessToken,
-                          userAgent: entry.server?.userAgent,
-                          onTap: () => onOpen(entry),
-                        ),
-                ),
-            ],
-          ),
+        // 764：每区**一行横滑**（与首页媒体分类同款 HoverScrollRow）——
+        // 全部条目进单行（桌面 hover 箭头 / 触屏拖动），「查看所有」才进
+        // 全量网格页（拍板：不再 Wrap 全铺多行）。
+        HoverScrollRow(
+          height: episodeStyle
+              ? FavoriteEpisodeCard.heightFor(cardWidth)
+              : PosterCard.heightFor(cardWidth),
+          arrowAnchorHeight: episodeStyle
+              ? FavoriteEpisodeCard.mediaHeightFor(cardWidth)
+              : PosterCard.mediaHeightFor(cardWidth),
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final entry = items[index];
+            return SizedBox(
+              width: cardWidth + 8,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: episodeStyle
+                    ? FavoriteEpisodeCard(
+                        item: entry.item,
+                        width: cardWidth,
+                        // 721：跨服务器图片用来源服务器鉴权。
+                        accessToken: entry.server?.accessToken,
+                        userAgent: entry.server?.userAgent,
+                        onTap: () => onOpen(entry),
+                      )
+                    : PosterCard(
+                        // 687：Hero 共享元素（收藏 → 详情页）
+                        heroTag: 'poster_${entry.item.id}',
+                        item: entry.item,
+                        width: cardWidth,
+                        serverBadge:
+                            aggregateMode ? entry.server?.label : null,
+                        // 721：跨服务器图片用来源服务器鉴权。
+                        accessToken: entry.server?.accessToken,
+                        userAgent: entry.server?.userAgent,
+                        onTap: () => onOpen(entry),
+                      ),
+              ),
+            );
+          },
         ),
       ],
     );

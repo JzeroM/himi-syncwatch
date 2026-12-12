@@ -9,6 +9,7 @@ import 'package:himi_syncwatch/screens/favorites/favorites_screen.dart';
 import 'package:himi_syncwatch/widgets/favorite_episode_card.dart';
 import 'package:himi_syncwatch/widgets/favorites_search_bar.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:himi_syncwatch/widgets/hover_scroll_row.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
 
 import '../helpers/test_fakes.dart';
@@ -50,6 +51,27 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('764 每分区单行横滑（HoverScrollRow），不再 Wrap 全铺',
+      (tester) async {
+    await _pump(
+      tester,
+      FavoriteGroups.fromItems([
+        for (var i = 0; i < 8; i++)
+          MediaItem(
+              id: 'm$i', name: '电影$i', type: 'Movie', posterUrl: null),
+      ]),
+    );
+    expect(find.byType(HoverScrollRow), findsOneWidget,
+        reason: '分区 = 单行横滑（首页分类同款）');
+    expect(
+        find.descendant(
+            of: find.byType(HoverScrollRow),
+            matching: find.byType(PosterCard)),
+        findsWidgets,
+        reason: '卡片进横滑行');
+    expect(find.byType(Wrap), findsNothing, reason: '不再 Wrap 多行铺开');
   });
 
   testWidgets('三分区：电影 / 电视剧 / 集，各自「查看所有」入口', (tester) async {

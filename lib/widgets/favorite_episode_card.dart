@@ -25,10 +25,14 @@ class FavoriteEpisodeCard extends StatelessWidget {
   /// 来源服务器自定义 UA。
   final String? userAgent;
 
-  /// 图片下方文字区预留高（标题 + 副标题 + 间距）。
-  static const double textReservedHeight = 40;
+  /// 图片下方文字区预留高（标题 + 副标题 + 间距）。764：按最大文字缩放
+  /// 1.15 校准（行高 23+20 + 间距 6 + 余量）——横滑行定高下文字不再溢出。
+  static const double textReservedHeight = 50;
 
   static double heightFor(double width) => width * 9 / 16 + textReservedHeight;
+
+  /// 764：图区高度（横滑行箭头锚定用，与 [PosterCard.mediaHeightFor] 同构）。
+  static double mediaHeightFor(double width) => width * 9 / 16;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +42,12 @@ class FavoriteEpisodeCard extends StatelessWidget {
     return TvFocusable(
       radius: 12,
       onTap: onTap,
-      child: Column(
+      // 764：定高卡片文本区封顶缩放（PosterCard 同款）——横滑行定高下
+      // 大字体不撑破。
+      child: MediaQuery.withClampedTextScaling(
+        minScaleFactor: 0.8,
+        maxScaleFactor: 1.15,
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -84,6 +93,7 @@ class FavoriteEpisodeCard extends StatelessWidget {
               style: TextStyle(fontSize: 12, color: Colors.grey[400]),
             ),
         ],
+        ),
       ),
     );
   }
