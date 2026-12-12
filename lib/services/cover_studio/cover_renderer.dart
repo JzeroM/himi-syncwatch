@@ -443,7 +443,11 @@ void drawBackgroundLayer(
 }) {
   switch (layer) {
     case CoverBackgroundPaint(:final fill):
-      paintFill(canvas, fill, Rect.fromLTWH(0, 0, w, h));
+      paintFill(
+          canvas,
+          fill,
+          Path()..addRect(Rect.fromLTWH(0, 0, w, h)),
+          Rect.fromLTWH(0, 0, w, h));
     case CoverBackgroundMesh(:final style, :final seed, :final accent):
       for (final l in buildMeshBackground(
         style: style,
@@ -518,11 +522,15 @@ void drawBackgroundLayer(
   }
 }
 
-/// 填充绘制（纯色/线性/径向渐变；rect = 对象本地 0..w / 0..h 坐标）。
-/// 渐变坐标语义见 [CoverFill.mapX]（官方 paint() 的对象本地居中坐标）。
-void paintFill(Canvas canvas, CoverFill fill, Rect rect) {
+/// 填充绘制（纯色/线性/径向渐变；[path] = 形状路径、[rect] = 对象本地
+/// 0..w / 0..h bbox——渐变坐标基准）。
+///
+/// 762 形状回归修复：填充必须**沿形状路径**画（此前 drawRect 把多边形/
+/// 椭圆的填充画成整个矩形 =「图形形状不对」真凶）。渐变坐标语义见
+/// [CoverFill.mapX]（官方 paint() 的对象本地居中坐标）。
+void paintFill(Canvas canvas, CoverFill fill, Path path, Rect rect) {
   if (fill.isSolid) {
-    canvas.drawRect(rect, Paint()..color = fill.color);
+    canvas.drawPath(path, Paint()..color = fill.color);
     return;
   }
   final w = rect.width;
@@ -554,11 +562,34 @@ void paintFill(Canvas canvas, CoverFill fill, Rect rect) {
       canvas.translate(-cx, -cy);
     }
     shader = ui.Gradient.radial(Offset(cx, cy), r, colors, stops);
-    canvas.drawRect(rect, Paint()..shader = shader);
+    canvas.drawPath(path, Paint()..shader = shader);
     canvas.restore();
     return;
   }
-  canvas.drawRect(rect, Paint()..shader = shader);
+  canvas.drawPath(path, Paint()..shader = shader);
+}
+
+/// 虚线路径绘制（762）：Fabric strokeDashArray [dash,gap,dash,gap…] 交替，
+/// PathMetrics 沿路径切段。闭合路径 dash 相位从起点起算（Fabric 同）。
+void _drawDashedPath(
+  Canvas canvas,
+  Path path,
+  List<double> dashes,
+  Paint paint,
+) {
+  for (final m in path.computeMetrics()) {
+    var draw = true;
+    var start = 0.0;
+    var i = 0;
+    while (start < m.length) {
+      final len = dashes[i % dashes.length];
+      final end = min(start + len, m.length);
+      if (draw) canvas.drawPath(m.extractPath(start, end), paint);
+      draw = !draw;
+      start = end;
+      i++;
+    }
+  }
 }
 
 /// 单指令绘制（绕 bbox 中心旋转；投影 / 裁切 / 透明度 / 翻转）。社区模板与
@@ -667,6 +698,9 @@ void drawCoverDrawable(
       fontFamily: 'MiSans',
       fontSize: d.fontSize,
       fontWeight: _weightOf(d),
+      // 762：斜体透传（官方 ctx font 带 italic；MiSans 无真斜体 → 引擎
+      // 合成斜置）。
+      fontStyle: d.italic ? FontStyle.italic : FontStyle.normal,
       letterSpacing: letterSpacing,
       height: d.lineHeight,
     );
@@ -716,16 +750,21 @@ void drawCoverDrawable(
     painter.paint(canvas, Offset(0, -inkGap));
     canvas.restore();
   } else if (d is CoverShapeDrawable) {
-    paintFill(canvas, d.fill, rect);
+    paintFill(canvas, d.fill, path, rect);
     final stroke = d.stroke;
     if (stroke != null && d.strokeWidth > 0) {
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = d.strokeWidth
-          ..color = stroke.withValues(alpha: stroke.a * d.opacity),
-      );
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = d.strokeWidth
+        ..color = stroke.withValues(alpha: stroke.a * d.opacity);
+      final dashes = d.strokeDashes;
+      if (dashes != null && dashes.isNotEmpty) {
+        // 762：虚线描边（Fabric strokeDashArray [dash,gap,…] 交替）——
+        // PathMetrics 切段（SDK 无 PathEffect，零依赖全平台）。
+        _drawDashedPath(canvas, path, dashes, paint);
+      } else {
+        canvas.drawPath(path, paint);
+      }
     }
   }
   canvas.restore();

@@ -580,6 +580,18 @@ class ImportedTemplateStore {
     return tpl != null && tpl.canvasHeight > tpl.canvasWidth;
   }
 
+  /// 762：落盘键解析（含旧键软迁移）——键精确命中返回之；未命中时按
+  /// tpl.name 反查真实落盘键（v1.6.73 草稿键 = JSON 名 ≠ 落盘键，商店
+  /// 文件夹名与 JSON 名 62/69 不同名——选中框恒不亮的根因）。
+  static Future<String?> resolveKey(String key) async {
+    if ((await load(key)) != null) return key;
+    for (final n in await list()) {
+      final t = await load(n);
+      if (t != null && t.name == key) return n;
+    }
+    return null;
+  }
+
   /// 756 F1：**meta 回填迁移**——旧版本导入的模板没有分类元数据（会被
   /// 兜底误归「媒体库」）；商店目录拉到后按名称匹配回填 uses/tags。
   /// 仅补缺失，不覆盖已有 meta。返回回填数量。

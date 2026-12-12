@@ -1673,18 +1673,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           content,
           // 700（背景方案换代）：详情背景 = 全局沉浸式氛围渐变（该片背景图
           // 色源，TV/非 TV 统一）；本 Stack 仅承载内容与 Hero 落点。
-          // 687：Hero 落点——主列表海报飞过来后在这里「落地」，
-          // 随即被氛围底覆盖。尺寸 0 保证不参与布局、
-          // 不遮挡任何内容，只承接共享元素动画的终点。
-          if (_item != null)
-            Positioned(
-              left: 0,
-              top: 0,
-              child: Hero(
-                tag: 'poster_${_item!.id}',
-                child: const SizedBox(width: 0, height: 0),
-              ),
-            ),
+          // 762 M1：Hero 落点已迁入 hero 块大图（0×0 占位退役）。
         ],
       ),
       // 播放/建房按钮已统一进内容流（_buildActionRow），仅一起看房间
@@ -2228,66 +2217,17 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
         _epHasVersions(targetEp) &&
         !isDesk;
 
+    // 762 整体滚动（拍板 C）：hero 是滚动内容第一块（非 AppBar/Flexible-
+    // SpaceBar）——与正文同容器**同速滚动**，物理上不可能「内容盖图」；
+    // 返回键在 hero 内随图滚走（顶部无常驻控件）。
+    final heroHeight = HomeHeroCarousel.detailHeightOf(context, wide: tv);
     return CustomScrollView(
       slivers: [
-        SliverAppBar(
-          // 729：TV 也使用与桌面同源的 hero 大图高度（宽屏 16:9 档）；此前
-          // TV 固定 220 显得小、与 Windows 不一致。
-          expandedHeight: HomeHeroCarousel.detailHeightOf(context, wide: tv),
-          // 761 整体滚动（拍板 C）：pinned:false → FlexibleSpaceBar 不折叠，
-          // hero 图与正文**同速整体滚动**（此前 pinned 视差折叠 = 图 0.5×/
-          // 内容 1× 两速分层，「内容盖住图」的真因）；返回键随图滚走，
-          // 顶部无常驻控件。
-          pinned: false,
-          // 透明 AppBar：非 TV 时清晰海报底部渐隐后，露出正文虚化氛围层，
-          // 两层同源图片在接缝处柔化过渡，无硬边。
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          forceMaterialTransparency: true,
-          leading: Padding(
-            padding: const EdgeInsets.all(4),
-            child: GlassContainer(
-              borderRadius: const BorderRadius.all(Radius.circular(24)),
-              padding: EdgeInsets.zero,
-              // 贴边小按钮不用面板级悬浮投影，避免返回键外一圈黑影。
-              showShadow: false,
-              child: IconButton(
-                // 705：换自绘 back PNG（Material 箭头兜底）。
-                icon: TintableIcon(
-                  ComponentIcons.back,
-                  color: HimiText.primary(context),
-                  fallback: Icons.arrow_back,
-                ),
-                onPressed: () {
-                  // 698 N85：单人 Qt 双窗口播放中，播放器路由「隐身存活」
-                  // 压在详情之上。连弹两层（player + detail）回上一级
-                  // （首页/收藏/分类），视频继续在 Qt 窗播放；不播放仍普通 pop。
-                  //
-                  // 根因已修：此前所有导航改法（pop 两次 / popUntil /
-                  // context.pop / go('/')）都无效，是播放页的 ModalBarrier
-                  // （HitTestBehavior.opaque）吞掉了点击——详情页「可见却点
-                  // 不到」，onPressed 根本不触发。NoBarrierPage 移除 barrier
-                  // 后，这里才能被真正点到。
-                  final qt = MpvSessionPlatform.activeQtAdapter;
-                  final router = GoRouter.of(context);
-                  final topIsPlayer =
-                      router.state.uri.path.startsWith('/player/');
-                  if (!widget.roomMode &&
-                      qt != null &&
-                      qt.isAlive &&
-                      topIsPlayer) {
-                    router.pop(); // 弹掉隐身的 player → 详情
-                    router.pop(); // 弹掉详情 → 上一级
-                  } else {
-                    Navigator.of(context).pop();
-                  }
-                },
-              ),
-            ),
-          ),
-          flexibleSpace: FlexibleSpaceBar(
-            background: Stack(
+        SliverToBoxAdapter(
+          child: SizedBox(
+            key: const Key('detailHeroBlock'),
+            height: heroHeight,
+            child: Stack(
               fit: StackFit.expand,
               children: [
                 // 729：TV 与手机/Windows 一致——铺清晰主图 + 压暗渐变，
@@ -2298,7 +2238,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                   // Releases v1.6.14 原版观感——0.55 起长渐隐柔和溶解进
                   // 同源虚化氛围层（撤 N9 σ12 模糊坡双层，回单层清晰图）。
                   // 698 N5-A/N7-D：hero 槽宁大勿糊（q90、cap 3000）+ 同宽解码。
-                  Builder(builder: (context) {
+                  // 762 M1 卡片展开：Hero 落点 = hero 块大图（列表海报飞来
+                  // 长大到这里；687 时代的 0×0 占位退役）。
+                  Hero(
+                    tag: 'poster_${item.id}',
+                    child: Builder(builder: (context) {
                     final dpr = MediaQuery.devicePixelRatioOf(context);
                     final width = MediaQuery.sizeOf(context).width;
                     final heroUrl = item.backdropUrl ?? item.posterUrl;
@@ -2325,7 +2269,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                         ),
                       ),
                     );
-                  }),
+                    }),
+                  ),
                   // 可读性压暗（v1.2.21）：底边归零，避免与正文氛围罩
                   // 在接缝处叠加出暗带/分割线；文字区由投影兜底对比度。
                   const DecoratedBox(
@@ -2475,6 +2420,53 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                       ),
                     ),
                   ),
+                // 762：返回键（原 SliverAppBar leading）——hero 左上、
+                // 随图滚走（拍板 C：顶部无常驻控件）。
+                Positioned(
+                  left: 0,
+                  top: MediaQuery.of(context).padding.top,
+                  child:           Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: GlassContainer(
+                      borderRadius: const BorderRadius.all(Radius.circular(24)),
+                      padding: EdgeInsets.zero,
+                      // 贴边小按钮不用面板级悬浮投影，避免返回键外一圈黑影。
+                      showShadow: false,
+                      child: IconButton(
+                        // 705：换自绘 back PNG（Material 箭头兜底）。
+                        icon: TintableIcon(
+                          ComponentIcons.back,
+                          color: HimiText.primary(context),
+                          fallback: Icons.arrow_back,
+                        ),
+                        onPressed: () {
+                          // 698 N85：单人 Qt 双窗口播放中，播放器路由「隐身存活」
+                          // 压在详情之上。连弹两层（player + detail）回上一级
+                          // （首页/收藏/分类），视频继续在 Qt 窗播放；不播放仍普通 pop。
+                          //
+                          // 根因已修：此前所有导航改法（pop 两次 / popUntil /
+                          // context.pop / go('/')）都无效，是播放页的 ModalBarrier
+                          // （HitTestBehavior.opaque）吞掉了点击——详情页「可见却点
+                          // 不到」，onPressed 根本不触发。NoBarrierPage 移除 barrier
+                          // 后，这里才能被真正点到。
+                          final qt = MpvSessionPlatform.activeQtAdapter;
+                          final router = GoRouter.of(context);
+                          final topIsPlayer =
+                              router.state.uri.path.startsWith('/player/');
+                          if (!widget.roomMode &&
+                              qt != null &&
+                              qt.isAlive &&
+                              topIsPlayer) {
+                            router.pop(); // 弹掉隐身的 player → 详情
+                            router.pop(); // 弹掉详情 → 上一级
+                          } else {
+                            Navigator.of(context).pop();
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),

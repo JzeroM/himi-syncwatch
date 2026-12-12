@@ -170,7 +170,11 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
   /// 756：当前模板——内置 7 套与社区导入统一为 [FabricCoverTemplate]，
   /// 与官方同构的 textVar 单一渲染路径（官方内置同样用 textVar 标记）。
   FabricCoverTemplate? _selected;
-  bool _selectedIsBuiltin = true;
+
+  /// 762：选中卡片键（`builtin:<名>` / `import:<落盘键>`）——判定与草稿
+  /// 一律用**落盘键**（load 键与文件一一对应）。此前比较 tpl.name：商店
+  /// 文件夹名 ≠ JSON name（62/69 套），旧数据选中框恒不亮（用户反馈）。
+  String _selectedCardKey = 'builtin:未知';
 
   /// 756：官方内置 7 套（assets/cover_templates/，MIT 原版 JSON）。
   List<FabricCoverTemplate> _builtin = const [];
@@ -269,11 +273,7 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     super.dispose();
   }
 
-  String get _templateKey {
-    final sel = _selected;
-    if (sel == null) return '';
-    return (_selectedIsBuiltin ? 'builtin:' : 'import:') + sel.name;
-  }
+  String get _templateKey => _selectedCardKey;
 
   /// 旧版内置模板 id → 官方名（草稿兼容迁移）。
   static const Map<String, String> _legacyBuiltinNames = {
@@ -323,16 +323,20 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     try {
       final draft = await CoverStudioDrafts.load(_draftKey);
       FabricCoverTemplate? selected;
-      var isBuiltin = true;
       var category = '内置';
+      var selectedKey = 'builtin:未知';
       if (draft != null) {
         final key = draft.templateId;
         if (key.startsWith('import:')) {
-          final name = key.substring('import:'.length);
-          selected = await ImportedTemplateStore.load(name);
-          if (selected != null) {
-            isBuiltin = false;
-            category = _usesOf(name).contains('collection') ? '合集' : '媒体库';
+          final rawName = key.substring('import:'.length);
+          // 762：键制 + 旧键软迁移（resolveKey 含 tpl.name 反查）。
+          final name = await ImportedTemplateStore.resolveKey(rawName);
+          if (name != null) {
+            selected = await ImportedTemplateStore.load(name);
+            if (selected != null) {
+              selectedKey = 'import:$name';
+              category = _usesOf(name).contains('collection') ? '合集' : '媒体库';
+            }
           }
         } else {
           // builtin:<名> 或旧 4 id（映射官方名）。
@@ -342,16 +346,20 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
           for (final t in _builtin) {
             if (t.name == name) {
               selected = t;
+              selectedKey = 'builtin:${t.name}';
               break;
             }
           }
         }
       }
-      selected ??= _builtin.isNotEmpty ? _builtin.first : null;
+      if (selected == null) {
+        selected = _builtin.isNotEmpty ? _builtin.first : null;
+        if (selected != null) selectedKey = 'builtin:${selected.name}';
+      }
       if (mounted) {
         setState(() {
           _selected = selected;
-          _selectedIsBuiltin = isBuiltin;
+          _selectedCardKey = selectedKey;
           _category = category;
           if (draft != null) {
             _backgroundSeed = draft.backgroundSeed;
@@ -859,10 +867,10 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
               preview: t.previewAsset == null
                   ? null
                   : AssetImage(t.previewAsset!),
-              selected: _selectedIsBuiltin && _selected?.name == t.name,
+              selected: _selectedCardKey == 'builtin:${t.name}',
               onTap: () => setState(() {
                 _selected = t;
-                _selectedIsBuiltin = true;
+                _selectedCardKey = 'builtin:${t.name}';
               }),
             ),
         ];
@@ -877,13 +885,13 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
         preview: previewFile != null && File(previewFile).existsSync()
             ? FileImage(File(previewFile))
             : null,
-        selected: !_selectedIsBuiltin && _selected?.name == name,
+        selected: _selectedCardKey == 'import:$name',
         onTap: () async {
           final tpl = await ImportedTemplateStore.load(name);
           if (tpl == null || !mounted) return;
           setState(() {
             _selected = tpl;
-            _selectedIsBuiltin = false;
+            _selectedCardKey = 'import:$name';
           });
         },
         onLongPress: () => _confirmDeleteImported(name),
@@ -967,9 +975,10 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
     setState(() {
       _imported = [for (final e in _imported) if (e.name != name) e];
       // 删的是当前选中的社区模板 → 回落第一套内置。
-      if (!_selectedIsBuiltin && _selected?.name == name) {
+      if (_selectedCardKey == 'import:$name') {
         _selected = _builtin.isNotEmpty ? _builtin.first : null;
-        _selectedIsBuiltin = true;
+        _selectedCardKey =
+            _selected == null ? 'builtin:未知' : 'builtin:${_selected!.name}';
       }
     });
   }

@@ -40,6 +40,7 @@ import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/hover_scroll_row.dart';
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
+import 'package:himi_syncwatch/widgets/sweep_highlight.dart';
 import 'package:himi_syncwatch/widgets/server_title_dropdown.dart';
 import 'package:himi_syncwatch/widgets/top_capsule_actions.dart';
 import 'package:himi_syncwatch/widgets/stats_panel.dart';
@@ -399,6 +400,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         service: ref.read(mediaServerProvider),
       );
       if (changed == true && mounted) {
+        // 762 M5：设为封面成功 → 对应库卡一次高光扫过（确认瞬间点缀）。
+        CoverSweep.request(lib.id);
         setState(() {
           _libraries = [
             for (final l in _libraries)
@@ -1028,6 +1031,8 @@ class _LibraryBar extends StatelessWidget {
                                 box.localToGlobal(Offset.zero) & box.size;
                             onCustomCover!(lib, rect);
                           },
+child: SweepHighlight(
+                    id: lib.id,
                     child: SizedBox(
                       width: 160,
                       child: Column(
@@ -1084,7 +1089,7 @@ class _LibraryBar extends StatelessWidget {
                         ),
                       ],
                     ),
-                  ),
+                  )),
                 );
               }),
               );

@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:himi_syncwatch/core/himi_platform.dart';
-import 'package:himi_syncwatch/core/transitions/depth_push_transition.dart';
+import 'package:himi_syncwatch/core/transitions/curtain_reveal_transition.dart';
 import 'package:himi_syncwatch/core/page_transitions.dart';
 import 'package:himi_syncwatch/core/scroll_behavior.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
@@ -164,13 +164,13 @@ void main() {
     test('B1 手机（含鸿蒙）用景深推移', () {
       final transitions = buildHimiPageTransitions();
       expect(transitions.builders[TargetPlatform.android],
-          isA<DepthPushPageTransitionsBuilder>());
+          isA<CurtainRevealPageTransitionsBuilder>());
       expect(transitions.builders[TargetPlatform.iOS],
-          isA<DepthPushPageTransitionsBuilder>());
+          isA<CurtainRevealPageTransitionsBuilder>());
       expect(transitions.builders[TargetPlatform.values.firstWhere(
               (p) => p.name == 'ohos',
               orElse: () => TargetPlatform.android)],
-          isA<DepthPushPageTransitionsBuilder>());
+          isA<CurtainRevealPageTransitionsBuilder>());
     });
 
     test('B2 桌面同样景深推移（706 全平台统一）', () {
@@ -181,7 +181,7 @@ void main() {
         TargetPlatform.macOS,
       ]) {
         expect(transitions.builders[platform],
-            isA<DepthPushPageTransitionsBuilder>(),
+            isA<CurtainRevealPageTransitionsBuilder>(),
             reason: '706：全平台统一，不再分触屏/桌面两档');
       }
     });
@@ -468,9 +468,10 @@ void main() {
       expect(posterCard, contains('if (tag == null) return child;'));
     });
 
-    test('I3 飞行中保持 2:3 + 圆角收敛', () {
+    test('I3 飞行体 = M1 卡片展开（圆角收敛 + 竖横图交叉淡切）', () {
       expect(posterCard, contains('flightShuttleBuilder'));
-      expect(posterCard, contains('BorderRadius.circular(12 * (1 - t))'));
+      expect(posterCard, contains('HeroFlightDirection.push'));
+      expect(posterCard, contains('FittedBox'), reason: '海报 cover 铺满飞行框');
     });
 
     test('I4 主列表传 tag、相似推荐不传', () {
@@ -482,9 +483,10 @@ void main() {
       expect(similar, isNot(contains('heroTag')));
     });
 
-    test('I5 详情页有隐藏 Hero 落点', () {
-      expect(detailScreen, contains("tag: 'poster_\${_item!.id}'"));
-      expect(detailScreen, contains('SizedBox(width: 0, height: 0)'));
+    test('I5 详情页 hero 块大图 = Hero 落点（762 M1，0×0 占位退役）', () {
+      expect(detailScreen, contains("tag: 'poster_\${item.id}'"));
+      expect(detailScreen, isNot(contains('SizedBox(width: 0, height: 0)')),
+          reason: '687 的 0×0 隐藏落点已退役');
     });
   });
 

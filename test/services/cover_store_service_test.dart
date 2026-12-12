@@ -263,6 +263,23 @@ void main() {
     });
   });
 
+  group('762 选中键制 + 旧键软迁移', () {
+    test('resolveKey：精确命中 + 按 tpl.name 反查旧键', () async {
+      // 模拟 v1.6.73 旧数据：落盘键 = 商店文件夹名，JSON name 不同名
+      //（62/69 套如此——选中框恒不亮的根因场景）。
+      const text = '{"name":"深色试作 · 银幕折页","canvasJson":'
+          '{"width":1920,"height":1080,"objects":[]}}';
+      await ImportedTemplateStore.save('银幕折页', text);
+      expect(await ImportedTemplateStore.resolveKey('银幕折页'), '银幕折页',
+          reason: '落盘键精确命中');
+      expect(
+          await ImportedTemplateStore.resolveKey('深色试作 · 银幕折页'),
+          '银幕折页',
+          reason: '旧键（JSON 名）软迁移到真实落盘键');
+      expect(await ImportedTemplateStore.resolveKey('不存在'), isNull);
+    });
+  });
+
   group('761 竞速 + 失败快记', () {
     test('好源缺失 → 竞速其余源，先成先用', () async {
       // jsdelivr 500；gh-proxy 秒成；ghfast/github 慢成——竞速 gh-proxy 赢。

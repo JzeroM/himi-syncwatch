@@ -38,7 +38,9 @@ import 'package:himi_syncwatch/screens/shell/shell_nav_visibility.dart';
 final routerKey = GlobalKey<NavigatorState>();
 
 /// 设置子页统一淡入过渡（与原 settingsFadeRoute 一致：200ms 淡入 / 180ms 淡出）。
-CustomTransitionPage<void> _settingsFadePage(Widget child) {
+/// 轻淡入路由页（200/180ms）。设置子页与**详情页**（762 M1：Hero 飞行体
+/// 当主角，路由转场必须让位）共用。
+CustomTransitionPage<void> _fadePage(Widget child) {
   return CustomTransitionPage<void>(
     child: child,
     transitionDuration: const Duration(milliseconds: 200),
@@ -98,17 +100,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 GoRoute(
                   path: 'appearance',
                   pageBuilder: (context, state) =>
-                      _settingsFadePage(const AppearanceSettingsScreen()),
+                      _fadePage(const AppearanceSettingsScreen()),
                 ),
                 GoRoute(
                   path: 'player',
                   pageBuilder: (context, state) =>
-                      _settingsFadePage(const PlayerSettingsScreen()),
+                      _fadePage(const PlayerSettingsScreen()),
                   routes: [
                     GoRoute(
                       path: 'engine-config',
                       pageBuilder: (context, state) =>
-                          _settingsFadePage(const EngineConfigScreen()),
+                          _fadePage(const EngineConfigScreen()),
                       routes: [
                         // 697：TV 引擎板块 → 单个引擎的独立设置子页。
                         GoRoute(
@@ -117,7 +119,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                             final engine = PlayerEngine.fromId(
                               state.pathParameters['engineId'],
                             );
-                            return _settingsFadePage(
+                            return _fadePage(
                               EngineDetailScreen(engine: engine),
                             );
                           },
@@ -127,16 +129,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     GoRoute(
                       path: 'intro-outro',
                       pageBuilder: (context, state) =>
-                          _settingsFadePage(const IntroOutroSettingsScreen()),
+                          _fadePage(const IntroOutroSettingsScreen()),
                     ),
                     GoRoute(
                       path: 'danmaku',
                       pageBuilder: (context, state) =>
-                          _settingsFadePage(const DanmakuConfigScreen()),
+                          _fadePage(const DanmakuConfigScreen()),
                       routes: [
                         GoRoute(
                           path: 'qr',
-                          pageBuilder: (context, state) => _settingsFadePage(
+                          pageBuilder: (context, state) => _fadePage(
                               const QrConfigScreen(mode: 'danmaku')),
                         ),
                       ],
@@ -147,12 +149,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 GoRoute(
                   path: 'data',
                   pageBuilder: (context, state) =>
-                      _settingsFadePage(const CacheSettingsScreen()),
+                      _fadePage(const CacheSettingsScreen()),
                 ),
                 GoRoute(
                   path: 'general',
                   pageBuilder: (context, state) =>
-                      _settingsFadePage(const GeneralSettingsScreen()),
+                      _fadePage(const GeneralSettingsScreen()),
                   routes: [
                     // 690：旧路径重定向（防旧深链失效）
                     GoRoute(
@@ -162,23 +164,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     GoRoute(
                       path: 'trakt',
                       pageBuilder: (context, state) =>
-                          _settingsFadePage(const TraktSettingsScreen()),
+                          _fadePage(const TraktSettingsScreen()),
                       routes: [
                         GoRoute(
                           path: 'qr',
                           pageBuilder: (context, state) =>
-                              _settingsFadePage(const TraktQrLoginScreen()),
+                              _fadePage(const TraktQrLoginScreen()),
                         ),
                       ],
                     ),
                     GoRoute(
                       path: 'tmdb',
                       pageBuilder: (context, state) =>
-                          _settingsFadePage(const TmdbSettingsScreen()),
+                          _fadePage(const TmdbSettingsScreen()),
                       routes: [
                         GoRoute(
                           path: 'qr',
-                          pageBuilder: (context, state) => _settingsFadePage(
+                          pageBuilder: (context, state) => _fadePage(
                             const QrConfigScreen(mode: 'tmdb'),
                           ),
                         ),
@@ -189,12 +191,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 GoRoute(
                   path: 'experimental',
                   pageBuilder: (context, state) =>
-                      _settingsFadePage(const ExperimentalSettingsScreen()),
+                      _fadePage(const ExperimentalSettingsScreen()),
                 ),
                 GoRoute(
                   path: 'about',
                   pageBuilder: (context, state) =>
-                      _settingsFadePage(const AboutSettingsScreen()),
+                      _fadePage(const AboutSettingsScreen()),
                 ),
               ],
             ),
@@ -218,14 +220,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/detail/:id',
-        builder: (context, state) => DetailScreen(
+        // 762 M1 卡片展开：详情路由用轻淡入——Hero 飞行体（海报卡圆角形变
+        // 长大）是主角，路由转场不抢戏。
+        pageBuilder: (context, state) => _fadePage(DetailScreen(
           itemId: state.pathParameters['id']!,
           roomMode: state.uri.queryParameters['roomMode'] == 'true',
           roomCode: state.uri.queryParameters['roomCode'],
           serverId: state.uri.queryParameters['server'],
           focusEpisodeId: state.uri.queryParameters['episode'],
           aggregate: state.uri.queryParameters['aggregate'] == 'true',
-        ),
+        )),
       ),
       GoRoute(
         path: '/tmdb/section/:section',

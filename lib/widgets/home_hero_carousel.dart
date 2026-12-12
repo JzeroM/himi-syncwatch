@@ -247,32 +247,32 @@ class HomeHeroCarousel extends StatefulWidget {
     stops: [0.0, 0.55, 1.0],
   );
 
-  /// 可读性压暗罩（761 hero 观感统一：文字区 **~45%** 折中档——首页原
-  /// 60%↓、详情原 30%↑，两页同值）。**底边必须归零**——本罩与背景蒙罩
-  /// 暗度叠加，底边留值会形成台阶（分割线）；底边归零后接缝两侧暗度连续。
+  /// 可读性压暗罩（762 回调 60%——首页原值，两页单源共用；v1.6.81 曾折中
+  /// 45%）。**底边必须归零**——本罩与背景蒙罩暗度叠加，底边留值会形成台阶
+  ///（分割线）；底边归零后接缝两侧暗度连续。
   static const LinearGradient scrimGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: [
       Colors.transparent,
       Color(0x33000000),
-      Color(0x73000000),
-      Color(0x73000000),
+      Color(0x99000000),
+      Color(0x99000000),
       Colors.transparent,
     ],
     stops: [0.0, 0.45, 0.70, 0.84, 1.0],
   );
 
   /// TV 稳妥轻量档更深的可读性压暗（远看 + 亮画面），底部仍归零防分割线。
-  /// 761：峰值收敛到 ~65%（与标准档 45% 保持「更深」关系，不再 75~80%）。
+  /// 762：回原「更深」档（75/80%，与标准档 60% 保持可读性落差）。
   static const LinearGradient leanScrimGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: [
       Colors.transparent,
       Color(0x33000000),
-      Color(0xA6000000),
-      Color(0xA6000000),
+      Color(0xC0000000),
+      Color(0xCC000000),
       Colors.transparent,
     ],
     stops: [0.0, 0.32, 0.62, 0.86, 1.0],

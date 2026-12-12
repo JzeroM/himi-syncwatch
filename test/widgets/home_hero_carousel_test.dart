@@ -117,8 +117,8 @@ void main() {
           reason: '底边若保留暗度会与背景蒙罩叠成台阶（分割线根因）');
       expect(g.colors.last.a, 0.0);
       expect(g.stops!.last, 1.0);
-      expect(g.colors[2], const Color(0x73000000), reason: '761：文字区 ~45% 折中压暗');
-      expect(g.colors[3], const Color(0x73000000));
+      expect(g.colors[2], const Color(0x99000000), reason: '762：文字区 60% 压暗（回调）');
+      expect(g.colors[3], const Color(0x99000000));
       expect(g.stops![3], 0.84, reason: '0.84 前保持台面，仅末段渐隐');
     });
 

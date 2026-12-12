@@ -105,20 +105,43 @@ class PosterCard extends StatelessWidget {
         opacity: 0.55,
         child: Transform.scale(scale: 0.94, child: child),
       ),
-      // 飞行中保持 2:3 竖版 + 圆角收敛（详情页落点是极小占位，
-      // 主视觉由 backdrop 接管，不做横竖比拉伸）。
-      flightShuttleBuilder: (_, animation, __, ___, ____) {
+      // 762 M1 卡片展开（App Store「今日」同款）：飞行体 = 海报（cover 铺满）
+      // → 圆角 12→0 形变长大 → 落位段淡切详情横版大图（竖横衔接不撕裂）。
+      // 详情侧落点是 hero 块大图（非 687 的 0×0 占位）。
+      flightShuttleBuilder: (_, animation, direction, fromCtx, toCtx) {
+        final fromHero = fromCtx.widget as Hero;
+        final toHero = toCtx.widget as Hero;
         return AnimatedBuilder(
           animation: animation,
           builder: (context, _) {
             // 700（批3-C）：飞行曲线走 [MotionCurve.flight]（先快后缓），
             // 落点不飘、边角同步收敛。
             final t = MotionCurve.flight.transform(animation.value);
+            final isPush = direction == HeroFlightDirection.push;
+            final radius = isPush ? 12 * (1 - t) : 12 * t;
+            final detailT = isPush ? t : 1 - t; // 1 = 详情大图态
             return ClipRRect(
-              borderRadius: BorderRadius.circular(12 * (1 - t)),
+              borderRadius: BorderRadius.circular(radius),
               child: Material(
                 color: Colors.transparent,
-                child: child,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // 竖版海报：cover 铺满飞行框（2:3 → 落点比例自然拉伸）。
+                    Opacity(
+                      opacity: (1 - detailT).clamp(0.0, 1.0),
+                      child: FittedBox(
+                        fit: BoxFit.cover,
+                        child: fromHero.child,
+                      ),
+                    ),
+                    // 详情横版大图：落位段（>0.55）淡切进来。
+                    Opacity(
+                      opacity: ((detailT - 0.55) / 0.45).clamp(0.0, 1.0),
+                      child: toHero.child,
+                    ),
+                  ],
+                ),
               ),
             );
           },

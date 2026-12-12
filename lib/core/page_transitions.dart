@@ -8,20 +8,19 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-import 'package:himi_syncwatch/core/transitions/depth_push_transition.dart';
+import 'package:himi_syncwatch/core/transitions/curtain_reveal_transition.dart';
 
-/// 706：页面转场——**全平台统一景深推移**（[DepthPushPageTransitionsBuilder]）。
+/// 762：页面转场——**右向帘幕展开**（[CurtainRevealPageTransitionsBuilder]，
+/// 无卡入口基座）；海报卡→详情走 **M1 卡片展开**（Hero 共享元素 +
+/// 详情路由 fade 让位，飞行体见 `poster_card.dart` 的 flightShuttleBuilder）。
 ///
 /// ## 分档历史
 ///
 /// | 版本 | 方案 | 弃用原因 |
 /// |---|---|---|
 /// | 687 | 触屏 Cupertino 横滑 / 桌面 FadeUpwards | — |
-/// | **706** | 全平台景深推移 | 横滑是「双层同平面反向位移」→ 新旧页重叠感（真机反馈） |
-///
-/// 景深推移：新页 `0.94→1.0` 浮到前景、旧页 `1.0→1.06` 推远压暗且**不位移**
-/// ——两层只在 Z 轴分层，没有平面重叠。详见
-/// `lib/core/transitions/depth_push_transition.dart`。
+/// | 706 | 全平台景深推移 | 横滑是「双层同平面反向位移」→ 新旧页重叠感（真机反馈） |
+/// | **762** | 右向帘幕展开（+ M1 卡片展开） | 景深推移逐帧整页 saveLayer/缩放重光栅 → 不流畅（用户反馈）；帘幕纯遮罩零位移最顺 |
 ///
 /// ## 为什么必须运行时构建（697 修复点，勿回退）
 ///
@@ -32,7 +31,7 @@ import 'package:himi_syncwatch/core/transitions/depth_push_transition.dart';
 PageTransitionsTheme buildHimiPageTransitions() {
   final builders = <TargetPlatform, PageTransitionsBuilder>{};
   for (final platform in TargetPlatform.values) {
-    builders[platform] = const DepthPushPageTransitionsBuilder();
+    builders[platform] = const CurtainRevealPageTransitionsBuilder();
   }
   return PageTransitionsTheme(builders: builders);
 }

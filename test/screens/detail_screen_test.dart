@@ -190,7 +190,7 @@ void main() {
     // 顶部海报仍是清晰原图（SliverAppBar 内）
     expect(
       find.descendant(
-        of: find.byType(FlexibleSpaceBar),
+        of: find.byKey(const Key('detailHeroBlock')),
         matching: find.byType(EmbyImage),
       ),
       findsOneWidget,
@@ -225,7 +225,7 @@ void main() {
       // 729：SliverAppBar flexibleSpace 内铺清晰主图（backdrop）。
       expect(
         find.descendant(
-          of: find.byType(FlexibleSpaceBar),
+          of: find.byKey(const Key('detailHeroBlock')),
           matching: find.byType(EmbyImage),
         ),
         findsOneWidget,
@@ -243,7 +243,7 @@ void main() {
       expect(find.byKey(const Key('detailBackdropScrim')), findsNothing);
       expect(
         find.descendant(
-          of: find.byType(FlexibleSpaceBar),
+          of: find.byKey(const Key('detailHeroBlock')),
           matching: find.byType(EmbyImage),
         ),
         findsOneWidget,
@@ -2662,24 +2662,43 @@ void main() {
     });
   });
 
+  group('762 整体滚动（hero = 滚动内容第一块）', () {
+    testWidgets('hero 与正文同速：拖 120px 位移恰 120px（无盖图分层）', (tester) async {
+      await _pumpDetail(tester);
+      // 结构保证：不再有 SliverAppBar/FlexibleSpaceBar（视差折叠 = 盖图真因）。
+      expect(find.byType(SliverAppBar), findsNothing);
+      expect(find.byType(FlexibleSpaceBar), findsNothing);
+
+      final before =
+          tester.getTopLeft(find.byKey(const Key('detailHeroBlock'))).dy;
+      await tester.drag(
+          find.byKey(const Key('detailHeroBlock')), const Offset(0, -60));
+      await tester.pump();
+      final after =
+          tester.getTopLeft(find.byKey(const Key('detailHeroBlock'))).dy;
+      expect(before - after, closeTo(60, 1),
+          reason: '同速 1× 整体滚动（视差折叠时代图只走 ~30px）');
+    });
+  });
+
   group('TV 适配：横幅与字号', () {
     // 详情页含永续动画（settle 会超时），各断言用独立单 pump 用例
     testWidgets('TV 横幅 expandedHeight=detailHeightOf(wide)（729：与桌面一致）', (tester) async {
       await _pumpDetail(tester, tv: true);
-      final bar = tester.widget<SliverAppBar>(find.byType(SliverAppBar));
+      final box = tester.widget<SizedBox>(find.byKey(const Key('detailHeroBlock')));
       expect(
-          bar.expandedHeight,
+          box.height,
           HomeHeroCarousel.detailHeightOf(
-              tester.element(find.byType(SliverAppBar)),
+              tester.element(find.byKey(const Key('detailHeroBlock'))),
               wide: true),
           reason: '729：TV 详情 hero 也用宽屏 16:9 档，与 Windows 一致');
     });
 
     testWidgets('非 TV 横幅 expandedHeight=detailHeightOf（698 N7-C 双档）', (tester) async {
       await _pumpDetail(tester, tv: false);
-      final bar = tester.widget<SliverAppBar>(find.byType(SliverAppBar));
+      final box = tester.widget<SizedBox>(find.byKey(const Key('detailHeroBlock')));
       // 测试窗默认 800×600：护栏 min(800×0.85, 600×0.65) = 390。
-      expect(bar.expandedHeight, HomeHeroCarousel.detailHeightOf(tester.element(find.byType(SliverAppBar))),
+      expect(box.height, HomeHeroCarousel.detailHeightOf(tester.element(find.byKey(const Key('detailHeroBlock')))),
           reason: '详情横幅高度走详情档（宽 × 0.85 贴横版背景图 + 视口护栏）');
     });
 
@@ -3673,11 +3692,11 @@ void main() {
   });
 
   group('详情页顶部压暗罩（v1.2.21 底边归零）', () {
-    test('761 heroScrimGradient 单源 ~45%、底边透明（与首页同值）', () {
+    test('762 heroScrimGradient 单源 60%、底边透明（与首页同值）', () {
       final g = DetailScreen.heroScrimGradient;
       expect(g, same(HomeHeroCarousel.scrimGradient), reason: '单源常量（防观感分家）');
-      expect(g.colors[2], const Color(0x73000000));
-      expect(g.colors[3], const Color(0x73000000));
+      expect(g.colors[2], const Color(0x99000000));
+      expect(g.colors[3], const Color(0x99000000));
       expect(g.colors.last, Colors.transparent);
       expect(g.stops!.last, 1.0);
     });
@@ -3694,7 +3713,7 @@ void main() {
     testWidgets('封面兜底：满幅 cover 一层图（backdrop 缺席用 posterUrl）', (tester) async {
       await _pumpDetail(tester, item: _item);
       final heroImages = find.descendant(
-        of: find.byType(FlexibleSpaceBar),
+        of: find.byKey(const Key('detailHeroBlock')),
         matching: find.byType(EmbyImage),
       );
       expect(heroImages, findsOneWidget,
@@ -3713,7 +3732,7 @@ void main() {
       );
       await _pumpDetail(tester, item: item);
       final heroImages = find.descendant(
-        of: find.byType(FlexibleSpaceBar),
+        of: find.byKey(const Key('detailHeroBlock')),
         matching: find.byType(EmbyImage),
       );
       expect(heroImages, findsOneWidget,

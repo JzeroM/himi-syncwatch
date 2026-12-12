@@ -238,6 +238,7 @@ class CoverTextDrawable extends CoverDrawable {
     this.align = 'left',
     this.charSpacing = 0,
     this.fontWeight = 700,
+    this.italic = false,
     this.textVar,
     this.lineHeight = 1.16,
     this.fitText = false,
@@ -263,6 +264,9 @@ class CoverTextDrawable extends CoverDrawable {
   /// Bold）。
   final int fontWeight;
   bool get bold => fontWeight >= 600;
+
+  /// 762：斜体（Fabric fontStyle: italic；官方 ctx font 带 italic）。
+  final bool italic;
 
   /// Fabric lineHeight 行距倍率（官方默认 1.16）。
   final double lineHeight;
@@ -290,6 +294,7 @@ class CoverShapeDrawable extends CoverDrawable {
     this.points,
     this.stroke,
     this.strokeWidth = 0,
+    this.strokeDashes,
     this.absoluteClipRect,
     this.absoluteClipPolygon,
   });
@@ -303,6 +308,9 @@ class CoverShapeDrawable extends CoverDrawable {
   final List<Offset>? points;
   final Color? stroke;
   final double strokeWidth;
+
+  /// 762：虚线描边（Fabric strokeDashArray；null = 实线）。
+  final List<double>? strokeDashes;
 
   /// absolutePositioned clipPath（世界坐标裁切）。
   final Rect? absoluteClipRect;
@@ -776,6 +784,7 @@ class FabricCoverTemplate {
           charSpacing: _num(o['charSpacing']),
           textVar: textVar.isEmpty ? null : textVar,
           fontWeight: _fontWeight(o['fontWeight']),
+          italic: (o['fontStyle'] ?? '').toString().contains('italic'),
           lineHeight: _num(o['lineHeight'], 1.16) <= 0
               ? 1.16
               : _num(o['lineHeight'], 1.16),
@@ -796,7 +805,8 @@ class FabricCoverTemplate {
               CoverFill.solid(const Color(0xFF333333)),
           radius: _num(o['rx'], _num(o['ry'])) * sx,
           stroke: parseColor(o['stroke'] is String ? o['stroke'] : null),
-          strokeWidth: _num(o['strokeWidth']),
+          strokeWidth: _num(o['strokeWidth']) * max(sx, sy),
+          strokeDashes: _dashes(o),
           absoluteClipRect: absRect,
           absoluteClipPolygon: absPoly,
         );
@@ -814,7 +824,8 @@ class FabricCoverTemplate {
           fill: CoverFill.parse(o['fill']) ??
               CoverFill.solid(const Color(0xFF333333)),
           stroke: parseColor(o['stroke'] is String ? o['stroke'] : null),
-          strokeWidth: _num(o['strokeWidth']),
+          strokeWidth: _num(o['strokeWidth']) * max(sx, sy),
+          strokeDashes: _dashes(o),
           absoluteClipRect: absRect,
           absoluteClipPolygon: absPoly,
         );
@@ -833,7 +844,8 @@ class FabricCoverTemplate {
               CoverFill.solid(const Color(0xFF333333)),
           points: _polyPoints(o, w, h, sx, sy),
           stroke: parseColor(o['stroke'] is String ? o['stroke'] : null),
-          strokeWidth: _num(o['strokeWidth']),
+          strokeWidth: _num(o['strokeWidth']) * max(sx, sy),
+          strokeDashes: _dashes(o),
           absoluteClipRect: absRect,
           absoluteClipPolygon: absPoly,
         );
@@ -851,6 +863,15 @@ class FabricCoverTemplate {
       dx: _num(raw['offsetX']),
       dy: _num(raw['offsetY'], 12),
     );
+  }
+
+  /// 762：虚线描边解析（Fabric strokeDashArray；随对象缩放，同描边宽）。
+  static List<double>? _dashes(Map<String, dynamic> o) {
+    final raw = o['strokeDashArray'];
+    if (raw is! List || raw.isEmpty) return null;
+    final sx = max(_num(o['scaleX'], 1).abs(), _num(o['scaleY'], 1).abs());
+    final ds = [for (final v in raw) _num(v) * sx].where((v) => v > 0).toList();
+    return ds.isEmpty ? null : ds;
   }
 
   /// 字重（Fabric：'bold'/'normal'/数值）→ 数值（100~900）。

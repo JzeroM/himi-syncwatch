@@ -771,6 +771,111 @@ void main() {
           reason: '随机模式 accent 重着色');
     });
 
+    test('762 形状填充像素级：多边形/椭圆沿形状画（角透明、心填充）', () async {
+      // 菱形（对角线 100×100，bbox 角在形外）+ 椭圆——drawRect 回归时
+      // 角点会被填充，此断言直接抓。
+      final bytes = await CoverRenderer.exportPngFromDrawables(
+        drawables: const [
+          CoverShapeDrawable(
+            left: 0,
+            top: 0,
+            width: 100,
+            height: 100,
+            kind: 'polygon',
+            fill: CoverFill.solid(ui.Color(0xFFFF0000)),
+            points: [
+              ui.Offset(50, 0),
+              ui.Offset(100, 50),
+              ui.Offset(50, 100),
+              ui.Offset(0, 50),
+            ],
+          ),
+          CoverShapeDrawable(
+            left: 200,
+            top: 0,
+            width: 100,
+            height: 100,
+            kind: 'ellipse',
+            fill: CoverFill.solid(ui.Color(0xFF00FF00)),
+          ),
+        ],
+        images: const [],
+      );
+      // 解码采样。
+      Future<List<int>> px(int x, int y) async {
+        final codec = await ui.instantiateImageCodec(bytes);
+        final frame = await codec.getNextFrame();
+        final data =
+            (await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        final i = (y * frame.image.width + x) * 4;
+        return [
+          data.getUint8(i),
+          data.getUint8(i + 1),
+          data.getUint8(i + 2),
+          data.getUint8(i + 3),
+        ];
+      }
+
+      // 菱形：角 (2,2) 必透明、心 (50,50) 必红。
+      expect((await px(2, 2))[3], 0, reason: '多边形角在形外（drawRect 回归会填上）');
+      expect((await px(50, 50)).sublist(0, 3), [255, 0, 0]);
+      // 椭圆：角 (202,2) 必透明、心 (250,50) 必绿。
+      expect((await px(202, 2))[3], 0, reason: '椭圆角在形外');
+      expect((await px(250, 50)).sublist(0, 3), [0, 255, 0]);
+    });
+
+    test('762 描边：虚线解析 + 宽度随对象缩放', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'canvasJson': {
+          'objects': [
+            {
+              'type': 'Rect',
+              'left': 0,
+              'top': 0,
+              'width': 100,
+              'height': 100,
+              'scaleX': 0.5,
+              'scaleY': 0.5,
+              'fill': '#ffffff',
+              'stroke': '#123456',
+              'strokeWidth': 4,
+              'strokeDashArray': [9, 17],
+            },
+          ],
+        },
+      });
+      final s = tpl.toDrawables(primaryTitle: '', secondaryTitle: '')
+          .whereType<CoverShapeDrawable>()
+          .single;
+      expect(s.strokeDashes, [4.5, 8.5], reason: 'dash 随对象缩放（×0.5）');
+      expect(s.strokeWidth, closeTo(2, 0.01), reason: '描边宽随对象缩放');
+    });
+
+    test('762 斜体透传（柔雾居中标题类模板）', () {
+      final tpl = FabricCoverTemplate.fromJson({
+        'name': 'x',
+        'canvasJson': {
+          'objects': [
+            {
+              'type': 'Textbox',
+              'text': '斜体标题',
+              'left': 0,
+              'top': 0,
+              'width': 300,
+              'height': 60,
+              'fontSize': 40,
+              'fontStyle': 'italic',
+            },
+          ],
+        },
+      });
+      final t = tpl.toDrawables(primaryTitle: '', secondaryTitle: '')
+          .whereType<CoverTextDrawable>()
+          .single;
+      expect(t.italic, isTrue);
+    });
+
     test('759 折页保真（银幕折页参数级对照）：折痕渐变/面板裁切/图层顺序', () {
       final tpl = _loadFixture('fold-screen.json');
       final ds = tpl.toDrawables(primaryTitle: '电影', secondaryTitle: 'MOVIES');
