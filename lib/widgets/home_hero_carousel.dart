@@ -244,7 +244,6 @@ class HomeHeroCarousel extends StatefulWidget {
   @visibleForTesting
   /// 761 hero 观感统一（全端单源）：清晰大图底部渐隐——起点 0.55 长渐隐
   /// 柔和溶解进全局氛围层（首页轮播 / 详情 hero 同款，防两页观感分家）。
-  @visibleForTesting
   static const LinearGradient imageFadeGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
@@ -255,7 +254,6 @@ class HomeHeroCarousel extends StatefulWidget {
   /// 可读性压暗罩（761 hero 观感统一：文字区 **~45%** 折中档——首页原
   /// 60%↓、详情原 30%↑，两页同值）。**底边必须归零**——本罩与背景蒙罩
   /// 暗度叠加，底边留值会形成台阶（分割线）；底边归零后接缝两侧暗度连续。
-  @visibleForTesting
   static const LinearGradient scrimGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
