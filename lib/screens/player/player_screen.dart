@@ -10380,11 +10380,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
     }
 
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
+    // 765：退出**强制回竖屏**（此前宽容三方向列表无强制力——Android 锁
+    // 转屏/iOS 全停在横屏，「退出播放器不回竖屏」真因）。
+    restorePortraitAfterPlayer();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
     WidgetsBinding.instance.removeObserver(this);

@@ -40,3 +40,20 @@ Future<void> requestPlayerLandscape(PlayerLandscapeSide side) {
     },
   ]);
 }
+
+/// 退出播放器后**强制回竖屏**（765）。
+///
+/// 【真机根因】此前 dispose 恢复的是宽容三方向列表
+/// （`[portraitUp, landscapeLeft, landscapeRight]`）——解码为 USER 系
+/// （Android）/ 近全向 mask（iOS），**没有强制力**：退出时手机横着拿
+/// （看横屏视频必然横着）→ Android 锁转屏停横屏、iOS 停在横屏直到转动
+/// 手机——「退出播放器不回竖屏」（用户真机反馈）。与播放器内切竖屏
+/// （`_toggleOrientation`）同口径：单方向 `[portraitUp]` 立即转回。
+///
+/// 平台面：Android/iOS/鸿蒙手机同代码路径全中招；Windows 无方向概念、
+/// TV 系统固定横屏（恢复被忽略，无感）。
+Future<void> restorePortraitAfterPlayer() {
+  return SystemChrome.setPreferredOrientations(
+    const [DeviceOrientation.portraitUp],
+  );
+}

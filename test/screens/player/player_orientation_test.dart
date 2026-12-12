@@ -78,4 +78,19 @@ void main() {
       );
     });
   });
+
+  group('765 退出播放器强制回竖屏', () {
+    test('restorePortraitAfterPlayer：单方向 portraitUp（宽容列表 = 停横屏真因）',
+        () async {
+      await restorePortraitAfterPlayer();
+      expect(orientationArgs(), [
+        ['DeviceOrientation.portraitUp'],
+      ]);
+      expect(
+          orientationArgs().last,
+          isNot(contains('DeviceOrientation.landscapeLeft')),
+          reason: '不得回宽容三方向列表——Android USER 系锁转屏停横屏、'
+              'iOS 近全向 mask 停横屏');
+    });
+  });
 }
