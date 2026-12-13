@@ -117,12 +117,13 @@ void main() {
     expect(find.text('资源'), findsNothing);
     expect(contentWidth(tester), 1280 - 72);
 
-    // 687：把手常态是 32×4 圆角短横线（悬停/展开才变 36×36 圆钮）
+    // 769（Option A 双向箭头拉手）：把手常态是 40×6 微光泽玻璃拉丝
+    // 横条（悬停/展开浮成 56×24 双向箭头胶囊，按下回缩）。
     final handle = tester.renderObject<RenderBox>(
       find.byKey(const ValueKey('drawerToggle')),
     );
-    expect(handle.size.width, 32);
-    expect(handle.size.height, 4);
+    expect(handle.size.width, 40);
+    expect(handle.size.height, 6);
 
     // 底层渐变全宽（Dock 区与内容区同一张背景）
     final bg = tester.renderObject<RenderBox>(

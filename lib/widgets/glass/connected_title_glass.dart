@@ -95,6 +95,10 @@ class LShapedGlass extends StatelessWidget {
 }
 
 /// 内凹拐角默认半径（与侧边栏玻璃 `BorderRadius.circular(20)` 同语言）。
+///
+/// 769：维持 20（用户拍板「拐角不用加大」）——「圆角看不出来」的真因
+/// 不是半径小，而是**内容层把拐角玻璃盖掉了**（内容盒从 x=railWidth
+/// 起、z 序在玻璃之上，把弧形薄片盖成透明；见 [LShapeNotchClipper]）。
 const double kLShapeCornerRadius = 20;
 
 /// 768 A1：顶光渐变叠色——横臂自上而下提亮 + 柱左缘向内微亮。
@@ -196,6 +200,55 @@ class LShapeClipper extends CustomClipper<Path> {
       oldClipper.railWidth != railWidth ||
       oldClipper.armHeight != armHeight ||
       oldClipper.radius != radius;
+}
+
+/// ⌐ 形玻璃的**缺口侧**互补裁剪——shell 内容区专用（769）。
+///
+/// 【为什么内容要裁】内容盒从 x=railWidth 起、z 序在 ⌐ 玻璃**之上**，
+/// 会把凹弧拐角那片弧形玻璃（弧最深伸入内容盒 ~0.3r）整个盖掉——
+/// 实测（769 真机取证）「拐角那小部分区域透明、和侧边栏标题栏不一致」
+/// 的真因就是它，不是圆角大小/高光问题。内容按缺口裁剪后：
+/// - 拐角玻璃永远露出（与侧边栏、标题条同一块玻璃、同背景）；
+/// - 内容左上角沿**同一条弧**内嵌（参考图「铬条包内容圆角」构图）。
+///
+/// 【坐标系】本裁剪作用在内容盒（Expanded 子级）的**本地坐标**：
+/// 本地 (0,0) = 窗口 (railWidth, 0)，故缺口弧的柱边即本地 x=0——
+/// 零宽度参数，抽屉展开动画无需重裁（[shouldReclip] 恒几何不变）。
+class LShapeNotchClipper extends CustomClipper<Path> {
+  const LShapeNotchClipper({
+    required this.armHeight,
+    this.radius = kLShapeCornerRadius,
+  });
+
+  /// 标题横臂高度（内容从其下缘开始被裁出缺口弧）。
+  final double armHeight;
+
+  /// 内凹拐角圆角（与 [LShapeClipper] 同源）。
+  final double radius;
+
+  double get _r => radius.clamp(0, armHeight).toDouble();
+
+  @override
+  Path getClip(Size size) {
+    final r = _r;
+    return Path()
+      ..moveTo(r, armHeight)
+      ..lineTo(size.width, armHeight)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..lineTo(0, armHeight + r)
+      // 缺口弧：柱缘切点 → 臂缘切点（与 L 形玻璃的凹弧同圆反向）。
+      ..arcToPoint(
+        Offset(r, armHeight),
+        radius: Radius.circular(r),
+        clockwise: true,
+      )
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(covariant LShapeNotchClipper oldClipper) =>
+      oldClipper.armHeight != armHeight || oldClipper.radius != radius;
 }
 
 /// 连体玻璃内凹轮廓的补描边（臂下缘 + 凹弧 + 柱右内缘）：外圈亮线

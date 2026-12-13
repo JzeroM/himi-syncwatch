@@ -73,6 +73,40 @@ void main() {
       expect(a.shouldReclip(a), isFalse);
       expect(a.shouldReclip(c), isTrue, reason: 'radius 变化也必须重裁');
     });
+
+    test('769 缺口互补：拐角薄片归玻璃、不归内容（透明真因回归钉死）', () {
+      // 769 真机取证：内容盒 z 序在玻璃之上，把弧形薄片盖成透明——
+      // 修法 = 内容按缺口互补裁剪。互补性：任意点不得同时属于两侧。
+      const r = kLShapeCornerRadius;
+      const glass = LShapeClipper(railWidth: 72, armHeight: 44);
+      // 缺口裁剪在内容盒本地坐标：本地 (0,0) = 窗口 (72, 0)。
+      const notch = LShapeNotchClipper(armHeight: 44);
+      final g = glass.getClip(const Size(960, 600));
+      // 窗口坐标 (75,47) = 拐角薄片 → 玻璃内；内容本地 (3,47)。
+      expect(g.contains(const Offset(75, 47)), isTrue,
+          reason: '薄片必须是玻璃');
+      expect(notch.getClip(const Size(888, 600)).contains(const Offset(3, 47)),
+          isFalse,
+          reason: '内容不得盖住薄片（769 透明真因）');
+      // 窗口 (82,50)（弧外缺口）→ 内容区；本地 (10,50)。
+      expect(g.contains(const Offset(82, 50)), isFalse);
+      expect(notch.getClip(const Size(888, 600)).contains(const Offset(10, 50)),
+          isTrue, reason: '缺口内容照常显示');
+      // 内容本地 (300,300) 常规内容区 → 内容内。
+      expect(notch.getClip(const Size(888, 600)).contains(const Offset(300, 300)),
+          isTrue);
+      // 内容本地 (3,3)（标题带下的柱侧）→ 不属内容（玻璃/横臂区）。
+      expect(notch.getClip(const Size(888, 600)).contains(const Offset(3, 3)),
+          isFalse);
+      expect(notch.shouldReclip(const LShapeNotchClipper(armHeight: 44)),
+          isFalse);
+      expect(
+          notch.shouldReclip(
+              const LShapeNotchClipper(armHeight: 44, radius: 8)),
+          isTrue);
+      // 769 拍板「拐角不用加大」——半径守卫防误改。
+      expect(kLShapeCornerRadius, 20, reason: '用户拍板 radius 保持 20');
+    });
   });
 
   group('768 玻璃质感/圆角源码特征', () {
@@ -108,19 +142,36 @@ void main() {
       expect(
           shell,
           contains(
-              RegExp(r'EdgeInsets\.fromLTRB\(\s*16,\s*WindowTitleBar\.defaultHeight,\s*4,\s*8\s*\)')),
-          reason: '柱内容顶部让出横臂高度');
+              RegExp(r'EdgeInsets\.fromLTRB\(\s*12,\s*WindowTitleBar\.defaultHeight,\s*12,\s*8\s*\)')),
+          reason: '柱内容左右对称 12——折叠态图标居中（769：原 16/4 偏右 6px）');
       expect(
           shell,
           contains(RegExp(
               r'EdgeInsets\.only\(\s*top: WindowTitleBar\.defaultHeight')),
           reason: '页面内容下沉（原全局下沉的正确归宿）');
+      expect(shell, contains('LShapeNotchClipper('),
+          reason: '内容必须按缺口裁剪（否则盖住拐角玻璃——769 透明真因）');
       expect(shell, contains("'HIMI'"), reason: '标题条品牌 HIMI 名称');
       expect(shell, isNot(contains('WindowTitleBar(showButtons: false)')),
           reason: 'shell 不再自挂手势层（全局 overlay 全宽手势带承担）');
       expect(shell, contains('WindowControls.isSupported'),
           reason: '按平台门控（手机端零占位）');
       expect(shell, contains('focused: focused'), reason: 'C6 焦点减淡接线');
+    });
+
+    test('769 折叠把手 Option A：拉丝常态 + 双向箭头胶囊 + 按压回缩', () {
+      final shell = src('lib/screens/shell/shell_side_drawer.dart');
+      expect(shell, contains('keyboard_double_arrow_right'),
+          reason: '收起态 »（展开暗示）');
+      expect(shell, contains('keyboard_double_arrow_left'),
+          reason: '展开态 «（收起暗示）');
+      expect(shell, contains('Alignment.topCenter'),
+          reason: '拉丝横条顶亮底暗（金属拉手光感）');
+      expect(shell, contains("ValueKey('drawerToggle')"),
+          reason: '既有 key 不得丢（测试/自动化依赖）');
+      // 769 拍板：radius 保持 20，禁止误「加大」。
+      final glassSrc = src('lib/widgets/glass/connected_title_glass.dart');
+      expect(glassSrc, contains('kLShapeCornerRadius = 20'));
     });
 
     test('app：**不得回退**全局下沉（767 真凶）', () {

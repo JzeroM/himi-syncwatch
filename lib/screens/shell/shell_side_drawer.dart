@@ -159,10 +159,12 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
                   child: Padding(
                     // 687：整块玻璃与屏幕边缘留一点呼吸空间。
                     // 767 连体态：顶部让出标题横臂（玻璃由 L 形背景统一
-                    // 提供，柱内只放内容），左缘贴 L 玻璃给 16 呼吸。
+                    // 提供，柱内只放内容），左右对称 12——折叠态 48px
+                    // 图标块正好居中于 72px 轨道（769：原 16/4 不对称
+                    // 使图标中心偏右 6px，用户反馈「太靠右」）。
                     padding: connected
                         ? const EdgeInsets.fromLTRB(
-                            16, WindowTitleBar.defaultHeight, 4, 8)
+                            12, WindowTitleBar.defaultHeight, 12, 8)
                         : const EdgeInsets.fromLTRB(8, 8, 4, 8),
                     child: connected
                         ? _buildDock(_drawerT)
@@ -174,11 +176,19 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
                     key: const ValueKey('shellContentArea'),
                     // 768：页面内容下沉让出标题横臂（原全局下沉的正确
                     // 归宿——只沉内容，不沉窗口结构）。
+                    // 769：内容按**缺口**裁剪（[LShapeNotchClipper]）——
+                    // 内容盒 z 序在玻璃之上，不裁会把凹弧拐角玻璃盖成
+                    // 透明（真机取证的「拐角小区域不一致」真因）；裁后
+                    // 内容左上角沿同一条弧内嵌，拐角永远露出连体玻璃。
                     child: connected
-                        ? Padding(
-                            padding: const EdgeInsets.only(
-                                top: WindowTitleBar.defaultHeight),
-                            child: widget.content,
+                        ? ClipPath(
+                            clipper: const LShapeNotchClipper(
+                                armHeight: WindowTitleBar.defaultHeight),
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                  top: WindowTitleBar.defaultHeight),
+                              child: widget.content,
+                            ),
                           )
                         : widget.content,
                   ),
@@ -578,48 +588,76 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
 
   /// 687：底部折叠把手。
   ///
-  /// 768（3）：胶囊化——常态 32×4 短横线，悬停/展开横向拉伸成 56×24
-  /// 胶囊，箭头随展开/收起旋转 180°（液态交互语言）。
+  /// 769（Option A 双向箭头拉手）：常态 40×6 微光泽玻璃拉丝横条（顶亮
+  /// 底暗渐变，像金属拉手）；悬停/展开浮成 56×24 玻璃胶囊，内显双向
+  /// 箭头——收起态 »（展开暗示）、展开态 «（收起暗示），150ms 淡切；
+  /// 按下回缩 0.92（与三钮/导航方块同一条交互曲线）。
   ///
   /// 保留 `drawerToggle` key（既有测试依赖）。
   Widget _buildToggleHandle(double curve) {
     final open = curve > 0.5;
     final hovered = _hoverIndex == -2;
+    final pressed = _pressedIndex == -2;
     final capsule = hovered || open;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hoverIndex = -2),
-      onExit: (_) => setState(() => _hoverIndex = -1),
-      child: TvFocusable(
-        key: const ValueKey('drawerToggle'),
-        onTap: _toggle,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          // 常态是一条 32×4 短横线；悬停/展开横向拉伸成 56×24 胶囊
-          width: capsule ? 56 : 32,
-          height: capsule ? 24 : 4,
-          decoration: BoxDecoration(
-            color: capsule
-                ? const Color(0x1AFFFFFF)
-                : const Color(0x33FFFFFF),
-            borderRadius: BorderRadius.circular(12),
-            border: capsule
-                ? Border.all(color: const Color(0x26FFFFFF), width: 0.8)
-                : null,
+      onExit: (_) => setState(() {
+        _hoverIndex = -1;
+        _pressedIndex = -1;
+      }),
+      child: Listener(
+        // 768（2）同款：只做按压反馈，不进手势竞技场（点击照旧归
+        // TvFocusable）。
+        onPointerDown: (_) => setState(() => _pressedIndex = -2),
+        onPointerUp: (_) => setState(() => _pressedIndex = -1),
+        onPointerCancel: (_) => setState(() => _pressedIndex = -1),
+        child: TvFocusable(
+          key: const ValueKey('drawerToggle'),
+          onTap: _toggle,
+          child: AnimatedScale(
+            duration: const Duration(milliseconds: 110),
+            curve: Curves.easeOut,
+            scale: pressed ? 0.92 : 1.0,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+              width: capsule ? 56 : 40,
+              height: capsule ? 24 : 6,
+              decoration: capsule
+                  ? BoxDecoration(
+                      color: const Color(0x1AFFFFFF),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                          color: const Color(0x26FFFFFF), width: 0.8),
+                    )
+                  : BoxDecoration(
+                      // 微光泽玻璃拉丝：顶亮底暗（金属拉手感）。
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x59FFFFFF), Color(0x26FFFFFF)],
+                      ),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+              alignment: Alignment.center,
+              child: capsule
+                  ? AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 150),
+                      child: Icon(
+                        open
+                            ? Icons.keyboard_double_arrow_left
+                            : Icons.keyboard_double_arrow_right,
+                        key: ValueKey('drawerArrow_$open'),
+                        size: 18,
+                        color: open
+                            ? kNavBlobColor
+                            : HimiText.secondary(context),
+                      ),
+                    )
+                  : null,
+            ),
           ),
-          child: capsule
-              ? AnimatedRotation(
-                  turns: open ? 0.5 : 0,
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  child: Icon(
-                    Icons.chevron_right,
-                    size: 18,
-                    color: open ? kNavBlobColor : HimiText.secondary(context),
-                  ),
-                )
-              : null,
         ),
       ),
     );

@@ -81,6 +81,16 @@ void main() {
       expect(find.text('HIMI'), findsOneWidget);
     });
 
+    testWidgets('折叠态图标居中（rail 72 内中心 x=36，769 修偏右）',
+        (tester) async {
+      setViewSize(tester, const Size(1200, 700));
+      await tester.pumpWidget(shellPump(const SizedBox.expand()));
+      // 折叠态（controller 初始 0）：48px 图标块应居中于 72px 轨道。
+      final tile = find.byKey(const ValueKey('shellDockItem_0'));
+      expect(tester.getCenter(tile).dx, moreOrLessEquals(36, epsilon: 1.5),
+          reason: '原 padding 16/4 使图标中心偏右 6px（用户反馈「太靠右」）');
+    });
+
     testWidgets('页面顶部控件可点（767 回归：手势层吞点击）', (tester) async {
       setViewSize(tester, const Size(1200, 700));
       var taps = 0;
