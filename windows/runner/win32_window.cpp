@@ -37,6 +37,17 @@ namespace {
 #define DWMWCP_ROUND 2
 #endif
 
+// 777：关 DWM 非客户区绘制（悬停窗口按钮时标题带白条的真因兜底）。
+#ifndef DWMWA_NCRENDERING_POLICY
+#define DWMWA_NCRENDERING_POLICY 2
+#endif
+#ifndef DWMNCRP_DISABLED
+#define DWMNCRP_DISABLED 1
+#endif
+#ifndef DWMWA_COLOR_NONE
+#define DWMWA_COLOR_NONE 0xFFFFFFFE
+#endif
+
 // 766：HIMI 标题栏配色（COLORREF = 0x00BBGGRR）——近黑底 #121216 /
 // 白字 / 深灰边框 #2A2A32，与 app「近黑渐变」玻璃面板同族，系统栏与
 // 玻璃 UI 融为一体（用户反馈「现状太违和」）。
@@ -250,6 +261,10 @@ bool Win32Window::Create(const std::wstring& title,
   }
 
   UpdateTheme(window);
+
+  // 777：窗口显示后 DWM 会重置部分属性——OnCreate 末尾再补一次
+  // 非客户区停用（与 Create 时的 UpdateTheme 双点，防被重置回默认）。
+  UpdateTheme(GetHandle());
 
   return OnCreate();
 }
@@ -469,4 +484,14 @@ void Win32Window::UpdateTheme(HWND const window) {
   DWORD corner = DWMWCP_ROUND;
   DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &corner,
                         sizeof(corner));
+
+  // 777：**关掉 DWM 非客户区绘制**——真机回归「悬停窗口按钮时标题带出现
+  // 白条」：`DwmExtendFrameIntoClientArea{-1}` 让 DWM 在窗口边缘按主题色
+  // 绘制系统框，`WM_NCACTIVATE` 时该带重绘为平白（Flutter 控件层 alpha
+  // 被 DWM 补白）。776 的 SWP_FRAMECHANGED 只修几何缓存，不解决「DWM
+  // 主动绘制」。这里显式停用非客户区渲染（保留透明合成能力）。
+  // 注：不改 DWMWA_BORDER_COLOR（766 拍板深灰边框，守卫钉死）。
+  DWORD nc_policy = DWMNCRP_DISABLED;
+  DwmSetWindowAttribute(window, DWMWA_NCRENDERING_POLICY, &nc_policy,
+                        sizeof(nc_policy));
 }

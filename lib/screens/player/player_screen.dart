@@ -4019,10 +4019,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     };
     // 房间并排：Qt 算矩形（它有 QScreen，多屏/DPI 都准），Dart 应用面板侧
     unawaited(_enterRoomSplitLayout());
-    // 766：**空房视频窗显示**——Qt 预热是隐藏待命（670 收到 load 才弹出），
+    // 776/777：**空房视频窗显示**——Qt 预热是隐藏待命（670 收到 load 才弹出），
     // 空房永远没有 load → 播放窗不显示（真机回归：只剩面板窗、hostVisible
     // 恒 false）。进房接线即显示；幂等，且 Qt 侧首次显示走 showWindows
     // 全套（任务栏条目/overlay），有媒体时与 load 弹出不冲突。
+    // 777：标记「已进任务栏」——此后收起走最小化（hide 会丢任务栏，用户
+    // 点任务栏就打不开 Qt 窗了）。
+    MpvSessionPlatform.markQtTaskbarEntered();
     adapter.setWindowVisible(true);
   }
 

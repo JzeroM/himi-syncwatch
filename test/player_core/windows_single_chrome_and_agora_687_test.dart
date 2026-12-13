@@ -113,9 +113,15 @@ void main() {
       expect(body, contains('SWP_FRAMECHANGED'));
     });
 
-    test('A3 幂等（无变化不折腾）', () {
+    test('A3 幂等（style 无变化也要重绘——NC 策略可能已变，777）', () {
       final body = extract(mpvCpp, 'void MpvWindow::setRoomChrome(');
-      expect(body, contains('if (next == style) return;'));
+      // 777：去掉「style 无变化直接 return」——房间态还要切 DWM 非客户区
+      // 策略（DWMNCRP_DISABLED），策略变了必须发 FRAMECHANGED 才会生效。
+      expect(body, isNot(contains('if (next == style) return;')),
+          reason: 'NC 策略变化不能因 style 相同而跳过');
+      expect(body, contains('if (next != style)'),
+          reason: 'style 有变化才改 style（改动本身仍幂等）');
+      expect(body, contains('DWMWA_NCRENDERING_POLICY'));
     });
 
     test('A4 Main.qml 初始带边框（不再全局 FramelessWindowHint）', () {

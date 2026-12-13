@@ -102,6 +102,16 @@ constexpr DWORD kHimiCaptionBorderColor = 0x00322A2A;
 #ifndef DWMWA_TEXT_COLOR
 #define DWMWA_TEXT_COLOR 36
 #endif
+// 777：房间态停用 DWM 非客户区绘制（彻底无标题栏）。
+#ifndef DWMWA_NCRENDERING_POLICY
+#define DWMWA_NCRENDERING_POLICY 2
+#endif
+#ifndef DWMNCRP_ENABLED
+#define DWMNCRP_ENABLED 1
+#endif
+#ifndef DWMNCRP_DISABLED
+#define DWMNCRP_DISABLED 2
+#endif
 
 void applyHimiTitleBar(HWND hwnd) {
     if (hwnd == nullptr) return;
@@ -843,15 +853,23 @@ void MpvWindow::setRoomChrome(bool room) {
     const HWND h = reinterpret_cast<HWND>(host_->winId());
     if (h == nullptr) return;
 
+    // 777：**DWM 非客户区绘制**必须跟着房间态走——只摘 WS_CAPTION 样式位
+    // 不够：DWM 不看样式位照样画标题栏（766 还设了 HIMI 三色），真机
+    // 回归「房间内 Qt 窗又出现标题栏」。房间态停用 NC 渲染 = 彻底无框。
+    DWORD nc_policy = room ? DWMNCRP_DISABLED : DWMNCRP_ENABLED;
+    ::DwmSetWindowAttribute(h, DWMWA_NCRENDERING_POLICY, &nc_policy,
+                            sizeof(nc_policy));
+
     const LONG_PTR kCaption = WS_CAPTION | WS_SYSMENU | WS_THICKFRAME |
                               WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
     LONG_PTR style = ::GetWindowLongPtrW(h, GWL_STYLE);
     const LONG_PTR next = room ? (style & ~kCaption) : (style | kCaption);
-    if (next == style) return;  // 幂等：无变化不折腾
-
-    ::SetWindowLongPtrW(h, GWL_STYLE, next);
-    // 【必须发 FRAMECHANGED】改完 style 后非客户区不会自动重绘——
-    // 三钮要等下次窗口显隐才出现（真机观感「改了没生效」）。
+    if (next != style) {
+        ::SetWindowLongPtrW(h, GWL_STYLE, next);
+    }
+    // 【必须发 FRAMECHANGED】改完 style/NC 策略后非客户区不会自动重绘——
+    // 三钮要等下次窗口显隐才出现（真机观感「改了没生效」）。幂等：即便
+    // style 无变化也发（NC 策略刚刚变过）。
     ::SetWindowPos(h, nullptr, 0, 0, 0, 0,
                    SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE |
                        SWP_NOZORDER | SWP_NOACTIVATE);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:himi_syncwatch/services/log_service.dart';
+import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
 import 'package:himi_syncwatch/services/player/qt_player_adapter.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
 
@@ -46,6 +47,9 @@ class QtWindowLink {
 
   /// Qt 窗口态 → Flutter 跟随（window_manager 驱动主窗）。
   void _onQtLinkedState({required bool minimized, required bool maximized}) {
+    // 777：收到 Qt 态回报 = Qt 窗已显示过（进任务栏了）——后续收起走
+    // 最小化而非隐藏，保证能再点任务栏打开。
+    MpvSessionPlatform.markQtTaskbarEntered();
     final state = qtStateFor(minimized: minimized, maximized: maximized);
     if (state == _lastSyncedState) return; // 自己命令的回声
     _lastSyncedState = state;
