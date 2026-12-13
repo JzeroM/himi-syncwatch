@@ -87,7 +87,7 @@ void main() {
 
     test('WM_NCACTIVATE：无边框回 1 防原生标题条闪现', () {
       expect(
-          RegExp(r'case WM_NCACTIVATE:[\s\S]{0,240}return 1;')
+          RegExp(r'case WM_NCACTIVATE:[\s\S]{0,600}return 1;')
               .hasMatch(flutterWin),
           isTrue, reason: '激活态必须短路原生标题栏绘制');
     });

@@ -82,6 +82,43 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
   FreeLibrary(user32_module);
 }
 
+// 775：FlutterView 子窗**边缘穿透**——缩放带（约 7px，DPI 换算）内返回
+// HTTRANSPARENT，让命中链下行到父窗的 [FramelessHitTest]（给出
+// HTLEFT/HTTOP… → 原生缩放循环作用于父窗）。
+//
+// 【为什么需要】767 无边框（客户区=整窗）后 FlutterView 子窗铺满整个
+// 窗口——鼠标命中全被子窗拿走（HTCLIENT），父窗 WM_NCHITTEST 永不触发，
+// 边缘缩放整个失效（window_manager issue #483 同类坑；它的解法是右/
+// 下/左各留 8px 非客户边——玻璃要通到窗口边缘，不能学）。
+// 其余区域照常 HTCLIENT（Flutter 输入零影响）；最大化/全屏（无
+// WS_THICKFRAME）不做穿透（该态本就无缩放）。
+WNDPROC g_orig_child_proc = nullptr;
+
+bool InResizeEdgeBand(HWND parent, LPARAM lparam) {
+  if (parent == nullptr) return false;
+  if (IsZoomed(parent)) return false;
+  if ((::GetWindowLongPtr(parent, GWL_STYLE) & WS_THICKFRAME) == 0) {
+    return false;
+  }
+  POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+  RECT rc;
+  if (!GetWindowRect(parent, &rc)) return false;
+  HMONITOR monitor = MonitorFromWindow(parent, MONITOR_DEFAULTTONEAREST);
+  const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+  const int frame = MulDiv(7, static_cast<int>(dpi), 96);
+  return pt.x < rc.left + frame || pt.x >= rc.right - frame ||
+         pt.y < rc.top + frame || pt.y >= rc.bottom - frame;
+}
+
+LRESULT CALLBACK ChildEdgeResizeWndProc(HWND hwnd, UINT message,
+                                        WPARAM wparam, LPARAM lparam) {
+  if (message == WM_NCHITTEST && g_orig_child_proc != nullptr &&
+      InResizeEdgeBand(GetParent(hwnd), lparam)) {
+    return HTTRANSPARENT;
+  }
+  return ::CallWindowProc(g_orig_child_proc, hwnd, message, wparam, lparam);
+}
+
 // 767：无边框窗口的命中测试——只认边缘缩放带（约 7px，按 DPI 换算；
 // 694 教训：Win32 物理像素与逻辑像素交界必须乘 dpr）。标题条区域返回
 // HTCLIENT 交给 Flutter（按钮/手势在 Flutter 侧，拖拽经 channel 发
@@ -266,10 +303,17 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
     }
     case WM_NCCALCSIZE:
-      // 767：无边框自绘标题条——客户区吃掉整个窗口（含原标题栏），Flutter
-      // 内容画到窗口顶边。保留 WS_THICKFRAME|WS_CAPTION 样式位（DWM 阴影/
-      // 贴边/Aero 依赖），只是不再按标准框计算客户区。不调 DefWindowProc
-      // = rgrc[0] 保持整窗矩形。
+      // 767/776：无边框自绘标题条——客户区吃掉整个窗口（含原标题栏），
+      // Flutter 内容画到窗口顶边。保留 WS_THICKFRAME|WS_CAPTION 样式位
+      // （DWM 阴影/贴边/Aero 依赖），只是不再按标准框计算客户区。
+      //
+      // 【776 真机回归：原生标题栏复活】wParam 可能是 TRUE(1) 也可能是
+      // FALSE(0)（超时/延迟初始化/部分 SetWindowPos 场景发 0）。767 只在
+      // TRUE 时保持整窗、wParam=0 落到 `return 0` 但仍**没改 rgrc[0]**——
+      // 本该也成品整窗；真正让标题栏复活的是：走动路径上若客户区被重算出
+      // 缩进，DWM 的 DwmExtendFrameIntoClientArea{-1} 会把标准标题（含
+      // "HIMI" 文字与边框）画进窗口边缘（stealth 截图取证：y0..43 平灰
+      // 183 + 左 46px 深条）。两端统一处理：两种 wParam 都强制整窗。
       if (wparam == TRUE) {
         // 无边框最大化经典坑：窗口矩形带隐藏边框溢出显示器，会盖住
         // 任务栏——按显示器工作区钳制。
@@ -283,6 +327,21 @@ Win32Window::MessageHandler(HWND hwnd,
           if (GetMonitorInfo(monitor, &mi)) {
             params->rgrc[0] = mi.rcWork;
             return 0;
+          }
+        }
+      } else {
+        // wParam == FALSE：入参直接是 RECT*（客户区矩形，坐标=客户区）。
+        // 同样不缩进 = 整窗客户区（防标题栏在非下发场景复活）。
+        auto* rect = reinterpret_cast<RECT*>(lparam);
+        if (rect != nullptr) {
+          RECT wr;
+          if (GetWindowRect(hwnd, &wr)) {
+            LONG width = wr.right - wr.left;
+            LONG height = wr.bottom - wr.top;
+            rect->left = 0;
+            rect->top = 0;
+            rect->right = width;
+            rect->bottom = height;
           }
         }
       }
@@ -357,6 +416,14 @@ void Win32Window::SetChildContent(HWND content) {
 
   MoveWindow(content, frame.left, frame.top, frame.right - frame.left,
              frame.bottom - frame.top, true);
+
+  // 775：子窗边缘穿透挂接（缩放带交还父窗命中测试 → 原生八向缩放）。
+  // 只挂一次（每进程一窗）。
+  if (g_orig_child_proc == nullptr) {
+    g_orig_child_proc = reinterpret_cast<WNDPROC>(::SetWindowLongPtr(
+        content, GWLP_WNDPROC,
+        reinterpret_cast<LONG_PTR>(ChildEdgeResizeWndProc)));
+  }
 
   SetFocus(child_content_);
 }

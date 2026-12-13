@@ -33,6 +33,20 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  // 776：**一次性硬化**无边框几何——微软 Custom Window Frame 文档：
+  // 「WM_NCCALCSIZE 的效果直到客户区需要重算才可见；否则窗口初始视图
+  // 仍是**标准框 + 扩展边**」。创建时 WM_NCCALCSIZE 可能带 wParam=0
+  // （超时/延迟初始化）而没生效 → 真机「悬停窗口按钮时标题带变灰」
+  //（DwmExtendFrameIntoClientArea{-1} 把标准标题 "HIMI" 画进窗口边缘）。
+  // 这里强制一次 FRAMECHANGED 触发 wParam=TRUE 的标准重算。
+  {
+    RECT wr;
+    ::GetWindowRect(GetHandle(), &wr);
+    ::SetWindowPos(GetHandle(), nullptr, wr.left, wr.top, wr.right - wr.left,
+                   wr.bottom - wr.top,
+                   SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+  }
+
   // 767：窗口控制通道——自绘标题条的按钮/手势在 Flutter 侧，动作全部
   // 回到原生执行（startDrag 进原生移动循环 = 拖拽/双击最大化/拖顶贴边
   // 全套系统行为免费）。状态反向推送 onWindowStateChanged（最大化⇄还原
@@ -188,6 +202,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       // 767：无边框后非客户区为零，DefWindowProc 的激活态标题栏绘制
       // 会闪原生标题条——回 1 = 「已自行处理」（window_manager
       // frameless 分支同款）。
+      // 776：标题栏复活问题的根治在 OnCreate 的一次性 SWP_FRAMECHANGED
+      // （微软文档「WM_NCCALCSIZE 效果直到重算才生效」正解）；此处保持
+      // 纯短路，不做逐次激活重算（避免激活链抖动）。
       return 1;
     case WM_TIMER:
       if (wparam == kShowWatchdogTimerId) {

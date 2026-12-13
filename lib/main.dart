@@ -582,6 +582,13 @@ class _WindowBoundsListener with WindowListener {
   void onWindowRestore() => unawaited(_refreshCache());
 
   @override
+  void onWindowFocus() {
+    // 776：主窗被唤起（双击 exe / 点任务栏）——把 Qt 预热窗收敛回待命态，
+    // 避免「两个窗口都显示」。房间/播放态由播放页自己显示 Qt 窗（幂等）。
+    unawaited(MpvSessionPlatform.parkQtPlayer());
+  }
+
+  @override
   void onWindowClose() {
     // 711：同步写出（零 await/零通道）——绝不与引擎拆除竞态。
     // 没缓存（未移动过窗口）→ 直接跳过，下次用默认几何，无损失。

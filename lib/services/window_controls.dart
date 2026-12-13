@@ -64,6 +64,20 @@ class WindowControls {
     isFocused.value = flutterActive.value || qtActive.value;
   }
 
+  /// 776：**最大化按钮隐藏闸**（房间并排双窗态）——true 时自绘三钮不画
+  /// 最大化。
+  ///
+  /// 【语义（用户拍板）】房间内**只隐藏按钮**：不拦双击标题条、不改原生
+  /// 样式位、不影响贴边/其它入口（简单可逆；旧实现摘 WS_MAXIMIZEBOX 还会
+  /// 让 `IsZoomed` 失效，已弃用）。
+  static final ValueNotifier<bool> maximizeButtonHidden =
+      ValueNotifier<bool>(false);
+
+  /// 776：房间进出同步最大化按钮显隐（仅 UI 层）。
+  static void setMaximizeButtonHidden(bool hidden) {
+    maximizeButtonHidden.value = hidden;
+  }
+
   static bool _initialized = false;
 
   /// 挂接反向状态推送（启动期调一次；幂等）。

@@ -30,6 +30,9 @@ class QtWindowLink {
 
   bool _attached = false;
 
+  /// 最近一次下发给 Qt 的合并焦点态（去重，防 WM_NCACTIVATE 自激）。
+  bool? _lastLinkedFocusSent;
+
   /// Flutter 窗口态 → Qt 跟随。
   void _onFlutterWindowState() {
     final state = qtStateFor(
@@ -66,10 +69,21 @@ class QtWindowLink {
   }
 
   /// 选中联动：任一窗激活 → 两窗都「选中」观感（合并焦点 + 伪激活）。
-  void _onFocusLink() {
+  ///
+  /// 【防自激（776 真机：房间内激活 Qt，任务栏 Flutter 图标一直闪）】
+  /// Qt 的 `WM_NCACTIVATE` 会触发它自己的 `activationChanged` 回报 →
+  /// 又回到本函数再次下发 → 无限往返（任务栏反复刷新 = 闪）。
+  /// 现在只在**合并态真的变化**时才下发；且从 Qt 回报进入时不再回发
+  /// （`_suppressLinkedFocus`）。
+  void _onFocusLink({bool fromQt = false}) {
     WindowControls.recomputeFocus();
     final combined = WindowControls.flutterActive.value ||
         WindowControls.qtActive.value;
+    if (combined == _lastLinkedFocusSent) return; // 去重
+    _lastLinkedFocusSent = combined;
+    // 从 Qt 回报触发时，Qt 侧已是该观感（它自己发的），不必回发——否则
+    // WM_NCACTIVATE ↔ activationChanged 自激。
+    if (fromQt) return;
     _adapter.setLinkedFocus(combined);
   }
 
@@ -77,7 +91,7 @@ class QtWindowLink {
   void _onQtActivation(bool active) {
     if (WindowControls.qtActive.value == active) return;
     WindowControls.qtActive.value = active;
-    _onFocusLink();
+    _onFocusLink(fromQt: true);
   }
 
   /// 挂接（房间态进入时调一次；幂等）。
@@ -91,6 +105,7 @@ class QtWindowLink {
     _adapter.onActivationChanged = _onQtActivation;
     // 初始同步：以 Flutter 当前态为准推给 Qt（跟随从现在起）。
     _lastSyncedState = null;
+    _lastLinkedFocusSent = null;
     _onFlutterWindowState();
     _onFocusLink();
   }
@@ -108,6 +123,7 @@ class QtWindowLink {
     WindowControls.qtActive.value = false;
     WindowControls.recomputeFocus();
     _lastSyncedState = null;
+    _lastLinkedFocusSent = null;
   }
 
   /// Flutter 双布尔态 → Qt 命令态字符串（纯函数，可单测）。

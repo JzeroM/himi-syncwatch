@@ -21,6 +21,7 @@ import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
 import 'package:himi_syncwatch/services/player/room_panel_layout.dart';
 import 'package:himi_syncwatch/services/room/room_exit_request.dart';
 import 'package:himi_syncwatch/services/platform/windows_window_style.dart';
+import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/services/player/qt_player_adapter.dart';
 import 'package:himi_syncwatch/services/player/qt_player_session.dart';
 import 'package:himi_mpv_android/himi_mpv_android.dart'
@@ -4184,6 +4185,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // 677：房间模式去掉最大化/最小化按钮（最大化会挤掉 Qt 窗，
       // 最小化会让用户以为房间没了）。关闭 + 拖边缩放保留。
       await WindowsWindowStyle.setRoomChrome(true);
+      // 776：自绘三钮最大化按钮**隐藏**（用户拍板「房间内去掉最大化
+      // 意思是隐藏」——纯 UI 层，不改原生样式/不拦其它入口）。
+      WindowControls.setMaximizeButtonHidden(true);
       // 682：两窗同层——面板与 Qt 视频要么都在上层，要么一起被盖。
       unawaited(_applyRoomTopmost(true));
       // 687：房间模式去掉 Qt 窗的原生标题栏三钮
@@ -4385,6 +4389,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     unawaited(_applyRoomTopmost(false));
     // 677：恢复标题栏按钮（退房后面板窗回归普通应用窗口）
     unawaited(WindowsWindowStyle.setRoomChrome(false));
+    // 776：退房 → 恢复自绘三钮最大化显示。
+    WindowControls.setMaximizeButtonHidden(false);
     final restore = _roomRestoreBounds;
     _roomRestoreBounds = null;
     try {

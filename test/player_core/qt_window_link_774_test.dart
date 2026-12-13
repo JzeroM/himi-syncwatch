@@ -91,5 +91,32 @@ void main() {
       expect(msp, contains('QtWindowLink(adapter)..attach()'));
       expect(msp, contains('_qtWindowLink?.detach()'));
     });
+
+    test('776：启动/唤起时收敛 Qt 等待命态（双击两窗都显示）', () {
+      final msp = src('lib/services/player/mpv_session_platform.dart');
+      final prewarm =
+          msp.substring(msp.indexOf('static Future<void> prewarmQtPlayer'));
+      expect(prewarm, contains('setWindowVisible(false)'),
+          reason: '启动即把预热窗收敛为隐藏待命');
+      expect(msp, contains('static Future<void> parkQtPlayer()'),
+          reason: '主窗唤起时收敛入口');
+      final mainDart = src('lib/main.dart');
+      expect(mainDart, contains('MpvSessionPlatform.parkQtPlayer()'),
+          reason: 'onWindowFocus 收敛（双击 exe/点任务栏不冒第二窗口）');
+    });
+
+    test('776：焦点联动防自激（Qt WM_NCACTIVATE 回报不得回发）', () {
+      final link = src('lib/services/player/qt_window_link.dart');
+      expect(link, contains('_lastLinkedFocusSent'),
+          reason: '合并焦点态去重（相同态不下发）');
+      expect(link, contains('fromQt: true'),
+          reason: 'Qt 回报触发时不得回发（自激 = 任务栏图标闪）');
+      final mpvWin = src('native/windows_qt_player/src/mpv_window.cpp');
+      expect(
+          RegExp(r'setLinkedVisualActive\(bool active\)[\s\S]{0,400}return;')
+              .hasMatch(mpvWin),
+          isTrue,
+          reason: 'Qt 侧状态未变不下发（第二道防线）');
+    });
   });
 }

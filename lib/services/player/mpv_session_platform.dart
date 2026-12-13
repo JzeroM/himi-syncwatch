@@ -196,6 +196,12 @@ class MpvSessionPlatform {
     if (!Platform.isWindows) return;
     final adapter = await ensureQtPlayer(prewarm: true);
     if (adapter == null) return;
+    // 776：**启动重置 Qt 到待命态**——预热窗「进过房/播过片」后会走
+    // showWindows（任务栏条目 + 可见），复用时若不收起，用户「双击打开
+    // 软件」就会看到 Flutter 主窗 + Qt 视频窗**两个窗口**（真机反馈）。
+    // 启动即强制隐藏（幂等），只有真正进房/起播才再显示。
+    adapter.setWindowVisible(false);
+    adapter.setRoomChrome(false);
     adapter.onProcessExited = () {
       unawaited(closeQtPlayer());
     };
@@ -260,6 +266,20 @@ class MpvSessionPlatform {
     } catch (e) {
       return null;
     }
+  }
+
+  /// 776：确保 Qt 预热窗处于待命（隐藏）态——**非房间/非播放**时调用。
+  ///
+  /// 【为什么需要】预热窗「进过房/播过片」后走 showWindows（任务栏条目 +
+  /// 可见），退出后若停在可见态，用户「双击打开软件/点任务栏」就会看到
+  /// Flutter 主窗 + Qt 视频窗**两个窗口**（真机反馈）。此处在启动与主窗
+  /// 唤起时收敛一次（幂等）。
+  static Future<void> parkQtPlayer() async {
+    if (!Platform.isWindows) return;
+    final adapter = activeQtAdapter;
+    if (adapter == null || !adapter.isAlive) return;
+    adapter.setWindowVisible(false);
+    adapter.setRoomChrome(false);
   }
 
   /// 656：关闭 Qt 播放器窗口（幂等）。

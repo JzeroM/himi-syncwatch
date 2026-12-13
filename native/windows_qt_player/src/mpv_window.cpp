@@ -905,6 +905,9 @@ void MpvWindow::applyLinkedWindowState(const QString& state) {
 /// main.cpp 的原生事件过滤器在联动态下强制（Windows 在 Flutter 获焦
 /// 时会自动发 WM_NCACTIVATE(FALSE)，靠过滤器改判）。
 void MpvWindow::setLinkedVisualActive(bool active) {
+    // 776：状态未变不下发（WM_NCACTIVATE 会触发 activationChanged 回报，
+    // 无谓重发会把「已激活」再炒一遍，真机表现为任务栏图标闪）。
+    if (linkedVisualActive_ == active) return;
     linkedVisualActive_ = active;
     if (host_hwnd_ == nullptr) return;
     ::SendMessage(host_hwnd_, WM_NCACTIVATE, active ? TRUE : FALSE, 0);
