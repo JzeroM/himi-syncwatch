@@ -148,28 +148,33 @@ class WindowControlButtons extends StatelessWidget {
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _CaptionButton(
-          tooltip: '最小化',
-          onTap: WindowControls.minimize,
-          height: height,
-          child: const Icon(Icons.remove_rounded, size: 16),
-        ),
-        // 776：房间态（并排双窗）**隐藏**最大化按钮（用户拍板只隐藏）。
+        // 778：房间态只留关闭（隐藏最小化 + 最大化）。
         ValueListenableBuilder<bool>(
-          valueListenable: WindowControls.maximizeButtonHidden,
-          builder: (context, hidden, _) {
-            if (hidden) return const SizedBox.shrink();
-            return ValueListenableBuilder<bool>(
-              valueListenable: WindowControls.isMaximized,
-              builder: (context, maximized, _) => _CaptionButton(
-                tooltip: maximized ? '还原' : '最大化',
-                onTap: WindowControls.toggleMaximize,
-                height: height,
-                child: Icon(
-                  maximized ? Icons.filter_none : Icons.crop_square_outlined,
-                  size: maximized ? 12 : 13,
+          valueListenable: WindowControls.roomCloseOnly,
+          builder: (context, closeOnly, _) {
+            if (closeOnly) return const SizedBox.shrink();
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _CaptionButton(
+                  tooltip: '最小化',
+                  onTap: WindowControls.minimize,
+                  height: height,
+                  child: const Icon(Icons.remove_rounded, size: 16),
                 ),
-              ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: WindowControls.isMaximized,
+                  builder: (context, maximized, _) => _CaptionButton(
+                    tooltip: maximized ? '还原' : '最大化',
+                    onTap: WindowControls.toggleMaximize,
+                    height: height,
+                    child: Icon(
+                      maximized ? Icons.filter_none : Icons.crop_square_outlined,
+                      size: maximized ? 12 : 13,
+                    ),
+                  ),
+                ),
+              ],
             );
           },
         ),

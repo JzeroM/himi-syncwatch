@@ -38,45 +38,59 @@ void main() {
     });
   });
 
-  group('777 ② 房间 Qt 窗无标题栏', () {
-    test('setRoomChrome 同步切 DWM 非客户区策略', () {
+  group('777/778 房间 Qt 窗无标题栏（回退 766 样式位方案）', () {
+    test('778：setRoomChrome 只摘样式位，**不动** DWM NC 策略', () {
       final fn = qtWin.substring(qtWin.indexOf('void MpvWindow::setRoomChrome'));
-      expect(fn, contains('DWMWA_NCRENDERING_POLICY'));
-      expect(fn, contains('DWMNCRP_DISABLED'), reason: '房间态停用');
-      expect(fn, contains('DWMNCRP_ENABLED'), reason: '单人态恢复');
-      // 幂等早退必须去掉：NC 策略变了也要发 FRAMECHANGED。
-      expect(fn, isNot(contains('if (next == style) return;')),
-          reason: 'style 无变化但 NC 策略变了也必须重绘');
+      expect(fn, contains('WS_CAPTION'));
       expect(fn, contains('SWP_FRAMECHANGED'));
+      expect(fn, isNot(contains('DWMWA_NCRENDERING_POLICY')),
+          reason: '777 引入的 DWM 策略联动反而让标题栏回来（778 回退）');
+      expect(fn, contains('if (next == style) return;'),
+          reason: '766 幂等语义恢复（687 A3）');
+      expect(fn, contains('applyHimiTitleBar(h)'),
+          reason: '退房恢复单人态 HIMI 标题栏配色');
     });
   });
 
-  group('777 ③ 任务栏联动（最小化不丢条目）', () {
-    test('parkQtPlayer 分两路：进过任务栏 → 最小化；否则隐藏', () {
-      final park = msp.substring(msp.indexOf('static Future<void> parkQtPlayer'));
-      expect(park, contains("setLinkedWindowState('minimized')"),
-          reason: '进过任务栏必须最小化（hide 会丢条目）');
-      expect(park, contains('setWindowVisible(false)'),
-          reason: '未进过任务栏仍可隐藏（预热待命）');
-      expect(msp, contains('_qtEnteredTaskbar'));
-      expect(msp, contains('markQtTaskbarEntered'));
+  group('778 ③ 任务栏联动已回退（只留 min/max）', () {
+    test('parkQtPlayer 恢复纯隐藏（无任务栏最小化联动）', () {
+      final park =
+          msp.substring(msp.indexOf('static Future<void> parkQtPlayer'));
+      expect(park, contains('setWindowVisible(false)'));
+      expect(park, isNot(contains("setLinkedWindowState('minimized')")),
+          reason: '778：任务栏最小化联动回退');
+      expect(msp, isNot(contains('_qtEnteredTaskbar')));
+      expect(msp, isNot(contains('markQtTaskbarEntered')));
     });
 
-    test('收到 Qt 态回报 / 显示 Qt 窗时标记已进任务栏', () {
-      expect(link, contains('MpvSessionPlatform.markQtTaskbarEntered()'),
-          reason: '联动回报即视为进过任务栏');
-      final player = src('lib/screens/player/player_screen.dart');
-      expect(player, contains('markQtTaskbarEntered()'),
-          reason: '进房显示 Qt 窗即标记');
-    });
-
-    test('双向最小化/恢复映射仍在（两窗一起收、一起开）', () {
+    test('QtWindowLink 只做 min/max（无焦点合并/任务栏归位）', () {
+      // 注释里会提到「已回退」字样，故只断言**代码形态**不得出现。
+      expect(link, isNot(contains('WindowControls.qtActive')),
+          reason: '焦点合并已回退（778）');
+      expect(link, isNot(contains('markQtTaskbarEntered()')));
       expect(link, contains("case 'minimized':"));
       expect(link, contains('windowManager.minimize()'));
-      expect(link, contains("case 'maximized':"));
-      expect(link, contains('windowManager.restore()'));
-      expect(link, contains("setLinkedWindowState(state)"),
-          reason: 'Flutter → Qt 方向');
+      expect(link, contains("setLinkedWindowState(state)"));
+    });
+
+    test('778：房间三钮只留关闭', () {
+      final ctrl =
+          File('lib/services/window_controls.dart').readAsStringSync();
+      expect(ctrl, contains('roomCloseOnly'));
+      expect(ctrl, contains('setRoomCloseOnly'));
+      final bar = src('lib/widgets/window_title_bar.dart');
+      expect(bar, contains('WindowControls.roomCloseOnly'));
+      final player = src('lib/screens/player/player_screen.dart');
+      expect(player, contains('WindowControls.setRoomCloseOnly(true)'));
+      expect(player, contains('WindowControls.setRoomCloseOnly(false)'));
+    });
+
+    test('778：主窗透明合成默认关（白条根因），仅按需开启', () {
+      expect(runner, contains('void SetTransparentCompositing'));
+      final childFn = runner.substring(
+          runner.indexOf('void Win32Window::SetChildContent'));
+      expect(childFn, isNot(contains('EnableTransparentWindowBackground(window_handle_)')),
+          reason: '主窗默认不启用 {-1} 透明合成（子窗局部重绘会透出系统底色 = 白条）');
     });
   });
 }

@@ -4019,13 +4019,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     };
     // 房间并排：Qt 算矩形（它有 QScreen，多屏/DPI 都准），Dart 应用面板侧
     unawaited(_enterRoomSplitLayout());
-    // 776/777：**空房视频窗显示**——Qt 预热是隐藏待命（670 收到 load 才弹出），
+    // 776：**空房视频窗显示**——Qt 预热是隐藏待命（670 收到 load 才弹出），
     // 空房永远没有 load → 播放窗不显示（真机回归：只剩面板窗、hostVisible
     // 恒 false）。进房接线即显示；幂等，且 Qt 侧首次显示走 showWindows
     // 全套（任务栏条目/overlay），有媒体时与 load 弹出不冲突。
-    // 777：标记「已进任务栏」——此后收起走最小化（hide 会丢任务栏，用户
-    // 点任务栏就打不开 Qt 窗了）。
-    MpvSessionPlatform.markQtTaskbarEntered();
     adapter.setWindowVisible(true);
   }
 
@@ -4188,9 +4185,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // 677：房间模式去掉最大化/最小化按钮（最大化会挤掉 Qt 窗，
       // 最小化会让用户以为房间没了）。关闭 + 拖边缩放保留。
       await WindowsWindowStyle.setRoomChrome(true);
-      // 776：自绘三钮最大化按钮**隐藏**（用户拍板「房间内去掉最大化
-      // 意思是隐藏」——纯 UI 层，不改原生样式/不拦其它入口）。
-      WindowControls.setMaximizeButtonHidden(true);
+      // 778：房间态三钮**只留关闭**（等价 766 的 stripMaxMinBoxes 语义，
+      // 但作用于自绘三钮）；退房恢复三枚。
+      WindowControls.setRoomCloseOnly(true);
       // 682：两窗同层——面板与 Qt 视频要么都在上层，要么一起被盖。
       unawaited(_applyRoomTopmost(true));
       // 687：房间模式去掉 Qt 窗的原生标题栏三钮
@@ -4392,8 +4389,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     unawaited(_applyRoomTopmost(false));
     // 677：恢复标题栏按钮（退房后面板窗回归普通应用窗口）
     unawaited(WindowsWindowStyle.setRoomChrome(false));
-    // 776：退房 → 恢复自绘三钮最大化显示。
-    WindowControls.setMaximizeButtonHidden(false);
+    // 778：退房 → 三钮恢复（最小化/最大化/关闭）。
+    WindowControls.setRoomCloseOnly(false);
     final restore = _roomRestoreBounds;
     _roomRestoreBounds = null;
     try {

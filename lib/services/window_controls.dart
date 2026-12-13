@@ -64,18 +64,17 @@ class WindowControls {
     isFocused.value = flutterActive.value || qtActive.value;
   }
 
-  /// 776：**最大化按钮隐藏闸**（房间并排双窗态）——true 时自绘三钮不画
-  /// 最大化。
+  /// 778：**房间态三钮策略**——房间并排双窗只留 ✕ 关闭（用户拍板
+  /// 「房间模式还和以前一样只要关闭按钮」，等价 766 的 stripMaxMinBoxes）。
   ///
-  /// 【语义（用户拍板）】房间内**只隐藏按钮**：不拦双击标题条、不改原生
-  /// 样式位、不影响贴边/其它入口（简单可逆；旧实现摘 WS_MAXIMIZEBOX 还会
-  /// 让 `IsZoomed` 失效，已弃用）。
-  static final ValueNotifier<bool> maximizeButtonHidden =
-      ValueNotifier<bool>(false);
+  /// 【为什么不再联动原生样式位】767 之后三钮是自绘的，摘
+  /// `WS_MAXIMIZEBOX` 对它们无效；且摘掉 style 位会让 `IsZoomed` 失效。
+  /// 这里纯 UI 层：房间态隐藏最小化 + 最大化，退房恢复三枚。
+  static final ValueNotifier<bool> roomCloseOnly = ValueNotifier<bool>(false);
 
-  /// 776：房间进出同步最大化按钮显隐（仅 UI 层）。
-  static void setMaximizeButtonHidden(bool hidden) {
-    maximizeButtonHidden.value = hidden;
+  /// 778：房间进出切换三钮策略。
+  static void setRoomCloseOnly(bool room) {
+    roomCloseOnly.value = room;
   }
 
   static bool _initialized = false;

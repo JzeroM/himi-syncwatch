@@ -69,6 +69,17 @@ void EnableTransparentWindowBackground(HWND hwnd) {
   DwmExtendFrameIntoClientArea(hwnd, &margins);
 }
 
+/// 778：**按需启用透明合成**——只有存在「下层原生视频 HWND」时才需要
+/// DWM 帧扩展（单人 Qt 播放）。其余场景关闭（`MARGINS{0}`）：
+/// 真机回归「悬停窗口按钮仍出现白条」——`{-1}` 下 FlutterView 子窗的局部
+/// 重绘会先清成全透明，DWM 合成时露出系统底色一帧（白/浅灰条）。
+/// 777 停的是「DWM 自己画框」，没解决这条。
+void SetTransparentCompositing(HWND hwnd, bool enabled) {
+  if (hwnd == nullptr) return;
+  MARGINS margins = enabled ? MARGINS{-1} : MARGINS{0, 0, 0, 0};
+  DwmExtendFrameIntoClientArea(hwnd, &margins);
+}
+
 using EnableNonClientDpiScaling = BOOL __stdcall(HWND hwnd);
 
 // Scale helper to convert logical scaler values to physical using passed in
@@ -425,7 +436,9 @@ Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {
 void Win32Window::SetChildContent(HWND content) {
   child_content_ = content;
   SetParent(content, window_handle_);
-  EnableTransparentWindowBackground(window_handle_);
+  // 778：主窗透明合成**默认关闭**（白条根因）——只有需要「透出下层原生
+  // 视频 HWND」时才由调用方开启（`SetTransparentCompositing(true)`）。
+  // 子窗仍需 EGL alpha（FlutterView 自身渲染管线），保持原设置。
   EnableTransparentWindowBackground(content);
   RECT frame = GetClientArea();
 

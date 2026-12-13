@@ -196,16 +196,10 @@ class MpvSessionPlatform {
     if (!Platform.isWindows) return;
     final adapter = await ensureQtPlayer(prewarm: true);
     if (adapter == null) return;
-    // 776/777：**启动重置 Qt 到待命态**——预热窗复用（进程未退出）时若
-    // 停在可见态，用户「双击打开软件」会看到 Flutter 主窗 + Qt 视频窗
-    // （真机反馈）。启动即收敛（幂等）：进过任务栏的用最小化保条目，
-    // 否则直接隐藏。
-    if (_qtEnteredTaskbar) {
-      adapter.setLinkedWindowState('minimized');
-    } else {
-      adapter.setWindowVisible(false);
-    }
-    adapter.setRoomChrome(false);
+    // 776：**启动重置 Qt 到待命态**——预热窗复用（进程未退出）时若
+    // 停在可见态，用户「双击打开软件」会看到 Flutter 主窗 + Qt 视频窗。
+    // 778 回退：恢复纯隐藏（不引入任务栏最小化联动）。
+    adapter.setWindowVisible(false);
     adapter.onProcessExited = () {
       unawaited(closeQtPlayer());
     };
@@ -272,34 +266,19 @@ class MpvSessionPlatform {
     }
   }
 
-  /// 777：Qt 预热窗是否**进过任务栏**（走过 showWindows + 680 的任务栏
-  /// 条目）——进过之后不能 hide（hide = 丢任务栏条目，用户「点任务栏
-  /// 打不开 Qt 窗」的真因），只能最小化。
-  static bool _qtEnteredTaskbar = false;
-
-  /// 777：标记 Qt 窗已进入任务栏（launch 后首次显示时置位）。
-  static void markQtTaskbarEntered() => _qtEnteredTaskbar = true;
-
-  /// 776/777：确保 Qt 预热窗处于待命态——**非房间/非播放**时调用。
+  /// 778：确保 Qt 预热窗处于待命（隐藏）态——**非房间/非播放**时调用。
   ///
   /// 【为什么需要】预热窗「进过房/播过片」后走 showWindows（任务栏条目 +
   /// 可见），退出后若停在可见态，用户「双击打开软件/点任务栏」就会看到
-  /// Flutter 主窗 + Qt 视频窗**两个窗口**（真机反馈）。
+  /// Flutter 主窗 + Qt 视频窗**两个窗口**。
   ///
-  /// 【777 为什么分两种处理】进过任务栏的窗**不能 hide**——hide 会让
-  /// 它从任务栏消失，联动也就断了（用户要「两窗一起收进任务栏、一起
-  /// 从任务栏打开」）。所以：进过任务栏 → 最小化（保留条目）；从未进过
-  /// → 直接隐藏（预热待命，风扇也不转）。
+  /// 778 回退：恢复纯 `setWindowVisible(false)`（不引入任务栏最小化联动
+  /// ——那是后加件，会引发「最小化后点任务栏打不开 Qt 窗」等连锁）。
   static Future<void> parkQtPlayer() async {
     if (!Platform.isWindows) return;
     final adapter = activeQtAdapter;
     if (adapter == null || !adapter.isAlive) return;
-    adapter.setRoomChrome(false);
-    if (_qtEnteredTaskbar) {
-      adapter.setLinkedWindowState('minimized');
-    } else {
-      adapter.setWindowVisible(false);
-    }
+    adapter.setWindowVisible(false);
   }
 
   /// 656：关闭 Qt 播放器窗口（幂等）。

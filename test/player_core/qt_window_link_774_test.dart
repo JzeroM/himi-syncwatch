@@ -105,18 +105,18 @@ void main() {
           reason: 'onWindowFocus 收敛（双击 exe/点任务栏不冒第二窗口）');
     });
 
-    test('776：焦点联动防自激（Qt WM_NCACTIVATE 回报不得回发）', () {
+    test('778：焦点联动已整体回退（房间只保留 min/max 联动）', () {
       final link = src('lib/services/player/qt_window_link.dart');
-      expect(link, contains('_lastLinkedFocusSent'),
-          reason: '合并焦点态去重（相同态不下发）');
-      expect(link, contains('fromQt: true'),
-          reason: 'Qt 回报触发时不得回发（自激 = 任务栏图标闪）');
+      expect(link, isNot(contains('_lastLinkedFocusSent')),
+          reason: '778：焦点合并去重逻辑随功能一并移除');
+      expect(link, isNot(contains('WindowControls.qtActive')));
+      // Qt 侧兜底防重发仍在（无害保留，防其他调用方误触发）。
       final mpvWin = src('native/windows_qt_player/src/mpv_window.cpp');
       expect(
           RegExp(r'setLinkedVisualActive\(bool active\)[\s\S]{0,400}return;')
               .hasMatch(mpvWin),
           isTrue,
-          reason: 'Qt 侧状态未变不下发（第二道防线）');
+          reason: 'Qt 侧状态未变不下发（保留）');
     });
   });
 }
