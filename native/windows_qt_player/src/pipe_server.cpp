@@ -176,6 +176,16 @@ void PipeServer::sendRaised() {
     sendRaw(QJsonDocument(frame).toJson(QJsonDocument::Compact) + '\n');
 }
 
+/// 774：激活观感变化 → Dart「两窗都选中」视觉联动。
+void PipeServer::sendActivationChanged(const QJsonObject& data) {
+    if (client_ == nullptr || !authed_) return;
+    QJsonObject frame;
+    frame.insert(QStringLiteral("type"),
+                 QStringLiteral("activationChanged"));
+    frame.insert(QStringLiteral("data"), data);
+    sendRaw(QJsonDocument(frame).toJson(QJsonDocument::Compact) + '\n');
+}
+
 /// 691：播放结束 → Dart 自动切下一集。
 void PipeServer::sendEnded() {
     if (client_ == nullptr || !authed_) return;

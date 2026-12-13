@@ -124,6 +124,9 @@ void FlutterWindow::NotifyWindowState() {
   flutter::EncodableMap args;
   args[flutter::EncodableValue("maximized")] =
       flutter::EncodableValue(::IsZoomed(GetHandle()) != 0);
+  // 774：最小化态一并回传（双窗联动：Flutter 最小化 → Qt 跟随）。
+  args[flutter::EncodableValue("minimized")] =
+      flutter::EncodableValue(::IsIconic(GetHandle()) != 0);
   channel_->InvokeMethod("onWindowStateChanged",
                          std::make_unique<flutter::EncodableValue>(args));
 }

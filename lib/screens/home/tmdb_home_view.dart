@@ -20,6 +20,7 @@ import 'package:himi_syncwatch/widgets/hover_scroll_row.dart';
 import 'package:himi_syncwatch/widgets/tmdb_availability_image.dart';
 import 'package:himi_syncwatch/widgets/tmdb_discover_disc.dart';
 import 'package:himi_syncwatch/widgets/tmdb_platform_card.dart';
+import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tmdb_poster_card.dart';
 import 'package:himi_syncwatch/widgets/tmdb_resume_bar.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
@@ -661,6 +662,9 @@ class _SectionRow extends StatelessWidget {
                     key:
                         ValueKey('tmdbPoster_${section.key}_${entry.tmdb.key}'),
                     item: entry.tmdb,
+                    // 773（A）：卡片展开全入口——标签 = 详情落点 id
+                    //（导航 `/detail/{entry.item.id}`）。
+                    heroTag: posterHeroTag(entry.item.id),
                     imageBase: imageBase,
                     width: 88,
                     poster: TmdbAvailabilityImage(

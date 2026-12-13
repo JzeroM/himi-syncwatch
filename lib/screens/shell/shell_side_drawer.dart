@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/core/ui_tokens.dart';
+import 'package:himi_syncwatch/core/ui/liquid_spring.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_bar.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
@@ -187,10 +188,16 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
                             child: Padding(
                               padding: const EdgeInsets.only(
                                   top: WindowTitleBar.defaultHeight),
-                              child: widget.content,
+                              child: _FadeInOnKeyChange(
+                                fadeKey: widget.currentIndex,
+                                child: widget.content,
+                              ),
                             ),
                           )
-                        : widget.content,
+                        : _FadeInOnKeyChange(
+                            fadeKey: widget.currentIndex,
+                            child: widget.content,
+                          ),
                   ),
                 ),
               ],
@@ -247,13 +254,11 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
     );
   }
 
-  /// 768（7）：抽屉展开**弹簧曲线**（液态回弹）——玻璃宽/柱宽/文字显隐
-  /// 阈值共用同一份变换（`_buildDock`/`_buildTile` 的 `curve` 参数即此值），
-  /// 宽度与内容不脱节。
-  double get _drawerT => _liquidCurve.transform(_controller.value);
-
-  /// 液态回弹：末段轻微过冲（≈6%），像玻璃被推到位后轻轻落定。
-  static const Curve _liquidCurve = Cubic(0.34, 1.28, 0.64, 1.0);
+  /// 768（7）/773（C）：抽屉展开**弹簧曲线**（液态回弹）——玻璃宽/柱宽/
+  /// 文字显隐阈值共用同一份变换（`_buildDock`/`_buildTile` 的 `curve`
+  /// 参数即此值），宽度与内容不脱节；773 起统一走 [LiquidSpring.gentle]
+  /// （全站弹簧语义单源）。
+  double get _drawerT => LiquidSpring.gentle.transform(_controller.value);
 
   /// 687：整条侧边栏包在**一整块大圆角玻璃**里。
   ///
@@ -774,6 +779,59 @@ class _DockIndicatorBarState extends State<DockIndicatorBar>
       ),
     );
   }
+}
+
+/// 773（Option A）：tab 同级切换**淡化**（无方向语义）——分支内容
+/// 180ms 淡入。
+///
+/// 【为什么是淡入而非双层叠化】go_router StatefulShell 用 IndexedStack
+/// 保分支状态，「新旧双视图同时存在」需要两个 Navigator 副本（状态复制
+/// 风险大）；淡入是安全实现，观感同为「无方向轻过渡」。
+/// 曲线 [LiquidSpring.snappy]（临界阻尼无过冲，透明度不过冲）。
+class _FadeInOnKeyChange extends StatefulWidget {
+  const _FadeInOnKeyChange({required this.fadeKey, required this.child});
+
+  /// 变化即触发淡入（tab index）。
+  final Object fadeKey;
+
+  final Widget child;
+
+  @override
+  State<_FadeInOnKeyChange> createState() => _FadeInOnKeyChangeState();
+}
+
+class _FadeInOnKeyChangeState extends State<_FadeInOnKeyChange>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 180),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _fade.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(covariant _FadeInOnKeyChange old) {
+    super.didUpdateWidget(old);
+    if (old.fadeKey != widget.fadeKey) {
+      _fade.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: CurvedAnimation(parent: _fade, curve: LiquidSpring.snappy),
+        child: widget.child,
+      );
 }
 
 /// 768（6）：分段光丝——品牌/导航/把手之间的 1px 渐变发丝线

@@ -8,6 +8,7 @@ import 'package:himi_mpv_windows/himi_mpv_windows.dart';
 
 import 'native/android_native_player.dart';
 import 'qt_player_adapter.dart';
+import 'qt_window_link.dart';
 
 /// 三端 MPV 会话工厂。
 ///
@@ -130,6 +131,9 @@ class MpvSessionPlatform {
   /// 671 A1：单飞产物（存活校验用）——死适配器不得复用。
   static QtPlayerAdapter? _qtLaunched;
 
+  /// 774：双窗联动（Qt ↔ Flutter min/max/选中观感）。
+  static QtWindowLink? _qtWindowLink;
+
   /// 656/670：Qt 播放器 exe 的绝对路径（Windows）。
   ///
   /// 产物布局：`<主 exe 目录>\himi_qt_player\himi_qt_player.exe`
@@ -249,6 +253,9 @@ class MpvSessionPlatform {
         prewarm: prewarm,
       );
       activeQtAdapter = adapter;
+      // 774：双窗联动挂接（min/max 跟随 + 「两窗都选中」视觉态）。
+      _qtWindowLink?.detach();
+      _qtWindowLink = QtWindowLink(adapter)..attach();
       return adapter;
     } catch (e) {
       return null;
@@ -259,6 +266,9 @@ class MpvSessionPlatform {
   static Future<void> closeQtPlayer() async {
     final adapter = activeQtAdapter;
     activeQtAdapter = null;
+    // 774：双窗联动解挂（Qt 窗不在了，焦点合并态复位）。
+    _qtWindowLink?.detach();
+    _qtWindowLink = null;
     // 671 A1：单飞缓存同步作废（死适配器不得被下次起播复用）
     _qtLaunchFuture = null;
     _qtLaunched = null;

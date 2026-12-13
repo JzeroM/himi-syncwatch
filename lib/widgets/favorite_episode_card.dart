@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
+import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 /// 收藏页「集」分区横版卡：16:9 剧照 + 标题（+ 剧名/N 集）在下方。
@@ -51,7 +52,12 @@ class FavoriteEpisodeCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
+          // 773（A）：卡片展开全入口——集卡也参与 Hero 飞行；标签 = 详情
+          // 落点 id（剧集进 `/detail/{seriesId}` → seriesId；直链条目
+          // fallback item.id）。
+          PosterHero(
+            tag: posterHeroTag(item.seriesId ?? item.id),
+            child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: SizedBox(
               height: width * 9 / 16,
@@ -71,6 +77,7 @@ class FavoriteEpisodeCard extends StatelessWidget {
                 );
               }),
             ),
+          ),
           ),
           const SizedBox(height: 6),
           Text(

@@ -5,6 +5,7 @@ import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
+import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 /// 资源海报卡片：完整 2:3 圆角海报（右下评分徽章、左上集数角标），
@@ -73,82 +74,12 @@ class PosterCard extends StatelessWidget {
 
   /// 687：传了 [heroTag] 才包 Hero（主列表 → 详情页共享元素）。
   ///
-  /// 【为什么要去重】同一个影片可能在同一页出现多次（首页的「继续观看」
-  /// 与「分类区」、搜索的多个来源等）。Flutter 要求**同一路由子树内
-  /// Hero tag 唯一**，重复会直接抛
-  /// `There are multiple heroes that share the same tag`。
-  ///
-  /// 这里用「本帧已用过的 tag 集合」做运行时去重：先出现的包 Hero，
-  /// 后出现的自动降级为普通卡片（视觉上无差别，只是不参与飞行动画）。
-  static final Set<Object> _heroTagsInFrame = {};
-  static int _heroFrameStamp = -1;
-
+  /// 773（A）：飞行体/同帧去重统一迁往 [PosterHero]（全入口共享——
+  /// 首页/分类/收藏/搜索/TMDB/相似/继续观看同一套卡片展开）。
   Widget _maybeHero(Widget child) {
     final tag = heroTag;
     if (tag == null) return child;
-    // 每帧重置集合（用帧号判断，避免 addPostFrameCallback 的时序问题）
-    final frame = WidgetsBinding.instance.currentSystemFrameTimeStamp;
-    final stamp = frame.inMicroseconds;
-    if (_heroFrameStamp != stamp) {
-      _heroFrameStamp = stamp;
-      _heroTagsInFrame.clear();
-    }
-    if (!_heroTagsInFrame.add(tag)) {
-      // 本帧已有同 tag → 本次不参与 Hero（避免断言崩溃）
-      return child;
-    }
-    return Hero(
-      tag: tag,
-      // 703e M3：飞行期源位缩放渐隐——源卡淡出收敛（0.55/0.94），
-      // 消除 hero 飞行时「源页原地不动」的视觉打架。
-      placeholderBuilder: (context, size, child) => Opacity(
-        opacity: 0.55,
-        child: Transform.scale(scale: 0.94, child: child),
-      ),
-      // 762 M1 卡片展开（App Store「今日」同款）：飞行体 = 海报（cover 铺满）
-      // → 圆角 12→0 形变长大 → 落位段淡切详情横版大图（竖横衔接不撕裂）。
-      // 详情侧落点是 hero 块大图（非 687 的 0×0 占位）。
-      flightShuttleBuilder: (_, animation, direction, fromCtx, toCtx) {
-        final fromHero = fromCtx.widget as Hero;
-        final toHero = toCtx.widget as Hero;
-        return AnimatedBuilder(
-          animation: animation,
-          builder: (context, _) {
-            // 700（批3-C）：飞行曲线走 [MotionCurve.flight]（先快后缓），
-            // 落点不飘、边角同步收敛。
-            final t = MotionCurve.flight.transform(animation.value);
-            final isPush = direction == HeroFlightDirection.push;
-            final radius = isPush ? 12 * (1 - t) : 12 * t;
-            final detailT = isPush ? t : 1 - t; // 1 = 详情大图态
-            return ClipRRect(
-              borderRadius: BorderRadius.circular(radius),
-              child: Material(
-                color: Colors.transparent,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // 竖版海报：cover 铺满飞行框（2:3 → 落点比例自然拉伸）。
-                    Opacity(
-                      opacity: (1 - detailT).clamp(0.0, 1.0),
-                      child: FittedBox(
-                        fit: BoxFit.cover,
-                        child: fromHero.child,
-                      ),
-                    ),
-                    // 详情横版大图：落位段（>0.55）淡切进来。
-                    Opacity(
-                      opacity: ((detailT - 0.55) / 0.45).clamp(0.0, 1.0),
-                      child: toHero.child,
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-      child: child,
-    );
+    return PosterHero(tag: tag, child: child);
   }
 
   @override
@@ -174,11 +105,7 @@ class PosterCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
           // 687：Hero 共享元素（仅传了 heroTag 的主列表卡片启用）。
-          //
-          // 【flightShuttleBuilder】列表是竖版 2:3 海报，详情页落点是
-          // 极小占位（详情页主视觉是横版 backdrop）——默认 Hero 会把
-          // 竖版硬拉到横版变形。这里让飞行中保持 2:3 + 圆角随进度
-          // 收敛，落地瞬间由详情页 backdrop 接管。
+          // 773（A）：飞行体统一见 [PosterHero]（卡片展开全入口共享）。
           _maybeHero(
             ClipRRect(
             borderRadius: BorderRadius.circular(12),

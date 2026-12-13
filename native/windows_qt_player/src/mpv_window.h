@@ -195,6 +195,22 @@ public:
     /// QML 侧用数字传，避免引入 Qt::Edge 枚举绑定）。
     Q_INVOKABLE void startSystemResize(int edges);
 
+    /// 774：双窗联动——应用 Flutter 主窗的窗口状态（min/max/normal）。
+    ///
+    /// Flutter 侧窗口按钮按下 → 本窗跟随。程序性 ShowWindow 期间置
+    /// [applyingLinkedState_] → visibilityChanged 不回报（防环）。
+    Q_INVOKABLE void applyLinkedWindowState(const QString& state);
+
+    /// 774：双窗联动——伪激活观感（`WM_NCACTIVATE`，不抢前台）。
+    ///
+    /// 「选中其中一个窗口，两窗口都选中」：Windows 只有一个真前台窗，
+    /// 视觉激活靠伪激活（标题栏不闪灰）。持续观感由 main.cpp 的原生
+    /// 事件过滤器在联动态下强制 `WM_NCACTIVATE=TRUE` 维持。
+    Q_INVOKABLE void setLinkedVisualActive(bool active);
+
+    /// 774：联动伪激活观感当前值（原生事件过滤器据此强制 WM_NCACTIVATE）。
+    bool isLinkedVisualActive() const { return linkedVisualActive_; }
+
     /// 686：Esc 已**完全禁用**（用户明确要求「Esc 不做任何动作」）。
     ///
     /// 677 的 `notifyEscape()` / `escapePressed()` 已删除——C++ 侧不再
@@ -293,6 +309,13 @@ signals:
     /// 不设任何 `HWND_TOPMOST`。
     void raisedToFront();
 
+    /// 774：窗口最小化/最大化态变化（用户操作时回报 Flutter 联动）。
+    void windowStateChanged(bool minimized, bool maximized);
+
+    /// 774：激活观感变化（**含失活**——视觉联动用，与只报激活的
+    /// [raisedToFront] 分离）。
+    void activationChanged(bool active);
+
 private:
     void createVideoWindow();
     void syncGeometry();
@@ -346,6 +369,16 @@ private:
     /// 注意：这**不是**置顶。开启后本窗被激活时会通知 Dart 把面板一起
     /// 抬上来（两窗同层），切到别的软件时两窗一起被正常盖住。
     bool topmost_ = false;
+
+    /// 774：联动应用中标志（程序性 ShowWindow 期间不回报状态，防环）。
+    bool applyingLinkedState_ = false;
+
+    /// 774：联动伪激活观感（强制 WM_NCACTIVATE=TRUE 的判据）。
+    bool linkedVisualActive_ = false;
+
+    /// 774：上次回报的 min/max（去重，防重复帧）。
+    bool lastReportedMinimized_ = false;
+    bool lastReportedMaximized_ = false;
 
     /** 顶/底 inset，单位**逻辑 vp**（用点处经 [insetToPx] 换算物理 px）。 */
     int insetTop_ = 0;

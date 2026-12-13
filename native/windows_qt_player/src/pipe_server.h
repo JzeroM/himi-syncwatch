@@ -70,6 +70,10 @@ public:
     /// 683：Qt 窗被抬到前面 → 通知 Dart 把面板也抬上来（两窗同层）。
     void sendRaised();
 
+    /// 774：激活观感变化（`activationChanged` 帧：`{active}`）——
+    /// 「选中其中一个窗口，两窗口都选中」的视觉联动。
+    void sendActivationChanged(const QJsonObject& data);
+
     /// 691：播放结束（自然播完）→ 通知 Dart 自动切下一集。
     ///
     /// 【为什么必须有】`MpvWindow::playbackEnded` 信号此前**无人连接**——

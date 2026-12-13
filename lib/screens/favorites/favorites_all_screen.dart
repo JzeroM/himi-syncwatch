@@ -18,6 +18,7 @@ import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/stagger_reveal.dart';
 import 'package:himi_syncwatch/widgets/media_filter_panel.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
+import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 
 /// 「查看所有」页：展示某分类（电影/电视剧/集）的全部收藏，网格铺开。
@@ -429,7 +430,7 @@ class _FavoritesAllScreenState extends ConsumerState<FavoritesAllScreen> {
                         : PosterCard(
                             key: ValueKey('posterCard_${entry.id}'),
                             // 687：Hero 共享元素
-                            heroTag: 'poster_${entry.id}',
+                            heroTag: posterHeroTag(entry.id),
                             item: entry.item,
                             width: cardWidth,
                             serverBadge:

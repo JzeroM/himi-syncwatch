@@ -47,6 +47,7 @@ import 'package:himi_syncwatch/utils/room_code.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
+import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_option_dialog.dart';
@@ -2224,10 +2225,15 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
-          child: SizedBox(
-            key: const Key('detailHeroBlock'),
-            height: heroHeight,
-            child: Stack(
+          // 773（A）：Hero 落点恢复（763 退役的反转，本轮拍板「卡片展开
+          // 全入口」）——标签与海报卡统一 [posterHeroTag]；包 [PosterHero]
+          // 参与同帧去重（树序在前 → 落点恒优先，相似卡自引用自动降级）。
+          child: PosterHero(
+            tag: posterHeroTag(item.id),
+            child: SizedBox(
+              key: const Key('detailHeroBlock'),
+              height: heroHeight,
+              child: Stack(
               fit: StackFit.expand,
               children: [
                 // 729：TV 与手机/Windows 一致——铺清晰主图 + 压暗渐变，
@@ -2464,6 +2470,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                   ),
                 ),
               ],
+            ),
             ),
           ),
         ),

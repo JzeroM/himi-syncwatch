@@ -27,7 +27,6 @@ class WindowControls {
 
   /// 768（C6）：焦点激活态事件（失焦玻璃减淡）。
   static const String focusChangedEvent = 'onFocusChanged';
-
   static MethodChannel _channel() =>
       const MethodChannel(channelName, StandardMethodCodec());
 
@@ -43,9 +42,27 @@ class WindowControls {
   /// 窗口当前是否最大化（标题条按钮图标 ⇄）。
   static final ValueNotifier<bool> isMaximized = ValueNotifier<bool>(false);
 
+  /// 774：窗口当前是否最小化（双窗联动：Flutter 最小化 → Qt 跟随）。
+  static final ValueNotifier<bool> isMinimized = ValueNotifier<bool>(false);
+
   /// 768（C6）：窗口是否处于激活态（失焦时玻璃/按钮整体减淡，macOS 语义）。
   /// 缺省 true——非 Windows/测试环境恒激活，零行为变化。
+  ///
+  /// 774：本值升级为**合并显示态** = [flutterActive] || [qtActive]——
+  /// 双窗联动「选中其中一个窗口，两窗口都选中」：Qt 播放窗激活时本窗
+  /// 不减淡（观感同亮），C6 消费方零改动。
   static final ValueNotifier<bool> isFocused = ValueNotifier<bool>(true);
+
+  /// 774：Flutter 主窗自身的真实激活态（runner WM_ACTIVATE 原值）。
+  static final ValueNotifier<bool> flutterActive = ValueNotifier<bool>(true);
+
+  /// 774：Qt 播放窗的激活态（`activationChanged` 帧）。
+  static final ValueNotifier<bool> qtActive = ValueNotifier<bool>(false);
+
+  /// 774：合并焦点显示态（任一窗激活 = 两窗都「选中」观感）。
+  static void recomputeFocus() {
+    isFocused.value = flutterActive.value || qtActive.value;
+  }
 
   static bool _initialized = false;
 
@@ -59,11 +76,16 @@ class WindowControls {
         final args = call.arguments;
         if (args is Map) {
           isMaximized.value = args['maximized'] == true;
+          // 774：最小化态（双窗联动：Flutter → Qt 跟随）。
+          isMinimized.value = args['minimized'] == true;
         }
       } else if (call.method == focusChangedEvent) {
         final args = call.arguments;
         if (args is Map) {
-          isFocused.value = args['focused'] != false;
+          // 774：原值进 flutterActive，显示态取双窗合并（Qt 激活时
+          // 本窗不减淡——「两窗都选中」）。
+          flutterActive.value = args['focused'] != false;
+          recomputeFocus();
         }
       }
       return null;

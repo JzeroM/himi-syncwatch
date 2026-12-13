@@ -17,6 +17,7 @@ import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
 import 'package:himi_syncwatch/widgets/media_filter_panel.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
+import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_refresh_hotkey.dart';
 
@@ -483,7 +484,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                           child: PosterCard(
                             key: ValueKey('posterCard_${_items[index].id}'),
                             // 687：Hero 共享元素
-                            heroTag: 'poster_${_items[index].id}',
+                            heroTag: posterHeroTag(_items[index].id),
                             item: _items[index],
                             width: cellWidth,
                             onTap: () =>

@@ -11,6 +11,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QGuiApplication>
+#include <QAbstractNativeEventFilter>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QKeyEvent>
@@ -157,6 +158,35 @@ void installLogger() {
 /// 【不接收 URL 参数】播放地址由 Flutter 通过 IPC 下发（`playUrl` 字段），
 /// 因为 Emby 的 URL 可能很长（含 token/MediaSourceId），命令行有长度限制，
 /// 且 URL 出现在进程命令行里不安全（任务管理器可见）。
+namespace {
+
+/// 774：双窗联动——「两窗都选中」伪激活维持过滤器。
+///
+/// Windows 只有一个真前台窗：Flutter 主窗获焦时系统会自动给本窗发
+/// `WM_NCACTIVATE(FALSE)`（DWM 标题栏闪灰）。联动态下把失活改判为
+/// 激活放行 → 标题栏恒画「选中」观感（只改观感、不抢前台）。
+class LinkedActiveFilter : public QAbstractNativeEventFilter {
+ public:
+  explicit LinkedActiveFilter(const MpvWindow* mpv) : mpv_(mpv) {}
+
+  bool nativeEventFilter(const QByteArray& eventType, void* message,
+                         qintptr* result) override {
+    (void)eventType;
+    (void)result;
+    const MSG* msg = static_cast<MSG*>(message);
+    if (msg != nullptr && msg->message == WM_NCACTIVATE && mpv_ != nullptr &&
+        mpv_->isLinkedVisualActive()) {
+      const_cast<MSG*>(msg)->wParam = TRUE;
+    }
+    return false;
+  }
+
+ private:
+  const MpvWindow* mpv_;
+};
+
+}  // namespace
+
 int main(int argc, char* argv[]) {
     // 【669：透明渲染保障】Windows 上逐像素透明的 QQuickWindow 只有
     // D3D11 / 软件 RHI 后端可靠（GL 后端的 alpha 合成时灵时不灵，
@@ -248,6 +278,10 @@ int main(int argc, char* argv[]) {
     // ── mpv 窗口（664：声明提前到 QML load 之前——mpvWindow 上下文
     // 属性必须在 engine.load 前注册，否则 QML 解析不到）──
     MpvWindow mpv;
+
+    // 774：双窗联动——伪激活观感维持（「两窗都选中」）。
+    LinkedActiveFilter linkedActiveFilter(&mpv);
+    app.installNativeEventFilter(&linkedActiveFilter);
     // 677：房间并排跟随要定位 Flutter 主窗，pid 必须在 QML 注册前注入。
     if (parentPidForFollow > 0) mpv.setParentPid(parentPidForFollow);
 
@@ -801,6 +835,22 @@ int main(int argc, char* argv[]) {
                              // 677：把播放窗拉回最前（Dart 取消退房时用）。
                              mpv.raiseToFront();
                          } else if (type ==
+                                    QLatin1String("setWindowState")) {
+                             // 774：双窗联动——Flutter 窗口按钮按下 →
+                             // 本窗跟随 min/max/normal（防环由
+                             // MpvWindow 的 applyingLinkedState_ 承担）。
+                             const QString s =
+                                 cmd.value(QLatin1String("state"))
+                                     .toString(QStringLiteral("normal"));
+                             mpv.applyLinkedWindowState(s);
+                         } else if (type == QLatin1String("setFocused")) {
+                             // 774：双窗联动——「两窗都选中」伪激活观感
+                             //（WM_NCACTIVATE，不抢前台）。
+                             const bool active =
+                                 cmd.value(QLatin1String("active"))
+                                     .toBool(true);
+                             mpv.setLinkedVisualActive(active);
+                         } else if (type ==
                                     QLatin1String("setWindowVisible")) {
                              // 678：房间弹窗期间让位（分享/搜索/确认框
                              // 会被顶层 Qt 窗盖住）。
@@ -970,6 +1020,21 @@ int main(int argc, char* argv[]) {
         });
         state.setControlsVisible(true);
     });
+
+    // ── 774：双窗联动——min/max 与激活观感回报（windowState / 帧）──
+    QObject::connect(&mpv, &MpvWindow::windowStateChanged, &app,
+                     [&pipe](bool minimized, bool maximized) {
+                         QJsonObject ws;
+                         ws.insert(QStringLiteral("minimized"), minimized);
+                         ws.insert(QStringLiteral("maximized"), maximized);
+                         pipe.sendWindowState(ws);
+                     });
+    QObject::connect(&mpv, &MpvWindow::activationChanged, &app,
+                     [&pipe](bool active) {
+                         QJsonObject data;
+                         data.insert(QStringLiteral("active"), active);
+                         pipe.sendActivationChanged(data);
+                     });
 
     // ── 681：**删除** 50ms 跟随轮询 ──
     //

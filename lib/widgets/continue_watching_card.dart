@@ -3,6 +3,7 @@ import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/utils/media_time.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
+import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 /// 首页「继续观看」横卡：16:9 剧照 + 底部观看进度条 + 标题/副标题。
@@ -83,7 +84,12 @@ class ContinueWatchingCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
+          // 773（A）：卡片展开全入口——继续观看卡也参与 Hero 飞行；
+          // 标签 = 详情落点 id（剧集进 `/detail/{seriesId}` → seriesId；
+          // 电影 fallback item.id）。
+          PosterHero(
+            tag: posterHeroTag(item.seriesId ?? item.id),
+            child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: SizedBox(
               height: width * 9 / 16,
@@ -190,6 +196,7 @@ class ContinueWatchingCard extends StatelessWidget {
                 ],
               ),
             ),
+          ),
           ),
           const SizedBox(height: 6),
           Text(

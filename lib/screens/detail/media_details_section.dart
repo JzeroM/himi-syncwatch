@@ -4,6 +4,7 @@ import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
+import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// 详情页底部「相似推荐 / 外部链接 / 工作室 / 媒体信息 / 视频 / 音频」区块
@@ -192,6 +193,10 @@ class MediaDetailsSection extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: PosterCard(
                       key: ValueKey('posterCard_${sim.id}'),
+                      // 773（A）：卡片展开全入口——相似卡也参与 Hero 飞行。
+                      // 标签 = 目标详情落点 id；同帧自引用（相似含自身）由
+                      // PosterHero 去重兜底（落点树序在前恒优先）。
+                      heroTag: posterHeroTag(sim.id),
                       item: sim,
                       width: 88,
                       onTap: () => onOpenSimilar?.call(sim),

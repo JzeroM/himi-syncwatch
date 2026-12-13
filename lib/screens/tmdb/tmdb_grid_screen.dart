@@ -15,6 +15,7 @@ import 'package:himi_syncwatch/utils/poster_grid.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/tmdb_availability_image.dart';
+import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tmdb_poster_card.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 
@@ -357,6 +358,9 @@ class _TmdbGridScreenState extends ConsumerState<TmdbGridScreen> {
                                 'tmdbGrid_${entry.server.id}_${entry.item.id}',
                               ),
                               item: entry.tmdb,
+                              // 773（A）：卡片展开全入口——标签 = 详情落点
+                              // id（导航 `/detail/{entry.item.id}`）。
+                              heroTag: posterHeroTag(entry.item.id),
                               imageBase: imageBase,
                               width: cellWidth,
                               poster: TmdbAvailabilityImage(

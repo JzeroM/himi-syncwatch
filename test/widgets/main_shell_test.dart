@@ -265,13 +265,15 @@ void main() {
     // 抽屉里切到资源（源分支设置的子页应被弹回首页）
     await tester.tap(find.text('资源'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    // 773：设置子页并入主题转场（默认 builder 450ms 量级）——pop 出树
+    // 用 pumpAndSettle 等真实完成（语义断言与转场时长解耦）。
+    await tester.pumpAndSettle();
     expect(find.byType(ServerManagerScreen), findsOneWidget);
 
     // 切回设置 → 应落在设置首页（子页已丢弃）
     await tester.tap(find.text('设置'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('settingsPage')), findsOneWidget,
         reason: '下次切到设置应在其首页');
     expect(find.byKey(const ValueKey('settingsSubPageList')), findsNothing);
@@ -493,7 +495,7 @@ void main() {
     // 系统返回 → 弹子页，回到设置 tab 根页
     await tester.binding.handlePopRoute();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('settingsPage')), findsOneWidget,
         reason: '回设置 tab 根页');

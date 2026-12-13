@@ -142,6 +142,10 @@ class QtPlayerAdapter implements PlayerAdapter {
     _pipe.windowMoved.listen((data) => onWindowMoved?.call(data));
     // 683：Qt 窗被抬到前面 → 面板也抬上来（两窗同层，不置顶）
     _pipe.raised.listen((_) => onRaised?.call());
+    // 774：激活观感变化 → 双窗「都选中」视觉联动
+    _pipe.activations.listen((data) {
+      onActivationChanged?.call(data['active'] != false);
+    });
     // 691：自然播完 → 自动切下一集
     _pipe.ended.listen((_) => onPlaybackEnded?.call());
     _pipe.onDisconnected = () {
@@ -218,6 +222,14 @@ class QtPlayerAdapter implements PlayerAdapter {
   /// 677：窗口态（全屏）。
   void _applyWindowState(Map<String, Object?> data) {
     if (_disposed) return;
+    // 774：min/max 联动字段（windowState 帧扩展）——与全屏字段独立
+    // 处理（同一帧可只带其一）。
+    if (data.containsKey('minimized') || data.containsKey('maximized')) {
+      onLinkedStateChanged?.call(
+        minimized: data['minimized'] == true,
+        maximized: data['maximized'] == true,
+      );
+    }
     final fullscreen = data['fullscreen'] as bool?;
     if (fullscreen == null) return;
     if (fullscreen == _hostFullscreen) return;
@@ -262,6 +274,26 @@ class QtPlayerAdapter implements PlayerAdapter {
   void focus() {
     if (_disposed) return;
     _pipe.sendCommandRaw({'type': 'focus'});
+  }
+
+  /// 774：Qt 窗激活观感变化回调（`activationChanged` 帧）。
+  /// 「选中其中一个窗口，两窗口都选中」——供 QtWindowLink 合并焦点态。
+  void Function(bool active)? onActivationChanged;
+
+  /// 774：Qt 窗最小化/最大化态变化回调（`windowState` 帧新增字段）。
+  void Function({required bool minimized, required bool maximized})?
+      onLinkedStateChanged;
+
+  /// 774：双窗联动——Flutter 窗口状态 → Qt 跟随（min/max/normal）。
+  void setLinkedWindowState(String state) {
+    if (_disposed) return;
+    _pipe.sendCommandRaw({'type': 'setWindowState', 'state': state});
+  }
+
+  /// 774：双窗联动——伪激活观感（「两窗都选中」）。
+  void setLinkedFocus(bool active) {
+    if (_disposed) return;
+    _pipe.sendCommandRaw({'type': 'setFocused', 'active': active});
   }
 
   /// 677：房间并排摆位（Dart 算矩形、Qt 应用）。

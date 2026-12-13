@@ -3,15 +3,16 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:himi_syncwatch/core/transitions/curtain_reveal_transition.dart';
+import 'package:himi_syncwatch/core/ui/liquid_spring.dart';
 import 'package:himi_syncwatch/widgets/sweep_highlight.dart';
 
 void main() {
-  group('763 右向帘幕展开（全站统一）', () {
-    test('参数：进入 280ms / 返回 220ms / 轻退位移 5% / 减少动画 120ms', () {
+  group('763/773 右向帘幕展开（全站统一）', () {
+    test('参数：进入 280ms / 返回 240ms（逆播）/ 减少动画 120ms', () {
       const b = CurtainRevealPageTransitionsBuilder();
       expect(b.transitionDuration, const Duration(milliseconds: 280));
-      expect(b.reverseTransitionDuration, const Duration(milliseconds: 220));
-      expect(CurtainRevealPageTransitionsBuilder.exitSlideRatio, 0.05);
+      // 773（Option A）：返回改为前进逆播（收拢 + 淡出），240ms。
+      expect(b.reverseTransitionDuration, const Duration(milliseconds: 240));
       expect(CurtainRevealPageTransitionsBuilder.reducedDuration,
           const Duration(milliseconds: 120));
     });
@@ -50,15 +51,16 @@ void main() {
 
       await tester.pumpWidget(frame(0.5));
       final clip = tester.widget<ClipRect>(find.byType(ClipRect));
+      // 773：曲线换 LiquidSpring.gentle（液态揭开，轻回弹）。
       expect((clip.clipper! as RightRevealClipper).t,
-          Curves.easeOutCubic.transform(0.5));
+          LiquidSpring.gentle.transform(0.5));
       expect(find.byKey(const Key('page')), findsOneWidget);
 
       await tester.pumpWidget(frame(1.0));
       expect(find.byKey(const Key('page')), findsOneWidget);
     });
 
-    testWidgets('后退：右移 5% + 淡出（下层不动的轻退淡出）', (tester) async {
+    testWidgets('后退：逆播收拢 + 淡出（773 Option A）', (tester) async {
       const builder = CurtainRevealPageTransitionsBuilder();
       // status=reverse 判定 pop；animation.value 1→0 模拟离场。
       await tester.pumpWidget(MaterialApp(
@@ -79,24 +81,24 @@ void main() {
           );
         }),
       ));
-      // 离场进度 p = easeInCubic(1-0.4)；位移 = 5% × 屏宽 × p。
-      final p = Curves.easeInCubic.transform(0.6);
-      final width = tester.getSize(find.byType(Scaffold)).width;
-      // 按特征挑出我们的层（框架内部也有 Transform/Opacity）。
-      final moves = tester
-          .widgetList<Transform>(find.byType(Transform))
-          .map((t) => t.transform.storage[12])
-          .where((dx) => dx > 0.01)
-          .toList();
-      expect(moves, isNotEmpty, reason: '轻退位移存在');
-      expect(moves.first, closeTo(0.05 * width * p, 0.5), reason: '右移 5%×p');
+      // 773：返回 = 前进逆播——同一张右缘锚定遮罩收拢（t = spring(0.4)）
+      // + 淡出（opacity = 1 - raw）。无位移（687「双层反向位移重叠」坑）。
+      final clip = tester.widget<ClipRect>(find.byType(ClipRect));
+      expect((clip.clipper! as RightRevealClipper).t,
+          LiquidSpring.gentle.transform(0.4));
       final fades = tester
           .widgetList<Opacity>(find.byType(Opacity))
           .map((o) => o.opacity)
           .where((o) => o < 0.999)
           .toList();
       expect(fades, isNotEmpty, reason: '淡出主导');
-      expect(fades.first, closeTo(1 - p, 0.001));
+      expect(fades.first, closeTo(0.6, 0.001));
+      final moves = tester
+          .widgetList<Transform>(find.byType(Transform))
+          .map((t) => t.transform.storage[12])
+          .where((dx) => dx > 0.01)
+          .toList();
+      expect(moves, isEmpty, reason: '773：逆播零位移（旧「轻退右移」退役）');
     });
 
     testWidgets('减少动画 → 纯淡入（无遮罩无位移）', (tester) async {

@@ -77,6 +77,13 @@ class QtPlayerPipe {
       StreamController<void>.broadcast();
   Stream<void> get raised => _raisedController.stream;
 
+  /// 774：Qt 窗激活观感变化流（`activationChanged` 帧：`{active}`）——
+  /// 「选中其中一个窗口，两窗口都选中」的视觉联动。
+  final StreamController<Map<String, Object?>> _activationController =
+      StreamController<Map<String, Object?>>.broadcast();
+  Stream<Map<String, Object?>> get activations =>
+      _activationController.stream;
+
   /// 691：自然播完 → 自动切下一集。
   ///
   /// 【为什么需要】`MpvWindow::playbackEnded` 此前无人连接——Qt 播完一集
@@ -217,6 +224,12 @@ class QtPlayerPipe {
           } else if (type == 'raised') {
             // 683：Qt 窗被抬到前面 → 面板也抬上来（两窗同层，不置顶）
             _raisedController.add(null);
+          } else if (type == 'activationChanged') {
+            // 774：激活观感变化（两窗都选中联动）
+            final data = obj['data'];
+            if (data is Map) {
+              _activationController.add(Map<String, Object?>.from(data));
+            }
           } else if (type == 'ended') {
             // 691：自然播完 → 自动切下一集
             _endedController.add(null);

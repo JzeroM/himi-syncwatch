@@ -37,18 +37,9 @@ import 'package:himi_syncwatch/widgets/window_chrome_inset.dart';
 
 final routerKey = GlobalKey<NavigatorState>();
 
-/// 设置子页统一淡入过渡（与原 settingsFadeRoute 一致：200ms 淡入 / 180ms 淡出）。
-/// 轻淡入路由页（200/180ms）。设置子页与**详情页**（762 M1：Hero 飞行体
-/// 当主角，路由转场必须让位）共用。
-CustomTransitionPage<void> _fadePage(Widget child) {
-  return CustomTransitionPage<void>(
-    child: child,
-    transitionDuration: const Duration(milliseconds: 200),
-    reverseTransitionDuration: const Duration(milliseconds: 180),
-    transitionsBuilder: (context, animation, _, child) =>
-        FadeTransition(opacity: animation, child: child),
-  );
-}
+/// 设置子页统一转场入口（773 转场统一 Option A：并入全站「液态揭开」
+/// 主题帘幕，原 200ms 淡入淡出的 `_fadePage` 退役）。
+MaterialPage<void> _themePage(Widget child) => MaterialPage<void>(child: child);
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   // 分支导航器：push 子路由隐藏底部导航；pop 回根路由恢复（v1.1.243）
@@ -100,17 +91,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 GoRoute(
                   path: 'appearance',
                   pageBuilder: (context, state) =>
-                      _fadePage(const AppearanceSettingsScreen()),
+                      _themePage(const AppearanceSettingsScreen()),
                 ),
                 GoRoute(
                   path: 'player',
                   pageBuilder: (context, state) =>
-                      _fadePage(const PlayerSettingsScreen()),
+                      _themePage(const PlayerSettingsScreen()),
                   routes: [
                     GoRoute(
                       path: 'engine-config',
                       pageBuilder: (context, state) =>
-                          _fadePage(const EngineConfigScreen()),
+                          _themePage(const EngineConfigScreen()),
                       routes: [
                         // 697：TV 引擎板块 → 单个引擎的独立设置子页。
                         GoRoute(
@@ -119,7 +110,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                             final engine = PlayerEngine.fromId(
                               state.pathParameters['engineId'],
                             );
-                            return _fadePage(
+                            return _themePage(
                               EngineDetailScreen(engine: engine),
                             );
                           },
@@ -129,16 +120,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     GoRoute(
                       path: 'intro-outro',
                       pageBuilder: (context, state) =>
-                          _fadePage(const IntroOutroSettingsScreen()),
+                          _themePage(const IntroOutroSettingsScreen()),
                     ),
                     GoRoute(
                       path: 'danmaku',
                       pageBuilder: (context, state) =>
-                          _fadePage(const DanmakuConfigScreen()),
+                          _themePage(const DanmakuConfigScreen()),
                       routes: [
                         GoRoute(
                           path: 'qr',
-                          pageBuilder: (context, state) => _fadePage(
+                          pageBuilder: (context, state) => _themePage(
                               const QrConfigScreen(mode: 'danmaku')),
                         ),
                       ],
@@ -149,12 +140,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 GoRoute(
                   path: 'data',
                   pageBuilder: (context, state) =>
-                      _fadePage(const CacheSettingsScreen()),
+                      _themePage(const CacheSettingsScreen()),
                 ),
                 GoRoute(
                   path: 'general',
                   pageBuilder: (context, state) =>
-                      _fadePage(const GeneralSettingsScreen()),
+                      _themePage(const GeneralSettingsScreen()),
                   routes: [
                     // 690：旧路径重定向（防旧深链失效）
                     GoRoute(
@@ -164,23 +155,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     GoRoute(
                       path: 'trakt',
                       pageBuilder: (context, state) =>
-                          _fadePage(const TraktSettingsScreen()),
+                          _themePage(const TraktSettingsScreen()),
                       routes: [
                         GoRoute(
                           path: 'qr',
                           pageBuilder: (context, state) =>
-                              _fadePage(const TraktQrLoginScreen()),
+                              _themePage(const TraktQrLoginScreen()),
                         ),
                       ],
                     ),
                     GoRoute(
                       path: 'tmdb',
                       pageBuilder: (context, state) =>
-                          _fadePage(const TmdbSettingsScreen()),
+                          _themePage(const TmdbSettingsScreen()),
                       routes: [
                         GoRoute(
                           path: 'qr',
-                          pageBuilder: (context, state) => _fadePage(
+                          pageBuilder: (context, state) => _themePage(
                             const QrConfigScreen(mode: 'tmdb'),
                           ),
                         ),
@@ -191,12 +182,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 GoRoute(
                   path: 'experimental',
                   pageBuilder: (context, state) =>
-                      _fadePage(const ExperimentalSettingsScreen()),
+                      _themePage(const ExperimentalSettingsScreen()),
                 ),
                 GoRoute(
                   path: 'about',
                   pageBuilder: (context, state) =>
-                      _fadePage(const AboutSettingsScreen()),
+                      _themePage(const AboutSettingsScreen()),
                 ),
               ],
             ),
@@ -304,7 +295,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           }
           return CustomTransitionPage<void>(
             key: state.pageKey,
-            opaque: false,
+            // 773：房间/常规分支 opaque 化（此前误沿用 `opaque: false`）。
+            // 房间双窗自带整窗 UI、常规播放器视频层盖满，均无「透出下层」
+            // 需求——透明 Scaffold + 玻璃面板会让下层首页从标题带/面板
+            // 缝隙透出（真机乱象：LIBITV 胶囊/书签搜索混进标题带、被窗
+            // 口按钮压叠）。透出功能只属于上面的单人 Qt 分支。
+            opaque: true,
             // 766：CRT 老电视特效**只在退出播放器用**（点返回时本页
             // `_crtClosing` 关机叠层播 380ms「压扁→聚线→收灭」再 pop）。
             //

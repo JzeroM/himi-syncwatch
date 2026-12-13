@@ -204,6 +204,27 @@ bool MpvWindow::attach(QWindow* host, bool hdr, bool hlg) {
         if (!host_->isActive()) return;  // 失活不处理（让用户正常切走）
         emit raisedToFront();
     });
+    // 774：激活观感联动（**含失活**）——报给 Flutter 做「两窗都选中」
+    // 视觉态（C6 减淡联动 + 伪激活）。与上面只管抬升的逻辑分离。
+    connect(host, &QWindow::activeChanged, this, [this]() {
+        if (host_ == nullptr) return;
+        emit activationChanged(host_->isActive());
+    });
+    // 774：最小化/最大化态回报（用户操作 → Flutter 联动跟随）。
+    // 程序性 applyLinkedWindowState 期间置防环标志不回报。
+    connect(host, &QWindow::visibilityChanged, this,
+            [this](QWindow::Visibility vis) {
+                if (host_ == nullptr) return;
+                if (applyingLinkedState_) return;
+                const bool minimized = (vis == QWindow::Minimized);
+                const bool maximized = (vis == QWindow::Maximized);
+                if (minimized == lastReportedMinimized_ &&
+                    maximized == lastReportedMaximized_)
+                    return;
+                lastReportedMinimized_ = minimized;
+                lastReportedMaximized_ = maximized;
+                emit windowStateChanged(minimized, maximized);
+            });
     if (host_hwnd_ == nullptr) return false;
 
     // 766：标题栏 HIMI 化（恒深色 + Win11 配色）——与 Flutter 主窗同款。
@@ -856,6 +877,37 @@ void MpvWindow::raiseTogether() {
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     // 通知 Dart：Qt 窗被抬升 → 面板也跟着抬（两窗同层）。
     emit raisedToFront();
+}
+
+/// 774：双窗联动——Flutter 主窗的窗口状态跟随（min/max/normal）。
+///
+/// 程序性 ShowWindow 期间置 [applyingLinkedState_] → visibilityChanged
+/// 不回报（防环）；showNormal 恢复的是 Qt 记忆的 normalGeometry（即
+/// 最大化前的并排矩形，677 记忆值）。
+void MpvWindow::applyLinkedWindowState(const QString& state) {
+    if (host_ == nullptr) return;
+    applyingLinkedState_ = true;
+    if (state == QLatin1String("minimized")) {
+        host_->showMinimized();
+    } else if (state == QLatin1String("maximized")) {
+        host_->showMaximized();
+    } else {
+        host_->showNormal();
+    }
+    lastReportedMinimized_ = (state == QLatin1String("minimized"));
+    lastReportedMaximized_ = (state == QLatin1String("maximized"));
+    applyingLinkedState_ = false;
+}
+
+/// 774：双窗联动——伪激活观感（不抢前台）。
+///
+/// `WM_NCACTIVATE(TRUE)` 让 DWM 标题栏画「选中」色；持续观感由
+/// main.cpp 的原生事件过滤器在联动态下强制（Windows 在 Flutter 获焦
+/// 时会自动发 WM_NCACTIVATE(FALSE)，靠过滤器改判）。
+void MpvWindow::setLinkedVisualActive(bool active) {
+    linkedVisualActive_ = active;
+    if (host_hwnd_ == nullptr) return;
+    ::SendMessage(host_hwnd_, WM_NCACTIVATE, active ? TRUE : FALSE, 0);
 }
 
 /// 682→683：置顶开关已废弃。
