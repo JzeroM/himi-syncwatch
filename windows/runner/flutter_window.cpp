@@ -128,6 +128,17 @@ void FlutterWindow::NotifyWindowState() {
                          std::make_unique<flutter::EncodableValue>(args));
 }
 
+void FlutterWindow::NotifyFocusState(bool focused) {
+  if (!channel_) {
+    return;
+  }
+  flutter::EncodableMap args;
+  args[flutter::EncodableValue("focused")] =
+      flutter::EncodableValue(focused);
+  channel_->InvokeMethod("onFocusChanged",
+                         std::make_unique<flutter::EncodableValue>(args));
+}
+
 LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
@@ -144,6 +155,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       // 767：最大化/还原状态推给 Flutter（自绘按钮图标 ⇄）。
       // 不 return——继续走引擎、插件与基类的子视图 MoveWindow。
       NotifyWindowState();
+      break;
+    case WM_ACTIVATE:
+      // 768（C6）：激活态推给 Flutter（失焦时玻璃/按钮整体减淡）。
+      // 不 return——DefWindowProc 仍要处理激活链。
+      NotifyFocusState(LOWORD(wparam) != WA_INACTIVE);
       break;
   }
 

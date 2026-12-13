@@ -37,6 +37,9 @@ class FlutterWindow : public Win32Window {
 
   // 767：窗口最大化/还原状态推给 Flutter（标题条按钮图标 ⇄）。
   void NotifyWindowState();
+
+  // 768（C6）：焦点激活态推给 Flutter（失焦时玻璃整体减淡）。
+  void NotifyFocusState(bool focused);
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

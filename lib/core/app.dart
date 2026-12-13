@@ -90,17 +90,12 @@ class HimiSyncApp extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      // 767：Windows 无边框——全站内容下沉让出自绘标题条
-                      // 区域（44px），页面顶栏/返回键不再顶到窗口最上沿。
-                      // 背景层不受影响（在 modeSubtree 之下，全高）。
-                      if (WindowControls.isSupported)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                              top: WindowTitleBar.defaultHeight),
-                          child: modeSubtree,
-                        )
-                      else
-                        modeSubtree,
+                      // 768：**不再全局下沉**（767 的 Padding(top: 44) 包整
+                      // 棵 shell，把 ⌐ 形玻璃与手势层也拖低 44px——玻璃柱不
+                      // 贴顶、手势层压住页面顶部控件吞点击）。下沉改为只
+                      // 作用于页面内容：shell 在自己内容区下沉，顶级 push
+                      // 路由由 WindowChromeInset 下沉。背景层全高不受影响。
+                      modeSubtree,
                       // 767：全局窗口控制覆盖层（三钮 + 右上拖拽带）——
                       // 推送路由（播放器/详情）无 shell 也有窗口控制。
                       if (WindowControls.isSupported)

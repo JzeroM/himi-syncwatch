@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
@@ -90,8 +92,11 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
     reverseDuration: const Duration(milliseconds: 220),
   );
 
-  /// 当前悬停的导航项索引（-1 = 无）。
+  /// 当前悬停的导航项索引（-1 = 无；-2 = 折叠把手）。
   int _hoverIndex = -1;
+
+  /// 768（2）：当前按下的导航项索引（-1 = 无）——按压回缩反馈。
+  int _pressedIndex = -1;
 
   @override
   void dispose() {
@@ -115,31 +120,38 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
   Widget build(BuildContext context) {
     // 767：Windows 无边框 = 自绘玻璃标题条，侧边栏玻璃升到窗口顶、与
     // 标题横臂合为一块 ⌐ 形连体玻璃（用户诉求「标题条要和侧边栏连接」）。
+    // 768：**shell 不再被全局下沉**（767 的 app 级 Padding 把 ⌐ 玻璃与
+    // 手势层一起拖低 44px——玻璃柱不贴顶/横臂被 hero 盖住/手势层压住
+    // 页面顶部控件吞点击，三现象同源）。⌐ 玻璃贴窗口顶，页面内容在
+    // 右侧自己下沉 44，拖拽由全局 WindowControlsOverlay 全宽手势带承担。
     final connected = WindowControls.isSupported;
     return Stack(
       clipBehavior: Clip.none,
       children: [
         // 767：⌐ 形连体玻璃背景（柱全高 + 横臂），随抽屉展开动画同宽。
+        // 768（C6）：失焦整体减淡。
         if (connected)
           Positioned.fill(
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) {
-                final curve = Curves.easeOutCubic.transform(_controller.value);
-                final width =
-                    _railWidth + (_expandedWidth - _railWidth) * curve;
-                return LShapedGlass(
-                  railWidth: width,
-                  armHeight: WindowTitleBar.defaultHeight,
-                );
-              },
+            child: ValueListenableBuilder<bool>(
+              valueListenable: WindowControls.isFocused,
+              builder: (context, focused, _) => AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) {
+                  final width =
+                      _railWidth + (_expandedWidth - _railWidth) * _drawerT;
+                  return LShapedGlass(
+                    railWidth: width,
+                    armHeight: WindowTitleBar.defaultHeight,
+                    focused: focused,
+                  );
+                },
+              ),
             ),
           ),
         AnimatedBuilder(
           animation: _controller,
           builder: (context, _) {
-            final curve = Curves.easeOutCubic.transform(_controller.value);
-            final width = _railWidth + (_expandedWidth - _railWidth) * curve;
+            final width = _railWidth + (_expandedWidth - _railWidth) * _drawerT;
             return Row(
               children: [
                 SizedBox(
@@ -149,35 +161,75 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
                     // 767 连体态：顶部让出标题横臂（玻璃由 L 形背景统一
                     // 提供，柱内只放内容），左缘贴 L 玻璃给 16 呼吸。
                     padding: connected
-                        ? EdgeInsets.fromLTRB(16, WindowTitleBar.defaultHeight, 4, 8)
+                        ? const EdgeInsets.fromLTRB(
+                            16, WindowTitleBar.defaultHeight, 4, 8)
                         : const EdgeInsets.fromLTRB(8, 8, 4, 8),
                     child: connected
-                        ? _buildDock(curve)
-                        : _buildGlassShell(width, curve),
+                        ? _buildDock(_drawerT)
+                        : _buildGlassShell(width, _drawerT),
                   ),
                 ),
                 Expanded(
                   child: KeyedSubtree(
                     key: const ValueKey('shellContentArea'),
-                    child: widget.content,
+                    // 768：页面内容下沉让出标题横臂（原全局下沉的正确
+                    // 归宿——只沉内容，不沉窗口结构）。
+                    child: connected
+                        ? Padding(
+                            padding: const EdgeInsets.only(
+                                top: WindowTitleBar.defaultHeight),
+                            child: widget.content,
+                          )
+                        : widget.content,
                   ),
                 ),
               ],
             );
           },
         ),
-        // 767：标题条手势层（拖拽移动/双击最大化/右键系统菜单）——
-        // 按钮在全局 WindowControlsOverlay（推送页也有窗口控制）。
+        // 768：标题条品牌「HIMI」（用户「加 HIMI 名称」，不加图形标识）——
+        // 随抽屉宽度贴在柱接壤处右侧、垂直居中于横臂；拖拽/双击/右键由
+        // 全局 WindowControlsOverlay 的全宽 translucent 手势带承担。
         if (connected)
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            child: WindowTitleBar(showButtons: false),
+            height: WindowTitleBar.defaultHeight,
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, _) {
+                final width =
+                    _railWidth + (_expandedWidth - _railWidth) * _drawerT;
+                return Padding(
+                  padding: EdgeInsets.only(left: width + 14),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'HIMI',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 3,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
       ],
     );
   }
+
+  /// 768（7）：抽屉展开**弹簧曲线**（液态回弹）——玻璃宽/柱宽/文字显隐
+  /// 阈值共用同一份变换（`_buildDock`/`_buildTile` 的 `curve` 参数即此值），
+  /// 宽度与内容不脱节。
+  double get _drawerT => _liquidCurve.transform(_controller.value);
+
+  /// 液态回弹：末段轻微过冲（≈6%），像玻璃被推到位后轻轻落定。
+  static const Curve _liquidCurve = Cubic(0.34, 1.28, 0.64, 1.0);
 
   /// 687：整条侧边栏包在**一整块大圆角玻璃**里。
   ///
@@ -199,11 +251,13 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
   ///
   /// 687：选中指示光条用 [Stack] 叠在导航列左侧，`AnimatedPositioned`
   /// 平滑滑动到当前项——不是瞬间消失出现。
+  /// 768（6）：品牌/导航/把手之间 1px 渐变发丝线（结构层次）。
   Widget _buildDock(double curve) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         _buildBrand(curve),
+        const _SegmentHairline(),
         const SizedBox(height: 10),
         Expanded(
           child: LayoutBuilder(
@@ -243,6 +297,7 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
             },
           ),
         ),
+        const _SegmentHairline(),
         _buildToggleHandle(curve),
         const SizedBox(height: 14),
       ],
@@ -470,17 +525,29 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
           )
         : const SizedBox.shrink();
 
-    final column = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [tile, dot],
+    // 768（2）：按压语言——hover 凸起 1.04 / 按下回缩 0.96（与标题条
+    // 三钮 B5 同一条交互曲线）。
+    final scaledTile = AnimatedScale(
+      duration: const Duration(milliseconds: 110),
+      curve: Curves.easeOut,
+      scale: _pressedIndex == index
+          ? 0.96
+          : (hovered ? 1.04 : 1.0),
+      child: tile,
     );
 
-    // 收起态用 Tooltip 显示名称（展开态文字已常显）
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [scaledTile, dot],
+    );
+
+    // 收起态用 Tooltip 显示名称（展开态文字已常显）。
+    // 768（4）：悬停 600ms 浮出名称气泡（收起态不再靠猜图标）。
     final withTip = showLabel
         ? column
         : Tooltip(
             message: kShellNavLabels[index],
-            waitDuration: const Duration(milliseconds: 400),
+            waitDuration: const Duration(milliseconds: 600),
             child: column,
           );
 
@@ -489,22 +556,36 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hoverIndex = index),
-        onExit: (_) => setState(() => _hoverIndex = -1),
-        child: TvFocusable(
-          key: ValueKey('shellDockItem_$index'),
-          onTap: () => widget.onSelect(index),
-          child: withTip,
+        onExit: (_) => setState(() {
+          _hoverIndex = -1;
+          _pressedIndex = -1;
+        }),
+        // 768（2）：Listener 只做按压反馈（不进手势竞技场，点击照旧归
+        // TvFocusable）。
+        child: Listener(
+          onPointerDown: (_) => setState(() => _pressedIndex = index),
+          onPointerUp: (_) => setState(() => _pressedIndex = -1),
+          onPointerCancel: (_) => setState(() => _pressedIndex = -1),
+          child: TvFocusable(
+            key: ValueKey('shellDockItem_$index'),
+            onTap: () => widget.onSelect(index),
+            child: withTip,
+          ),
         ),
       ),
     );
   }
 
-  /// 687：底部折叠把手（圆角短横线，悬停展开成圆形按钮）。
+  /// 687：底部折叠把手。
+  ///
+  /// 768（3）：胶囊化——常态 32×4 短横线，悬停/展开横向拉伸成 56×24
+  /// 胶囊，箭头随展开/收起旋转 180°（液态交互语言）。
   ///
   /// 保留 `drawerToggle` key（既有测试依赖）。
   Widget _buildToggleHandle(double curve) {
     final open = curve > 0.5;
     final hovered = _hoverIndex == -2;
+    final capsule = hovered || open;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hoverIndex = -2),
@@ -515,23 +596,28 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOut,
-          // 常态是一条 32×4 短横线；悬停/展开时变成 36×36 圆形按钮
-          width: (hovered || open) ? 36 : 32,
-          height: (hovered || open) ? 36 : 4,
+          // 常态是一条 32×4 短横线；悬停/展开横向拉伸成 56×24 胶囊
+          width: capsule ? 56 : 32,
+          height: capsule ? 24 : 4,
           decoration: BoxDecoration(
-            color: (hovered || open)
+            color: capsule
                 ? const Color(0x1AFFFFFF)
                 : const Color(0x33FFFFFF),
-            borderRadius: BorderRadius.circular(18),
-            border: (hovered || open)
+            borderRadius: BorderRadius.circular(12),
+            border: capsule
                 ? Border.all(color: const Color(0x26FFFFFF), width: 0.8)
                 : null,
           ),
-          child: (hovered || open)
-              ? Icon(
-                  open ? Icons.chevron_left : Icons.chevron_right,
-                  size: 18,
-                  color: open ? kNavBlobColor : HimiText.secondary(context),
+          child: capsule
+              ? AnimatedRotation(
+                  turns: open ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: open ? kNavBlobColor : HimiText.secondary(context),
+                  ),
                 )
               : null,
         ),
@@ -543,8 +629,9 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
 /// 687：选中指示器光条（展开态贴左侧的竖向渐变条）。
 ///
 /// 用 [AnimatedPositioned] 在切换时平滑滑动到新位置——不是瞬间消失出现。
-/// 由 [_ShellDesktopLayoutState] 计算目标 y 坐标后传入。
-class DockIndicatorBar extends StatelessWidget {
+/// 768（1）：**液态指示**——滑动行程中竖向拉伸、到位归位（iOS tab bar
+/// 挤压语言），由 [_travel] 钟形曲线驱动（两端 1×、中段 1.55×）。
+class DockIndicatorBar extends StatefulWidget {
   const DockIndicatorBar({
     super.key,
     required this.top,
@@ -555,35 +642,106 @@ class DockIndicatorBar extends StatelessWidget {
   final bool visible;
 
   @override
+  State<DockIndicatorBar> createState() => _DockIndicatorBarState();
+}
+
+class _DockIndicatorBarState extends State<DockIndicatorBar>
+    with SingleTickerProviderStateMixin {
+  /// 位移行程（250ms，与 [AnimatedPositioned] 同步）。
+  late final AnimationController _travel = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 250),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _travel.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(covariant DockIndicatorBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.top != widget.top) {
+      // 行程开始：拉伸 → 归位（build 里的 sin 钟形）。
+      _travel.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _travel.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return AnimatedPositioned(
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeOutCubic,
       left: 0,
-      top: top,
+      top: widget.top,
       child: AnimatedOpacity(
         duration: const Duration(milliseconds: 180),
-        opacity: visible ? 1 : 0,
-        child: Container(
-          width: 3,
-          height: 24,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                kNavBlobColor.withValues(alpha: 0.95),
-                kNavBlobColor.withValues(alpha: 0.45),
+        opacity: widget.visible ? 1 : 0,
+        child: AnimatedBuilder(
+          animation: _travel,
+          builder: (context, child) {
+            // 钟形拉伸：行程中段 1.55×，两端归位 1×。
+            final t = _travel.value.clamp(0.0, 1.0);
+            final stretch = 1 + 0.55 * math.sin(math.pi * t);
+            return Transform.scale(
+              scaleY: stretch,
+              alignment: Alignment.center,
+              child: child,
+            );
+          },
+          child: Container(
+            width: 3,
+            height: 24,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  kNavBlobColor.withValues(alpha: 0.95),
+                  kNavBlobColor.withValues(alpha: 0.45),
+                ],
+              ),
+              borderRadius: const BorderRadius.horizontal(
+                right: Radius.circular(2),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: kNavBlobColor.withValues(alpha: 0.55),
+                  blurRadius: 8,
+                ),
               ],
             ),
-            borderRadius: const BorderRadius.horizontal(
-              right: Radius.circular(2),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: kNavBlobColor.withValues(alpha: 0.55),
-                blurRadius: 8,
-              ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 768（6）：分段光丝——品牌/导航/把手之间的 1px 渐变发丝线
+///（两端渐隐，不与玻璃描边抢层次）。
+class _SegmentHairline extends StatelessWidget {
+  const _SegmentHairline();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Container(
+        height: 1,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              Colors.white.withValues(alpha: 0.0),
+              Colors.white.withValues(alpha: 0.18),
+              Colors.white.withValues(alpha: 0.0),
             ],
           ),
         ),

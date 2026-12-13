@@ -108,11 +108,22 @@ void main() {
         'close',
         'systemMenu',
         'onWindowStateChanged',
+        // 768（C6）：焦点激活态推送（失焦玻璃减淡）。
+        'onFocusChanged',
       ];
       for (final m in methods) {
         expect(dart, contains("'$m'"), reason: 'Dart 缺方法 $m');
         expect(flutterWin, contains('"$m"'), reason: 'C++ 缺方法 $m');
       }
+    });
+
+    test('C6：WM_ACTIVATE 推 onFocusChanged（Dart 侧 isFocused）', () {
+      expect(RegExp(r'case WM_ACTIVATE:[\s\S]{0,160}NotifyFocusState')
+          .hasMatch(flutterWin),
+          isTrue, reason: 'WM_ACTIVATE 必须推焦点事件');
+      expect(flutterWin, contains('WA_INACTIVE'),
+          reason: 'wParam 判激活/失活');
+      expect(dart, contains('isFocused'), reason: 'Dart 侧焦点状态');
     });
 
     test('startDrag 走 HTCAPTION 原生移动循环（拖拽/贴边系统语义）', () {
@@ -132,6 +143,37 @@ void main() {
       expect(dart, contains('Platform.isWindows'));
       expect(dart, isNot(contains('Platform.isAndroid')),
           reason: '不得误判安卓');
+    });
+  });
+
+  group('768 根因修复防回退（三现象同源：全局下沉拖低 shell）', () {
+    test('app.dart 不得全局下沉 modeSubtree', () {
+      final app = File('lib/core/app.dart').readAsStringSync();
+      expect(
+          app,
+          isNot(contains(
+              RegExp(r'EdgeInsets\.only\(\s*top: WindowTitleBar\.defaultHeight'))),
+          reason: '全局 Padding 会把 ⌐ 玻璃/手势层拖低 44px（玻璃割裂 + '
+              '手势层吞页面顶部点击）');
+    });
+
+    test('WindowChromeInset 仅 Windows 生效（其余平台零变化）', () {
+      final inset =
+          File('lib/widgets/window_chrome_inset.dart').readAsStringSync();
+      expect(inset, contains('WindowControls.isSupported'));
+      expect(inset, contains('WindowTitleBar.defaultHeight'));
+    });
+
+    test('overlay 拖拽带全宽 + Listener 穿透（原来只有右上 160px 可拖）', () {
+      final bar = File('lib/widgets/window_title_bar.dart').readAsStringSync();
+      expect(bar, contains('HitTestBehavior.translucent'),
+          reason: '拖拽带必须穿透点击（Listener 零竞技场参与）');
+      expect(bar, contains('WindowControls.startDrag()'));
+      expect(bar, isNot(contains('dragStripWidth = 160')));
+      // GestureDetector 的 pan/doubleTap 会吞下层点击（手势竞技场
+      // 「先加入者赢」）——拖拽带禁止回到 GestureDetector 实现。
+      expect(bar, isNot(contains('onPanStart:')),
+          reason: '拖拽带不得用 GestureDetector（吞下层点击）');
     });
   });
 }

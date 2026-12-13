@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
 
@@ -13,6 +14,12 @@ import 'package:himi_syncwatch/services/window_controls.dart';
 /// - 双击空白 → 最大化⇄还原
 /// - 右键空白 → 原生系统菜单（移动/大小/最小化/关闭）
 ///
+/// 【为什么用 Listener 而不是 GestureDetector】手势竞技场「先加入者赢
+/// sweep」——GestureDetector 的 onPanStart/onDoubleTap 会吞掉下层控件的
+/// 点击（768 实测：translucent 也救不了，tap 在 up 时未赢竞技场就被
+/// sweep 掉）。[Listener] 零竞技场参与：拖拽/双击/右键自行判定，普通
+/// 点击**原样穿透**给下层。
+///
 /// 【为什么不返回 HTCAPTION 让原生接管拖拽】窗口命中测试在顶层
 /// `WM_NCHITTEST`——标题条区域若返回 HTCAPTION，Flutter 画的按钮点击
 /// 会被非客户区吞掉（hover/click 全丢）。手势经 channel 反向调用是
@@ -22,7 +29,6 @@ class WindowTitleBar extends StatelessWidget {
     super.key,
     this.height = defaultHeight,
     this.showButtons = true,
-    this.dragTranslucent = false,
     this.dragWidth,
   });
 
@@ -35,23 +41,14 @@ class WindowTitleBar extends StatelessWidget {
   /// [WindowControlsOverlay] 常驻，推送路由盖住 shell 时仍可关窗/移动）。
   final bool showButtons;
 
-  /// 拖拽带是否穿透点击（全局 overlay 用：下层页面控件仍可点，拖动时
-  /// 手势优先）。
-  final bool dragTranslucent;
-
   /// 拖拽带宽度；null = 自适应填满按钮左侧。
   final double? dragWidth;
 
   @override
   Widget build(BuildContext context) {
-    final dragArea = GestureDetector(
-      behavior: dragTranslucent
-          ? HitTestBehavior.translucent
-          : HitTestBehavior.opaque,
-      onPanStart: (_) => WindowControls.startDrag(),
-      onDoubleTap: () => WindowControls.toggleMaximize(),
-      onSecondaryTapDown: (_) => WindowControls.systemMenu(),
-      child: SizedBox(width: dragWidth ?? double.infinity, height: height),
+    final dragArea = _TitleDragStrip(
+      width: dragWidth ?? double.infinity,
+      height: height,
     );
     return SizedBox(
       height: height,
@@ -69,8 +66,78 @@ class WindowTitleBar extends StatelessWidget {
   }
 }
 
+/// 标题条拖拽带：[Listener] 原生指针判定（零手势竞技场参与）。
+///
+/// - 按下后位移 > [_dragSlop] → `startDrag`（原生移动循环，拖拽/贴边
+///   系统语义免费）；
+/// - 两次轻点 < [_doubleTapWindow] → `toggleMaximize`；
+/// - 右键按下 → `systemMenu`；
+/// - 轻点（无位移）**不消费**——点击原样穿透给下层控件。
+class _TitleDragStrip extends StatefulWidget {
+  const _TitleDragStrip({required this.width, required this.height});
+
+  final double width;
+  final double height;
+
+  @override
+  State<_TitleDragStrip> createState() => _TitleDragStripState();
+}
+
+class _TitleDragStripState extends State<_TitleDragStrip> {
+  /// 判定位移阈值（逻辑像素）——超过即视为拖拽。
+  static const double _dragSlop = 3;
+
+  /// 双击时间窗。
+  static const Duration _doubleTapWindow = Duration(milliseconds: 400);
+
+  Offset? _down;
+  bool _dragged = false;
+  DateTime _lastUpAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      // translucent：本层收事件但**不拦命中**（返回 false），下层照常命中。
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (e) {
+        if (e.buttons & kSecondaryMouseButton != 0) {
+          WindowControls.systemMenu();
+          return;
+        }
+        _down = e.localPosition;
+        _dragged = false;
+      },
+      onPointerMove: (e) {
+        final down = _down;
+        if (down == null || _dragged) return;
+        if ((e.localPosition - down).distance > _dragSlop) {
+          _dragged = true;
+          WindowControls.startDrag();
+        }
+      },
+      onPointerUp: (e) {
+        if (_down != null && !_dragged) {
+          final now = DateTime.now();
+          if (now.difference(_lastUpAt) < _doubleTapWindow) {
+            _lastUpAt = DateTime.fromMillisecondsSinceEpoch(0);
+            WindowControls.toggleMaximize();
+          } else {
+            _lastUpAt = now;
+          }
+        }
+        _down = null;
+      },
+      onPointerCancel: (_) => _down = null,
+      child: SizedBox(width: widget.width, height: widget.height),
+    );
+  }
+}
+
 /// 767：窗口三钮（最小化 / 最大化⇄还原 / 关闭）——玻璃图标按钮，
 /// hover 高亮、关闭 hover Windows 红。可独立嵌入任意页面右上角。
+///
+/// 768（B5）：hover 轻微放大 + 底色渐显、按下回缩（与侧边栏导航方块
+/// 同一条交互曲线语言）；768（C6）：窗口失焦时整体减淡。
 class WindowControlButtons extends StatelessWidget {
   const WindowControlButtons({super.key, this.height = 32});
 
@@ -78,7 +145,7 @@ class WindowControlButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         _CaptionButton(
@@ -108,10 +175,23 @@ class WindowControlButtons extends StatelessWidget {
         ),
       ],
     );
+    // 768（C6）：失焦整体减淡（macOS 失焦窗口语义），激活恢复。
+    return ValueListenableBuilder<bool>(
+      valueListenable: WindowControls.isFocused,
+      builder: (context, focused, _) => AnimatedOpacity(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        opacity: focused ? 1.0 : 0.6,
+        child: row,
+      ),
+    );
   }
 }
 
 /// 单枚窗口按钮：圆角 hover 高亮（玻璃语言），关闭钮 hover 红底白标。
+///
+/// 768（B5）微动效：hover scale 1.04 + 底色渐显、按下 scale 0.92 回缩
+/// （`onTapDown/Up/Cancel` 与点击同一识别器，不进手势竞技场打架）。
 class _CaptionButton extends StatefulWidget {
   const _CaptionButton({
     required this.child,
@@ -133,6 +213,7 @@ class _CaptionButton extends StatefulWidget {
 
 class _CaptionButtonState extends State<_CaptionButton> {
   bool _hovering = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -143,26 +224,38 @@ class _CaptionButtonState extends State<_CaptionButton> {
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovering = true),
-        onExit: (_) => setState(() => _hovering = false),
+        onExit: (_) => setState(() {
+          _hovering = false;
+          _pressed = false;
+        }),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            width: 46,
-            height: widget.height,
-            decoration: BoxDecoration(
-              color: _hovering ? hover : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            alignment: Alignment.center,
-            child: IconTheme(
-              data: IconThemeData(
-                color: _hovering && widget.hoverColor != null
-                    ? Colors.white
-                    : Colors.white.withValues(alpha: 0.85),
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
+          child: AnimatedScale(
+            duration: const Duration(milliseconds: 110),
+            curve: Curves.easeOut,
+            // 768（B5）：按下回缩优先，hover 轻微放大。
+            scale: _pressed ? 0.92 : (_hovering ? 1.04 : 1.0),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              width: 46,
+              height: widget.height,
+              decoration: BoxDecoration(
+                color: _hovering ? hover : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
               ),
-              child: widget.child,
+              alignment: Alignment.center,
+              child: IconTheme(
+                data: IconThemeData(
+                  color: _hovering && widget.hoverColor != null
+                      ? Colors.white
+                      : Colors.white.withValues(alpha: 0.85),
+                ),
+                child: widget.child,
+              ),
             ),
           ),
         ),
@@ -175,32 +268,27 @@ class _CaptionButtonState extends State<_CaptionButton> {
 ///
 /// shell 的连体横臂没有按钮（按钮在本层），推送页（播放器/详情）没有
 /// shell——本层保证**任何路由**都有窗口移动/最小化/最大化/关闭能力。
-/// 拖拽带 translucent：点击透给下层页面控件（拖拽/双击仍被本层手势拿走）。
+///
+/// 768：拖拽带升级为**全宽 translucent**（原 160px 只能拖右上角）——
+/// 标题带 y0..44 任意位置拖拽/双击最大化/右键系统菜单；点击穿透给下层
+/// 页面控件（页面内容已全部下沉 44px 让出标题带，translucent 是双保险）。
 class WindowControlsOverlay extends StatelessWidget {
   const WindowControlsOverlay({super.key});
-
-  /// 拖拽带宽度（按钮左侧的空白抓手区）。
-  static const double dragStripWidth = 160;
 
   @override
   Widget build(BuildContext context) {
     return Positioned(
       top: 0,
+      left: 0,
       right: 0,
       height: WindowTitleBar.defaultHeight,
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            width: dragStripWidth,
-            height: WindowTitleBar.defaultHeight,
-            child: const WindowTitleBar(
-              showButtons: false,
-              dragTranslucent: true,
-              dragWidth: dragStripWidth,
-            ),
+          const Expanded(
+            child: WindowTitleBar(showButtons: false),
           ),
           const WindowControlButtons(),
+          const SizedBox(width: 8),
         ],
       ),
     );

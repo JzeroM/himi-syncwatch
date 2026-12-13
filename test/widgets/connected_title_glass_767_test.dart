@@ -9,7 +9,17 @@ import 'package:himi_syncwatch/widgets/glass/connected_title_glass.dart';
 /// 结构：侧边栏玻璃柱升到窗口顶（全高）+ 标题横臂向右延伸，两段由
 /// 单一 GlassContainer + L 形裁剪合为**一块玻璃**——单实例 = 左上角
 /// 无接缝（两块玻璃拼接会产生双模糊带/双描边线）。
+///
+/// 768 增量（用户「两之间夹角不要直角，侧边栏两状态都不要直角」+
+/// 三现象根因修复）：
+/// 1. 内凹拐角 1/4 圆弧（radius 20，收起/展开/动画中间态全圆角）；
+/// 2. **禁止全局下沉回归**——767 的 app 级 Padding(top: 44) 包整棵
+///    shell，把玻璃/手势层拖低 44px（玻璃不贴顶、手势层吞页面顶部
+///    点击）——下沉只作用于页面内容；
+/// 3. A1/A2/A3 玻璃质感（顶光渐变/弯角弧光/描边渐变）随文件在位。
 void main() {
+  String src(String p) => File(p).readAsStringSync();
+
   group('767 L 形裁剪几何', () {
     test('rail ∪ arm 并集（柱全高 + 横臂全宽，nonzero 合一）', () {
       const clipper = LShapeClipper(railWidth: 72, armHeight: 44);
@@ -31,42 +41,132 @@ void main() {
       expect(path.contains(const Offset(36, 100)), isTrue, reason: '柱在臂下');
     });
 
-    test('宽度动画重裁（shouldReclip 随 railWidth 变化）', () {
+    test('768 内凹拐角圆角：拐点薄片被填（与直角版可区分）、弧外不入', () {
+      // r=20：圆心 (92, 64)；弧向拐点 (72, 44) 弯，最近距 0.414r。
+      const clipper = LShapeClipper(railWidth: 72, armHeight: 44);
+      final path = clipper.getClip(const Size(960, 600));
+      // 拐点薄片（弧与拐点之间）→ 玻璃已填进拐角（直角版此处是缺口）。
+      expect(path.contains(const Offset(75, 47)), isTrue,
+          reason: '凹弧把拐角圆滑填过（夹角不做直角）');
+      // 弧外远侧（缺口深处）→ 仍属缺口。
+      expect(path.contains(const Offset(80, 52)), isFalse,
+          reason: '弧外缺口仍在（不吞内容区）');
+    });
+
+    test('768 收起 72 / 展开 200 两状态拐角都圆角（shouldReclip 含 radius）',
+        () {
+      for (final w in [72.0, 200.0]) {
+        final clipper = LShapeClipper(railWidth: w, armHeight: 44);
+        final path = clipper.getClip(const Size(960, 600));
+        final r = kLShapeCornerRadius;
+        // 拐点薄片点（0.1r 偏移，在弧与拐点之间）→ 玻璃（直角版为缺口）。
+        expect(path.contains(Offset(w + 0.1 * r, 44 + 0.1 * r)), isTrue,
+            reason: 'railWidth=$w 拐角应圆角（薄片填进拐角）');
+        // 弧外点（0.4r 偏移，在圆外远侧）→ 仍属缺口。
+        expect(path.contains(Offset(w + 0.4 * r, 44 + 0.4 * r)), isFalse,
+            reason: 'railWidth=$w 弧外缺口仍在');
+      }
       const a = LShapeClipper(railWidth: 72, armHeight: 44);
       const b = LShapeClipper(railWidth: 200, armHeight: 44);
+      const c = LShapeClipper(railWidth: 72, armHeight: 44, radius: 8);
       expect(a.shouldReclip(b), isTrue);
       expect(a.shouldReclip(a), isFalse);
+      expect(a.shouldReclip(c), isTrue, reason: 'radius 变化也必须重裁');
     });
   });
 
-  group('767 shell/app 接线守卫', () {
-    String src(String p) => File(p).readAsStringSync();
+  group('768 玻璃质感/圆角源码特征', () {
+    final glass = src('lib/widgets/glass/connected_title_glass.dart');
 
-    test('shell 连体态：L 玻璃背景 + 标题条手势层 + 内容让出横臂', () {
+    test('A1 顶光渐变（横臂 + 柱左缘）+ A2 弯角弧光 + A3 描边渐变', () {
+      expect(glass, contains('_TopLightGradient'), reason: 'A1 顶光渐变层');
+      expect(glass, contains('Alignment.topCenter'), reason: '横臂自上而下');
+      expect(glass, contains('Alignment.centerLeft'), reason: '柱左缘竖向');
+      expect(glass, contains('MaskFilter.blur'), reason: 'A2 弯角折光模糊');
+      expect(glass, contains('createShader'), reason: 'A3 描边渐变 shader');
+    });
+
+    test('拐角走弧线（arcToPoint/arcTo），描边不再两直线拐点硬碰', () {
+      expect(glass, contains('arcToPoint'), reason: 'clipper 凹弧过渡');
+      expect(glass, contains('arcTo('), reason: 'rim 描边随弧');
+      // 直角版特征：横臂下缘与柱右缘两根独立 drawLine 在拐点收口。
+      expect(glass, isNot(contains('drawLine(Offset(railWidth, y)')),
+          reason: '禁止回到两直线硬碰的直角描边');
+    });
+
+    test('C6 失焦淡化（focused 参数 + AnimatedOpacity）', () {
+      expect(glass, contains('this.focused = true'));
+      expect(glass, contains('AnimatedOpacity'));
+    });
+  });
+
+  group('768 shell/app/router 接线守卫（含根因防回退）', () {
+    test('shell：⌐ 玻璃贴顶 + 内容下沉 + HIMI 品牌 + 不再自挂手势层', () {
       final shell = src('lib/screens/shell/shell_side_drawer.dart');
       expect(shell, contains('LShapedGlass('),
           reason: '连体玻璃背景必须挂载');
-      expect(shell, contains('WindowTitleBar(showButtons: false)'),
-          reason: '标题条手势层（拖拽/双击/右键）在 shell 内');
       expect(
           shell,
           contains(
-              'EdgeInsets.fromLTRB(16, WindowTitleBar.defaultHeight, 4, 8)'),
+              RegExp(r'EdgeInsets\.fromLTRB\(\s*16,\s*WindowTitleBar\.defaultHeight,\s*4,\s*8\s*\)')),
           reason: '柱内容顶部让出横臂高度');
+      expect(
+          shell,
+          contains(RegExp(
+              r'EdgeInsets\.only\(\s*top: WindowTitleBar\.defaultHeight')),
+          reason: '页面内容下沉（原全局下沉的正确归宿）');
+      expect(shell, contains("'HIMI'"), reason: '标题条品牌 HIMI 名称');
+      expect(shell, isNot(contains('WindowTitleBar(showButtons: false)')),
+          reason: 'shell 不再自挂手势层（全局 overlay 全宽手势带承担）');
       expect(shell, contains('WindowControls.isSupported'),
           reason: '按平台门控（手机端零占位）');
+      expect(shell, contains('focused: focused'), reason: 'C6 焦点减淡接线');
     });
 
-    test('app 全站：内容下沉 44px + 全局窗口控制覆盖层', () {
+    test('app：**不得回退**全局下沉（767 真凶）', () {
       final app = src('lib/core/app.dart');
       expect(
-          RegExp(r'EdgeInsets\.only\(\s*top: WindowTitleBar\.defaultHeight')
-              .hasMatch(app),
-          isTrue, reason: '全站内容必须下沉让出标题条区域');
+          app,
+          isNot(contains(
+              RegExp(r'EdgeInsets\.only\(\s*top: WindowTitleBar\.defaultHeight'))),
+          reason: '全局 Padding 包 modeSubtree 会把 ⌐ 玻璃/手势层拖低 44px');
       expect(app, contains('WindowControlsOverlay()'),
           reason: '全局三钮覆盖层（推送页也有窗口控制）');
-      expect(app, contains('WindowControls.isSupported'),
-          reason: '按平台门控');
+    });
+
+    test('router：8 条顶级 push 路由全部 WindowChromeInset 下沉', () {
+      final router = src('lib/core/router.dart');
+      final count =
+          RegExp(r'WindowChromeInset\(').allMatches(router).length;
+      expect(count, greaterThanOrEqualTo(8),
+          reason: '/favorites/all /category /detail /tmdb×2 /player /room /scan');
+      for (final p in [
+        "'/favorites/all'",
+        "'/category/:id'",
+        "'/detail/:id'",
+        "'/tmdb/section/:section'",
+        "'/tmdb/platform/:providerId'",
+        "'/player/:id'",
+        "'/room'",
+        "'/scan'",
+      ]) {
+        final i = router.indexOf('path: $p');
+        expect(i, greaterThan(0), reason: '缺路由 $p');
+        // 段窗口 = 到下一条路由的 path: 为止（防跨路由误匹配）。
+        final next = router.indexOf("path: '", i + 8);
+        final seg = router.substring(i, next < 0 ? router.length : next);
+        expect(seg, contains('WindowChromeInset('),
+            reason: '路由 $p 未包 WindowChromeInset');
+      }
+    });
+
+    test('overlay：拖拽带全宽 Listener（全站可拖 + 点击穿透）', () {
+      final bar = src('lib/widgets/window_title_bar.dart');
+      expect(bar, contains('HitTestBehavior.translucent'),
+          reason: '全宽拖拽带必须穿透点击（零手势竞技场参与）');
+      expect(bar, contains('_TitleDragStrip'));
+      expect(bar, isNot(contains('dragStripWidth = 160')),
+          reason: '不再只有右上 160px 抓手');
     });
 
     test('main.dart：启动挂状态推送 + warmUpMode 平台化（767 黑屏回归修复）',

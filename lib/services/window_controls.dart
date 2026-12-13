@@ -25,6 +25,9 @@ class WindowControls {
   static const String systemMenuMethod = 'systemMenu';
   static const String stateChangedEvent = 'onWindowStateChanged';
 
+  /// 768（C6）：焦点激活态事件（失焦玻璃减淡）。
+  static const String focusChangedEvent = 'onFocusChanged';
+
   static MethodChannel _channel() =>
       const MethodChannel(channelName, StandardMethodCodec());
 
@@ -40,6 +43,10 @@ class WindowControls {
   /// 窗口当前是否最大化（标题条按钮图标 ⇄）。
   static final ValueNotifier<bool> isMaximized = ValueNotifier<bool>(false);
 
+  /// 768（C6）：窗口是否处于激活态（失焦时玻璃/按钮整体减淡，macOS 语义）。
+  /// 缺省 true——非 Windows/测试环境恒激活，零行为变化。
+  static final ValueNotifier<bool> isFocused = ValueNotifier<bool>(true);
+
   static bool _initialized = false;
 
   /// 挂接反向状态推送（启动期调一次；幂等）。
@@ -52,6 +59,11 @@ class WindowControls {
         final args = call.arguments;
         if (args is Map) {
           isMaximized.value = args['maximized'] == true;
+        }
+      } else if (call.method == focusChangedEvent) {
+        final args = call.arguments;
+        if (args is Map) {
+          isFocused.value = args['focused'] != false;
         }
       }
       return null;

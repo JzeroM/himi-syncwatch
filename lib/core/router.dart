@@ -33,6 +33,7 @@ import 'package:himi_syncwatch/screens/servers/server_manager_screen.dart';
 import 'package:himi_syncwatch/screens/agora/agora_config_screen.dart';
 import 'package:himi_syncwatch/screens/shell/main_shell.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_visibility.dart';
+import 'package:himi_syncwatch/widgets/window_chrome_inset.dart';
 
 final routerKey = GlobalKey<NavigatorState>();
 
@@ -204,41 +205,53 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/favorites/all',
-        builder: (context, state) => FavoritesAllScreen(
-          type: state.uri.queryParameters['type'] ?? 'movie',
-          title: state.uri.queryParameters['title'] ?? '收藏',
+        // 768：顶级 push 路由下沉让出无边框标题条（仅 Windows）。
+        builder: (context, state) => WindowChromeInset(
+          child: FavoritesAllScreen(
+            type: state.uri.queryParameters['type'] ?? 'movie',
+            title: state.uri.queryParameters['title'] ?? '收藏',
+          ),
         ),
       ),
       GoRoute(
         path: '/category/:id',
-        builder: (context, state) => CategoryScreen(
-          libraryId: state.pathParameters['id']!,
-          libraryName: state.uri.queryParameters['name'],
-          collectionType: state.uri.queryParameters['type'],
+        builder: (context, state) => WindowChromeInset(
+          child: CategoryScreen(
+            libraryId: state.pathParameters['id']!,
+            libraryName: state.uri.queryParameters['name'],
+            collectionType: state.uri.queryParameters['type'],
+          ),
         ),
       ),
       GoRoute(
         path: '/detail/:id',
         // 763 M1 撤下（拍板）：全站统一帘幕转场（主题 builder）。
-        builder: (context, state) => DetailScreen(
-          itemId: state.pathParameters['id']!,
-          roomMode: state.uri.queryParameters['roomMode'] == 'true',
-          roomCode: state.uri.queryParameters['roomCode'],
-          serverId: state.uri.queryParameters['server'],
-          focusEpisodeId: state.uri.queryParameters['episode'],
-          aggregate: state.uri.queryParameters['aggregate'] == 'true',
+        builder: (context, state) => WindowChromeInset(
+          child: DetailScreen(
+            itemId: state.pathParameters['id']!,
+            roomMode: state.uri.queryParameters['roomMode'] == 'true',
+            roomCode: state.uri.queryParameters['roomCode'],
+            serverId: state.uri.queryParameters['server'],
+            focusEpisodeId: state.uri.queryParameters['episode'],
+            aggregate: state.uri.queryParameters['aggregate'] == 'true',
+          ),
         ),
       ),
       GoRoute(
         path: '/tmdb/section/:section',
-        builder: (context, state) => TmdbGridScreen(
-          sectionKey: state.pathParameters['section'],
+        builder: (context, state) => WindowChromeInset(
+          child: TmdbGridScreen(
+            sectionKey: state.pathParameters['section'],
+          ),
         ),
       ),
       GoRoute(
         path: '/tmdb/platform/:providerId',
-        builder: (context, state) => TmdbGridScreen(
-          providerId: int.tryParse(state.pathParameters['providerId'] ?? ''),
+        builder: (context, state) => WindowChromeInset(
+          child: TmdbGridScreen(
+            providerId:
+                int.tryParse(state.pathParameters['providerId'] ?? ''),
+          ),
         ),
       ),
       GoRoute(
@@ -264,19 +277,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               (MpvSessionPlatform.qtPlayerExePath ??
                       MpvSessionPlatform.resolveQtPlayerExePath()) !=
                   null;
-          final Widget child = PlayerScreen(
-            itemId: state.pathParameters['id']!,
-            roomCode: state.uri.queryParameters['roomCode'],
-            mediaSourceId: state.uri.queryParameters['mediaSourceId'],
-            isHost: state.uri.queryParameters['isHost'] == 'true',
-            audienceName: state.uri.queryParameters['name'] ?? '',
-            serverId: state.uri.queryParameters['server'],
-            logoUrl: state.uri.queryParameters['logo'],
-            startMs:
-                int.tryParse(state.uri.queryParameters['startMs'] ?? '') ?? 0,
-            year: int.tryParse(state.uri.queryParameters['year'] ?? ''),
-            kind: state.uri.queryParameters['kind'],
-            isAnimation: state.uri.queryParameters['anim'] == '1',
+          final Widget child = WindowChromeInset(
+            child: PlayerScreen(
+              itemId: state.pathParameters['id']!,
+              roomCode: state.uri.queryParameters['roomCode'],
+              mediaSourceId: state.uri.queryParameters['mediaSourceId'],
+              isHost: state.uri.queryParameters['isHost'] == 'true',
+              audienceName: state.uri.queryParameters['name'] ?? '',
+              serverId: state.uri.queryParameters['server'],
+              logoUrl: state.uri.queryParameters['logo'],
+              startMs:
+                  int.tryParse(state.uri.queryParameters['startMs'] ?? '') ?? 0,
+              year: int.tryParse(state.uri.queryParameters['year'] ?? ''),
+              kind: state.uri.queryParameters['kind'],
+              isAnimation: state.uri.queryParameters['anim'] == '1',
+            ),
           );
           if (singleQt) {
             return NoBarrierPage<void>(
@@ -318,14 +333,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/room',
-        builder: (context, state) => RoomScreen(
-          roomCode: state.uri.queryParameters['code'] ?? '',
-          audienceName: state.uri.queryParameters['name'] ?? '',
+        builder: (context, state) => WindowChromeInset(
+          child: RoomScreen(
+            roomCode: state.uri.queryParameters['code'] ?? '',
+            audienceName: state.uri.queryParameters['name'] ?? '',
+          ),
         ),
       ),
       GoRoute(
         path: '/scan',
-        builder: (context, state) => const QrScannerScreen(),
+        builder: (context, state) =>
+            const WindowChromeInset(child: QrScannerScreen()),
       ),
     ],
   );

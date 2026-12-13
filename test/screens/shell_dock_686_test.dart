@@ -113,8 +113,12 @@ void main() {
     });
 
     test('B3 宽度按动画插值（72 → 200）', () {
-      expect(sideDrawer,
-          contains('_railWidth + (_expandedWidth - _railWidth) * curve'));
+      // 768（7）：`curve` → `_drawerT`（弹簧曲线统一入口，宽度/文字显隐
+      // 同一份变换）——语义不变：railWidth + 全距 × 进度。
+      expect(
+          sideDrawer,
+          contains(RegExp(
+              r'_railWidth \+ \(_expandedWidth - _railWidth\) \* (_drawerT|curve)')));
     });
 
     test('B4 不再用 240 宽抽屉', () {
@@ -211,9 +215,9 @@ void main() {
 
     test('D4 动画只在外层监听（不再每 item 一个 AnimatedBuilder）', () {
       final count = RegExp(r'AnimatedBuilder\(').allMatches(sideDrawer).length;
-      // 767：连体态第二个外层监听（⌐ 形玻璃宽度随抽屉动画）——仍是
-      // 「外层监听」模式，5 个 item 依旧零各自监听。
-      expect(count, lessThanOrEqualTo(2),
+      // 767：连体态外层监听（⌐ 形玻璃宽度随抽屉动画）；768：+HIMI 品牌
+      // 随宽度定位——仍是「外层监听」模式，5 个 item 依旧零各自监听。
+      expect(count, lessThanOrEqualTo(4),
           reason: '5 个 item 各自监听会导致折叠时 5 次重建');
       expect(count, greaterThanOrEqualTo(1));
     });
