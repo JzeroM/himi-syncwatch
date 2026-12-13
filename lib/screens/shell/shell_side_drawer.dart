@@ -197,36 +197,38 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
             );
           },
         ),
-        // 768：标题条品牌「HIMI」（用户「加 HIMI 名称」，不加图形标识）——
-        // 随抽屉宽度贴在柱接壤处右侧、垂直居中于横臂；拖拽/双击/右键由
-        // 全局 WindowControlsOverlay 的全宽 translucent 手势带承担。
+        // 770：标题条品牌——侧边栏品牌整体上移入横臂（用户拍板：去掉
+        // 裸「HIMI」文字，把侧边栏的标题移到标题栏）。两态随抽屉状态
+        // （展开「HIMI / 同步观影」、收起圆形 H 字标），位置随抽屉宽度
+        // 贴柱接壤处右侧、垂直居中于 44px 横臂；C6 失焦随焦点减淡。
+        // 拖拽/双击/右键由全局 WindowControlsOverlay 的全宽手势带承担。
         if (connected)
           Positioned(
             top: 0,
             left: 0,
             right: 0,
             height: WindowTitleBar.defaultHeight,
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) {
-                final width =
-                    _railWidth + (_expandedWidth - _railWidth) * _drawerT;
-                return Padding(
-                  padding: EdgeInsets.only(left: width + 14),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'HIMI',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.85),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 3,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: WindowControls.isFocused,
+              builder: (context, focused, _) => AnimatedOpacity(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                opacity: focused ? 1.0 : 0.6,
+                child: AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, _) {
+                    final width =
+                        _railWidth + (_expandedWidth - _railWidth) * _drawerT;
+                    return Padding(
+                      padding: EdgeInsets.only(left: width + 14),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: _buildBrand(_drawerT),
                       ),
-                    ),
-                  ),
-                );
-              },
+                    );
+                  },
+                ),
+              ),
             ),
           ),
       ],
@@ -257,18 +259,18 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
     );
   }
 
-  /// 垂直 Dock 主体（品牌 + 导航方块列 + 折叠把手）。
+  /// 垂直 Dock 主体（导航方块列 + 折叠把手）。
   ///
   /// 687：选中指示光条用 [Stack] 叠在导航列左侧，`AnimatedPositioned`
   /// 平滑滑动到当前项——不是瞬间消失出现。
-  /// 768（6）：品牌/导航/把手之间 1px 渐变发丝线（结构层次）。
+  /// 768（6）：导航/把手之间 1px 渐变发丝线（结构层次）。
+  /// 770：品牌上移入标题横臂——导航整体上移贴横臂下缘（8px 呼吸），
+  /// 侧边栏只留导航（用户拍板）。
   Widget _buildDock(double curve) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        _buildBrand(curve),
-        const _SegmentHairline(),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -314,15 +316,16 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
     );
   }
 
-  /// 687：品牌区——展开显示「HIMI / 同步观影」，收起显示**单字母 H**。
+  /// 品牌区——展开显示「HIMI / 同步观影」，收起显示**单字母 H**。
   ///
   /// 【为什么收起用单字母】旧实现是一个 10px 小圆点，辨识度太低；
   /// 单字母 H 在 72px 轨道里既有品牌感又不占空间。
+  ///
+  /// 770：品牌整体迁入标题横臂（用户拍板），垂直居中由横臂的 Align
+  /// 承担——不再自带上下 padding。
   Widget _buildBrand(double curve) {
     final showText = curve > 0.5;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 16, 0, 2),
-      child: AnimatedSwitcher(
+    return AnimatedSwitcher(
         duration: const Duration(milliseconds: 180),
         child: showText
             ? Column(
@@ -380,7 +383,6 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
                   ),
                 ),
               ),
-      ),
     );
   }
 
@@ -471,11 +473,12 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
       height: _tileSize,
       decoration: decoration,
       child: Row(
-        mainAxisAlignment: showLabel
-            ? MainAxisAlignment.start
-            : MainAxisAlignment.center,
+        // 770：图标+文字整组居中（两态统一居中语言）——展开态原来
+        // MainAxisStart + Expanded 文字把整组推到左边（用户反馈）。
+        // 文字用内禀宽度（五标签均 2 字常量，组宽一致，组中心 =
+        // 轨道中心）。
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          SizedBox(width: showLabel ? 10 : 0),
           // 687：图标悬停浮起 + 放大（Dock 磁吸感）
           AnimatedSlide(
             duration: const Duration(milliseconds: 140),
@@ -490,25 +493,23 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
           ),
           if (showLabel) ...[
             const SizedBox(width: 12),
-            Expanded(
-              child: Consumer(builder: (context, ref, _) {
-                // 708：选中态文字跟随主题色（与图标同口）。
-                final accent = UiTokens.navAccent(ref.watch(
-                    settingsProvider.select((s) => s.themeColor)));
-                return Text(
-                  kShellNavLabels[index],
-                  style: TextStyle(
-                    color: selected
-                        ? accent
-                        : HimiText.secondary(context),
-                    fontSize: 14,
-                    fontWeight:
-                        selected ? FontWeight.bold : FontWeight.normal,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                );
-              }),
-            ),
+            Consumer(builder: (context, ref, _) {
+              // 708：选中态文字跟随主题色（与图标同口）。
+              final accent = UiTokens.navAccent(ref.watch(
+                  settingsProvider.select((s) => s.themeColor)));
+              return Text(
+                kShellNavLabels[index],
+                style: TextStyle(
+                  color: selected
+                      ? accent
+                      : HimiText.secondary(context),
+                  fontSize: 14,
+                  fontWeight:
+                      selected ? FontWeight.bold : FontWeight.normal,
+                ),
+                overflow: TextOverflow.ellipsis,
+              );
+            }),
           ],
         ],
       ),

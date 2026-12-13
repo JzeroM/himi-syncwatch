@@ -151,7 +151,11 @@ void main() {
           reason: '页面内容下沉（原全局下沉的正确归宿）');
       expect(shell, contains('LShapeNotchClipper('),
           reason: '内容必须按缺口裁剪（否则盖住拐角玻璃——769 透明真因）');
-      expect(shell, contains("'HIMI'"), reason: '标题条品牌 HIMI 名称');
+      expect(shell, contains('_buildBrand(_drawerT)'),
+          reason: '770：品牌挂标题横臂（随抽屉宽度定位）');
+      expect(shell, isNot(contains('letterSpacing: 3')),
+          reason: '770：裸 HIMI 文字已去除（用户拍板「去掉标题栏的 HIMI 文字」）');
+      expect(shell, contains("'HIMI'"), reason: '品牌块保留 HIMI 字样（迁移非删除）');
       expect(shell, isNot(contains('WindowTitleBar(showButtons: false)')),
           reason: 'shell 不再自挂手势层（全局 overlay 全宽手势带承担）');
       expect(shell, contains('WindowControls.isSupported'),

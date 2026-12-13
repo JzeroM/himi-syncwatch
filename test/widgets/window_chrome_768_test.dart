@@ -7,6 +7,7 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/widgets/glass/connected_title_glass.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/window_chrome_inset.dart';
 import 'package:himi_syncwatch/widgets/window_title_bar.dart';
 
@@ -77,8 +78,46 @@ void main() {
       expect(glass, findsOneWidget, reason: '⌐ 玻璃必须挂载');
       // 玻璃贴窗口顶——767 真机「玻璃柱从 y44 才开始」的回归点。
       expect(tester.getTopLeft(glass), Offset.zero);
-      // 标题条品牌（无图形标识，纯 HIMI 文字）。
+      // 770：品牌在标题横臂（收起态 = 单字母 H 字标），不再是裸 HIMI
+      // 文字、也不在柱内。
+      expect(find.text('H'), findsOneWidget);
+      expect(find.text('HIMI'), findsNothing);
+      expect(tester.getTopLeft(find.text('H')).dy, lessThan(44),
+          reason: '品牌必须在标题横臂带内');
+    });
+
+    testWidgets('品牌迁入标题栏、导航整体上移贴横臂（770）', (tester) async {
+      setViewSize(tester, const Size(1200, 700));
+      await tester.pumpWidget(shellPump(const SizedBox.expand()));
+      // 导航第一个 item 顶 ≈ 55（44 横臂 + 8 呼吸 + 3 item padding）。
+      final item = find.byKey(const ValueKey('shellDockItem_0'));
+      expect(tester.getTopLeft(item).dy, moreOrLessEquals(55, epsilon: 2),
+          reason: '品牌移除后导航整体上移（原 ~118）');
+      // 展开后品牌两态出现且仍在横臂。
+      await tester.tap(find.byKey(const ValueKey('drawerToggle')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('HIMI'), findsOneWidget);
+      expect(find.text('同步观影'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('HIMI')).dy, lessThan(44),
+          reason: '展开态品牌仍在标题横臂');
+    });
+
+    testWidgets('展开态图标文字整组居中（组中心 = 轨道中心 100）', (tester) async {
+      setViewSize(tester, const Size(1200, 700));
+      await tester.pumpWidget(shellPump(const SizedBox.expand()));
+      await tester.tap(find.byKey(const ValueKey('drawerToggle')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      // item0 组 = 图标左缘 .. 文字右缘，中心应落在轨道中心 100
+      //（770：原来 MainAxisStart + Expanded 文字把整组推到左边）。
+      final icon = find.byType(TintableIcon).first;
+      final label = find.text('首页');
+      expect(label, findsOneWidget);
+      final left = tester.getTopLeft(icon).dx;
+      final right = tester.getTopRight(label).dx;
+      expect((left + right) / 2, moreOrLessEquals(100, epsilon: 4),
+          reason: '展开态图标+文字整组居中（原左贴）');
     });
 
     testWidgets('折叠态图标居中（rail 72 内中心 x=36，769 修偏右）',
