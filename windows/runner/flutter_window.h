@@ -28,6 +28,9 @@ class FlutterWindow : public Win32Window {
   // The project to run.
   flutter::DartProject project_;
 
+  // 779：是否自绘无边框（false = 系统标题栏，房间模式下用）。
+  bool frameless_ = true;
+
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 

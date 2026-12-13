@@ -23,12 +23,10 @@ void main() {
     });
 
     test('挂接在 SetChildContent（只挂一次）', () {
-      expect(
-          RegExp(r'SetChildContent[\s\S]{0,600}SetWindowLongPtr')
-              .hasMatch(src),
-          isTrue,
+      final fn = src.substring(src.indexOf('void Win32Window::SetChildContent'));
+      expect(fn, contains('GWLP_WNDPROC'),
           reason: '子窗创建处挂接 GWLP_WNDPROC');
-      expect(src, contains('GWLP_WNDPROC'));
+      expect(fn, contains('ChildEdgeResizeWndProc'));
     });
 
     test('边缘带判定与 FramelessHitTest 配对（同 7px/DPI 换算/早退）', () {

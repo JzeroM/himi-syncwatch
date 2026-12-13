@@ -19,9 +19,16 @@ class WindowChromeInset extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!WindowControls.isSupported) return child;
-    return Padding(
-      padding: const EdgeInsets.only(top: WindowTitleBar.defaultHeight),
-      child: child,
+    // 779：房间模式（frameless=false）走系统标题栏 → 内容不下沉。
+    return ValueListenableBuilder<bool>(
+      valueListenable: WindowControls.frameless,
+      builder: (context, on, _) {
+        if (!on) return child;
+        return Padding(
+          padding: const EdgeInsets.only(top: WindowTitleBar.defaultHeight),
+          child: child,
+        );
+      },
     );
   }
 }

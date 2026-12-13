@@ -85,12 +85,12 @@ void main() {
       expect(player, contains('WindowControls.setRoomCloseOnly(false)'));
     });
 
-    test('778：主窗透明合成默认关（白条根因），仅按需开启', () {
+    test('779：主窗透明合成已恢复（778 关掉会盖住房间 Qt 窗）', () {
       expect(runner, contains('void SetTransparentCompositing'));
       final childFn = runner.substring(
           runner.indexOf('void Win32Window::SetChildContent'));
-      expect(childFn, isNot(contains('EnableTransparentWindowBackground(window_handle_)')),
-          reason: '主窗默认不启用 {-1} 透明合成（子窗局部重绘会透出系统底色 = 白条）');
+      expect(childFn, contains('EnableTransparentWindowBackground(window_handle_)'),
+          reason: '779 恢复：否则 Qt 控件全没/拖不动/播不了');
     });
   });
 }

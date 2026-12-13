@@ -96,10 +96,9 @@ class HimiSyncApp extends ConsumerWidget {
                       // 作用于页面内容：shell 在自己内容区下沉，顶级 push
                       // 路由由 WindowChromeInset 下沉。背景层全高不受影响。
                       modeSubtree,
-                      // 767：全局窗口控制覆盖层（三钮 + 右上拖拽带）——
-                      // 推送路由（播放器/详情）无 shell 也有窗口控制。
-                      if (WindowControls.isSupported)
-                        const WindowControlsOverlay(),
+                      // 767：全局窗口控制覆盖层（三钮 + 右上拖拽带）。
+                      // 779：房间模式（frameless=false）不画——交给系统标题栏。
+                      const _FramelessWindowChrome(),
                     ],
                   ),
                 ),
@@ -227,5 +226,23 @@ class HimiSyncApp extends ConsumerWidget {
               ),
             ),
           );
+  }
+}
+
+/// 779：自绘窗口 chrome 门控——仅「Windows + 无边框模式」渲染。
+///
+/// 房间模式回退到系统标题栏（`frameless=false`）时不画自绘三钮/拖拽带。
+class _FramelessWindowChrome extends StatelessWidget {
+  const _FramelessWindowChrome();
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: WindowControls.frameless,
+      builder: (context, on, _) {
+        if (!on || !WindowControls.isSupported) return const SizedBox.shrink();
+        return const WindowControlsOverlay();
+      },
+    );
   }
 }

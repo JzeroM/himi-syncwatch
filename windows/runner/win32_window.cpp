@@ -436,9 +436,11 @@ Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {
 void Win32Window::SetChildContent(HWND content) {
   child_content_ = content;
   SetParent(content, window_handle_);
-  // 778：主窗透明合成**默认关闭**（白条根因）——只有需要「透出下层原生
-  // 视频 HWND」时才由调用方开启（`SetTransparentCompositing(true)`）。
-  // 子窗仍需 EGL alpha（FlutterView 自身渲染管线），保持原设置。
+  // 779：**恢复主窗透明合成**（778 曾把它关掉，导致房间 Qt 视频窗被不透明
+  // 主窗盖住 = 「Qt 控件全没 / 拖不动 / 空房选片播不了」三症状同源）。
+  // 主窗 + 子窗都必须 {-1}：DWM 帧扩展让 Flutter 的透明像素露出下层原生
+  // 视频 HWND。
+  EnableTransparentWindowBackground(window_handle_);
   EnableTransparentWindowBackground(content);
   RECT frame = GetClientArea();
 
@@ -498,13 +500,8 @@ void Win32Window::UpdateTheme(HWND const window) {
   DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &corner,
                         sizeof(corner));
 
-  // 777：**关掉 DWM 非客户区绘制**——真机回归「悬停窗口按钮时标题带出现
-  // 白条」：`DwmExtendFrameIntoClientArea{-1}` 让 DWM 在窗口边缘按主题色
-  // 绘制系统框，`WM_NCACTIVATE` 时该带重绘为平白（Flutter 控件层 alpha
-  // 被 DWM 补白）。776 的 SWP_FRAMECHANGED 只修几何缓存，不解决「DWM
-  // 主动绘制」。这里显式停用非客户区渲染（保留透明合成能力）。
-  // 注：不改 DWMWA_BORDER_COLOR（766 拍板深灰边框，守卫钉死）。
-  DWORD nc_policy = DWMNCRP_DISABLED;
-  DwmSetWindowAttribute(window, DWMWA_NCRENDERING_POLICY, &nc_policy,
-                        sizeof(nc_policy));
+  // 779：**移除 777 的 DWMNCRP_DISABLED**——真机取证：该属性会让 Windows
+  // 去掉窗口 1px 边框并改动 DWM 帧扩展的合成顺序，悬停三钮触发非客户区
+  // 重绘时该边缘带被画成白色（白条的直接来源）。766 原版没有它、也没有
+  // 白条。回到 766：只设深色/三色/圆角。
 }

@@ -20,6 +20,9 @@ class WindowControls {
   /// 方法名（源码守卫与调用方共用，防拼写漂移）。
   static const String startDragMethod = 'startDrag';
   static const String toggleMaximizeMethod = 'toggleMaximize';
+
+  /// 779：无边框开关（房间模式 false = 系统标题栏）。
+  static const String setFramelessMethod = 'setFrameless';
   static const String minimizeMethod = 'minimize';
   static const String closeMethod = 'close';
   static const String systemMenuMethod = 'systemMenu';
@@ -64,7 +67,7 @@ class WindowControls {
     isFocused.value = flutterActive.value || qtActive.value;
   }
 
-  /// 778：**房间态三钮策略**——房间并排双窗只留 ✕ 关闭（用户拍板
+  /// 778：房间态三钮策略——房间并排双窗只留 ✕ 关闭（用户拍板
   /// 「房间模式还和以前一样只要关闭按钮」，等价 766 的 stripMaxMinBoxes）。
   ///
   /// 【为什么不再联动原生样式位】767 之后三钮是自绘的，摘
@@ -75,6 +78,30 @@ class WindowControls {
   /// 778：房间进出切换三钮策略。
   static void setRoomCloseOnly(bool room) {
     roomCloseOnly.value = room;
+  }
+
+  /// 779：**是否使用自绘无边框标题栏**——房间模式 false（回退到系统标题栏，
+  /// 用户拍板「房间模式回到没改标题栏之前」）；其余场景 true。
+  ///
+  /// 三处消费：`ShellDesktopLayout.connected`（⌐ 玻璃/HIMI/内容下沉）、
+  /// `WindowChromeInset`（内容不下沉）、`WindowControlsOverlay`（不画自绘
+  /// 三钮）——房间态全部退场，交给系统标题栏。
+  static final ValueNotifier<bool> frameless = ValueNotifier<bool>(true);
+
+  /// 779：切换无边框（同步原生 `WM_NCCALCSIZE`/`WM_NCHITTEST` 是否介入）。
+  static Future<void> setFrameless(bool value) async {
+    frameless.value = value;
+    if (!isSupported) return;
+    try {
+      await _channel().invokeMethod(
+        setFramelessMethod,
+        <String, Object?>{'frameless': value},
+      );
+    } on PlatformException catch (e) {
+      debugPrint('[WindowControls] 无边框切换失败: ${e.message}');
+    } on MissingPluginException {
+      // 测试环境/通道未注册：静默。
+    }
   }
 
   static bool _initialized = false;

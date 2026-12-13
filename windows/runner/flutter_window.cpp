@@ -74,6 +74,25 @@ bool FlutterWindow::OnCreate() {
         } else if (method == "close") {
           ::PostMessage(hwnd, WM_CLOSE, 0, 0);
           result->Success();
+        } else if (method == "setFrameless") {
+          // 779：房间模式回退——关掉自绘无边框，恢复**系统标题栏**
+          // （DefWindowProc 标准几何 + 系统缩放）。退房再开回无边框。
+          if (auto* args = std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto it = args->find(flutter::EncodableValue("frameless"));
+            if (it != args->end()) {
+              if (auto* v = std::get_if<bool>(&it->second)) {
+                frameless_ = *v;
+              }
+            }
+          }
+          {
+            RECT wr;
+            ::GetWindowRect(hwnd, &wr);
+            ::SetWindowPos(hwnd, nullptr, wr.left, wr.top, wr.right - wr.left,
+                           wr.bottom - wr.top,
+                           SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+          }
+          result->Success();
         } else if (method == "systemMenu") {
           POINT pt;
           ::GetCursorPos(&pt);
@@ -193,6 +212,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   switch (message) {
     case WM_NCCALCSIZE:
     case WM_NCHITTEST:
+      // 779：房间模式关掉自绘无边框（frameless_=false）→ 完全不介入，
+      // 走 DefWindowProc 的标准标题栏几何 + 系统八向缩放。
+      if (!frameless_) {
+        break;
+      }
       // 767：无边框自绘标题条——**插件链之后**兜底：window_manager 的
       // 全屏/不可缩放分支先认领（它认领时上面已 return），其余场景由
       // 基类实现整窗客户区 + 边缘缩放带。不在此 return 会落到

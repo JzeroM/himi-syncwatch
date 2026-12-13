@@ -119,13 +119,24 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
 
   @override
   Widget build(BuildContext context) {
-    // 767：Windows 无边框 = 自绘玻璃标题条，侧边栏玻璃升到窗口顶、与
-    // 标题横臂合为一块 ⌐ 形连体玻璃（用户诉求「标题条要和侧边栏连接」）。
-    // 768：**shell 不再被全局下沉**（767 的 app 级 Padding 把 ⌐ 玻璃与
-    // 手势层一起拖低 44px——玻璃柱不贴顶/横臂被 hero 盖住/手势层压住
-    // 页面顶部控件吞点击，三现象同源）。⌐ 玻璃贴窗口顶，页面内容在
-    // 右侧自己下沉 44，拖拽由全局 WindowControlsOverlay 全宽手势带承担。
-    final connected = WindowControls.isSupported;
+    // 779：房间模式 frameless=false → 整棵 shell 退回普通有边框布局
+    //（无 ⌐ 玻璃 / 无 HIMI 横臂 / 内容不下沉）。
+    return ValueListenableBuilder<bool>(
+      valueListenable: WindowControls.frameless,
+      builder: (context, framelessOn, _) =>
+          _buildLayout(framelessOn && WindowControls.isSupported),
+    );
+  }
+
+  /// 767：Windows 无边框 = 自绘玻璃标题条，侧边栏玻璃升到窗口顶、与
+  /// 标题横臂合为一块 ⌐ 形连体玻璃（用户诉求「标题条要和侧边栏连接」）。
+  /// 768：**shell 不再被全局下沉**（767 的 app 级 Padding 把 ⌐ 玻璃与
+  /// 手势层一起拖低 44px——玻璃柱不贴顶/横臂被 hero 盖住/手势层压住
+  /// 页面顶部控件吞点击，三现象同源）。⌐ 玻璃贴窗口顶，页面内容在
+  /// 右侧自己下沉 44，拖拽由全局 WindowControlsOverlay 全宽手势带承担。
+  ///
+  /// 779：[connected] 由 [WindowControls.frameless] 驱动——房间模式 false。
+  Widget _buildLayout(bool connected) {
     return Stack(
       clipBehavior: Clip.none,
       children: [

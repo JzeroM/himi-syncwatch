@@ -4185,9 +4185,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // 677：房间模式去掉最大化/最小化按钮（最大化会挤掉 Qt 窗，
       // 最小化会让用户以为房间没了）。关闭 + 拖边缩放保留。
       await WindowsWindowStyle.setRoomChrome(true);
-      // 778：房间态三钮**只留关闭**（等价 766 的 stripMaxMinBoxes 语义，
-      // 但作用于自绘三钮）；退房恢复三枚。
+      // 778/779：房间态三钮**只留关闭**；779 起真正回退到**系统标题栏**
+      //（frameless=false：不画自绘三钮/⌐ 玻璃/内容不下沉，系统标题栏只留 ✕）。
       WindowControls.setRoomCloseOnly(true);
+      await WindowControls.setFrameless(false);
       // 682：两窗同层——面板与 Qt 视频要么都在上层，要么一起被盖。
       unawaited(_applyRoomTopmost(true));
       // 687：房间模式去掉 Qt 窗的原生标题栏三钮
@@ -4389,8 +4390,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     unawaited(_applyRoomTopmost(false));
     // 677：恢复标题栏按钮（退房后面板窗回归普通应用窗口）
     unawaited(WindowsWindowStyle.setRoomChrome(false));
-    // 778：退房 → 三钮恢复（最小化/最大化/关闭）。
+    // 778/779：退房 → 三钮恢复 + 回到自绘无边框标题栏。
     WindowControls.setRoomCloseOnly(false);
+    unawaited(WindowControls.setFrameless(true));
     final restore = _roomRestoreBounds;
     _roomRestoreBounds = null;
     try {
