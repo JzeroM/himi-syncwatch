@@ -52,8 +52,13 @@ void main() {
           contains(
               "this.IconChip(this.subtitleStyleGlyph(), 18, 6, false,"),
           reason: '顶栏显示调节裸图标（无玻璃胶囊）');
-      expect(arkts, contains("this.Chip('', this.engineLabel, 0, false,"),
-          reason: '内核胶囊保留玻璃');
+    });
+
+    test('772：鸿蒙播放内核控件已去除（对齐安卓原生单引擎隐藏）', () {
+      expect(arkts, isNot(contains("'kernel'")),
+          reason: '内核芯片入口不得存在（用户拍板去掉，和安卓原生一样）');
+      expect(arkts, isNot(contains('NativePlayerPanelType.kernel')),
+          reason: '内核面板入口连带移除');
     });
   });
 

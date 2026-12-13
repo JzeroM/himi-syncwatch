@@ -95,10 +95,13 @@ void main() {
       expect(tester.getTopLeft(item).dy, moreOrLessEquals(55, epsilon: 2),
           reason: '品牌移除后导航整体上移（原 ~118）');
       // 收起态：H 字标居中于 72px 柱（中心 x=36）、在横臂带内。
+      // 773：品牌再下移一点——中线 +6px（中心 y 22 → 28）。
       final h = find.text('H');
       expect(h, findsOneWidget);
       expect(tester.getCenter(h).dx, moreOrLessEquals(36, epsilon: 2),
           reason: '品牌居中于交界区（柱中心）');
+      expect(tester.getCenter(h).dy, moreOrLessEquals(28, epsilon: 3),
+          reason: '773：品牌下移一点（不顶窗沿）');
       expect(tester.getCenter(h).dy, lessThan(44));
       // 展开态：HIMI 居中于 200px 柱（中心 x=100 = 轨道中心）。
       await tester.tap(find.byKey(const ValueKey('drawerToggle')));

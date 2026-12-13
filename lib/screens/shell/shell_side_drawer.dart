@@ -225,12 +225,17 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
                     // 「要放侧边栏和标题栏交界处」）。
                     // Align 松约束：Positioned(left:0,right:0) 是紧约束，
                     // 直接放 SizedBox(width) 会被拉满成全窗居中。
+                    // 773：品牌再下移一点（用户反馈）——中线 +6px（padding
+                    // 12 在 44 带内把居中基准下移半量），不顶窗沿。
                     return Align(
                       alignment: Alignment.topLeft,
                       child: SizedBox(
                         width: width,
                         height: WindowTitleBar.defaultHeight,
-                        child: Center(child: _buildBrand(_drawerT)),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Center(child: _buildBrand(_drawerT)),
+                        ),
                       ),
                     );
                   },
