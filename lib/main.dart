@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fvp/fvp.dart' as fvp;
@@ -8,6 +9,7 @@ import 'package:fvp/mdk.dart' as mdk;
 import 'package:media_kit/media_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:himi_syncwatch/services/window_bounds_store.dart';
+import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/core/edition.dart';
 import 'package:himi_syncwatch/core/app.dart';
 import 'package:himi_syncwatch/core/app_close_gate.dart';
@@ -229,6 +231,8 @@ Future<void> _bootstrap() async {
       await windowManager.setMinimumSize(const Size(960, 600));
       // 708：窗口关闭时保存几何（fire-and-forget，不阻塞退出）。
       windowManager.addListener(_WindowBoundsListener());
+      // 767：无边框标题条——挂原生「最大化⇄还原」状态推送（按钮图标同步）。
+      WindowControls.ensureInitialized();
     } catch (_) {}
   }
 
@@ -380,6 +384,7 @@ Future<void> _bootstrap() async {
   // 首帧」，实现却在 runApp 前 await）：首帧画完立即后台跑，首次出现
   // 玻璃面板时大概率已就绪（未就绪则占位帧/白闪一次，与旧版最坏一致）。
   WidgetsBinding.instance.addPostFrameCallback((_) async {
+    final sw = Stopwatch()..start();
     try {
       await LiquidGlassWidgets.initialize(
         // 766：显式 always——1.26.0 起 `auto` 在安卓跳过全部 shader 预载
@@ -387,10 +392,26 @@ Future<void> _bootstrap() async {
         // Flutter 3.47 不受该问题影响，且本调用已在首帧后后台跑（710 脱离
         // 阻塞链）——保持既有「启动期编译完、首用零编译」语义，不让升级
         // 静默改变预热行为。
-        warmUpMode: GlassWarmUpMode.always,
+        //
+        // 767：**always 只给安卓**（手机/TV）。766 把 always 设成全局后
+        // Windows 回归「每次冷启动黑屏几秒」——`always` 会强制预载 premium
+        // 多趟着色器（liquid_glass_render 1564 行 nativeLens SDF/色散 +
+        // lens_content_warp），而 Windows 被 GlassAdaptiveScope 封顶
+        // standard（只画单趟 lightweight），**永不绘制**这三件，纯付 FXC
+        // （HLSL→DXBC）编译费 = 714 杀掉的「给不用的功能付启动费」原样回归。
+        // 其余平台 `auto` = 1.25.2 既有语义：Windows/Linux 跳过 premium；
+        // 鸿蒙/iOS/macOS 本就全量预载（包内 `_shouldSkipPremiumPreload`
+        // 只跳 web/windows/linux），零行为变化。
+        warmUpMode: (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+            ? GlassWarmUpMode.always
+            : GlassWarmUpMode.auto,
       ).timeout(const Duration(seconds: 3));
+      LogService().log('Boot',
+          '液态玻璃预热完成 ${sw.elapsedMilliseconds}ms（模式 '
+          '${(!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ? 'always' : 'auto'}）');
     } catch (e, st) {
-      LogService().log('FATAL', '液态玻璃预热失败/超时（降级继续）: $e\n$st');
+      LogService().log('FATAL',
+          '液态玻璃预热失败/超时 ${sw.elapsedMilliseconds}ms（降级继续）: $e\n$st');
     }
   });
 

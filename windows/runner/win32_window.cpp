@@ -2,6 +2,7 @@
 
 #include <dwmapi.h>
 #include <flutter_windows.h>
+#include <windowsx.h>
 
 #include "resource.h"
 
@@ -25,6 +26,15 @@ namespace {
 #endif
 #ifndef DWMWA_TEXT_COLOR
 #define DWMWA_TEXT_COLOR 36
+#endif
+
+// 767：无边框自绘标题条——Win11 窗口圆角（原生标题栏裁掉后圆角要自己要；
+// Win10 不认此属性，E_INVALIDARG 静默忽略 = 直角，视觉仅降级）。
+#ifndef DWMWA_WINDOW_CORNER_PREFERENCE
+#define DWMWA_WINDOW_CORNER_PREFERENCE 33
+#endif
+#ifndef DWMWCP_ROUND
+#define DWMWCP_ROUND 2
 #endif
 
 // 766：HIMI 标题栏配色（COLORREF = 0x00BBGGRR）——近黑底 #121216 /
@@ -70,6 +80,45 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
     enable_non_client_dpi_scaling(hwnd);
   }
   FreeLibrary(user32_module);
+}
+
+// 767：无边框窗口的命中测试——只认边缘缩放带（约 7px，按 DPI 换算；
+// 694 教训：Win32 物理像素与逻辑像素交界必须乘 dpr）。标题条区域返回
+// HTCLIENT 交给 Flutter（按钮/手势在 Flutter 侧，拖拽经 channel 发
+// startDrag 进原生移动循环），**绝不**在此返回 HTCAPTION——会吞掉
+// Flutter 按钮点击。最大化时禁用边缘缩放。
+LRESULT FramelessHitTest(HWND hwnd, LPARAM lparam) {
+  if (IsZoomed(hwnd)) {
+    return HTCLIENT;
+  }
+  // window_manager 全屏（setFullScreen）会摘掉 WS_THICKFRAME——无边框
+  // 缩放带在该态必须让位（全屏窗口不该出现缩放光标/缩放行为）。
+  if ((::GetWindowLongPtr(hwnd, GWL_STYLE) & WS_THICKFRAME) == 0) {
+    return HTCLIENT;
+  }
+  POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+  RECT rc;
+  if (!GetWindowRect(hwnd, &rc)) {
+    return HTCLIENT;
+  }
+  // DPI 换算用 FlutterDesktopGetDpiForMonitor（GetDpiForWindow 声明受
+  // WINVER 门控，runner 未设 _WIN32_WINNT，宁用同文件已验证可用的 API）。
+  HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+  const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+  const int frame = MulDiv(7, static_cast<int>(dpi), 96);
+  const bool left = pt.x < rc.left + frame;
+  const bool right = pt.x >= rc.right - frame;
+  const bool top = pt.y < rc.top + frame;
+  const bool bottom = pt.y >= rc.bottom - frame;
+  if (top && left) return HTTOPLEFT;
+  if (top && right) return HTTOPRIGHT;
+  if (bottom && left) return HTBOTTOMLEFT;
+  if (bottom && right) return HTBOTTOMRIGHT;
+  if (top) return HTTOP;
+  if (bottom) return HTBOTTOM;
+  if (left) return HTLEFT;
+  if (right) return HTRIGHT;
+  return HTCLIENT;
 }
 
 }  // namespace
@@ -216,6 +265,48 @@ Win32Window::MessageHandler(HWND hwnd,
 
       return 0;
     }
+    case WM_NCCALCSIZE:
+      // 767：无边框自绘标题条——客户区吃掉整个窗口（含原标题栏），Flutter
+      // 内容画到窗口顶边。保留 WS_THICKFRAME|WS_CAPTION 样式位（DWM 阴影/
+      // 贴边/Aero 依赖），只是不再按标准框计算客户区。不调 DefWindowProc
+      // = rgrc[0] 保持整窗矩形。
+      if (wparam == TRUE) {
+        // 无边框最大化经典坑：窗口矩形带隐藏边框溢出显示器，会盖住
+        // 任务栏——按显示器工作区钳制。
+        auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+        // 客户区 = 整窗：rgrc[0] 入参即**新**窗口矩形，不改直接返回即
+        // 客户区铺满（注意 rgrc[1] 是动**前**旧矩形，别拿它赋值——拖拽
+        // 缩放时新旧不同，客户区会钉在旧几何上跳动）。
+        if (IsZoomed(hwnd)) {
+          HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+          MONITORINFO mi{sizeof(mi)};
+          if (GetMonitorInfo(monitor, &mi)) {
+            params->rgrc[0] = mi.rcWork;
+            return 0;
+          }
+        }
+      }
+      return 0;
+
+    case WM_NCHITTEST:
+      // 767：边缘缩放带八向命中；其余 HTCLIENT（Flutter 收点击/手势）。
+      return FramelessHitTest(hwnd, lparam);
+
+    case WM_GETMINMAXINFO: {
+      // 767：最大化几何 = 工作区（与 NCCALCSIZE 钳制双保险，窗口矩形
+      // 也精确等于工作区，不留盖任务栏的悬空边）。
+      auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+      HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+      MONITORINFO mi{sizeof(mi)};
+      if (GetMonitorInfo(monitor, &mi)) {
+        info->ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left;
+        info->ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top;
+        info->ptMaxSize.x = mi.rcWork.right - mi.rcWork.left;
+        info->ptMaxSize.y = mi.rcWork.bottom - mi.rcWork.top;
+      }
+      return 0;
+    }
+
     case WM_SIZE: {
       RECT rect = GetClientArea();
       if (child_content_ != nullptr) {
@@ -307,4 +398,8 @@ void Win32Window::UpdateTheme(HWND const window) {
   DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, &caption, sizeof(caption));
   DwmSetWindowAttribute(window, DWMWA_TEXT_COLOR, &text, sizeof(text));
   DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, &border, sizeof(border));
+  // 767：无边框后窗口圆角要自己要（Win11）；Win10 不认，静默直角。
+  DWORD corner = DWMWCP_ROUND;
+  DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &corner,
+                        sizeof(corner));
 }

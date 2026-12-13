@@ -7,11 +7,13 @@ import 'package:himi_syncwatch/core/router.dart';
 import 'package:himi_syncwatch/core/scroll_behavior.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/tv_sync_provider.dart';
+import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/widgets/boot_skeleton_gate.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_pipeline_warmup.dart';
 import 'package:himi_syncwatch/widgets/glass/motion_light_driver.dart';
 import 'package:himi_syncwatch/widgets/trakt_deep_link_listener.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_remote_shell.dart';
+import 'package:himi_syncwatch/widgets/window_title_bar.dart';
 import 'package:himi_syncwatch/widgets/windows_global_hotkeys.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -88,7 +90,21 @@ class HimiSyncApp extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      modeSubtree,
+                      // 767：Windows 无边框——全站内容下沉让出自绘标题条
+                      // 区域（44px），页面顶栏/返回键不再顶到窗口最上沿。
+                      // 背景层不受影响（在 modeSubtree 之下，全高）。
+                      if (WindowControls.isSupported)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                              top: WindowTitleBar.defaultHeight),
+                          child: modeSubtree,
+                        )
+                      else
+                        modeSubtree,
+                      // 767：全局窗口控制覆盖层（三钮 + 右上拖拽带）——
+                      // 推送路由（播放器/详情）无 shell 也有窗口控制。
+                      if (WindowControls.isSupported)
+                        const WindowControlsOverlay(),
                     ],
                   ),
                 ),

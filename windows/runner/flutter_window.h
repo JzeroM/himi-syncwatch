@@ -2,6 +2,8 @@
 #define RUNNER_FLUTTER_WINDOW_H_
 
 #include <flutter/dart_project.h>
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
 #include <flutter/flutter_view_controller.h>
 
 #include <memory>
@@ -28,6 +30,13 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // 767：无边框自绘标题条的窗口控制通道（拖拽/最小化/最大化/关闭/系统
+  // 菜单），见 FlutterWindow::OnCreate 注册。
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
+
+  // 767：窗口最大化/还原状态推给 Flutter（标题条按钮图标 ⇄）。
+  void NotifyWindowState();
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

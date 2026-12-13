@@ -211,7 +211,11 @@ void main() {
 
     test('D4 动画只在外层监听（不再每 item 一个 AnimatedBuilder）', () {
       final count = RegExp(r'AnimatedBuilder\(').allMatches(sideDrawer).length;
-      expect(count, 1, reason: '5 个 item 各自监听会导致折叠时 5 次重建');
+      // 767：连体态第二个外层监听（⌐ 形玻璃宽度随抽屉动画）——仍是
+      // 「外层监听」模式，5 个 item 依旧零各自监听。
+      expect(count, lessThanOrEqualTo(2),
+          reason: '5 个 item 各自监听会导致折叠时 5 次重建');
+      expect(count, greaterThanOrEqualTo(1));
     });
 
     test('D5 每个导航项有稳定 key（测试与自动化用）', () {

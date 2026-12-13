@@ -4,9 +4,12 @@ import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_bar.dart';
+import 'package:himi_syncwatch/services/window_controls.dart';
+import 'package:himi_syncwatch/widgets/glass/connected_title_glass.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:himi_syncwatch/widgets/window_title_bar.dart';
 
 /// 桌面宽度断点：≥ 此宽度走左侧 Dock 导航，否则回退底部胶囊导航。
 const double kShellDesktopBreakpoint = 1000.0;
@@ -110,9 +113,28 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
 
   @override
   Widget build(BuildContext context) {
+    // 767：Windows 无边框 = 自绘玻璃标题条，侧边栏玻璃升到窗口顶、与
+    // 标题横臂合为一块 ⌐ 形连体玻璃（用户诉求「标题条要和侧边栏连接」）。
+    final connected = WindowControls.isSupported;
     return Stack(
       clipBehavior: Clip.none,
       children: [
+        // 767：⌐ 形连体玻璃背景（柱全高 + 横臂），随抽屉展开动画同宽。
+        if (connected)
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, _) {
+                final curve = Curves.easeOutCubic.transform(_controller.value);
+                final width =
+                    _railWidth + (_expandedWidth - _railWidth) * curve;
+                return LShapedGlass(
+                  railWidth: width,
+                  armHeight: WindowTitleBar.defaultHeight,
+                );
+              },
+            ),
+          ),
         AnimatedBuilder(
           animation: _controller,
           builder: (context, _) {
@@ -124,8 +146,14 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
                   width: width,
                   child: Padding(
                     // 687：整块玻璃与屏幕边缘留一点呼吸空间。
-                    padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
-                    child: _buildGlassShell(width, curve),
+                    // 767 连体态：顶部让出标题横臂（玻璃由 L 形背景统一
+                    // 提供，柱内只放内容），左缘贴 L 玻璃给 16 呼吸。
+                    padding: connected
+                        ? EdgeInsets.fromLTRB(16, WindowTitleBar.defaultHeight, 4, 8)
+                        : const EdgeInsets.fromLTRB(8, 8, 4, 8),
+                    child: connected
+                        ? _buildDock(curve)
+                        : _buildGlassShell(width, curve),
                   ),
                 ),
                 Expanded(
@@ -138,6 +166,15 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
             );
           },
         ),
+        // 767：标题条手势层（拖拽移动/双击最大化/右键系统菜单）——
+        // 按钮在全局 WindowControlsOverlay（推送页也有窗口控制）。
+        if (connected)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: WindowTitleBar(showButtons: false),
+          ),
       ],
     );
   }
