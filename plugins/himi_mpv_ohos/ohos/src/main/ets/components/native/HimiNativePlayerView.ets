@@ -2759,8 +2759,9 @@ export struct HimiNativePlayerView {
               this.openPanel(NativePlayerPanelType.speed);
             }, 1);
         }
-        // 解码胶囊（SW/HW/HW+）：放引擎（内核）控件左侧，点击循环切换。
-        this.Chip('', this.decodeModeLabel(), 0, false,
+        // 解码（SW/HW/HW+）：放引擎（内核）控件左侧，点击循环切换。
+        // 771：去玻璃胶囊（用户拍板，全播放器壳统一）——plain = 无底白字。
+        this.Chip('', this.decodeModeLabel(), 0, true,
           false, 'decode', (): void => {
             this.pokeAutoHide();
             HimiMpvNativeHost.getInstance().cycleDecodeMode();
@@ -2770,7 +2771,9 @@ export struct HimiNativePlayerView {
             this.openPanel(NativePlayerPanelType.kernel);
           }, 1);
         if (!this.state().tvMode) {
-          this.IconChip(this.subtitleStyleGlyph(), 18, 6, true,
+          // 771：显示调节去玻璃胶囊（用户拍板，全播放器壳统一）——
+          // glass=false 裸图标，打开态图标变主色（active 着色）。
+          this.IconChip(this.subtitleStyleGlyph(), 18, 6, false,
             this.activePanel === NativePlayerPanelType.display, 'topDisplay', (): void => {
               this.openPanel(NativePlayerPanelType.display);
             }, 1);

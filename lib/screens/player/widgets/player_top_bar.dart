@@ -272,8 +272,10 @@ class PlayerTopBar extends StatelessWidget {
             ),
             const SizedBox(width: 8),
           ],
-          // 解码模式胶囊（SW / HW / HW+）：显示当前档，点击循环切换。
+          // 解码模式（SW / HW / HW+）：显示当前档，点击循环切换。
           // 放引擎（内核）控件左侧。
+          // 771：去玻璃胶囊（用户拍板）——透明底白字，对齐「画面比例」
+          // 裸控件风格。
           if (showDecodeButton) ...[
             TvFocusable(
               key: const ValueKey('playerDecodeButton'),
@@ -282,10 +284,6 @@ class PlayerTopBar extends StatelessWidget {
               child: Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                decoration: _decodeChipDecoration(
-                  open: false,
-                  glass: glassEnabled,
-                ),
                 child: Text(
                   decodeModeLabel,
                   style: const TextStyle(
@@ -335,13 +333,17 @@ class PlayerTopBar extends StatelessWidget {
               focusNode: subtitleStyleFocusNode,
               radius: 10,
               onTap: onToggleSubtitleStyle,
-              child: Container(
+              // 771：去玻璃胶囊（用户拍板）——裸图标（对齐「画面比例」），
+              // 展开态以图标变主色表达（同内核胶囊的文字变色语言）。
+              child: Padding(
                 padding: const EdgeInsets.all(6),
-                decoration: _decodeChipDecoration(
-                  open: subtitleStyleMenuOpen,
-                  glass: glassEnabled,
+                child: Icon(
+                  Icons.tune,
+                  color: subtitleStyleMenuOpen
+                      ? const Color(0xFF6366F1)
+                      : Colors.white,
+                  size: 18,
                 ),
-                child: const Icon(Icons.tune, color: Colors.white, size: 18),
               ),
             ),
           ],

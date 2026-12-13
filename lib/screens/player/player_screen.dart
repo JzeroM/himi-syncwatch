@@ -13735,8 +13735,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   ),
                   const SizedBox(width: 20),
 
-                  // 694：解码模式胶囊（SW/HW/HW+）：文字，点击循环切换。
+                  // 694：解码模式（SW/HW/HW+）：文字，点击循环切换。
                   // TV 放底栏引擎控件左侧。仅 MPV（MDK 硬编码硬解、Erika 无档）。
+                  // 771：去玻璃胶囊（用户拍板，全播放器壳统一）。
                   if (tvMode && _currentEngine == PlayerEngine.mpv) ...[
                     TvFocusable(
                       key: const ValueKey('playerDecodeButton'),
@@ -13745,10 +13746,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 9, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
                         child: Text(
                           _decodeModeLabel,
                           style: const TextStyle(

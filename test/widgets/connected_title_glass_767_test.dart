@@ -153,6 +153,10 @@ void main() {
           reason: '内容必须按缺口裁剪（否则盖住拐角玻璃——769 透明真因）');
       expect(shell, contains('_buildBrand(_drawerT)'),
           reason: '770：品牌挂标题横臂（随抽屉宽度定位）');
+      expect(shell, contains('Center(child: _buildBrand(_drawerT))'),
+          reason: '771：品牌居中于侧边栏与标题栏交界区（柱宽中心）');
+      expect(shell, isNot(contains('left: width + 14')),
+          reason: '771：旧「柱接壤处右侧」定位不得回退');
       expect(shell, isNot(contains('letterSpacing: 3')),
           reason: '770：裸 HIMI 文字已去除（用户拍板「去掉标题栏的 HIMI 文字」）');
       expect(shell, contains("'HIMI'"), reason: '品牌块保留 HIMI 字样（迁移非删除）');

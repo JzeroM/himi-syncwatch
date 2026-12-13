@@ -86,21 +86,31 @@ void main() {
           reason: '品牌必须在标题横臂带内');
     });
 
-    testWidgets('品牌迁入标题栏、导航整体上移贴横臂（770）', (tester) async {
+    testWidgets('品牌在侧边栏与标题栏交界区（柱宽水平居中，771 修正）',
+        (tester) async {
       setViewSize(tester, const Size(1200, 700));
       await tester.pumpWidget(shellPump(const SizedBox.expand()));
       // 导航第一个 item 顶 ≈ 55（44 横臂 + 8 呼吸 + 3 item padding）。
       final item = find.byKey(const ValueKey('shellDockItem_0'));
       expect(tester.getTopLeft(item).dy, moreOrLessEquals(55, epsilon: 2),
           reason: '品牌移除后导航整体上移（原 ~118）');
-      // 展开后品牌两态出现且仍在横臂。
+      // 收起态：H 字标居中于 72px 柱（中心 x=36）、在横臂带内。
+      final h = find.text('H');
+      expect(h, findsOneWidget);
+      expect(tester.getCenter(h).dx, moreOrLessEquals(36, epsilon: 2),
+          reason: '品牌居中于交界区（柱中心）');
+      expect(tester.getCenter(h).dy, lessThan(44));
+      // 展开态：HIMI 居中于 200px 柱（中心 x=100 = 轨道中心）。
       await tester.tap(find.byKey(const ValueKey('drawerToggle')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('HIMI'), findsOneWidget);
       expect(find.text('同步观影'), findsOneWidget);
-      expect(tester.getTopLeft(find.text('HIMI')).dy, lessThan(44),
-          reason: '展开态品牌仍在标题横臂');
+      expect(tester.getCenter(find.text('HIMI')).dx,
+          moreOrLessEquals(100, epsilon: 2),
+          reason: '展开态品牌中心 = 轨道中心');
+      expect(tester.getCenter(find.text('HIMI')).dy, lessThan(44),
+          reason: '品牌在标题横臂带内');
     });
 
     testWidgets('展开态图标文字整组居中（组中心 = 轨道中心 100）', (tester) async {

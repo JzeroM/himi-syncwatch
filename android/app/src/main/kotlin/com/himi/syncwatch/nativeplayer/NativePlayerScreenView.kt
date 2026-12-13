@@ -1573,7 +1573,8 @@ class NativePlayerScreenView(
         decodeChip.includeFontPadding = false
         decodeChip.setPadding(dp(9), dp(6), dp(9), dp(6))
         decodeChip.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        decodeChip.background = chipBackground(false)
+        // 771：去玻璃胶囊（用户拍板，全播放器壳统一）——透明底白字。
+        decodeChip.background = null
         decodeChip.isClickable = true
         decodeChip.minimumHeight = dp(32)
         decodeChip.setOnClickListener { cycleDecodeMode() }
@@ -1658,7 +1659,7 @@ class NativePlayerScreenView(
         )
     }
 
-    /** 顶栏玻璃图标胶囊（内核/字幕样式/解码共用）。 */
+    /** 顶栏图标胶囊（字幕样式用）。771：去玻璃胶囊——透明底白图标。 */
     private fun configureIconChip(chip: TextView, codePoint: Int) {
         chip.text = String(Character.toChars(codePoint))
         chip.typeface = NativePlayerIcons.typeface(context)
@@ -1667,7 +1668,7 @@ class NativePlayerScreenView(
         chip.gravity = Gravity.CENTER
         chip.includeFontPadding = false
         chip.setPadding(dp(6), dp(6), dp(6), dp(6))
-        chip.background = chipBackground(false)
+        chip.background = null
         chip.isClickable = true
         // 统一最小高（照抄鸿蒙 Chip/IconChip 观感一致）：文本芯片与图标
         // 芯片内容高度不同 → 各自成高，同排高低不齐（截图回归）。
@@ -5045,8 +5046,10 @@ class NativePlayerScreenView(
         val panel = activePanel
         kernelChip.background = chipBackground(panel == PANEL_KERNEL)
         kernelChip.setTextColor(if (panel == PANEL_KERNEL) NPTheme.ACCENT else Color.WHITE)
-        subtitleStyleChip.background = chipBackground(panel == PANEL_DISPLAY)
-        decodeChip.background = chipBackground(panel == PANEL_DECODE)
+        // 771：解码/显示调节去玻璃胶囊——打开态以文字/图标变色表达
+        //（同内核胶囊的文字变色语言）。
+        subtitleStyleChip.setTextColor(if (panel == PANEL_DISPLAY) NPTheme.ACCENT else Color.WHITE)
+        decodeChip.setTextColor(if (panel == PANEL_DECODE) NPTheme.ACCENT else Color.WHITE)
         speedLabel.setTextColor(if (panel == PANEL_SPEED) NPTheme.ACCENT else NPTheme.WHITE_70)
 
         // 底栏可见项

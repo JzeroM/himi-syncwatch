@@ -219,11 +219,18 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
                   builder: (context, _) {
                     final width =
                         _railWidth + (_expandedWidth - _railWidth) * _drawerT;
-                    return Padding(
-                      padding: EdgeInsets.only(left: width + 14),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: _buildBrand(_drawerT),
+                    // 771：品牌放侧边栏与标题栏**交界区**（⌐ 玻璃左上角
+                    // 方区）——水平居中于柱宽（收起中心 36 / 展开 100，
+                    // 与导航组居中同轴），垂直居中于横臂带（用户拍板
+                    // 「要放侧边栏和标题栏交界处」）。
+                    // Align 松约束：Positioned(left:0,right:0) 是紧约束，
+                    // 直接放 SizedBox(width) 会被拉满成全窗居中。
+                    return Align(
+                      alignment: Alignment.topLeft,
+                      child: SizedBox(
+                        width: width,
+                        height: WindowTitleBar.defaultHeight,
+                        child: Center(child: _buildBrand(_drawerT)),
                       ),
                     );
                   },
