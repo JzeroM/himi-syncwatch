@@ -218,6 +218,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/detail/:id',
         // 763 M1 撤下（拍板）：全站统一帘幕转场（主题 builder）。
         builder: (context, state) => WindowChromeInset(
+          // 785：详情页整体上移、不要顶栏（桌面沉浸式壳下顶距 0）。
+          bleed: true,
           child: DetailScreen(
             itemId: state.pathParameters['id']!,
             roomMode: state.uri.queryParameters['roomMode'] == 'true',

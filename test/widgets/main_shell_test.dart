@@ -126,14 +126,14 @@ void main() {
     expect(find.byKey(const ValueKey('desktopContentDock')), findsOneWidget);
     expect(find.byKey(const ValueKey('desktopRoomDock')), findsOneWidget);
     expect(find.byKey(const ValueKey('desktopToolsDock')), findsOneWidget);
-    for (final l in ['首页', '收藏', '资源', '声网', '设置', '开房间', '加入房间']) {
+    for (final l in ['首页', '收藏', '资源', '声网', '设置', '房间']) {
       expect(find.byKey(ValueKey('desktopCapsule_$l')), findsOneWidget,
           reason: '缺「$l」胶囊项');
     }
 
-    // 784：首页 hero 全宽出血（内容列 = 窗宽）；非首页才让双轨安全带。
+    // 785：安全轨道已移除，内容全宽。
     expect(contentWidth(tester), 1280,
-        reason: '首页 hero 全宽，其余行自加安全带');
+        reason: '安全轨道移除，内容全宽');
 
     // 底层背景仍全宽
     final bg = tester.renderObject<RenderBox>(
@@ -161,8 +161,8 @@ void main() {
     expect(find.byKey(const ValueKey('settingsPage')), findsOneWidget);
     expect(find.byKey(const ValueKey('desktopContentDock')), findsOneWidget);
     expect(find.byKey(const ValueKey('desktopToolsDock')), findsOneWidget);
-    expect(contentWidth(tester),
-        1280 - 2 * DesktopShellLayout.railWidth);
+    expect(contentWidth(tester), 1280,
+        reason: '785：左右安全轨道已移除，内容全宽');
   });
 
   testWidgets('手机宽度保持底部胶囊导航且无汉堡无抽屉', (tester) async {

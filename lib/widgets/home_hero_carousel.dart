@@ -190,6 +190,11 @@ class HomeHeroCarousel extends StatefulWidget {
   /// （16:9 横图）+ 视口护栏。
   static double carouselHeightFor(double width, double screenHeight,
       {bool wide = false}) {
+    // 785：Windows 首页轮播**满屏**——首屏只看到轮播，媒体库等内容全部
+    // 需要滚动才可见（TV lean / 手机 / 其他平台维持原公式）。
+    if (!wide && defaultTargetPlatform == TargetPlatform.windows) {
+      return screenHeight;
+    }
     final desktop = _isDesktop || wide;
     return _heroHeight(
         width * (desktop ? desktopCarouselHeightRatio : carouselHeightRatio),

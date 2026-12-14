@@ -8,9 +8,17 @@ import 'package:himi_syncwatch/widgets/window_title_bar.dart';
 /// **796 红线**：只作用于「Windows + 自绘无边框（非房间）」——房间模式
 /// 走系统标题栏（`frameless=false`），内容绝不下沉。
 class WindowChromeInset extends StatelessWidget {
-  const WindowChromeInset({super.key, required this.child});
+  const WindowChromeInset({
+    super.key,
+    required this.child,
+    this.bleed = false,
+  });
 
   final Widget child;
+
+  /// 785：详情页传 true——桌面沉浸式壳下**不上移留空**（顶距 0），
+  /// 内容与 hero 顶到窗口最上沿（窗口三钮悬浮其上）；其他路由默认 false。
+  final bool bleed;
 
   @override
   Widget build(BuildContext context) {
@@ -18,7 +26,7 @@ class WindowChromeInset extends StatelessWidget {
     return ValueListenableBuilder<bool>(
       valueListenable: WindowControls.frameless,
       builder: (context, framelessOn, _) {
-        // 781：**恒定子树**——始终 Padding，只有顶距随 frameless 变。
+        // 781：**恒定子树**——始终 Padding，只有顶距随 frameless/bleed 变。
         //
         // 【真因】旧实现 `if (!framelessOn) return child;` 在翻转时换
         // 子树根（Padding ⇄ 页面），Flutter 判定不可复用 → **整棵页面
@@ -28,7 +36,7 @@ class WindowChromeInset extends StatelessWidget {
         // State 的 dispose 拆掉（✕ 直接关掉两窗）、详情页选集/滚动全丢。
         return Padding(
           padding: EdgeInsets.only(
-              top: framelessOn ? WindowTitleBar.defaultHeight : 0),
+              top: (!bleed && framelessOn) ? WindowTitleBar.defaultHeight : 0),
           child: child,
         );
       },

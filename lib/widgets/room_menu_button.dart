@@ -77,12 +77,12 @@ class RoomMenuButton extends ConsumerWidget {
   }
 
   /// 房间入口玻璃卡片：创建房间 / 加入房间二选一。
-  void _showRoomCard(
+  Future<void> _showRoomCard(
     BuildContext context,
     WidgetRef ref, {
     required bool hasServer,
-  }) {
-    showDialog<void>(
+  }) async {
+    await showDialog<void>(
       context: context,
       builder: (dialogContext) => Dialog(
         backgroundColor: Colors.transparent,
@@ -133,6 +133,19 @@ class RoomMenuButton extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// 785：公开静态入口——桌面房间圆胶囊复用同一面板（不重写）；
+  /// await 用于面板关闭后还原常态图标。
+  static Future<void> showRoomCard(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool hasServer,
+    Future<String?> Function()? qrScan,
+    Future<String?> Function()? imageScan,
+  }) async {
+    await RoomMenuButton(qrScan: qrScan, imageScan: imageScan)
+        ._showRoomCard(context, ref, hasServer: hasServer);
   }
 
   Widget _roomOption({

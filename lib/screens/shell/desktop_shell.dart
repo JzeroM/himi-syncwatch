@@ -11,6 +11,7 @@ import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/room_menu_button.dart';
 import 'package:himi_syncwatch/widgets/server_title_dropdown.dart';
+import 'package:himi_syncwatch/widgets/slide_hide.dart';
 import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/window_title_bar.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
@@ -25,8 +26,8 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 /// - 右侧纵向居中：工具胶囊（声网/设置，与左侧对称）
 /// - 左下角（**仅首页**）：房间圆胶囊（开房间/加入房间，独立）
 ///
-/// **防遮挡（v5 硬规则）**：非首页内容列左右各留 [kRailWidth] 安全带；
-/// 首页 hero 全宽出血（装饰图允许从胶囊下穿过），其余行由首页自加安全带。
+/// **全宽内容（785）**：安全轨道已移除——桌面内容列全宽；首页 hero
+/// 装饰图与顶栏浮层共存，滚动时所有胶囊按手机同款动效收起。
 class DesktopShellLayout extends ConsumerStatefulWidget {
   const DesktopShellLayout({
     super.key,
@@ -45,9 +46,6 @@ class DesktopShellLayout extends ConsumerStatefulWidget {
   /// 第二行（胶囊行）高度。
   static const double capsuleRowHeight = 52;
 
-  /// 内容列左右安全带宽度（容下 60 宽胶囊 + 12 边距 + 12 间隙）。
-  static const double railWidth = 84;
-
   /// 顶栏胶囊与搜索框的统一高度（782：实测 50，两胶囊严格同高）。
   static const double capsuleHeight = 50;
 
@@ -59,10 +57,29 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
   /// 滚动深度（>24 → 顶栏转磨砂，胶囊加深一档）。
   bool _frosted = false;
 
+  /// 785：滚动中**全部胶囊收起**，静止 ~120ms 后恢复（手机同款节奏）。
+  bool _chromeVisible = true;
+  Timer? _restoreTimer;
+
+  @override
+  void dispose() {
+    _restoreTimer?.cancel();
+    super.dispose();
+  }
+
   bool _onScroll(ScrollNotification n) {
     if (n.metrics.axis != Axis.vertical) return false;
     final f = n.metrics.pixels > 24;
     if (f != _frosted && mounted) setState(() => _frosted = f);
+    if (n is ScrollUpdateNotification || n is OverscrollNotification) {
+      _restoreTimer?.cancel();
+      if (_chromeVisible && mounted) setState(() => _chromeVisible = false);
+    } else if (n is ScrollEndNotification) {
+      _restoreTimer?.cancel();
+      _restoreTimer = Timer(const Duration(milliseconds: 120), () {
+        if (mounted && !_chromeVisible) setState(() => _chromeVisible = true);
+      });
+    }
     return false;
   }
 
@@ -76,20 +93,13 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
         final isHome = widget.currentIndex == 0;
         final topInset = DesktopShellLayout.topRowHeight +
             (isHome ? DesktopShellLayout.capsuleRowHeight : 0);
-        // 首页 hero 全宽出血（装饰图）；其余 tab 走双轨安全带。
-        final sideInset =
-            isHome ? 0.0 : DesktopShellLayout.railWidth;
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            // 内容列：顶部让出顶栏（首页多让一行），左右安全带。
+            // 内容列：全宽（785 已移除左右安全轨道）；顶部让出顶栏。
             Positioned.fill(
               child: Padding(
-                padding: EdgeInsets.only(
-                  top: topInset,
-                  left: sideInset,
-                  right: sideInset,
-                ),
+                padding: EdgeInsets.only(top: topInset),
                 child: NotificationListener<ScrollNotification>(
                   onNotification: _onScroll,
                   child: KeyedSubtree(
@@ -99,108 +109,170 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
                 ),
               ),
             ),
-            // 第二行胶囊行（仅首页）：老形态服务器胶囊居左、搜索胶囊居右。
+            // 第二行胶囊行（仅首页）：手机同款 SlideHide（向上收起）。
             if (isHome)
               Positioned(
                 top: DesktopShellLayout.topRowHeight,
                 left: 12,
                 right: 12,
                 height: DesktopShellLayout.capsuleRowHeight,
-                child: Row(
-                  children: [
-                    const ServerTitleDropdown(
-                      height: DesktopShellLayout.capsuleHeight,
-                    ),
-                    const Spacer(),
-                    DesktopSearchCapsule(frosted: _frosted),
-                  ],
+                child: SlideHide(
+                  visible: _chromeVisible,
+                  hideOffset: const Offset(0, -1.2),
+                  child: Row(
+                    children: [
+                      const ServerTitleDropdown(
+                        height: DesktopShellLayout.capsuleHeight,
+                      ),
+                      const Spacer(),
+                      DesktopSearchCapsule(frosted: _frosted),
+                    ],
+                  ),
                 ),
               ),
-            // 内容组胶囊：左侧、纵向居中。
+            // 内容组胶囊：左侧纵向居中（向左收起）。
             Align(
               alignment: Alignment.centerLeft,
               child: Padding(
                 padding: const EdgeInsets.only(left: 12),
-                child: DesktopCapsuleDock(
-                  key: const ValueKey('desktopContentDock'),
-                  currentIndex: widget.currentIndex,
-                  onSelect: widget.onSelect,
-                  items: [
-                    DesktopCapsuleItem(
-                      label: '首页',
-                      iconAsset: NavIcons.outlines[0],
-                      activeIconAsset: NavIcons.selected[0],
-                      tabIndex: 0,
-                    ),
-                    DesktopCapsuleItem(
-                      label: '收藏',
-                      iconAsset: NavIcons.outlines[1],
-                      activeIconAsset: NavIcons.selected[1],
-                      tabIndex: 1,
-                    ),
-                    DesktopCapsuleItem(
-                      label: '资源',
-                      iconAsset: NavIcons.outlines[2],
-                      activeIconAsset: NavIcons.selected[2],
-                      tabIndex: 2,
-                    ),
-                  ],
+                child: SlideHide(
+                  visible: _chromeVisible,
+                  hideOffset: const Offset(-2, 0),
+                  child: DesktopCapsuleDock(
+                    key: const ValueKey('desktopContentDock'),
+                    currentIndex: widget.currentIndex,
+                    onSelect: widget.onSelect,
+                    items: [
+                      DesktopCapsuleItem(
+                        label: '首页',
+                        iconAsset: NavIcons.outlines[0],
+                        activeIconAsset: NavIcons.selected[0],
+                        tabIndex: 0,
+                      ),
+                      DesktopCapsuleItem(
+                        label: '收藏',
+                        iconAsset: NavIcons.outlines[1],
+                        activeIconAsset: NavIcons.selected[1],
+                        tabIndex: 1,
+                      ),
+                      DesktopCapsuleItem(
+                        label: '资源',
+                        iconAsset: NavIcons.outlines[2],
+                        activeIconAsset: NavIcons.selected[2],
+                        tabIndex: 2,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-            // 房间圆胶囊：左下角，**仅首页**。
+            // 房间圆胶囊：左下角、仅首页、单个 52×52（向下收起）。
             if (isHome)
               Positioned(
                 left: 12,
                 bottom: 12,
-                child: DesktopCapsuleDock(
-                  key: const ValueKey('desktopRoomDock'),
-                  currentIndex: -1,
-                  items: [
-                    DesktopCapsuleItem(
-                      label: '开房间',
-                      iconAsset: ComponentIcons.roomCreate,
-                      onTap: () =>
-                          RoomMenuButton.showCreateRoom(context, ref),
-                    ),
-                    DesktopCapsuleItem(
-                      label: '加入房间',
-                      iconAsset: ComponentIcons.roomJoin,
-                      onTap: () =>
-                          RoomMenuButton.showJoinRoomDialog(context, ref),
-                    ),
-                  ],
+                child: SlideHide(
+                  visible: _chromeVisible,
+                  hideOffset: const Offset(0, 1.5),
+                  child: const _DesktopRoomCapsule(
+                    key: ValueKey('desktopRoomDock'),
+                  ),
                 ),
               ),
-            // 工具组胶囊：右侧、纵向居中（与内容胶囊对称）——不含房间。
+            // 工具组胶囊：右侧纵向居中（向右收起）——不含房间。
             Align(
               alignment: Alignment.centerRight,
               child: Padding(
                 padding: const EdgeInsets.only(right: 12),
-                child: DesktopCapsuleDock(
-                  key: const ValueKey('desktopToolsDock'),
-                  currentIndex: widget.currentIndex,
-                  onSelect: widget.onSelect,
-                  items: [
-                    DesktopCapsuleItem(
-                      label: '声网',
-                      iconAsset: NavIcons.outlines[3],
-                      activeIconAsset: NavIcons.selected[3],
-                      tabIndex: 3,
-                    ),
-                    DesktopCapsuleItem(
-                      label: '设置',
-                      iconAsset: NavIcons.outlines[4],
-                      activeIconAsset: NavIcons.selected[4],
-                      tabIndex: 4,
-                    ),
-                  ],
+                child: SlideHide(
+                  visible: _chromeVisible,
+                  hideOffset: const Offset(2, 0),
+                  child: DesktopCapsuleDock(
+                    key: const ValueKey('desktopToolsDock'),
+                    currentIndex: widget.currentIndex,
+                    onSelect: widget.onSelect,
+                    items: [
+                      DesktopCapsuleItem(
+                        label: '声网',
+                        iconAsset: NavIcons.outlines[3],
+                        activeIconAsset: NavIcons.selected[3],
+                        tabIndex: 3,
+                      ),
+                      DesktopCapsuleItem(
+                        label: '设置',
+                        iconAsset: NavIcons.outlines[4],
+                        activeIconAsset: NavIcons.selected[4],
+                        tabIndex: 4,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ],
         );
       },
+    );
+  }
+}
+
+/// 785：房间 = 单个圆胶囊（52×52）——图标 = 用户交付的双形态自绘 PNG，
+/// 点击弹已有的房间卡片面板（开房/加入房/扫码/房间码）；面板打开期间
+/// 图标切选中态（实心），关闭后还原描边。
+class _DesktopRoomCapsule extends ConsumerStatefulWidget {
+  const _DesktopRoomCapsule({super.key});
+
+  @override
+  ConsumerState<_DesktopRoomCapsule> createState() =>
+      _DesktopRoomCapsuleState();
+}
+
+class _DesktopRoomCapsuleState extends ConsumerState<_DesktopRoomCapsule> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final color = _open ? accent : Colors.white.withValues(alpha: 0.82);
+    return Semantics(
+      button: true,
+      label: '房间',
+      child: Tooltip(
+        message: '房间',
+        waitDuration: const Duration(milliseconds: 500),
+        child: InkResponse(
+          key: const ValueKey('desktopCapsule_房间'),
+          onTap: () async {
+            if (!mounted) return;
+            setState(() => _open = true);
+            try {
+              final hasServer =
+                  ref.read(embyConfigProvider)?.isAuthenticated ?? false;
+              await RoomMenuButton.showRoomCard(context, ref,
+                  hasServer: hasServer);
+            } finally {
+              if (mounted) setState(() => _open = false);
+            }
+          },
+          radius: 26,
+          child: GlassContainer(
+            borderRadius: BorderRadius.circular(26),
+            padding: EdgeInsets.zero,
+            showShadow: true,
+            child: SizedBox(
+              width: 52,
+              height: 52,
+              child: Center(
+                child: TintableIcon(
+                  _open ? NavIcons.roomSelected : NavIcons.roomOutline,
+                  size: 26,
+                  color: color,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -248,7 +320,10 @@ class DesktopCapsuleDock extends ConsumerWidget {
   final int currentIndex;
   final ValueChanged<int>? onSelect;
 
-  static const double _itemExtent = 46;
+  /// 785：瘦长胶囊——内容宽 44（+左右各 4 内边距 = 52），单项高 52；
+  /// 比例：3 项 52×164、2 项 52×112（不再是矮胖的 58×150/104）。
+  static const double dockWidth = 44;
+  static const double itemHeight = 52;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -270,8 +345,8 @@ class DesktopCapsuleDock extends ConsumerWidget {
             curve: Curves.easeOutBack,
             alignment: Alignment(0, t),
             child: SizedBox(
-              width: _itemExtent - 4,
-              height: _itemExtent - 4,
+              width: DesktopCapsuleDock.dockWidth - 4,
+              height: DesktopCapsuleDock.itemHeight - 4,
               child: _DropIndicator(glassOn: glassOn),
             ),
           ),
@@ -280,11 +355,11 @@ class DesktopCapsuleDock extends ConsumerWidget {
     }
 
     return GlassContainer(
-      borderRadius: BorderRadius.circular(28),
-      padding: const EdgeInsets.all(6),
+      borderRadius: BorderRadius.circular(26),
+      padding: const EdgeInsets.all(4),
       showShadow: true,
       child: SizedBox(
-        width: _itemExtent,
+        width: dockWidth,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
@@ -361,8 +436,8 @@ class _CapsuleButton extends ConsumerWidget {
           radius: 24,
           containedInkWell: false,
           child: SizedBox(
-            width: DesktopCapsuleDock._itemExtent,
-            height: DesktopCapsuleDock._itemExtent,
+            width: DesktopCapsuleDock.dockWidth,
+            height: DesktopCapsuleDock.itemHeight,
             child: glyph,
           ),
         ),
@@ -470,7 +545,7 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
         results = await ref.read(globalSearchProvider).search(q, servers);
       } catch (_) {}
       if (!mounted) return;
-      setState(() => _results = results.take(6).toList());
+      setState(() => _results = results.take(4).toList());
       if (_results.isNotEmpty && !_portal.isShowing) _portal.show();
     });
   }
@@ -504,7 +579,7 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
           followerAnchor: Alignment.topRight,
           offset: const Offset(0, 8),
           child: SizedBox(
-            width: 380,
+            width: 340,
             child: _buildSuggestions(context),
           ),
         );
@@ -520,7 +595,11 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
             child: Row(
               children: [
                 const SizedBox(width: 12),
-                const Icon(Icons.search, size: 18, color: Colors.white70),
+                TintableIcon(
+                  ComponentIcons.search,
+                  size: 18,
+                  color: Color(0xB3FFFFFF),
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: TextField(
@@ -601,8 +680,11 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 child: Row(
                   children: [
-                    Icon(Icons.search,
-                        size: 16, color: Colors.white.withValues(alpha: 0.7)),
+                    TintableIcon(
+                      ComponentIcons.search,
+                      size: 16,
+                      color: Color(0xB3FFFFFF),
+                    ),
                     const SizedBox(width: 10),
                     Text(
                       '查看全部结果',

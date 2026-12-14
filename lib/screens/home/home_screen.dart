@@ -12,7 +12,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_visibility.dart';
-import 'package:himi_syncwatch/screens/shell/desktop_shell.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart'
     show kShellDesktopBreakpoint;
@@ -671,28 +670,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   itemBuilder: (context, index) {
                                     // 687：每项独立图层——滚动时只移动合成层，
                                     // 不重绘内容（玻璃/阴影项尤其明显）。
-                                    final item = _buildHomeItem(
-                                      context,
-                                      index,
-                                      showHero: showHero,
-                                      heroHeight: heroHeight,
-                                      resumeVisible: resumeVisible,
-                                    );
-                                    // 784：桌面壳首页 hero 全宽出血（装饰图），
-                                    // 其余行加左右安全带——胶囊永不遮挡内容。
-                                    final isHeroItem = showHero && index == 0;
-                                    final rail = (!isHeroItem &&
-                                            _desktopShellChromeActive(context))
-                                        ? DesktopShellLayout.railWidth
-                                        : 0.0;
+                                    // 785：左右安全轨道已移除，内容全宽。
                                     return RepaintBoundary(
-                                      child: rail > 0
-                                          ? Padding(
-                                              padding: EdgeInsets.symmetric(
-                                                  horizontal: rail),
-                                              child: item,
-                                            )
-                                          : item,
+                                      child: _buildHomeItem(
+                                        context,
+                                        index,
+                                        showHero: showHero,
+                                        heroHeight: heroHeight,
+                                        resumeVisible: resumeVisible,
+                                      ),
                                     );
                                   },
                                 ),

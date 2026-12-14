@@ -67,8 +67,8 @@ void main() {
       expect(
           code,
           contains(
-              'top: framelessOn ? WindowTitleBar.defaultHeight : 0'),
-          reason: '顶距参数化（0 ⇄ 44），子树恒定');
+              'top: (!bleed && framelessOn) ? WindowTitleBar.defaultHeight : 0'),
+          reason: '顶距参数化（0 ⇄ 44，bleed 详情页始终 0），子树恒定');
     });
 
     testWidgets('frameless 翻转：页面 State 不重建、状态保留', (tester) async {
@@ -98,6 +98,16 @@ void main() {
       WindowControls.frameless.value = true;
       await tester.pump();
       expect(tester.getTopLeft(find.byType(_Probe)).dy, 44);
+    });
+
+    testWidgets('785 bleed：详情页 frameless 下顶距仍为 0（整体上移）',
+        (tester) async {
+      WindowControls.frameless.value = true;
+      await tester.pumpWidget(MaterialApp(
+        home: WindowChromeInset(bleed: true, child: const _Probe()),
+      ));
+      expect(tester.getTopLeft(find.byType(_Probe)).dy, 0,
+          reason: '详情页不要顶栏（顶距 0）');
     });
   });
 }

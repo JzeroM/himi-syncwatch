@@ -20,7 +20,7 @@ void main() {
     test('1920×1080 → 720 高（旧版只有 480）', () {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      final h = HomeHeroCarousel.carouselHeightFor(1920, 1080);
+      final h = HomeHeroCarousel.detailHeightFor(1920, 1080);
       expect(h, greaterThanOrEqualTo(700),
           reason: '1920 宽下 0.5625×1920=1080 被屏高×0.7=756 再钳 720');
       expect(h, lessThanOrEqualTo(720));
@@ -29,14 +29,14 @@ void main() {
     test('1366×768 → ≥500（旧版 384 被 0.5 屏高卡死）', () {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      final h = HomeHeroCarousel.carouselHeightFor(1366, 768);
+      final h = HomeHeroCarousel.detailHeightFor(1366, 768);
       expect(h, greaterThanOrEqualTo(500), reason: '768×0.7=537');
     });
 
     test('矮窗仍被钳制不破视口', () {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      final h = HomeHeroCarousel.carouselHeightFor(1920, 500);
+      final h = HomeHeroCarousel.detailHeightFor(1920, 500);
       expect(h, lessThanOrEqualTo(350), reason: '500×0.7=350');
     });
   });

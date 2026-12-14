@@ -86,13 +86,24 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
     _history.load().then((_) {
       if (mounted) setState(() {});
     });
-    // 723 A：收藏模式预填关键词（收藏搜索条带入）。实际搜索在 build
-    // 中 favoriteItemsProvider 就绪后启动（initState 时数据未加载）。
-    if (widget.favoritesMode && widget.initialQuery.trim().isNotEmpty) {
+    // 785：预填关键词不再限收藏模式——顶栏搜索回车 / 底栏「查看全部」带词
+    // 进结果页时同样要**带入并立即搜索**（截图现象：词在框里但结果空）。
+    if (widget.initialQuery.trim().isNotEmpty) {
       _controller.text = widget.initialQuery;
       _liveQuery.value = widget.initialQuery;
       _hasInput = true;
       _debouncedQuery = widget.initialQuery.trim();
+      if (!widget.favoritesMode) {
+        // 收藏模式在 build 中等 favoriteItemsProvider 就绪再搜（723 A）；
+        // 普通模式首帧后直接启动搜索，结果直接列出。
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _history.add(_debouncedQuery).then((_) {
+            if (mounted) setState(() {});
+          });
+          _startSearch(_debouncedQuery);
+        });
+      }
     }
   }
 

@@ -80,9 +80,9 @@ void main() {
         expect(find.byKey(ValueKey('desktopCapsule_$l')), findsOneWidget,
             reason: '缺「$l」胶囊项');
       }
-      // 房间胶囊独立（开房间/加入房间），不在工具胶囊里
-      expect(find.byKey(const ValueKey('desktopCapsule_开房间')), findsOneWidget);
-      expect(find.byKey(const ValueKey('desktopCapsule_加入房间')), findsOneWidget);
+      // 房间胶囊 = 单个圆胶囊（点开已有房间面板），不是两个动作项
+      expect(find.byKey(const ValueKey('desktopCapsule_房间')), findsOneWidget);
+      expect(find.byKey(const ValueKey('desktopCapsule_开房间')), findsNothing);
       // 顶栏第二行：老形态服务器胶囊 + 裸搜索框
       expect(find.byType(ServerTitleDropdown), findsOneWidget);
       expect(find.byKey(const ValueKey('desktopSearchField')), findsOneWidget);
@@ -104,11 +104,12 @@ void main() {
     testWidgets('非首页：双轨安全带、顶栏第二行与房间胶囊隐藏', (tester) async {
       await pumpShell(tester, index: 1);
       final content = find.byKey(const ValueKey('shellContentArea'));
-      expect(tester.getTopLeft(content).dx, DesktopShellLayout.railWidth);
+      // 785：左右安全轨道已移除——非首页内容同样全宽。
+      expect(tester.getTopLeft(content).dx, 0);
       expect(
           tester.getSize(content).width,
-          1280 - 2 * DesktopShellLayout.railWidth,
-          reason: '非首页内容列让出左右安全带');
+          1280,
+          reason: '安全轨道移除，内容全宽');
       expect(tester.getTopLeft(content).dy, DesktopShellLayout.topRowHeight,
           reason: '非首页只有一个顶行');
       expect(find.byType(ServerTitleDropdown), findsNothing,
@@ -164,8 +165,8 @@ void main() {
           reason: '内容胶囊 = 旧套件图标');
       expect(src, contains('NavIcons.selected[3]'),
           reason: '工具胶囊 = 旧套件图标');
-      expect(src, contains('ComponentIcons.roomCreate'), reason: '房间胶囊自绘图标');
-      expect(src, contains('ComponentIcons.roomJoin'));
+      expect(src, contains('NavIcons.roomOutline'));
+      expect(src, contains('NavIcons.roomSelected'));
       expect(src, contains('TintableIcon('), reason: '按主题色着色');
     });
 
@@ -186,6 +187,25 @@ void main() {
       expect(src, contains('globalSearchProvider'));
       expect(src, contains('GlobalSearchScreen('));
       expect(src, contains('查看全部结果'));
+    });
+
+    test('785 滚动显隐 + 房间面板复用 + 搜索紧凑下拉（源码）', () {
+      final src = File('lib/screens/shell/desktop_shell.dart').readAsStringSync();
+      // 所有胶囊用手机同款 SlideHide（180ms 滑出 / 220ms 弹入）。
+      expect(src, contains('SlideHide('));
+      expect(src, contains('hideOffset: const Offset(0, -1.2)'));
+      expect(src, contains('hideOffset: const Offset(-2, 0)'));
+      expect(src, contains('hideOffset: const Offset(2, 0)'));
+      expect(src, contains('Duration(milliseconds: 120)'));
+      // 房间面板复用既有静态入口。
+      expect(src, contains('RoomMenuButton.showRoomCard('));
+      expect(src, contains('NavIcons.roomSelected'));
+      // 搜索：自绘图标 + 紧凑 4 条下拉。
+      expect(src, contains('ComponentIcons.search'));
+      expect(src, contains('results.take(4)'));
+      expect(src, isNot(contains('width: 380')));
+      // 安全轨道移除。
+      expect(src, isNot(contains('railWidth')));
     });
 
     test('房间双形态图标资产在仓（512×512 透明 PNG）', () {

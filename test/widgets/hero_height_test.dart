@@ -39,16 +39,15 @@ void main() {
   group('698 N78：桌面 16:9 横图分支（Windows/macOS/Linux）', () {
     tearDown(() => debugDefaultTargetPlatformOverride = null);
 
-    test('桌面轮播/详情高度 = 宽×0.5625（16:9）+ 视口护栏 0.70（708 按参考图）',
-        () {
+    test('785 桌面：轮播满屏；详情仍 = 宽×0.5625 + 视口护栏 0.70', () {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      // 1280×800：min(720, 800×0.7=560) → 560（旧 0.5/480 只有 400）。
-      expect(HomeHeroCarousel.carouselHeightFor(1280, 800), 560);
+      // 轮播 = 屏幕高（满屏）。
+      expect(HomeHeroCarousel.carouselHeightFor(1280, 800), 800);
+      expect(HomeHeroCarousel.carouselHeightFor(1920, 1080), 1080);
+      // 详情高度公式不变：1280×800 → min(720, 560) = 560。
       expect(HomeHeroCarousel.detailHeightFor(1280, 800), 560);
-      // 1920×1080：min(1080, 756) → 钳上限 720（旧 480）。
-      expect(HomeHeroCarousel.carouselHeightFor(1920, 1080), 720);
-      // 桌面钳位下限 240。
-      expect(HomeHeroCarousel.carouselHeightFor(300, 800), 240);
+      // 1920×1080 → min(1080, 756) → 钳上限 720。
+      expect(HomeHeroCarousel.detailHeightFor(1920, 1080), 720);
     });
 
     test('784：轮播统一取封面图（封面优先），无封面回退横版背景', () {
@@ -66,6 +65,16 @@ void main() {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       const noPoster = HomeHeroItem(title: 't', backdropUrl: 'backdrop.jpg');
       expect(HomeHeroCarousel.heroImageUrl(noPoster), 'backdrop.jpg');
+    });
+
+    test('785：Windows 首页轮播满屏（只看到轮播，内容需滚动）', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      expect(HomeHeroCarousel.carouselHeightFor(1280, 720), 720,
+          reason: '轮播高度 = 屏幕高（满屏）');
+      expect(HomeHeroCarousel.carouselHeightFor(1920, 1080), 1080);
+      // TV lean 分支不受影响：仍按宽度 × 0.5625 + 0.7 视口护栏。
+      expect(HomeHeroCarousel.carouselHeightFor(1280, 720, wide: true),
+          closeTo(504, 0.001));
     });
 
     test('手机仍走 1.35 / 0.85，不受桌面分支影响', () {
