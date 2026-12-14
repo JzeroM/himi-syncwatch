@@ -288,6 +288,10 @@ Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {
       GetWindowLongPtr(window, GWLP_USERDATA));
 }
 
+/// 796：自绘无边框的边缘命中测试（**前置声明**——定义在文件后段，
+/// `WM_NCHITTEST` 分支先用）。
+LRESULT FramelessHitTest(HWND hwnd, LPARAM lparam);
+
 /// 796：FlutterView 子窗**边缘穿透**——缩放带内返回 HTTRANSPARENT，让
 /// 命中链下行到父窗的 [FramelessHitTest]（给出 HTLEFT/HTTOP… → 原生缩放）。
 ///
