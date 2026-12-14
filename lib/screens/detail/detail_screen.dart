@@ -42,7 +42,6 @@ import 'package:himi_syncwatch/screens/detail/track_selectors.dart';
 import 'package:himi_syncwatch/screens/detail/tmdb_server_sources_section.dart';
 import 'package:himi_syncwatch/screens/detail/version_row_nav.dart';
 import 'package:himi_syncwatch/widgets/sheet_bottom_safe_area.dart';
-import 'package:himi_syncwatch/services/ui/button_styles.dart';
 import 'package:himi_syncwatch/utils/room_code.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
@@ -1921,24 +1920,10 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     // 玻璃按钮统一外观：透明底、白字、主色图标；TV 合行时紧凑
     // （shrinkWrap 去掉 48 最小点击区 → 约 40 高、宽度随内容），
     // 非 TV 占半行高 48。
-    ButtonStyle glassStyle({bool compact = false}) => FilledButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          foregroundColor: HimiText.primary(context),
-          minimumSize: Size(0, compact ? 40 : 48),
-          // TV 紧凑态补水平内边距：否则图标+文字贴到玻璃胶囊边缘。
-          // 非 TV 手机靠 Expanded 撑宽居中，无需内边距；**桌面（708 去
-          // Expanded 改 min 不拉伸）必须自带内距**，否则文字贴边、
-          // 胶囊「没包住内容」（真机反馈）。
-          padding: EdgeInsets.symmetric(
-            horizontal: compact || isDesk ? 16 : 0,
-            vertical: compact ? 10 : 14,
-          ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-          shadowColor: Colors.transparent,
-          tapTargetSize: compact
-              ? MaterialTapTargetSize.shrinkWrap
-              : MaterialTapTargetSize.padded,
-        );
+    // 783：样式提取到 [_glassButtonStyle] 单源——底栏「加入资源」也复用，
+    // 与播放按钮观感永远一致。
+    ButtonStyle glassStyle({bool compact = false}) =>
+        _glassButtonStyle(context, compact: compact, isDesk: isDesk);
 
     Widget action({
       required Future<void> Function() run,
@@ -2172,6 +2157,33 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     );
   }
 
+  /// 783：玻璃操作按钮统一样式**单源**——播放/继续/建房/加入资源 共用。
+  ///
+  /// 透明底（玻璃容器透出）、主色文字、白图标；TV 紧凑态 shrinkWrap。
+  ButtonStyle _glassButtonStyle(
+    BuildContext context, {
+    bool compact = false,
+    bool isDesk = false,
+  }) =>
+      FilledButton.styleFrom(
+        backgroundColor: Colors.transparent,
+        foregroundColor: HimiText.primary(context),
+        minimumSize: Size(0, compact ? 40 : 48),
+        // TV 紧凑态补水平内边距：否则图标+文字贴到玻璃胶囊边缘。
+        // 非 TV 手机靠 Expanded 撑宽居中，无需内边距；**桌面（708 去
+        // Expanded 改 min 不拉伸）必须自带内距**，否则文字贴边、
+        // 胶囊「没包住内容」（真机反馈）。
+        padding: EdgeInsets.symmetric(
+          horizontal: compact || isDesk ? 16 : 0,
+          vertical: compact ? 10 : 14,
+        ),
+        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+        shadowColor: Colors.transparent,
+        tapTargetSize: compact
+            ? MaterialTapTargetSize.shrinkWrap
+            : MaterialTapTargetSize.padded,
+      );
+
   /// roomMode 胶囊底栏（仅手机端渲染）：一起看房间下唯一入口「加入资源」。
   Widget _buildBottomBar() {
     return SafeArea(
@@ -2183,12 +2195,27 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           child: Row(
             children: [
               Expanded(
-                child: FilledButton.icon(
+                // 783：观感对齐播放按钮（[glassStyle] 同源：透明底 + 白图标
+                // + 主色文字，图标+文字结构一致）；**文案保持「加入资源」**。
+                child: FilledButton(
                   onPressed: _addResourceToRoom,
-                  icon: const Icon(Icons.add),
-                  label: const Text('加入资源'),
-                  style:
-                      readableFilledButtonStyle(Theme.of(context).colorScheme),
+                  style: _glassButtonStyle(context),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.add, color: Colors.white, size: 24),
+                      const SizedBox(width: 8),
+                      Text(
+                        '加入资源',
+                        style: TextStyle(
+                          color: HimiText.primary(context),
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],

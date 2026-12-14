@@ -509,7 +509,8 @@ void main() {
       expect(desc.top, lessThan(btn.top), reason: '简介入口已移至海报，正文区不再渲染简介块');
     });
 
-    testWidgets('非 TV roomMode：胶囊底栏保留「加入资源」', (tester) async {
+    testWidgets('非 TV roomMode：胶囊底栏保留「加入资源」（783 播放按钮同款玻璃样式）',
+        (tester) async {
       await _pumpDetail(tester, tv: false, roomMode: true);
 
       final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
@@ -519,6 +520,20 @@ void main() {
             of: find.text('加入资源'), matching: find.byType(GlassContainer)),
         findsOneWidget,
       );
+      // 783：底栏「加入资源」= 播放按钮同款玻璃样式（透明底，不再是紫底实心）。
+      final btn = tester.widget<FilledButton>(
+        find
+            .ancestor(
+                of: find.text('加入资源'), matching: find.byType(FilledButton))
+            .first,
+      );
+      expect(btn.style?.backgroundColor?.resolve(const <WidgetState>{}),
+          Colors.transparent,
+          reason: '透明底玻璃样式（与播放按钮一致）');
+      // 文案保持不变 + 图标 add 24。
+      expect(find.text('加入资源'), findsOneWidget);
+      final icon = tester.widget<Icon>(find.byIcon(Icons.add));
+      expect(icon.size, 24);
       expect(find.text('开始播放'), findsNothing);
     });
   });
