@@ -1367,9 +1367,7 @@ export struct HimiNativePlayerView {
     return String.fromCodePoint(0xE5E0);
   }
 
-  private kernelGlyph(): string {
-    return String.fromCodePoint(0xE40D);
-  }
+  // 772：kernelGlyph 随播放内核控件移除（用户拍板「和安卓原生一样」）。
 
   private subtitleStyleGlyph(): string {
     return String.fromCodePoint(0xE683);
@@ -2759,18 +2757,21 @@ export struct HimiNativePlayerView {
               this.openPanel(NativePlayerPanelType.speed);
             }, 1);
         }
-        // 解码胶囊（SW/HW/HW+）：放引擎（内核）控件左侧，点击循环切换。
-        this.Chip('', this.decodeModeLabel(), 0, false,
+        // 解码（SW/HW/HW+）：放引擎（内核）控件左侧，点击循环切换。
+        // 771：去玻璃胶囊（用户拍板，全播放器壳统一）——plain = 无底白字。
+        this.Chip('', this.decodeModeLabel(), 0, true,
           false, 'decode', (): void => {
             this.pokeAutoHide();
             HimiMpvNativeHost.getInstance().cycleDecodeMode();
           }, 1);
-        this.Chip('', this.engineLabel, 0, false,
-          this.activePanel === NativePlayerPanelType.kernel, 'kernel', (): void => {
-            this.openPanel(NativePlayerPanelType.kernel);
-          }, 1);
+        // 772：播放内核控件**去掉**（用户拍板「和安卓原生播放器一样」）。
+        // 安卓原生 kernelChip.visibility = engineOptions.size > 1（单引擎
+        // 隐藏）——鸿蒙恒单引擎（MPV），按安卓语义恒隐藏，直接移除入口；
+        // kernel 面板类型保留（分发逻辑不动，无入口不再可达）。
         if (!this.state().tvMode) {
-          this.IconChip(this.subtitleStyleGlyph(), 18, 6, true,
+          // 771：显示调节去玻璃胶囊（用户拍板，全播放器壳统一）——
+          // glass=false 裸图标，打开态图标变主色（active 着色）。
+          this.IconChip(this.subtitleStyleGlyph(), 18, 6, false,
             this.activePanel === NativePlayerPanelType.display, 'topDisplay', (): void => {
               this.openPanel(NativePlayerPanelType.display);
             }, 1);

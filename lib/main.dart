@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fvp/fvp.dart' as fvp;
@@ -8,6 +9,7 @@ import 'package:fvp/mdk.dart' as mdk;
 import 'package:media_kit/media_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:himi_syncwatch/services/window_bounds_store.dart';
+import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/core/edition.dart';
 import 'package:himi_syncwatch/core/app.dart';
 import 'package:himi_syncwatch/core/app_close_gate.dart';
@@ -225,6 +227,10 @@ Future<void> _bootstrap() async {
   if (isDesktopHost) {
     try {
       await windowManager.ensureInitialized();
+      // 796：窗口控制通道（自绘标题条）+ **启动即启用自绘无边框**
+      //（shell 首页属非房间；进房间时播放页会立刻置回 false = 系统标题栏）。
+      WindowControls.ensureInitialized();
+      unawaited(WindowControls.setFrameless(true));
       // 708：最小窗口尺寸（防拖太小布局崩坏）。
       await windowManager.setMinimumSize(const Size(960, 600));
       // 708：窗口关闭时保存几何（fire-and-forget，不阻塞退出）。
@@ -387,7 +393,14 @@ Future<void> _bootstrap() async {
         // Flutter 3.47 不受该问题影响，且本调用已在首帧后后台跑（710 脱离
         // 阻塞链）——保持既有「启动期编译完、首用零编译」语义，不让升级
         // 静默改变预热行为。
-        warmUpMode: GlassWarmUpMode.always,
+        // 767：warmUpMode 平台化（**Windows 启动黑屏回归修复**）——`always`
+        // 会强制预载 Windows 永不绘制的 premium 着色器（liquid_glass_render
+        // 1564 行 + lens_content_warp），FXC 编译风暴 = 714 杀掉的「给不用
+        // 的功能付启动费」原样回归。仅安卓保留 always（1.26.0 起 auto 会
+        // 跳过安卓全部 shader 预载），其余平台 auto。
+      warmUpMode: (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+          ? GlassWarmUpMode.always
+          : GlassWarmUpMode.auto,
       ).timeout(const Duration(seconds: 3));
     } catch (e, st) {
       LogService().log('FATAL', '液态玻璃预热失败/超时（降级继续）: $e\n$st');

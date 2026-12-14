@@ -33,6 +33,68 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  // 796：窗口控制通道（**仅非房间**自绘标题条用；房间模式 Dart 不会置
+  // frameless，本通道命令也就不影响房间标题栏）。
+  channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "himi/window_controls",
+      &flutter::StandardMethodCodec::GetInstance());
+  channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        const std::string& method = call.method_name();
+        HWND hwnd = GetHandle();
+        if (method == "startDrag") {
+          // 伪造标题栏拖拽——DefWindowProc 进入原生移动循环。
+          ::ReleaseCapture();
+          ::SendMessage(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+          result->Success();
+        } else if (method == "toggleMaximize") {
+          ::ShowWindow(hwnd, ::IsZoomed(hwnd) ? SW_RESTORE : SW_MAXIMIZE);
+          result->Success();
+        } else if (method == "minimize") {
+          ::ShowWindow(hwnd, SW_MINIMIZE);
+          result->Success();
+        } else if (method == "close") {
+          ::PostMessage(hwnd, WM_CLOSE, 0, 0);
+          result->Success();
+        } else if (method == "systemMenu") {
+          POINT pt;
+          ::GetCursorPos(&pt);
+          HMENU menu = ::GetSystemMenu(hwnd, FALSE);
+          if (menu != nullptr) {
+            UINT cmd = static_cast<UINT>(::TrackPopupMenu(
+                menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd,
+                nullptr));
+            if (cmd != 0) {
+              ::SendMessage(hwnd, WM_SYSCOMMAND, cmd, 0);
+            }
+          }
+          result->Success();
+        } else if (method == "setFrameless") {
+          // 796：自绘无边框开关——Dart 只在「非房间」置 true。
+          if (auto* args =
+                  std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto it = args->find(flutter::EncodableValue("frameless"));
+            if (it != args->end()) {
+              if (auto* v = std::get_if<bool>(&it->second)) {
+                SetFrameless(*v);
+              }
+            }
+          }
+          {
+            RECT wr;
+            ::GetWindowRect(hwnd, &wr);
+            ::SetWindowPos(hwnd, nullptr, wr.left, wr.top, wr.right - wr.left,
+                           wr.bottom - wr.top,
+                           SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+          }
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     // 713（P0）：首帧**光栅化完成**时刻——与 Dart「首帧提交」打点对表，
     // 两者差值即启动黑箱（真机实测差 ~13s：玻璃着色器编译落在首帧）。
@@ -87,6 +149,29 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_ACTIVATE:
+      // 768（C6）：激活态推给 Flutter（失焦时玻璃/按钮整体减淡）。
+      // 不 return——基类仍要 SetFocus 到子视图。
+      if (channel_) {
+        flutter::EncodableMap args;
+        args[flutter::EncodableValue("focused")] =
+            flutter::EncodableValue(LOWORD(wparam) != WA_INACTIVE);
+        channel_->InvokeMethod("onFocusChanged",
+                               std::make_unique<flutter::EncodableValue>(args));
+      }
+      break;
+    case WM_SIZE:
+      // 767：最大化/还原状态推给 Flutter（自绘三钮图标 ⇄）。
+      // 不 return——继续走引擎、插件与基类的子视图 MoveWindow。
+      if (channel_) {
+        flutter::EncodableMap args;
+        args[flutter::EncodableValue("maximized")] =
+            flutter::EncodableValue(::IsZoomed(hwnd) != 0);
+        channel_->InvokeMethod(
+            "onWindowStateChanged",
+            std::make_unique<flutter::EncodableValue>(args));
+      }
+      break;
     case WM_TIMER:
       if (wparam == kShowWatchdogTimerId) {
         ::KillTimer(hwnd, kShowWatchdogTimerId);

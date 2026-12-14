@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:io';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/player/player_screen.dart';
@@ -256,32 +257,38 @@ void main() {
       expect(toggled, isTrue);
     });
 
-    testWidgets('展开态描边高亮（同解码胶囊）', (tester) async {
-      BoxDecoration decorationOf(WidgetTester t) {
-        final container = t.widget<Container>(
+    testWidgets('展开态图标变主色（771 去玻璃胶囊）', (tester) async {
+      // 771：显示调节去玻璃胶囊——展开态反馈从「描边高亮」改为
+      // 图标变主色（同内核胶囊的文字变色语言）。
+      Color iconColorOf(WidgetTester t) {
+        final icon = t.widget<Icon>(
           find
               .descendant(
                 of: find.byKey(const ValueKey('playerSubtitleStyleButton')),
-                matching: find.byType(Container),
+                matching: find.byType(Icon),
               )
               .first,
         );
-        return container.decoration! as BoxDecoration;
+        return icon.color!;
       }
 
       await tester.pumpWidget(
           _host(_bar(subtitleStyleMenuOpen: false, glassEnabled: true)));
       await tester.pumpAndSettle();
-      final closed = decorationOf(tester);
-      expect(closed.border!.top.color, isNot(const Color(0xFF6366F1)));
-      expect(closed.boxShadow, isNull);
+      expect(iconColorOf(tester), Colors.white, reason: '收起态白图标');
 
       await tester.pumpWidget(
           _host(_bar(subtitleStyleMenuOpen: true, glassEnabled: true)));
       await tester.pumpAndSettle();
-      final open = decorationOf(tester);
-      expect(open.border!.top.color, const Color(0xFF6366F1));
-      expect(open.boxShadow, isNotNull, reason: '展开态 accent 外发光');
+      expect(iconColorOf(tester), const Color(0xFF6366F1),
+          reason: '展开态图标变主色');
+
+      // 无胶囊底：按钮内不得再有带装饰的 Container。
+      final decorated = find.descendant(
+        of: find.byKey(const ValueKey('playerSubtitleStyleButton')),
+        matching: find.byType(Container),
+      );
+      expect(decorated, findsNothing, reason: '771：玻璃胶囊已去除');
     });
   });
 
@@ -498,6 +505,17 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
       expect(find.byKey(const ValueKey('playerKernelButton')), findsOneWidget);
+    });
+  });
+
+  group('771 去玻璃胶囊守卫', () {
+    test('解码/显示调节无胶囊，玻璃胶囊仅剩内核一处', () {
+      final src = File('lib/screens/player/widgets/player_top_bar.dart')
+          .readAsStringSync();
+      final uses =
+          RegExp(r'_decodeChipDecoration\(').allMatches(src).length;
+      // 定义处 1 + 调用处仅内核胶囊 1 = 2。
+      expect(uses, 2, reason: '玻璃胶囊只留给播放内核（用户只点名两个控件）');
     });
   });
 }

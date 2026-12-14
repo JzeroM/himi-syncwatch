@@ -7,11 +7,13 @@ import 'package:himi_syncwatch/core/router.dart';
 import 'package:himi_syncwatch/core/scroll_behavior.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/tv_sync_provider.dart';
+import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/widgets/boot_skeleton_gate.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_pipeline_warmup.dart';
 import 'package:himi_syncwatch/widgets/glass/motion_light_driver.dart';
 import 'package:himi_syncwatch/widgets/trakt_deep_link_listener.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_remote_shell.dart';
+import 'package:himi_syncwatch/widgets/window_title_bar.dart';
 import 'package:himi_syncwatch/widgets/windows_global_hotkeys.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -88,7 +90,15 @@ class HimiSyncApp extends ConsumerWidget {
                           ),
                         ),
                       ),
+                      // 768：**不再全局下沉**（767 的 Padding(top: 44) 包整
+                      // 棵 shell，把 ⌐ 形玻璃与手势层也拖低 44px——玻璃柱不
+                      // 贴顶、手势层压住页面顶部控件吞点击）。下沉改为只
+                      // 作用于页面内容：shell 在自己内容区下沉，顶级 push
+                      // 路由由 WindowChromeInset 下沉。背景层全高不受影响。
                       modeSubtree,
+                      // 767：全局窗口控制覆盖层（三钮 + 右上拖拽带）。
+                      // 779：房间模式（frameless=false）不画——交给系统标题栏。
+                      const _FramelessWindowChrome(),
                     ],
                   ),
                 ),
@@ -216,5 +226,23 @@ class HimiSyncApp extends ConsumerWidget {
               ),
             ),
           );
+  }
+}
+
+/// 779：自绘窗口 chrome 门控——仅「Windows + 无边框模式」渲染。
+///
+/// 房间模式回退到系统标题栏（`frameless=false`）时不画自绘三钮/拖拽带。
+class _FramelessWindowChrome extends StatelessWidget {
+  const _FramelessWindowChrome();
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: WindowControls.frameless,
+      builder: (context, on, _) {
+        if (!on || !WindowControls.isSupported) return const SizedBox.shrink();
+        return const WindowControlsOverlay();
+      },
+    );
   }
 }

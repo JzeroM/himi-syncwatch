@@ -13,6 +13,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/hover_scroll_row.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
+import 'package:himi_syncwatch/widgets/poster_hero.dart';
 
 /// 收藏页（壳层分支，导航栏 index 1）：电影 / 电视剧 / 集 三分区，
 /// 764：每区一行横滑（首页分类同款），右上「查看所有」进全量网格；数据源为当前服务器
@@ -280,7 +281,7 @@ class _FavoriteSection extends StatelessWidget {
                       )
                     : PosterCard(
                         // 687：Hero 共享元素（收藏 → 详情页）
-                        heroTag: 'poster_${entry.item.id}',
+                        heroTag: posterHeroTag(entry.item.id),
                         item: entry.item,
                         width: cardWidth,
                         serverBadge:

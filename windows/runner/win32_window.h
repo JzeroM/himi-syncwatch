@@ -52,6 +52,14 @@ class Win32Window {
   // If true, closing this window will quit the application.
   void SetQuitOnClose(bool quit_on_close);
 
+  /// 796：是否自绘无边框（**默认 false = 系统标题栏**）。
+  ///
+  /// 只有「Windows + 非房间」时由 Dart 置 true；房间模式恒 false——
+  /// `WM_NCCALCSIZE`/`WM_NCHITTEST` 走 DefWindowProc 标准处理，
+  /// **房间标题栏与 766 完全一致**。
+  void SetFrameless(bool frameless) { frameless_ = frameless; }
+  bool is_frameless() const { return frameless_; }
+
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
@@ -97,6 +105,9 @@ class Win32Window {
 
   // window handle for hosted content.
   HWND child_content_ = nullptr;
+
+  /// 796：自绘无边框开关（默认 false = 系统标题栏，房间安全）。
+  bool frameless_ = false;
 };
 
 #endif  // RUNNER_WIN32_WINDOW_H_

@@ -40,6 +40,7 @@ import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/hover_scroll_row.dart';
 import 'package:himi_syncwatch/widgets/glass/media_context_menu.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
+import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/sweep_highlight.dart';
 import 'package:himi_syncwatch/widgets/server_title_dropdown.dart';
 import 'package:himi_syncwatch/widgets/top_capsule_actions.dart';
@@ -1170,7 +1171,7 @@ class _CategorySection extends StatelessWidget {
                   child: PosterCard(
                     key: ValueKey('posterCard_${item.id}'),
                     // 687：Hero 共享元素（主列表 → 详情页）
-                    heroTag: 'poster_${item.id}',
+                    heroTag: posterHeroTag(item.id),
                     item: item,
                     width: 102,
                     onTap: () => onItemTap(item),

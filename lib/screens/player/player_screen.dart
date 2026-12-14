@@ -21,6 +21,7 @@ import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
 import 'package:himi_syncwatch/services/player/room_panel_layout.dart';
 import 'package:himi_syncwatch/services/room/room_exit_request.dart';
 import 'package:himi_syncwatch/services/platform/windows_window_style.dart';
+import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/services/player/qt_player_adapter.dart';
 import 'package:himi_syncwatch/services/player/qt_player_session.dart';
 import 'package:himi_mpv_android/himi_mpv_android.dart'
@@ -3845,6 +3846,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // Flutter 面板窗仍是原尺寸（截图：两窗错位/堆叠）。
     // 现在预启动成功后立刻摆位，进房第一帧就是「左视频 + 右面板」。
     if (widget.roomCode != null && mounted && !_disposed) {
+      // 796：房间模式**不启用自绘标题栏**（frameless=false → 系统标题栏，
+      // 与 766 完全一致；用户红线「重做时不要动房间模式的标题栏」）。
+      unawaited(WindowControls.setFrameless(false));
       _wireRoomQtAdapter(adapter);
       setState(() {});  // 让 _roomPanelMode 立即生效
     }
@@ -4377,6 +4381,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Future<void> _exitRoomSplitLayout() async {
     _roomSplitRequested = false;
     _roomQtWired = false;
+    // 796：退房 → 恢复自绘无边框标题栏（非房间）。
+    unawaited(WindowControls.setFrameless(true));
     final qt = MpvSessionPlatform.activeQtAdapter;
     qt?.setFollowParent(false);
     // 687：退房 → 恢复 Qt 窗的原生标题栏三钮（单人播放需要）。
@@ -13745,10 +13751,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 9, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
                         child: Text(
                           _decodeModeLabel,
                           style: const TextStyle(

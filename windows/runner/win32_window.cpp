@@ -226,6 +226,36 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
     }
 
+    case WM_NCCALCSIZE:
+      // 796：**自绘无边框**（仅非房间，frameless_=true 才介入）——客户区
+      // 吃掉整个窗口（含标题栏）。房间模式 frameless_=false → 走系统标准
+      // 几何（**房间标题栏零改动**，用户红线）。
+      // wParam=TRUE：rgrc[0] 入参即新窗口矩形，不改直接返回 = 整窗客户区；
+      // 最大化按工作区钳制（防盖任务栏）。wParam=FALSE 走默认（系统会按
+      // 样式位算标准非客户区——房间安全）。
+      if (!frameless_) {
+        return DefWindowProc(window_handle_, message, wparam, lparam);
+      }
+      if (wparam == TRUE) {
+        auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+        if (IsZoomed(hwnd)) {
+          HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+          MONITORINFO mi{sizeof(mi)};
+          if (GetMonitorInfo(monitor, &mi)) {
+            params->rgrc[0] = mi.rcWork;
+          }
+        }
+      }
+      return 0;
+
+    case WM_NCHITTEST:
+      // 796：自绘无边框的边缘缩放带（仅非房间）。房间走系统非客户区缩放
+      // （frameless_=false → DefWindowProc 标准处理）。
+      if (!frameless_) {
+        return DefWindowProc(window_handle_, message, wparam, lparam);
+      }
+      return FramelessHitTest(hwnd, lparam);
+
     case WM_ACTIVATE:
       if (child_content_ != nullptr) {
         SetFocus(child_content_);
@@ -257,6 +287,71 @@ Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {
       GetWindowLongPtr(window, GWLP_USERDATA));
 }
 
+/// 796：FlutterView 子窗**边缘穿透**——缩放带内返回 HTTRANSPARENT，让
+/// 命中链下行到父窗的 [FramelessHitTest]（给出 HTLEFT/HTTOP… → 原生缩放）。
+///
+/// 【为什么需要】无边框后客户区=整窗，FlutterView 子窗铺满窗口——鼠标命中
+/// 全被子窗以 HTCLIENT 拿走，父窗 WM_NCHITTEST 永不触发，边缘缩放失效。
+/// 其余区域照常 HTCLIENT（Flutter 输入零影响）。
+/// **只在自绘无边框态启用**（`frameless_` 门控）；房间态走系统非客户区缩放。
+WNDPROC g_orig_child_proc = nullptr;
+
+bool InResizeEdgeBand(HWND parent, LPARAM lparam) {
+  if (parent == nullptr) return false;
+  if (IsZoomed(parent)) return false;
+  POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+  RECT rc;
+  if (!GetWindowRect(parent, &rc)) return false;
+  HMONITOR monitor = MonitorFromWindow(parent, MONITOR_DEFAULTTONEAREST);
+  const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+  const int frame = MulDiv(7, static_cast<int>(dpi), 96);
+  return pt.x < rc.left + frame || pt.x >= rc.right - frame ||
+         pt.y < rc.top + frame || pt.y >= rc.bottom - frame;
+}
+
+LRESULT CALLBACK ChildEdgeResizeWndProc(HWND hwnd, UINT message,
+                                        WPARAM wparam, LPARAM lparam) {
+  if (message == WM_NCHITTEST && g_orig_child_proc != nullptr &&
+      InResizeEdgeBand(GetParent(hwnd), lparam)) {
+    return HTTRANSPARENT;
+  }
+  return ::CallWindowProc(g_orig_child_proc, hwnd, message, wparam, lparam);
+}
+
+/// 796：自绘无边框的边缘命中测试——八向缩放带（约 7px，DPI 换算）。
+///
+/// 【只在非房间生效】调用前已由 `frameless_` 门控；房间模式走系统标准
+/// 非客户区（**房间标题栏零改动**）。标题带区域返回 HTCLIENT（按钮/手势
+/// 在 Flutter 侧，拖拽经通道 `startDrag` 进原生移动循环），**绝不**返回
+/// HTCAPTION（会吞掉 Flutter 按钮点击）。
+LRESULT FramelessHitTest(HWND hwnd, LPARAM lparam) {
+  if (IsZoomed(hwnd)) {
+    return HTCLIENT;
+  }
+  POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+  RECT rc;
+  if (!GetWindowRect(hwnd, &rc)) {
+    return HTCLIENT;
+  }
+  // DPI 换算（694 教训：Win32 物理像素 = 逻辑 × dpr）。
+  HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+  const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+  const int frame = MulDiv(7, static_cast<int>(dpi), 96);
+  const bool left = pt.x < rc.left + frame;
+  const bool right = pt.x >= rc.right - frame;
+  const bool top = pt.y < rc.top + frame;
+  const bool bottom = pt.y >= rc.bottom - frame;
+  if (top && left) return HTTOPLEFT;
+  if (top && right) return HTTOPRIGHT;
+  if (bottom && left) return HTBOTTOMLEFT;
+  if (bottom && right) return HTBOTTOMRIGHT;
+  if (top) return HTTOP;
+  if (bottom) return HTBOTTOM;
+  if (left) return HTLEFT;
+  if (right) return HTRIGHT;
+  return HTCLIENT;
+}
+
 void Win32Window::SetChildContent(HWND content) {
   child_content_ = content;
   SetParent(content, window_handle_);
@@ -266,6 +361,14 @@ void Win32Window::SetChildContent(HWND content) {
 
   MoveWindow(content, frame.left, frame.top, frame.right - frame.left,
              frame.bottom - frame.top, true);
+
+  // 796：子窗边缘穿透挂接（缩放带交还父窗 → 自绘无边框态下八向缩放）。
+  // 只在 frameless_ 态有意义（房间态由系统非客户区缩放，穿透无副作用）。
+  if (g_orig_child_proc == nullptr) {
+    g_orig_child_proc = reinterpret_cast<WNDPROC>(::SetWindowLongPtr(
+        content, GWLP_WNDPROC,
+        reinterpret_cast<LONG_PTR>(ChildEdgeResizeWndProc)));
+  }
 
   SetFocus(child_content_);
 }

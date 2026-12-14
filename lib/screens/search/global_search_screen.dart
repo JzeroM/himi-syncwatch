@@ -14,6 +14,7 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/services/global_search_service.dart';
 import 'package:himi_syncwatch/services/search_history_store.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
+import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_exclude_editable.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
@@ -535,8 +536,10 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
             final r = results[index];
             return PosterCard(
               key: ValueKey('posterCard_${r.item.id}_${r.server.id}'),
-              // 687：Hero 共享元素（聚合搜索按来源区分 tag，防同页冲突）
-              heroTag: 'poster_${r.item.id}_${r.server.id}',
+              // 773（A）：Hero 标签统一 [posterHeroTag]（详情落点配对）。
+              // 旧「来源后缀防同页冲突」退役——同帧重复由 PosterHero 去重
+              // 兜底（后者降级不参与飞行，不崩）。
+              heroTag: posterHeroTag(r.item.id),
               item: r.item,
               width: cellWidth,
               serverBadge: r.server.serverName,

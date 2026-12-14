@@ -192,6 +192,10 @@ class MpvSessionPlatform {
     if (!Platform.isWindows) return;
     final adapter = await ensureQtPlayer(prewarm: true);
     if (adapter == null) return;
+    // 776/796：**启动即把预热窗收敛为隐藏待命**——「进过房/播过片」的复用
+    // 进程若停在可见态，用户「双击打开软件」会同时看到 Flutter 主窗 + Qt
+    // 视频窗（真机反馈）。幂等，只有真正进房/起播才再显示。
+    adapter.setWindowVisible(false);
     adapter.onProcessExited = () {
       unawaited(closeQtPlayer());
     };

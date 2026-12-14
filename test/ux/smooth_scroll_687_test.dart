@@ -468,24 +468,34 @@ void main() {
       expect(posterCard, contains('if (tag == null) return child;'));
     });
 
-    test('I3 飞行体 = M1 卡片展开（圆角收敛 + 竖横图交叉淡切）', () {
-      expect(posterCard, contains('flightShuttleBuilder'));
-      expect(posterCard, contains('HeroFlightDirection.push'));
-      expect(posterCard, contains('FittedBox'), reason: '海报 cover 铺满飞行框');
+    test('I3 飞行体 = 卡片展开（773 迁 [PosterHero] 全入口共享）', () {
+      // 773：飞行体从 poster_card 迁往 poster_hero.dart（首页/分类/搜索/
+      // TMDB/相似/继续观看共用同一套卡片展开）。
+      final hero =
+          File('lib/widgets/poster_hero.dart').readAsStringSync();
+      expect(hero, contains('flightShuttleBuilder'));
+      expect(hero, contains('HeroFlightDirection.push'));
+      expect(hero, contains('FittedBox'), reason: '海报 cover 铺满飞行框');
+      expect(hero, contains('LiquidSpring.gentle'), reason: '弹簧曲线（773 C）');
     });
 
-    test('I4 主列表传 tag、相似推荐不传', () {
-      expect(homeScreen, contains("heroTag: 'poster_\${item.id}'"));
-      expect(categoryScreen, contains("heroTag: 'poster_\${_items[index].id}'"));
-      // 相似推荐（media_details_section）不传
+    test('I4 全入口统一标签（773 拍板：卡片展开含相似推荐）', () {
+      // 773：标签统一 posterHeroTag（详情落点配对）；相似推荐**也传**
+      //（用户拍板「卡片展开不只首页，其他页面也有海报卡」）。
+      expect(homeScreen, contains('heroTag: posterHeroTag(item.id)'));
+      expect(
+          categoryScreen, contains('heroTag: posterHeroTag(_items[index].id)'));
       final similar =
           File('lib/screens/detail/media_details_section.dart').readAsStringSync();
-      expect(similar, isNot(contains('heroTag')));
+      expect(similar, contains('heroTag: posterHeroTag(sim.id)'),
+          reason: '773：相似卡也参与卡片展开');
     });
 
-    test('I5 详情页 Hero 落点已退役（763 M1 撤下，全站帘幕）', () {
-      expect(detailScreen, isNot(contains("Hero(tag:")),
-          reason: 'M1 撤下——详情不再挂 Hero 落点');
+    test('I5 详情页 Hero 落点恢复（773 反转 763 退役拍板）', () {
+      expect(detailScreen, contains('PosterHero('),
+          reason: '773：落点恢复——卡片展开全入口的配对端');
+      expect(detailScreen, contains('posterHeroTag(item.id)'),
+          reason: '落点标签 = 入口标签');
     });
   });
 
