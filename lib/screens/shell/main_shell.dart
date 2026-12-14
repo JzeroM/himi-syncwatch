@@ -13,6 +13,7 @@ import 'package:himi_syncwatch/screens/shell/nav_bar_registry.dart';
 import 'package:himi_syncwatch/widgets/room_menu_button.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_visibility.dart';
 import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart';
+import 'package:himi_syncwatch/screens/shell/desktop_shell.dart';
 import 'package:himi_syncwatch/screens/shell/tv_top_nav_bar.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
@@ -307,7 +308,7 @@ class _MainShellState extends ConsumerState<MainShell> {
         body: Stack(
           clipBehavior: Clip.none,
           children: [
-            ShellDesktopLayout(
+            DesktopShellLayout(
               content: scrollable,
               currentIndex: widget.shell.currentIndex,
               onSelect: _goBranch,

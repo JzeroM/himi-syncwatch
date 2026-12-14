@@ -16,6 +16,8 @@ import 'package:himi_syncwatch/widgets/slide_hide.dart';
 import 'package:himi_syncwatch/screens/servers/server_manager_screen.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_bar.dart';
 import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart';
+import 'package:himi_syncwatch/screens/shell/desktop_shell.dart';
+import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/screens/shell/tv_top_nav_bar.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
@@ -105,77 +107,62 @@ double navOpacity(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets('桌面 Dock：收起只剩图标轨，展开显示文字，把手切换', (tester) async {
+  testWidgets('桌面沉浸式壳：三组悬浮胶囊 + 双轨安全带（v8）', (tester) async {
     MainShell.debugIsDesktopPlatformOverride = true;
     addTearDown(() => MainShell.debugIsDesktopPlatformOverride = null);
+    WindowControls.supportedOverride = () => true;
+    WindowControls.frameless.value = true;
+    addTearDown(() {
+      WindowControls.supportedOverride = null;
+      WindowControls.frameless.value = false;
+    });
     await pumpApp(tester, const Size(1280, 720));
 
-    // 桌面：无底部胶囊导航，有 Dock 把手；收起态图标轨 72 宽
+    // 无底部胶囊导航、无侧边栏把手（旧左栏整体退场）
     expect(find.byKey(const ValueKey('shellNavBarPadding')), findsNothing);
-    expect(find.byKey(const ValueKey('drawerToggle')), findsOneWidget);
-    // 686：收起态只显示图标，不显示文字
-    expect(find.text('资源'), findsNothing);
-    expect(contentWidth(tester), 1280 - 72);
+    expect(find.byKey(const ValueKey('drawerToggle')), findsNothing);
 
-    // 769（Option A 双向箭头拉手）：把手常态是 40×6 微光泽玻璃拉丝
-    // 横条（悬停/展开浮成 56×24 双向箭头胶囊，按下回缩）。
-    final handle = tester.renderObject<RenderBox>(
-      find.byKey(const ValueKey('drawerToggle')),
-    );
-    expect(handle.size.width, 40);
-    expect(handle.size.height, 6);
+    // 三组悬浮胶囊在位
+    expect(find.byKey(const ValueKey('desktopContentDock')), findsOneWidget);
+    expect(find.byKey(const ValueKey('desktopRoomDock')), findsOneWidget);
+    expect(find.byKey(const ValueKey('desktopToolsDock')), findsOneWidget);
+    for (final l in ['首页', '收藏', '资源', '声网', '设置', '开房间', '加入房间']) {
+      expect(find.byKey(ValueKey('desktopCapsule_$l')), findsOneWidget,
+          reason: '缺「$l」胶囊项');
+    }
 
-    // 底层渐变全宽（Dock 区与内容区同一张背景）
+    // 双轨安全带：内容列 = 窗宽 - 2*rail（胶囊永不遮挡内容）
+    expect(contentWidth(tester),
+        1280 - 2 * DesktopShellLayout.railWidth);
+
+    // 底层背景仍全宽
     final bg = tester.renderObject<RenderBox>(
       find.byKey(const ValueKey('shellBackground')),
     );
     expect(bg.size.width, 1280);
-
-    // 点把手 → 展开到 200，主内容区右移（1280-200=1080，零遮挡）
-    await tester.tap(find.byKey(const ValueKey('drawerToggle')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('首页'), findsWidgets);
-    expect(find.text('资源'), findsOneWidget);
-    expect(find.text('声网'), findsOneWidget);
-    expect(find.text('设置'), findsOneWidget);
-    expect(contentWidth(tester), 1080);
-
-    // 展开后渐变仍全宽连续
-    expect(bg.size.width, 1280);
-
-    // 再点把手 → 收回图标轨，文字消失
-    await tester.tap(find.byKey(const ValueKey('drawerToggle')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('资源'), findsNothing);
-    expect(contentWidth(tester), 1280 - 72);
   });
 
-  testWidgets('点导航项切分支且Dock保持展开，手动点把手才收回', (tester) async {
+  testWidgets('点工具胶囊切分支，三组胶囊常驻（v8）', (tester) async {
     MainShell.debugIsDesktopPlatformOverride = true;
     addTearDown(() => MainShell.debugIsDesktopPlatformOverride = null);
+    WindowControls.supportedOverride = () => true;
+    WindowControls.frameless.value = true;
+    addTearDown(() {
+      WindowControls.supportedOverride = null;
+      WindowControls.frameless.value = false;
+    });
     await pumpApp(tester, const Size(1280, 720));
 
-    await tester.tap(find.byKey(const ValueKey('drawerToggle')));
+    await tester.tap(find.byKey(const ValueKey('desktopCapsule_设置')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.tap(find.text('设置'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    // 已切到设置分支，抽屉仍展开（手动收回）
+    // 已切到设置分支，胶囊仍在（无需展开/收起概念）
     expect(find.byKey(const ValueKey('settingsPage')), findsOneWidget);
-    expect(find.text('资源'), findsOneWidget);
-    expect(contentWidth(tester), 1080);
-
-    // 手动点把手收回
-    await tester.tap(find.byKey(const ValueKey('drawerToggle')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('资源'), findsNothing);
-    expect(find.byKey(const ValueKey('settingsPage')), findsOneWidget);
+    expect(find.byKey(const ValueKey('desktopContentDock')), findsOneWidget);
+    expect(find.byKey(const ValueKey('desktopToolsDock')), findsOneWidget);
+    expect(contentWidth(tester),
+        1280 - 2 * DesktopShellLayout.railWidth);
   });
 
   testWidgets('手机宽度保持底部胶囊导航且无汉堡无抽屉', (tester) async {
@@ -242,18 +229,19 @@ void main() {
 
   testWidgets('桌面：切 tab 时源分支退回其首页，回来时在首页（v1.1.243）',
       (tester) async {
-    // 桌面宽度：抽屉导航在子页/表单态仍可点（手机底部导航此时已隐藏）
+    // 桌面宽度：胶囊导航在子页/表单态仍可点（手机底部导航此时已隐藏）
     MainShell.debugIsDesktopPlatformOverride = true;
     addTearDown(() => MainShell.debugIsDesktopPlatformOverride = null);
+    WindowControls.supportedOverride = () => true;
+    WindowControls.frameless.value = true;
+    addTearDown(() {
+      WindowControls.supportedOverride = null;
+      WindowControls.frameless.value = false;
+    });
     await pumpApp(tester, const Size(1280, 720));
 
-    // 展开抽屉（桌面导航入口）
-    await tester.tap(find.byKey(const ValueKey('drawerToggle')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
     // 设置 → 外观子页
-    await tester.tap(find.text('设置'));
+    await tester.tap(find.byKey(const ValueKey('desktopCapsule_设置')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const ValueKey('settingsPage')), findsOneWidget);
@@ -262,8 +250,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const ValueKey('settingsSubPageList')), findsOneWidget);
 
-    // 抽屉里切到资源（源分支设置的子页应被弹回首页）
-    await tester.tap(find.text('资源'));
+    // 胶囊切到资源（源分支设置的子页应被弹回首页）
+    await tester.tap(find.byKey(const ValueKey('desktopCapsule_资源')));
     await tester.pump();
     // 773：设置子页并入主题转场（默认 builder 450ms 量级）——pop 出树
     // 用 pumpAndSettle 等真实完成（语义断言与转场时长解耦）。
@@ -271,7 +259,7 @@ void main() {
     expect(find.byType(ServerManagerScreen), findsOneWidget);
 
     // 切回设置 → 应落在设置首页（子页已丢弃）
-    await tester.tap(find.text('设置'));
+    await tester.tap(find.byKey(const ValueKey('desktopCapsule_设置')));
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('settingsPage')), findsOneWidget,
