@@ -142,24 +142,29 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
       children: [
         // 767：⌐ 形连体玻璃背景（柱全高 + 横臂），随抽屉展开动画同宽。
         // 768（C6）：失焦整体减淡。
-        if (connected)
-          Positioned.fill(
-            child: ValueListenableBuilder<bool>(
-              valueListenable: WindowControls.isFocused,
-              builder: (context, focused, _) => AnimatedBuilder(
-                animation: _controller,
-                builder: (context, _) {
-                  final width =
-                      _railWidth + (_expandedWidth - _railWidth) * _drawerT;
-                  return LShapedGlass(
-                    railWidth: width,
-                    armHeight: WindowTitleBar.defaultHeight,
-                    focused: focused,
-                  );
-                },
-              ),
-            ),
-          ),
+        // 781：**恒定槽位**——Positioned.fill 两态都在（玻璃 ⇄ 空）。
+        // `if (connected)` 条件条目会让子项列表长度变化，无 key 列表按位
+        // diff 匹配失败 → 中段（AnimatedBuilder = 内容区）整个重建——
+        // 与 WindowChromeInset 同款真因，进/退房时首页/各 tab 状态全清。
+        Positioned.fill(
+          child: connected
+              ? ValueListenableBuilder<bool>(
+                  valueListenable: WindowControls.isFocused,
+                  builder: (context, focused, _) => AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, _) {
+                      final width =
+                          _railWidth + (_expandedWidth - _railWidth) * _drawerT;
+                      return LShapedGlass(
+                        railWidth: width,
+                        armHeight: WindowTitleBar.defaultHeight,
+                        focused: focused,
+                      );
+                    },
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
         AnimatedBuilder(
           animation: _controller,
           builder: (context, _) {
@@ -192,23 +197,23 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
                     // 内容盒 z 序在玻璃之上，不裁会把凹弧拐角玻璃盖成
                     // 透明（真机取证的「拐角小区域不一致」真因）；裁后
                     // 内容左上角沿同一条弧内嵌，拐角永远露出连体玻璃。
-                    child: connected
-                        ? ClipPath(
-                            clipper: const LShapeNotchClipper(
-                                armHeight: WindowTitleBar.defaultHeight),
-                            child: Padding(
-                              padding: const EdgeInsets.only(
-                                  top: WindowTitleBar.defaultHeight),
-                              child: _FadeInOnKeyChange(
-                                fadeKey: widget.currentIndex,
-                                child: widget.content,
-                              ),
-                            ),
-                          )
-                        : _FadeInOnKeyChange(
-                            fadeKey: widget.currentIndex,
-                            child: widget.content,
-                          ),
+                    // 781：**恒定包装链**——ClipPath/Padding/
+                    // _FadeInOnKeyChange 两态都在，只变 clipBehavior 与
+                    // 顶距（0 ⇄ 44）。旧实现 connected 分支换子树根，
+                    // 翻转即整棵内容（widget.content）State 重建。
+                    child: ClipPath(
+                      clipBehavior: connected ? Clip.antiAlias : Clip.none,
+                      clipper: const LShapeNotchClipper(
+                          armHeight: WindowTitleBar.defaultHeight),
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                            top: connected ? WindowTitleBar.defaultHeight : 0),
+                        child: _FadeInOnKeyChange(
+                          fadeKey: widget.currentIndex,
+                          child: widget.content,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -220,13 +225,15 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
         // （展开「HIMI / 同步观影」、收起圆形 H 字标），位置随抽屉宽度
         // 贴柱接壤处右侧、垂直居中于 44px 横臂；C6 失焦随焦点减淡。
         // 拖拽/双击/右键由全局 WindowControlsOverlay 的全宽手势带承担。
-        if (connected)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: WindowTitleBar.defaultHeight,
-            child: ValueListenableBuilder<bool>(
+        // 781：恒定槽位（同玻璃条目）——Positioned 两态都在（品牌 ⇄ 空），
+        // 显隐只切无状态子内容，不改子项列表长度（防内容区重建）。
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: WindowTitleBar.defaultHeight,
+          child: connected
+              ? ValueListenableBuilder<bool>(
               valueListenable: WindowControls.isFocused,
               builder: (context, focused, _) => AnimatedOpacity(
                 duration: const Duration(milliseconds: 180),
@@ -259,8 +266,9 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
                   },
                 ),
               ),
-            ),
-          ),
+            )
+              : const SizedBox.shrink(),
+        ),
       ],
     );
   }

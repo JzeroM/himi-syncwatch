@@ -99,12 +99,20 @@ void main() {
           reason: '系统 ✕ / Alt+F4 的拦截保留');
     });
 
-    test('退房/销毁清空钩子（两处 detach 都要清）', () {
+    test('退房/销毁清空钩子（两处 detach 都要清 + 归属比对）', () {
       final detachCount = RegExp(r'RoomExitRequest\.detach\(\);').allMatches(player).length;
       final clearCount =
           RegExp(r'WindowControls\.onCloseTap = null;').allMatches(player).length;
       expect(clearCount, greaterThanOrEqualTo(2),
           reason: '确认分支与 dispose 都要清（detaches=$detachCount）');
+      // 781：清钩必须做归属比对——防旧 State 的 dispose 拆掉新 State
+      // 刚注册的拦截（翻转重建真因的第二条腿）。
+      final guardCount = RegExp(
+              r'WindowControls\.onCloseTap == RoomExitRequest\.request')
+          .allMatches(player)
+          .length;
+      expect(guardCount, greaterThanOrEqualTo(2),
+          reason: '确认分支与 dispose 都要只清自己注册的钩子');
     });
 
     test('Qt 窗被关在房间态弹「退出房间」确认（不再静默回退）', () {

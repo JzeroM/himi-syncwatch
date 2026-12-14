@@ -147,8 +147,9 @@ void main() {
       expect(
           shell,
           contains(RegExp(
-              r'EdgeInsets\.only\(\s*top: WindowTitleBar\.defaultHeight')),
-          reason: '页面内容下沉（原全局下沉的正确归宿）');
+              r'EdgeInsets\.only\(\s*top:\s*connected\s*\?\s*WindowTitleBar\.defaultHeight\s*:\s*0')),
+          reason: '页面内容下沉（原全局下沉的正确归宿）——781 起顶距参数化'
+              '（0 ⇄ 44，恒定子树防翻转重建）');
       expect(shell, contains('LShapeNotchClipper('),
           reason: '内容必须按缺口裁剪（否则盖住拐角玻璃——769 透明真因）');
       expect(shell, contains('_buildBrand(_drawerT)'),

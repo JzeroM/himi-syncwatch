@@ -3774,7 +3774,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // 确认：先释放关闭拦截（否则主窗永远关不掉），再关 Qt + 退页
       await _releasePreventClose();
       RoomExitRequest.detach();
-      WindowControls.onCloseTap = null;
+      if (WindowControls.onCloseTap == RoomExitRequest.request) {
+        WindowControls.onCloseTap = null;
+      }
       await MpvSessionPlatform.closeQtPlayer();
       if (!mounted || _disposed) return;
       await _safePopPlayerPage();
@@ -10324,7 +10326,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 679：释放关闭拦截（否则应用永远关不掉）+ 摘掉退出请求监听
     RoomExitRequest.seq.removeListener(_onRoomExitRequested);
     RoomExitRequest.detach();
-    WindowControls.onCloseTap = null;
+    // 781：只清**自己注册的**钩子（== 比对）——即使页面被意外重建，
+    // 旧 State 的 dispose 也拆不掉新 State 刚注册的拦截（真因之一：
+    // 翻转重建时旧 dispose 把新 State 的 onCloseTap/preventClose 全擦了）。
+    if (WindowControls.onCloseTap == RoomExitRequest.request) {
+      WindowControls.onCloseTap = null;
+    }
     unawaited(_releasePreventClose());
     _rtmSubscription?.cancel();
     _presenceSubscription?.cancel();
