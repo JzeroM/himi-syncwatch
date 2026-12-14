@@ -95,6 +95,20 @@ class WindowControls {
     });
   }
 
+  /// 780：房间态关闭拦截钩子——房间播放页注册
+  /// `RoomExitRequest.request`（弹「退出房间」确认框）。
+  ///
+  /// 【为什么需要】房间态理论上不渲染自绘三钮（frameless=false），但
+  /// 进房时序竞态/回退路径下自绘 ✕ 可能仍在；直发 `WM_CLOSE` 要赌
+  /// `setPreventClose` 已异步生效——赌输 = 窗口整个关掉（真机回归
+  /// 「房间点 X 退出了整个应用」）。注册本钩子后，自绘 ✕ **确定性**走
+  /// 退出确认链路，不发 WM_CLOSE。
+  ///
+  /// 系统标题栏 ✕ / Alt+F4 走 window_manager 的 close 事件链（另一条路，
+  /// `setPreventClose` 负责拦窗口），两路都收敛到同一个确认框。
+  /// 退房/播放页销毁时必须清空（null = 恢复普通 WM_CLOSE 语义）。
+  static VoidCallback? onCloseTap;
+
   static Future<void> _invoke(String method) async {
     if (!isSupported) return;
     try {
@@ -115,7 +129,17 @@ class WindowControls {
   static Future<void> minimize() => _invoke(minimizeMethod);
 
   /// 关闭窗口（与原生标题栏 ✕ 同语义：WM_CLOSE）。
-  static Future<void> close() => _invoke(closeMethod);
+  ///
+  /// 780：若 [onCloseTap] 已注册（房间态）→ 只走钩子（弹退出确认），
+  /// **不发 WM_CLOSE**——见 [onCloseTap] 注释。
+  static Future<void> close() async {
+    final hook = onCloseTap;
+    if (hook != null) {
+      hook();
+      return;
+    }
+    return _invoke(closeMethod);
+  }
 
   /// 原生系统菜单（右键标题条：移动/大小/最小化/最大化/关闭）。
   static Future<void> systemMenu() => _invoke(systemMenuMethod);

@@ -217,8 +217,9 @@ void main() {
       ));
 
       expect(find.byType(WindowControlButtons), findsOneWidget);
-      expect(find.byTooltip('最小化'), findsOneWidget);
-      expect(find.byTooltip('关闭'), findsOneWidget);
+      // 780：Tooltip 已移除（白条真凶）——三钮用 key + Semantics label。
+      expect(find.byKey(const ValueKey('windowCaptionMinimize')), findsOneWidget);
+      expect(find.byKey(const ValueKey('windowCaptionClose')), findsOneWidget);
 
       WindowControls.isFocused.value = false;
       await tester.pumpAndSettle();

@@ -3738,6 +3738,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 【真机回归】旧实现只 setPreventClose(true) 不注册标记，且误以为
     // onWindowClose 不会触发 → 点 X 直接关掉 Qt 窗、房间悬空。
     RoomExitRequest.attach();
+    // 780：自绘 ✕（进房时序竞态下可能仍在渲染）不发 WM_CLOSE——确定性
+    // 走「退出房间」确认框，不依赖 setPreventClose 的异步时序。
+    WindowControls.onCloseTap = RoomExitRequest.request;
     unawaited(_enablePreventClose());
     RoomExitRequest.seq.addListener(_onRoomExitRequested);
   }
@@ -3771,9 +3774,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // 确认：先释放关闭拦截（否则主窗永远关不掉），再关 Qt + 退页
       await _releasePreventClose();
       RoomExitRequest.detach();
+      WindowControls.onCloseTap = null;
       await MpvSessionPlatform.closeQtPlayer();
       if (!mounted || _disposed) return;
       await _safePopPlayerPage();
+      // 780：确认后跳 Flutter 窗口（Qt 窗已关——把主窗拉回前台/正常态）。
+      unawaited(_focusFlutterWindow());
     } finally {
       _roomExitDialogOpen = false;
     }
@@ -3786,6 +3792,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     try {
       await windowManager.setPreventClose(false);
     } catch (_) {}
+  }
+
+  /// 780：「确认后跳 Flutter 窗口」——Qt 窗关闭后把主窗拉回前台/正常态
+  /// （用户语义：点关闭 → 退出房间确认 → 确认后跳 Flutter 窗口）。
+  Future<void> _focusFlutterWindow() async {
+    if (defaultTargetPlatform != TargetPlatform.windows) return;
+    try {
+      if (await windowManager.isMinimized()) {
+        await windowManager.restore();
+      }
+      await windowManager.show();
+      await windowManager.focus();
+    } catch (e) {
+      LogService().log('Room', '聚焦主窗失败: $e');
+    }
   }
 
   /// 679：房间并排——主窗进入并排前的 bounds（退房恢复）。
@@ -4003,6 +4024,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     adapter.onRaised = () => unawaited(_raisePanelWithQt());
     // 691：Qt 自然播完 → 自动切下一集（对齐安卓 `MediaStatus.end` 链路）
     adapter.onPlaybackEnded = _handleQtPlaybackEnded;
+    // 780：Qt 窗被关（原生 X / Alt+F4 / 进程被杀）在房间态 = 「退出房间」
+    // 语义——弹「退出房间」确认框，确认后退房并跳回 Flutter 窗口。
+    // （旧行为：静默走「回退内置播放器」，房间悬空且无任何提示。）
+    // 确认/解散流程自己关 Qt 时已 detach——hasRoomListener=false 不二次弹框。
+    adapter.onProcessExited = () {
+      if (!mounted || _disposed) return;
+      if (RoomExitRequest.hasRoomListener) {
+        RoomExitRequest.request();
+      }
+    };
     // 679：双向跟随——用户拖/缩 Qt 窗 → 面板窗贴到它右侧、等高
     // 681：记录 Qt 当前宽度（驱动 Qt 跟随时保持不变），并把面板平移过去
     adapter.onWindowMoved = (rect) {
@@ -5258,6 +5289,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         if (shouldPop) {
           await _safePopPlayerPage();
           await MpvSessionPlatform.closeQtPlayer();
+          // 780：确认后跳 Flutter 窗口（Qt 窗已关——主窗拉回前台）。
+          unawaited(_focusFlutterWindow());
         } else {
           // 取消：把 Qt 播放窗拉回最前（否则焦点还在面板上）
           MpvSessionPlatform.activeQtAdapter?.focus();
@@ -10291,6 +10324,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 679：释放关闭拦截（否则应用永远关不掉）+ 摘掉退出请求监听
     RoomExitRequest.seq.removeListener(_onRoomExitRequested);
     RoomExitRequest.detach();
+    WindowControls.onCloseTap = null;
     unawaited(_releasePreventClose());
     _rtmSubscription?.cancel();
     _presenceSubscription?.cancel();

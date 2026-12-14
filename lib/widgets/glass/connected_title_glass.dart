@@ -85,11 +85,15 @@ class LShapedGlass extends StatelessWidget {
       ),
     );
     // 768（C6）：失焦整体减淡（玻璃叠色/描边/弧光一起退，激活恢复）。
-    return AnimatedOpacity(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
-      opacity: focused ? 1.0 : 0.6,
-      child: glass,
+    // 780：RepaintBoundary 隔离玻璃重绘——与三钮 hover 重绘分层，
+    // 防同层重合成出白条/残影。
+    return RepaintBoundary(
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        opacity: focused ? 1.0 : 0.6,
+        child: glass,
+      ),
     );
   }
 }

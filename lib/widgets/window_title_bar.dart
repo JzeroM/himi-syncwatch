@@ -145,37 +145,44 @@ class WindowControlButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final row = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // 796：房间模式不再走自绘三钮（frameless=false 时整个覆盖层不渲染）
-        // ——这里恒为三枚，无需房间特判。
-        _CaptionButton(
-          tooltip: '最小化',
-          onTap: WindowControls.minimize,
-          height: height,
-          child: const Icon(Icons.remove_rounded, size: 16),
-        ),
-        ValueListenableBuilder<bool>(
-          valueListenable: WindowControls.isMaximized,
-          builder: (context, maximized, _) => _CaptionButton(
-            tooltip: maximized ? '还原' : '最大化',
-            onTap: WindowControls.toggleMaximize,
+    // 780：按钮行整体 RepaintBoundary——hover 重绘不再牵动 ⌐ 玻璃的
+    // BackdropFilter 重合成（白条根治的第二道隔离）。
+    final row = RepaintBoundary(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 796：房间模式不再走自绘三钮（frameless=false 时整个覆盖层不渲染）
+          // ——这里恒为三枚，无需房间特判。
+          _CaptionButton(
+            key: const ValueKey('windowCaptionMinimize'),
+            tooltip: '最小化',
+            onTap: WindowControls.minimize,
             height: height,
-            child: Icon(
-              maximized ? Icons.filter_none : Icons.crop_square_outlined,
-              size: maximized ? 12 : 13,
+            child: const Icon(Icons.remove_rounded, size: 16),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: WindowControls.isMaximized,
+            builder: (context, maximized, _) => _CaptionButton(
+              key: const ValueKey('windowCaptionMaximize'),
+              tooltip: maximized ? '还原' : '最大化',
+              onTap: WindowControls.toggleMaximize,
+              height: height,
+              child: Icon(
+                maximized ? Icons.filter_none : Icons.crop_square_outlined,
+                size: maximized ? 12 : 13,
+              ),
             ),
           ),
-        ),
-        _CaptionButton(
-          tooltip: '关闭',
-          onTap: WindowControls.close,
-          height: height,
-          hoverColor: const Color(0xFFE81123),
-          child: const Icon(Icons.close_rounded, size: 16),
-        ),
-      ],
+          _CaptionButton(
+            key: const ValueKey('windowCaptionClose'),
+            tooltip: '关闭',
+            onTap: WindowControls.close,
+            height: height,
+            hoverColor: const Color(0xFFE81123),
+            child: const Icon(Icons.close_rounded, size: 16),
+          ),
+        ],
+      ),
     );
     // 768（C6）：失焦整体减淡（macOS 失焦窗口语义），激活恢复。
     return ValueListenableBuilder<bool>(
@@ -196,6 +203,7 @@ class WindowControlButtons extends StatelessWidget {
 /// （`onTapDown/Up/Cancel` 与点击同一识别器，不进手势竞技场打架）。
 class _CaptionButton extends StatefulWidget {
   const _CaptionButton({
+    super.key,
     required this.child,
     required this.onTap,
     required this.height,
@@ -220,9 +228,26 @@ class _CaptionButtonState extends State<_CaptionButton> {
   @override
   Widget build(BuildContext context) {
     final hover = widget.hoverColor ?? Colors.white.withValues(alpha: 0.10);
-    return Tooltip(
-      message: widget.tooltip,
-      waitDuration: const Duration(milliseconds: 600),
+    // 780（白条根治）：**去掉 Material Tooltip** —— Flutter 3.47 的
+    // `Tooltip` 在 visible 时给子树换层（`RawTooltip`/`OverlayPortal`），
+    // 暗主题浮层是**白底**（`white@0.9`），hover 0.6s 冒出「白条」并顶乱
+    // 按钮行布局（真机回归：白条把相邻按钮挤到最左）。窗口三钮语义自明
+    // （系统标题栏本来也不弹 tooltip），可访问性用 `Semantics` label 保留。
+    // 同时去掉 hover `AnimatedScale`——Transform 会进浮层定位链，是错位
+    // 类问题的温床；按下反馈改用底色加深（768 B5 的「按下回缩」语义保留）。
+    final Color bg;
+    if (_pressed) {
+      bg = widget.hoverColor != null
+          ? const Color(0xFFC50F1F) // Windows 关闭钮按下加深
+          : Colors.white.withValues(alpha: 0.18);
+    } else if (_hovering) {
+      bg = hover;
+    } else {
+      bg = Colors.transparent;
+    }
+    return Semantics(
+      button: true,
+      label: widget.tooltip,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovering = true),
@@ -236,17 +261,15 @@ class _CaptionButtonState extends State<_CaptionButton> {
           onTapDown: (_) => setState(() => _pressed = true),
           onTapUp: (_) => setState(() => _pressed = false),
           onTapCancel: () => setState(() => _pressed = false),
-          child: AnimatedScale(
-            duration: const Duration(milliseconds: 110),
-            curve: Curves.easeOut,
-            // 768（B5）：按下回缩优先，hover 轻微放大。
-            scale: _pressed ? 0.92 : (_hovering ? 1.04 : 1.0),
+          // 780：RepaintBoundary 隔离单钮重绘——防 hover 重绘与 ⌐ 玻璃
+          // BackdropFilter 同层重合成（白条/残影的次嫌一并封死）。
+          child: RepaintBoundary(
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 120),
               width: 46,
               height: widget.height,
               decoration: BoxDecoration(
-                color: _hovering ? hover : Colors.transparent,
+                color: bg,
                 borderRadius: BorderRadius.circular(8),
               ),
               alignment: Alignment.center,
