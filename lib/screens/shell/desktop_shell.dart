@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/search/global_search_screen.dart';
@@ -11,21 +10,23 @@ import 'package:himi_syncwatch/services/global_search_service.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/room_menu_button.dart';
+import 'package:himi_syncwatch/widgets/server_title_dropdown.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/window_title_bar.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
-/// 782（v8 桌面沉浸式壳）：左侧无侧边栏、无连体标题栏——改为
-/// 「顶行系统钮 + 第二行（标题胶囊居左 / 搜索胶囊居右）+ 三组悬浮胶囊」。
+/// 782（v8 桌面沉浸式壳，784 定稿 v5）：左侧无侧边栏、无连体标题栏。
 ///
 /// 布局（仅 Windows 非房间 frameless 态）：
-/// - 顶行（0..44）：全宽拖拽带 + 裸露系统三钮（复用全局 WindowControlsOverlay）
-/// - 第二行（44..96）：标题胶囊（HIMI + 服务器切换）居左、搜索胶囊居右
-/// - 左侧纵向居中：内容组胶囊（首页/收藏/资源）
-/// - 左下角：房间组胶囊（开房/加入房）
-/// - 右下角：工具组胶囊（声网/设置）
+/// - 顶行（0..44）：全宽拖拽带 + 裸露系统三钮（全局 WindowControlsOverlay）
+/// - 第二行（44..96，**仅首页**）：老形态服务器胶囊（`ServerTitleDropdown`，
+///   与搜索框同高）+ 裸搜索框（即时建议）
+/// - 左侧纵向居中：内容胶囊（首页/收藏/资源，旧 PNG 图标）
+/// - 右侧纵向居中：工具胶囊（声网/设置，与左侧对称）
+/// - 左下角（**仅首页**）：房间圆胶囊（开房间/加入房间，独立）
 ///
-/// **防遮挡（v5 硬规则）**：内容列左右各留 [kRailWidth] 安全带，滚动内容
-/// 任何位置都不经过胶囊所在竖带；Hero 大图等装饰可按需在全宽底层自绘。
+/// **防遮挡（v5 硬规则）**：非首页内容列左右各留 [kRailWidth] 安全带；
+/// 首页 hero 全宽出血（装饰图允许从胶囊下穿过），其余行由首页自加安全带。
 class DesktopShellLayout extends ConsumerStatefulWidget {
   const DesktopShellLayout({
     super.key,
@@ -46,6 +47,9 @@ class DesktopShellLayout extends ConsumerStatefulWidget {
 
   /// 内容列左右安全带宽度（容下 60 宽胶囊 + 12 边距 + 12 间隙）。
   static const double railWidth = 84;
+
+  /// 顶栏胶囊与搜索框的统一高度（782：实测 50，两胶囊严格同高）。
+  static const double capsuleHeight = 50;
 
   @override
   ConsumerState<DesktopShellLayout> createState() => _DesktopShellLayoutState();
@@ -69,18 +73,22 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
       valueListenable: WindowControls.frameless,
       builder: (context, framelessOn, _) {
         if (!framelessOn || !WindowControls.isSupported) return widget.content;
+        final isHome = widget.currentIndex == 0;
         final topInset = DesktopShellLayout.topRowHeight +
-            DesktopShellLayout.capsuleRowHeight;
+            (isHome ? DesktopShellLayout.capsuleRowHeight : 0);
+        // 首页 hero 全宽出血（装饰图）；其余 tab 走双轨安全带。
+        final sideInset =
+            isHome ? 0.0 : DesktopShellLayout.railWidth;
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            // 内容列：左右安全带 + 顶栏下沉（永远不被胶囊遮挡）。
+            // 内容列：顶部让出顶栏（首页多让一行），左右安全带。
             Positioned.fill(
               child: Padding(
                 padding: EdgeInsets.only(
                   top: topInset,
-                  left: DesktopShellLayout.railWidth,
-                  right: DesktopShellLayout.railWidth,
+                  left: sideInset,
+                  right: sideInset,
                 ),
                 child: NotificationListener<ScrollNotification>(
                   onNotification: _onScroll,
@@ -91,20 +99,23 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
                 ),
               ),
             ),
-            // 第二行胶囊行：标题胶囊居左、搜索胶囊居右。
-            Positioned(
-              top: DesktopShellLayout.topRowHeight,
-              left: 12,
-              right: 12,
-              height: DesktopShellLayout.capsuleRowHeight,
-              child: Row(
-                children: [
-                  DesktopServerCapsule(frosted: _frosted),
-                  const Spacer(),
-                  DesktopSearchCapsule(frosted: _frosted),
-                ],
+            // 第二行胶囊行（仅首页）：老形态服务器胶囊居左、搜索胶囊居右。
+            if (isHome)
+              Positioned(
+                top: DesktopShellLayout.topRowHeight,
+                left: 12,
+                right: 12,
+                height: DesktopShellLayout.capsuleRowHeight,
+                child: Row(
+                  children: [
+                    const ServerTitleDropdown(
+                      height: DesktopShellLayout.capsuleHeight,
+                    ),
+                    const Spacer(),
+                    DesktopSearchCapsule(frosted: _frosted),
+                  ],
+                ),
               ),
-            ),
             // 内容组胶囊：左侧、纵向居中。
             Align(
               alignment: Alignment.centerLeft,
@@ -116,72 +127,75 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
                   onSelect: widget.onSelect,
                   items: [
                     DesktopCapsuleItem(
-                      icon: Icons.home_outlined,
-                      activeIcon: Icons.home_rounded,
                       label: '首页',
+                      iconAsset: NavIcons.outlines[0],
+                      activeIconAsset: NavIcons.selected[0],
                       tabIndex: 0,
                     ),
                     DesktopCapsuleItem(
-                      icon: Icons.favorite_border,
-                      activeIcon: Icons.favorite,
                       label: '收藏',
+                      iconAsset: NavIcons.outlines[1],
+                      activeIconAsset: NavIcons.selected[1],
                       tabIndex: 1,
                     ),
                     DesktopCapsuleItem(
-                      icon: Icons.video_library_outlined,
-                      activeIcon: Icons.video_library,
                       label: '资源',
+                      iconAsset: NavIcons.outlines[2],
+                      activeIconAsset: NavIcons.selected[2],
                       tabIndex: 2,
                     ),
                   ],
                 ),
               ),
             ),
-            // 房间组胶囊：左下角。
-            Positioned(
-              left: 12,
-              bottom: 12,
-              child: DesktopCapsuleDock(
-                key: const ValueKey('desktopRoomDock'),
-                currentIndex: -1,
-                items: [
-                  DesktopCapsuleItem(
-                    icon: Icons.add_box_outlined,
-                    activeIcon: Icons.add_box,
-                    label: '开房间',
-                    onTap: () => RoomMenuButton.showCreateRoom(context, ref),
-                  ),
-                  DesktopCapsuleItem(
-                    icon: Icons.login_outlined,
-                    activeIcon: Icons.login,
-                    label: '加入房间',
-                    onTap: () => RoomMenuButton.showJoinRoomDialog(context, ref),
-                  ),
-                ],
+            // 房间圆胶囊：左下角，**仅首页**。
+            if (isHome)
+              Positioned(
+                left: 12,
+                bottom: 12,
+                child: DesktopCapsuleDock(
+                  key: const ValueKey('desktopRoomDock'),
+                  currentIndex: -1,
+                  items: [
+                    DesktopCapsuleItem(
+                      label: '开房间',
+                      iconAsset: ComponentIcons.roomCreate,
+                      onTap: () =>
+                          RoomMenuButton.showCreateRoom(context, ref),
+                    ),
+                    DesktopCapsuleItem(
+                      label: '加入房间',
+                      iconAsset: ComponentIcons.roomJoin,
+                      onTap: () =>
+                          RoomMenuButton.showJoinRoomDialog(context, ref),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            // 工具组胶囊：右下角。
-            Positioned(
-              right: 12,
-              bottom: 12,
-              child: DesktopCapsuleDock(
-                key: const ValueKey('desktopToolsDock'),
-                currentIndex: widget.currentIndex,
-                onSelect: widget.onSelect,
-                items: [
-                  DesktopCapsuleItem(
-                    icon: Icons.graphic_eq,
-                    activeIcon: Icons.graphic_eq,
-                    label: '声网',
-                    tabIndex: 3,
-                  ),
-                  DesktopCapsuleItem(
-                    icon: Icons.settings_outlined,
-                    activeIcon: Icons.settings,
-                    label: '设置',
-                    tabIndex: 4,
-                  ),
-                ],
+            // 工具组胶囊：右侧、纵向居中（与内容胶囊对称）——不含房间。
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: DesktopCapsuleDock(
+                  key: const ValueKey('desktopToolsDock'),
+                  currentIndex: widget.currentIndex,
+                  onSelect: widget.onSelect,
+                  items: [
+                    DesktopCapsuleItem(
+                      label: '声网',
+                      iconAsset: NavIcons.outlines[3],
+                      activeIconAsset: NavIcons.selected[3],
+                      tabIndex: 3,
+                    ),
+                    DesktopCapsuleItem(
+                      label: '设置',
+                      iconAsset: NavIcons.outlines[4],
+                      activeIconAsset: NavIcons.selected[4],
+                      tabIndex: 4,
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -194,16 +208,24 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
 /// 悬浮胶囊坞里的一项。
 class DesktopCapsuleItem {
   const DesktopCapsuleItem({
-    required this.icon,
-    required this.activeIcon,
     required this.label,
+    this.icon,
+    this.activeIcon,
+    this.iconAsset,
+    this.activeIconAsset,
     this.tabIndex = -1,
     this.onTap,
   });
 
-  final IconData icon;
-  final IconData activeIcon;
   final String label;
+
+  /// Material 图标（无自绘资产时的兜底）。
+  final IconData? icon;
+  final IconData? activeIcon;
+
+  /// 自绘 PNG 资产（705 套件：`NavIcons`/`ComponentIcons`）。
+  final String? iconAsset;
+  final String? activeIconAsset;
 
   /// 对应 shell 分支下标（-1 = 纯动作项，不参与选中指示）。
   final int tabIndex;
@@ -212,8 +234,8 @@ class DesktopCapsuleItem {
   final VoidCallback? onTap;
 }
 
-/// 纵向悬浮玻璃胶囊：图标列 + 水滴选中指示（同手机底部导航的液态玻璃
-/// + 弹簧滑行动效 / 设置关玻璃时降级纯色）。
+/// 纵向悬浮玻璃胶囊：图标列 + 水滴选中指示（手机同款液态玻璃 + 弹簧滑行；
+/// 质量走包默认判定——Windows Skia 上由引擎封顶 standard 真折射）。
 class DesktopCapsuleDock extends ConsumerWidget {
   const DesktopCapsuleDock({
     super.key,
@@ -307,6 +329,26 @@ class _CapsuleButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final accent = Theme.of(context).colorScheme.primary;
     final color = selected ? accent : Colors.white.withValues(alpha: 0.82);
+    final asset = selected
+        ? (item.activeIconAsset ?? item.iconAsset)
+        : item.iconAsset;
+    final iconData = selected
+        ? (item.activeIcon ?? item.icon)
+        : item.icon;
+    final Widget glyph;
+    if (asset != null) {
+      // 784：自绘 PNG（705 套件）优先——TintableIcon 按主题色着色。
+      glyph = TintableIcon(
+        asset,
+        size: 22,
+        color: color,
+        semanticLabel: item.label,
+      );
+    } else if (iconData != null) {
+      glyph = Icon(iconData, size: 22, color: color);
+    } else {
+      glyph = const SizedBox(width: 22, height: 22);
+    }
     return Semantics(
       button: true,
       label: item.label,
@@ -321,11 +363,7 @@ class _CapsuleButton extends ConsumerWidget {
           child: SizedBox(
             width: DesktopCapsuleDock._itemExtent,
             height: DesktopCapsuleDock._itemExtent,
-            child: Icon(
-              selected ? item.activeIcon : item.icon,
-              size: 22,
-              color: color,
-            ),
+            child: glyph,
           ),
         ),
       ),
@@ -333,7 +371,8 @@ class _CapsuleButton extends ConsumerWidget {
   }
 }
 
-/// 水滴指示器：玻璃开 = 液态玻璃透镜；关 = 半透明纯色胶囊（降级）。
+/// 水滴指示器：与手机导航同判定——玻璃开走包默认质量（Windows Skia 由
+/// 引擎封顶 standard 真折射透镜）；关玻璃降级 minimal（零 shader 磨砂）。
 class _DropIndicator extends StatelessWidget {
   const _DropIndicator({required this.glassOn});
 
@@ -359,7 +398,10 @@ class _DropIndicator extends StatelessWidget {
           alignment: Alignment.center,
           velocity: 0,
           thickness: 1.0,
-          quality: lg.GlassQuality.minimal,
+          // 782/784：不再写死 minimal——与手机 GlassTabBar 同解析
+          // （premium 请求在 Skia 由引擎自动封顶 standard，见上游
+          // PLATFORM_SUPPORT：Windows = standard 轻量 shader 真玻璃）。
+          quality: lg.GlassQuality.premium,
           indicatorColor: Colors.white.withValues(alpha: 0.14),
           isBackgroundIndicator: false,
           paintBackground: true,
@@ -370,107 +412,7 @@ class _DropIndicator extends StatelessWidget {
   }
 }
 
-/// 左上角「标题 / 服务器切换」胶囊：HIMI + 当前服务器名 + ▾。
-class DesktopServerCapsule extends ConsumerWidget {
-  const DesktopServerCapsule({super.key, this.frosted = false});
-
-  final bool frosted;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final current = ref.watch(embyConfigProvider);
-    final servers = ref.watch(embyServerListProvider);
-    final label = current?.label ?? '未连接服务器';
-    return PopupMenuButton<EmbyServerConfig>(
-      tooltip: '切换服务器',
-      offset: const Offset(0, 44),
-      color: const Color(0xF01A1D23),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0x33FFFFFF)),
-      ),
-      onSelected: (server) async {
-        if (current?.id == server.id) return;
-        ref.read(embyConfigProvider.notifier).setConfig(server);
-        await ref.read(embyAuthServiceProvider).saveSelectedServerId(server.id);
-      },
-      itemBuilder: (context) => [
-        for (final s in servers)
-          PopupMenuItem<EmbyServerConfig>(
-            value: s,
-            child: Row(
-              children: [
-                Icon(
-                  s.id == current?.id
-                      ? Icons.check_circle
-                      : Icons.circle_outlined,
-                  size: 18,
-                  color: s.id == current?.id
-                      ? Theme.of(context).colorScheme.primary
-                      : Colors.white54,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    s.label,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        if (servers.isNotEmpty) const PopupMenuDivider(),
-        PopupMenuItem<EmbyServerConfig>(
-          onTap: () => context.go('/servers'),
-          child: const Row(
-            children: [
-              Icon(Icons.dns_outlined, size: 18, color: Colors.white70),
-              SizedBox(width: 10),
-              Text('管理服务器…', style: TextStyle(fontSize: 14)),
-            ],
-          ),
-        ),
-      ],
-      child: _CapsulePill(
-        frosted: frosted,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'HIMI',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.2,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Container(width: 1, height: 14, color: Colors.white24),
-            const SizedBox(width: 10),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 160),
-              child: Text(
-                label,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white.withValues(alpha: 0.9),
-                ),
-              ),
-            ),
-            const SizedBox(width: 4),
-            const Icon(Icons.expand_more, size: 16, color: Colors.white70),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 顶栏居中/居右的搜索胶囊：即时搜索 + 下拉建议（300ms 防抖）。
+/// 右上搜索胶囊：即时搜索 + 下拉建议（300ms 防抖）；高度与标题胶囊同高。
 class DesktopSearchCapsule extends ConsumerStatefulWidget {
   const DesktopSearchCapsule({super.key, this.frosted = false});
 
@@ -525,8 +467,7 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
       final servers = ref.read(embyServerListProvider);
       List<GlobalSearchResult> results = const [];
       try {
-        results =
-            await ref.read(globalSearchProvider).search(q, servers);
+        results = await ref.read(globalSearchProvider).search(q, servers);
       } catch (_) {}
       if (!mounted) return;
       setState(() => _results = results.take(6).toList());
@@ -546,9 +487,8 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
   void _openItem(GlobalSearchResult r) {
     if (_portal.isShowing) _portal.hide();
     _focus.unfocus();
-    final serverId = r.server.id;
     context.push(
-      '/detail/${r.item.id}?server=${Uri.encodeComponent(serverId)}',
+      '/detail/${r.item.id}?server=${Uri.encodeComponent(r.server.id)}',
     );
   }
 
@@ -575,7 +515,8 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
           frosted: widget.frosted,
           child: SizedBox(
             width: 340,
-            height: 38,
+            height: DesktopShellLayout.capsuleHeight -
+                2 * _CapsulePill.verticalPadding,
             child: Row(
               children: [
                 const SizedBox(width: 12),
@@ -691,14 +632,15 @@ class _CapsulePill extends StatelessWidget {
   final Widget child;
   final bool frosted;
 
+  static const double verticalPadding = 6;
+
   @override
   Widget build(BuildContext context) {
     return GlassContainer(
       borderRadius: BorderRadius.circular(24),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      tint: frosted
-          ? const Color(0x33000000)
-          : const Color(0x1AFFFFFF),
+      padding: const EdgeInsets.symmetric(
+          horizontal: 14, vertical: verticalPadding),
+      tint: frosted ? const Color(0x33000000) : const Color(0x1AFFFFFF),
       showShadow: true,
       child: child,
     );

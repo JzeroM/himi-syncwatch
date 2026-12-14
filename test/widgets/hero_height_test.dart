@@ -51,20 +51,21 @@ void main() {
       expect(HomeHeroCarousel.carouselHeightFor(300, 800), 240);
     });
 
-    test('桌面 hero 图片源用 backdrop（16:9 横图），手机用 poster', () {
+    test('784：轮播统一取封面图（封面优先），无封面回退横版背景', () {
       const item = HomeHeroItem(
         title: 't',
         imageUrl: 'poster.jpg',
         backdropUrl: 'backdrop.jpg',
       );
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      expect(HomeHeroCarousel.heroImageUrl(item), 'backdrop.jpg');
+      expect(HomeHeroCarousel.heroImageUrl(item), 'poster.jpg',
+          reason: '784：桌面与手机同用封面图（渲染层按上部裁切）');
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       expect(HomeHeroCarousel.heroImageUrl(item), 'poster.jpg');
-      // 无 backdrop 时桌面回退 poster。
+      // 无封面时回退横版背景图（避免空图）。
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      const noBackdrop = HomeHeroItem(title: 't', imageUrl: 'poster.jpg');
-      expect(HomeHeroCarousel.heroImageUrl(noBackdrop), 'poster.jpg');
+      const noPoster = HomeHeroItem(title: 't', backdropUrl: 'backdrop.jpg');
+      expect(HomeHeroCarousel.heroImageUrl(noPoster), 'backdrop.jpg');
     });
 
     test('手机仍走 1.35 / 0.85，不受桌面分支影响', () {

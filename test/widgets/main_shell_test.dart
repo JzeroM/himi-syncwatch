@@ -131,9 +131,9 @@ void main() {
           reason: '缺「$l」胶囊项');
     }
 
-    // 双轨安全带：内容列 = 窗宽 - 2*rail（胶囊永不遮挡内容）
-    expect(contentWidth(tester),
-        1280 - 2 * DesktopShellLayout.railWidth);
+    // 784：首页 hero 全宽出血（内容列 = 窗宽）；非首页才让双轨安全带。
+    expect(contentWidth(tester), 1280,
+        reason: '首页 hero 全宽，其余行自加安全带');
 
     // 底层背景仍全宽
     final bg = tester.renderObject<RenderBox>(

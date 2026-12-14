@@ -19,7 +19,10 @@ import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 /// 返回键在非首页标签即可回首页，见 `MainShell._handleBack`）。
 /// 无服务器时仍可打开下拉，用于选择 TMDB 聚合模式。
 class ServerTitleDropdown extends ConsumerWidget {
-  const ServerTitleDropdown({super.key});
+  const ServerTitleDropdown({super.key, this.height = UiTokens.topCapsuleHeight});
+
+  /// 胶囊高度（782：桌面顶栏对齐搜索框，传 50；TV/手机默认 44 不变）。
+  final double height;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -53,7 +56,7 @@ class ServerTitleDropdown extends ConsumerWidget {
           // 704+：两胶囊统一显式 44 高（不靠内容撑——左标题字号与右图标
           // 钮尺寸不同，靠内容撑必然一高一矮）。
           child: SizedBox(
-            height: UiTokens.topCapsuleHeight,
+            height: height,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

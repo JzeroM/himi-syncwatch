@@ -7,20 +7,19 @@ import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/shell/desktop_shell.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
+import 'package:himi_syncwatch/widgets/server_title_dropdown.dart';
+import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 
 import '../helpers/test_fakes.dart';
 
-/// 782（v8）：桌面沉浸式壳守卫。
+/// 782/784：桌面沉浸式壳守卫（v5 定稿）。
 ///
 /// 设计（用户逐轮拍板）：
-/// - 撤掉左侧边栏 + 连体标题栏；
-/// - 顶行 = 系统三钮（全局 WindowControlsOverlay，44px）；
-/// - 第二行 = 标题胶囊（服务器切换）居左 + 搜索胶囊居右；
-/// - 三组悬浮胶囊：内容（左中纵排）/ 房间（左下）/ 工具（右下）；
-/// - 全部胶囊 = 手机同款液态玻璃 + 水滴弹簧（`AnimatedGlassIndicator`，
-///   竖排 easeOutBack 350ms）；
-/// - **双向安全轨道**：内容列左右各让 [DesktopShellLayout.railWidth]，
-///   滚动内容任何位置不被胶囊遮挡。
+/// - 左侧内容胶囊（首页/收藏/资源，旧 PNG 图标）常驻、纵向居中；
+/// - 右侧工具胶囊（声网/设置，不含房间）纵向居中、与左侧对称；
+/// - 左下角房间圆胶囊独立（开房间/加入房间），**仅首页**；
+/// - 顶栏第二行（老形态服务器胶囊 + 裸搜索框）**仅首页**；
+/// - 首页 hero 全宽出血，其余行加安全带（胶囊永不遮挡内容）。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -43,7 +42,11 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  Future<void> pumpShell(WidgetTester tester, {Size size = const Size(1280, 720)}) async {
+  Future<void> pumpShell(
+    WidgetTester tester, {
+    Size size = const Size(1280, 720),
+    int index = 0,
+  }) async {
     setViewSize(tester, size);
     await tester.pumpWidget(ProviderScope(
       overrides: [
@@ -53,7 +56,7 @@ void main() {
       child: MaterialApp(
         home: Scaffold(
           body: DesktopShellLayout(
-            currentIndex: 0,
+            currentIndex: index,
             onSelect: calls.add,
             content: const SizedBox.expand(
               key: ValueKey('probeContent'),
@@ -66,33 +69,57 @@ void main() {
     await tester.pump();
   }
 
-  group('782 桌面沉浸式壳（结构）', () {
-    testWidgets('三组胶囊 + 服务器/搜索胶囊在位', (tester) async {
+  group('784 桌面沉浸式壳（结构）', () {
+    testWidgets('首页：内容/工具胶囊 + 房间胶囊 + 顶栏服务器/搜索胶囊', (tester) async {
       await pumpShell(tester);
       expect(find.byKey(const ValueKey('desktopContentDock')), findsOneWidget);
-      expect(find.byKey(const ValueKey('desktopRoomDock')), findsOneWidget);
       expect(find.byKey(const ValueKey('desktopToolsDock')), findsOneWidget);
-      for (final l in ['首页', '收藏', '资源', '声网', '设置', '开房间', '加入房间']) {
+      expect(find.byKey(const ValueKey('desktopRoomDock')), findsOneWidget);
+      // 内容胶囊 3 项（首页/收藏/资源），工具胶囊 2 项（声网/设置）
+      for (final l in ['首页', '收藏', '资源', '声网', '设置']) {
         expect(find.byKey(ValueKey('desktopCapsule_$l')), findsOneWidget,
             reason: '缺「$l」胶囊项');
       }
+      // 房间胶囊独立（开房间/加入房间），不在工具胶囊里
+      expect(find.byKey(const ValueKey('desktopCapsule_开房间')), findsOneWidget);
+      expect(find.byKey(const ValueKey('desktopCapsule_加入房间')), findsOneWidget);
+      // 顶栏第二行：老形态服务器胶囊 + 裸搜索框
+      expect(find.byType(ServerTitleDropdown), findsOneWidget);
       expect(find.byKey(const ValueKey('desktopSearchField')), findsOneWidget);
-      expect(find.text('HIMI'), findsOneWidget);
-      // 未配置服务器时的兜底文案
-      expect(find.text('未连接服务器'), findsOneWidget);
     });
 
-    testWidgets('双向安全轨道：内容列 = 窗宽-2*rail，顶部让出两行', (tester) async {
+    testWidgets('首页 hero 全宽出血 + 顶栏让出两行', (tester) async {
       await pumpShell(tester);
+      final content = find.byKey(const ValueKey('shellContentArea'));
+      expect(tester.getTopLeft(content).dx, 0,
+          reason: '首页 hero 全宽（装饰图从胶囊下穿过）');
+      expect(
+          tester.getSize(content).width,
+          1280,
+          reason: '首页内容列全宽');
+      expect(tester.getTopLeft(content).dy,
+          DesktopShellLayout.topRowHeight + DesktopShellLayout.capsuleRowHeight);
+    });
+
+    testWidgets('非首页：双轨安全带、顶栏第二行与房间胶囊隐藏', (tester) async {
+      await pumpShell(tester, index: 1);
       final content = find.byKey(const ValueKey('shellContentArea'));
       expect(tester.getTopLeft(content).dx, DesktopShellLayout.railWidth);
       expect(
           tester.getSize(content).width,
           1280 - 2 * DesktopShellLayout.railWidth,
-          reason: '左右胶囊所在竖带永不与内容重叠');
-      expect(tester.getTopLeft(content).dy,
-          DesktopShellLayout.topRowHeight + DesktopShellLayout.capsuleRowHeight,
-          reason: '内容从顶行+胶囊行之下开始');
+          reason: '非首页内容列让出左右安全带');
+      expect(tester.getTopLeft(content).dy, DesktopShellLayout.topRowHeight,
+          reason: '非首页只有一个顶行');
+      expect(find.byType(ServerTitleDropdown), findsNothing,
+          reason: '标题胶囊仅首页');
+      expect(find.byKey(const ValueKey('desktopSearchField')), findsNothing,
+          reason: '搜索框仅首页');
+      expect(find.byKey(const ValueKey('desktopRoomDock')), findsNothing,
+          reason: '房间胶囊仅首页');
+      // 常驻胶囊仍在
+      expect(find.byKey(const ValueKey('desktopContentDock')), findsOneWidget);
+      expect(find.byKey(const ValueKey('desktopToolsDock')), findsOneWidget);
     });
 
     testWidgets('frameless=false（房间）：原样内容，不画浮动壳', (tester) async {
@@ -100,12 +127,12 @@ void main() {
       await pumpShell(tester);
       expect(find.byKey(const ValueKey('probeContent')), findsOneWidget);
       expect(find.byKey(const ValueKey('desktopContentDock')), findsNothing);
-      expect(find.byKey(const ValueKey('desktopRoomDock')), findsNothing);
       expect(find.byKey(const ValueKey('desktopToolsDock')), findsNothing);
+      expect(find.byKey(const ValueKey('desktopRoomDock')), findsNothing);
     });
   });
 
-  group('782 胶囊导航接线', () {
+  group('784 胶囊导航接线', () {
     testWidgets('内容胶囊 → onSelect(1/2)；工具胶囊 → onSelect(3/4)', (tester) async {
       await pumpShell(tester);
       await tester.tap(find.byKey(const ValueKey('desktopCapsule_收藏')));
@@ -120,24 +147,37 @@ void main() {
     });
   });
 
-  group('782 源码守卫', () {
+  group('784 源码守卫', () {
     test('main_shell 桌面分支用新壳；旧侧边栏不再接入', () {
       final shell =
           File('lib/screens/shell/main_shell.dart').readAsStringSync();
       expect(shell, contains('DesktopShellLayout('));
       expect(shell, contains('content: scrollable'));
-      // 桌面分支不再实例化旧壳
       final desktopBranch = shell.substring(shell.indexOf('if (isDesktop)'));
       expect(desktopBranch.substring(0, 600), isNot(contains('ShellDesktopLayout(')),
           reason: '旧左栏壳必须退出应用');
     });
 
-    test('液态玻璃水滴：AnimatedGlassIndicator 竖向 + easeOutBack 弹簧', () {
+    test('胶囊用旧 PNG 图标（NavIcons + 房间双形态）', () {
+      final src = File('lib/screens/shell/desktop_shell.dart').readAsStringSync();
+      expect(src, contains('NavIcons.outlines[0]'),
+          reason: '内容胶囊 = 旧套件图标');
+      expect(src, contains('NavIcons.selected[3]'),
+          reason: '工具胶囊 = 旧套件图标');
+      expect(src, contains('ComponentIcons.roomCreate'), reason: '房间胶囊自绘图标');
+      expect(src, contains('ComponentIcons.roomJoin'));
+      expect(src, contains('TintableIcon('), reason: '按主题色着色');
+    });
+
+    test('液态玻璃水滴：竖向 AnimatedGlassIndicator + 不写死 minimal', () {
       final src = File('lib/screens/shell/desktop_shell.dart').readAsStringSync();
       expect(src, contains('AnimatedGlassIndicator'));
       expect(src, contains('direction: Axis.vertical'));
       expect(src, contains('Curves.easeOutBack'));
-      expect(src, contains('GlassContainer('), reason: '胶囊玻璃外框');
+      expect(src, isNot(contains('quality: lg.GlassQuality.minimal')),
+          reason: '784：不再硬编码最低档（Windows 对齐手机 standard 真折射）');
+      expect(src, contains('quality: lg.GlassQuality.premium'),
+          reason: '请求包默认档，Skia 由引擎封顶 standard');
     });
 
     test('搜索胶囊：防抖 + 下拉建议 + 完整搜索页', () {
@@ -146,6 +186,20 @@ void main() {
       expect(src, contains('globalSearchProvider'));
       expect(src, contains('GlobalSearchScreen('));
       expect(src, contains('查看全部结果'));
+    });
+
+    test('房间双形态图标资产在仓（512×512 透明 PNG）', () {
+      for (final p in [NavIcons.roomOutline, NavIcons.roomSelected]) {
+        final f = File(p);
+        expect(f.existsSync(), isTrue, reason: '缺资产 $p');
+        final d = f.readAsBytesSync();
+        expect(d.length, greaterThan(1000), reason: '$p 不应为空');
+        // PNG IHDR: width/height 在 16..24
+        final w = (d[16] << 24) | (d[17] << 16) | (d[18] << 8) | d[19];
+        final h = (d[20] << 24) | (d[21] << 16) | (d[22] << 8) | d[23];
+        expect(w, 512, reason: '$p 宽');
+        expect(h, 512, reason: '$p 高');
+      }
     });
   });
 }

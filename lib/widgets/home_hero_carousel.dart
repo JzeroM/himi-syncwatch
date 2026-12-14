@@ -207,9 +207,10 @@ class HomeHeroCarousel extends StatefulWidget {
         desktop: desktop);
   }
 
-  /// 轮播 hero 图片源：桌面/TV宽屏用横版背景图（16:9），手机用竖版海报。
+  /// 轮播 hero 图片源（784）：**统一取封面图（竖版海报）**——桌面宽幅窗口
+  /// 由渲染层按「封面图上部」裁切（标题区优先）；无海报才回退横版背景图。
   static String? heroImageUrl(HomeHeroItem item, {bool wide = false}) =>
-      (_isDesktop || wide) ? (item.backdropUrl ?? item.imageUrl) : item.imageUrl;
+      item.imageUrl ?? item.backdropUrl;
 
   /// 轮播高度（取 MediaQuery）。
   static double carouselHeightOf(BuildContext context, {bool wide = false}) {
@@ -480,14 +481,44 @@ class _HeroSlide extends StatelessWidget {
                   : Transform.translate(
                       // 图层：视差全量平移（前景快、制造贴前纵深）。
                       offset: Offset(dx, 0),
-                      child: imageBuilder(
-                        embyImageUrlForSlot(
-                                bg, EmbyImageSlot.hero, width, dpr) ??
-                            bg,
-                        fit: BoxFit.cover,
-                        cacheWidth: heroW,
-                        transparent: true,
-                      ),
+                      child: (HomeHeroCarousel._isDesktop && !wide)
+                          // 784：桌面 = 封面图按宽幅比例裁**上部**——图按宽度
+                          // 铺满、竖版比例（2:3）顶部对齐，底部溢出由 Hero
+                          // 高度裁掉（标题区优先，不居中裁脸）。
+                          ? LayoutBuilder(
+                              builder: (context, constraints) {
+                                final w = constraints.maxWidth;
+                                return ClipRect(
+                                  child: OverflowBox(
+                                    alignment: Alignment.topCenter,
+                                    minWidth: w,
+                                    maxWidth: w,
+                                    minHeight: 0,
+                                    maxHeight: double.infinity,
+                                    child: SizedBox(
+                                      width: w,
+                                      height: w * 1.5,
+                                      child: imageBuilder(
+                                        embyImageUrlForSlot(bg,
+                                                EmbyImageSlot.hero, width, dpr) ??
+                                            bg,
+                                        fit: BoxFit.cover,
+                                        cacheWidth: heroW,
+                                        transparent: true,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            )
+                          : imageBuilder(
+                              embyImageUrlForSlot(
+                                      bg, EmbyImageSlot.hero, width, dpr) ??
+                                  bg,
+                              fit: BoxFit.cover,
+                              cacheWidth: heroW,
+                              transparent: true,
+                            ),
                     ),
             ),
           ),

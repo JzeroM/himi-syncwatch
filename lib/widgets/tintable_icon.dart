@@ -98,6 +98,11 @@ class NavIcons {
     'assets/icons/nav/nav_agora_selected.png',
     'assets/icons/nav/nav_settings_selected.png',
   ];
+
+  /// 784：房间双形态自绘图标（用户设计交付，同套风格：门板+门框、
+  /// 常态描边 / 选中实心）。桌面工具胶囊的「房间」入口使用。
+  static const String roomOutline = 'assets/icons/nav/nav_room_outline.png';
+  static const String roomSelected = 'assets/icons/nav/nav_room_selected.png';
 }
 
 /// 房间/组件图标资产（705）。

@@ -45,14 +45,19 @@ class GlassContainer extends ConsumerWidget {
 
   /// 桌面端是否改用原生磨砂玻璃（跳过 1.25.2 折射管线 = 零着色器编译）。
   ///
-  /// 注入点（测试用）；缺省按平台判定——桌面三端 true，手机/TV false。
+  /// 注入点（测试用）；缺省按平台判定。
+  ///
+  /// 784：**Windows 对齐手机**——不再走磨砂捷径，回归包折射管线（上游
+  /// Windows 官方档位：`GlassQuality.standard` 轻量 shader 真玻璃，
+  /// premium 由引擎自动封顶）。macOS/Linux 暂维持原生磨砂（本期范围外）；
+  /// 测试环境（Linux host）因此仍走磨砂路径（widget 测试无 shader 运行环境）。
   static bool Function()? desktopNativeGlassOverride;
 
   static bool useDesktopNativeGlass() {
     final override = desktopNativeGlassOverride;
     if (override != null) return override();
     if (kIsWeb) return false;
-    return Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+    return Platform.isMacOS || Platform.isLinux;
   }
 
   final Widget child;

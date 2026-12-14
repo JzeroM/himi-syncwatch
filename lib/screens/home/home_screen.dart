@@ -12,6 +12,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_visibility.dart';
+import 'package:himi_syncwatch/screens/shell/desktop_shell.dart';
+import 'package:himi_syncwatch/services/window_controls.dart';
+import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart'
+    show kShellDesktopBreakpoint;
 import 'package:himi_syncwatch/widgets/horizontal_row_coordinator.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_refresh_hotkey.dart';
@@ -667,14 +671,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   itemBuilder: (context, index) {
                                     // 687：每项独立图层——滚动时只移动合成层，
                                     // 不重绘内容（玻璃/阴影项尤其明显）。
+                                    final item = _buildHomeItem(
+                                      context,
+                                      index,
+                                      showHero: showHero,
+                                      heroHeight: heroHeight,
+                                      resumeVisible: resumeVisible,
+                                    );
+                                    // 784：桌面壳首页 hero 全宽出血（装饰图），
+                                    // 其余行加左右安全带——胶囊永不遮挡内容。
+                                    final isHeroItem = showHero && index == 0;
+                                    final rail = (!isHeroItem &&
+                                            _desktopShellChromeActive(context))
+                                        ? DesktopShellLayout.railWidth
+                                        : 0.0;
                                     return RepaintBoundary(
-                                      child: _buildHomeItem(
-                                        context,
-                                        index,
-                                        showHero: showHero,
-                                        heroHeight: heroHeight,
-                                        resumeVisible: resumeVisible,
-                                      ),
+                                      child: rail > 0
+                                          ? Padding(
+                                              padding: EdgeInsets.symmetric(
+                                                  horizontal: rail),
+                                              child: item,
+                                            )
+                                          : item,
                                     );
                                   },
                                 ),
@@ -839,6 +857,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  /// 784：桌面沉浸式壳是否接管顶栏/导航（非房间 + Windows + 桌面宽度）。
+  bool _desktopShellChromeActive(BuildContext context) =>
+      WindowControls.isSupported &&
+      WindowControls.frameless.value &&
+      MediaQuery.sizeOf(context).width >= kShellDesktopBreakpoint;
+
   /// 687：首页 Scaffold（原 build 尾部内联体抽出）。
   Widget _buildHomeScaffold({
     required bool tvMode,
@@ -851,7 +875,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
-      appBar: tvMode
+      // 784：桌面沉浸式壳（frameless + 桌面宽度）已提供顶栏两行（服务器胶囊
+      // + 搜索胶囊 + 窗口三钮），首页 AppBar 的两颗胶囊是重复来源——隐藏。
+      appBar: (tvMode || _desktopShellChromeActive(context))
           ? null
           : AppBar(
               // 698 N42：顶栏左胶囊与条体左缘对齐（18，与导航条边距同源）。

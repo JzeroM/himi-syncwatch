@@ -129,6 +129,9 @@ class UiTokens {
     'assets/icons/nav/nav_resources_selected.png': 0.684,
     'assets/icons/nav/nav_settings_outline.png': 0.648,
     'assets/icons/nav/nav_settings_selected.png': 0.668,
+    // 784：房间双形态自绘图标（用户交付，PIL 实测 0.713/0.713）。
+    'assets/icons/nav/nav_room_outline.png': 0.713,
+    'assets/icons/nav/nav_room_selected.png': 0.713,
   };
 
   /// 718/720：按墨迹反算图标盒尺寸 = 目标墨迹 ÷ 墨迹占比（向上取整）。

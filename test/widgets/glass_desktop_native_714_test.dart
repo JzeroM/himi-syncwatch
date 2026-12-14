@@ -19,16 +19,17 @@ import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 void main() {
   tearDown(() => GlassContainer.desktopNativeGlassOverride = null);
 
-  group('714 W3 桌面原生磨砂', () {
-    test('桌面三端跳过折射管线（零 FragmentProgram 编译）', () {
+  group('784 Windows 玻璃对齐手机', () {
+    test('Windows 走真折射管线；mac/linux 暂维持原生磨砂', () {
       if (kIsWeb) return;
+      // 784 拍板：Windows 对齐手机（上游官方档位 standard 轻量 shader，
+      // premium 由引擎自动封顶）。macOS/Linux 本期维持原生磨砂；
+      // 测试机（Linux host）因此仍为 true——widget 测试无 shader 运行环境。
       expect(
-        Platform.isWindows || Platform.isMacOS || Platform.isLinux,
-        isTrue,
-        reason: '此断言仅在桌面测试机上有效',
+        GlassContainer.useDesktopNativeGlass(),
+        Platform.isMacOS || Platform.isLinux,
+        reason: 'Windows 不得再走磨砂捷径（玻璃/水滴需与手机同档）',
       );
-      expect(GlassContainer.useDesktopNativeGlass(), isTrue,
-          reason: '桌面端必须走原生磨砂，否则每次冷启动又要编译 ~10 秒');
     });
 
     test('注入覆盖可模拟手机端（真折射保留）', () {
