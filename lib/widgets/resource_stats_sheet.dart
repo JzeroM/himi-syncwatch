@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/models/library_counts.dart';
@@ -16,7 +17,6 @@ Future<void> showResourceStatsSheet(
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF1E1E2E),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
@@ -78,7 +78,7 @@ class _ResourceStatsSheetState extends ConsumerState<_ResourceStatsSheet> {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.1),
+                      color: HimiColors.of(context).inputFill,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
@@ -171,7 +171,7 @@ class _HeaderCell extends StatelessWidget {
       textAlign: TextAlign.center,
       style: TextStyle(
         fontSize: 12,
-        color: Colors.white.withValues(alpha: 0.6),
+        color: HimiText.t62(context),
       ),
     );
   }

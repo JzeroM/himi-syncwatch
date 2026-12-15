@@ -90,6 +90,7 @@ void main() {
         {required AmbientColorFetcher f}) async {
       await tester.pumpWidget(ProviderScope(
         child: MaterialApp(
+          theme: ThemeData(brightness: Brightness.dark),
           home: Scaffold(body: ArtworkAmbientBackground(fetchColor: f)),
         ),
       ));

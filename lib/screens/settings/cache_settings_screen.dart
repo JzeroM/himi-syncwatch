@@ -16,6 +16,7 @@ import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_confirm_dialog.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 class CacheSettingsScreen extends ConsumerStatefulWidget {
   const CacheSettingsScreen({
@@ -525,7 +526,7 @@ class _CacheSummaryCard extends StatelessWidget {
                             .colorScheme
                             .primary
                             .withValues(alpha: 0.16)
-                        : Colors.white10,
+                        : HimiColors.of(context).inputFill,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: clearing
@@ -585,7 +586,7 @@ class _CacheBar extends StatelessWidget {
       child: SizedBox(
         height: 10,
         child: active.isEmpty
-            ? const ColoredBox(color: Colors.white12)
+            ? ColoredBox(color: HimiColors.of(context).divider)
             : Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

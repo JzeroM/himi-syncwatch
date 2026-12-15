@@ -8,6 +8,8 @@ import 'package:himi_syncwatch/widgets/media_search_button.dart';
 import 'package:himi_syncwatch/widgets/server_title_dropdown.dart';
 import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// TV 模式专属顶部横排导航栏（固定常驻，不随滚动隐藏）。
 ///
@@ -35,11 +37,15 @@ class TvTopNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final safeTop = MediaQuery.viewPaddingOf(context).top;
+    final hc = HimiColors.of(context);
     return Container(
       padding: EdgeInsets.only(top: safeTop),
-      decoration: const BoxDecoration(
-        color: Color(0x0AFFFFFF),
-        border: Border(bottom: BorderSide(color: Color(0x26FFFFFF))),
+      decoration: BoxDecoration(
+        color: hc.isDark ? const Color(0x0AFFFFFF) : hc.glassTintSoft,
+        border: Border(
+          bottom: BorderSide(
+              color: hc.isDark ? const Color(0x26FFFFFF) : hc.border),
+        ),
       ),
       child: SizedBox(
         height: 60,
@@ -90,7 +96,7 @@ class _TvTopNavItem extends StatelessWidget {
       final accent = selected
           ? UiTokens.navAccent(
               ref.watch(settingsProvider.select((s) => s.themeColor)))
-          : Colors.white70;
+          : HimiText.t62(context);
       // 718：按素材**墨迹**反算盒尺寸（各图占比不同）——搜索不再突兀、
       // 导航不再偏小、outline/selected 切换时墨迹尺寸不变（无跳变）。
       final asset =
@@ -119,7 +125,9 @@ class _TvTopNavItem extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: selected ? const Color(0x33FFFFFF) : Colors.transparent,
+              color: selected
+                  ? HimiColors.of(context).navIndicator
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(12),
             ),
             alignment: Alignment.center,

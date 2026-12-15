@@ -10,6 +10,7 @@ import 'package:himi_syncwatch/services/tmdb_service.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_confirm_dialog.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_exclude_editable.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// TMDB 聚合模式设置：凭据 / API 与图片代理 / 观看区域。
 class TmdbSettingsScreen extends ConsumerStatefulWidget {
@@ -212,9 +213,9 @@ class _TmdbSettingsScreenState extends ConsumerState<TmdbSettingsScreen> {
                 : 'TMDB 聚合模式会跨全部已认证服务器聚合收藏与继续观看，'
                     '并用 TMDB 目录发现服务器中已有的电影/剧集。应用不内置公共 Key，'
                     '请填写自己的 v3 API Key 或 v4 Read Access Token。',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: Colors.white54,
+              color: HimiText.t54(context),
               height: 1.5,
             ),
           ),
@@ -343,9 +344,9 @@ class _TmdbSettingsScreenState extends ConsumerState<TmdbSettingsScreen> {
             'Metacritic（OMDb，内置 key 免配置）、豆瓣 / Letterboxd（免 key 爬页）、'
             'TMDB / Trakt 徽章。缺数据的平台自动隐藏，不影响其他功能。'
             '烂番茄/Metacritic 仅部分条目有数据（欧美片较全，亚洲条目常仅 IMDb）。',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: Colors.white54,
+              color: HimiText.t54(context),
               height: 1.5,
             ),
           ),

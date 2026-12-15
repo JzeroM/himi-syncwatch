@@ -7,12 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/screens/shell/main_shell.dart';
 import 'package:himi_syncwatch/screens/shell/nav_bar_registry.dart';
+import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/settings_common.dart';
 import 'package:himi_syncwatch/screens/settings/version_preference_sheet.dart';
 import 'package:himi_syncwatch/services/app_icon_service.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_controls.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 外观设置子页：主题色 / 首页轮播与 TMDB 入口 / 分类页每行海报数 /
 /// 液态玻璃（开关 + 参数）/ 视频版本偏好（v1.1.233 自「播放器」迁入）。
@@ -31,6 +33,7 @@ class AppearanceSettingsScreen extends ConsumerWidget {
           icon: Icons.palette_outlined,
           title: '图标与主题',
           children: [
+            _AppearanceModeRow(settings: settings),
             const _AppIconSection(),
             const _ThemeColorSection(),
           ],
@@ -109,6 +112,67 @@ class AppearanceSettingsScreen extends ConsumerWidget {
         ),
       ],
     );
+  }
+}
+
+/// 795：外观模式三档——暗色系（默认）/ 亮色系 / 跟随系统。
+class _AppearanceModeRow extends ConsumerWidget {
+  const _AppearanceModeRow({required this.settings});
+
+  final AppSettings settings;
+
+  static String labelOf(String mode) => switch (mode) {
+        'light' => '亮色系',
+        'system' => '跟随系统',
+        _ => '暗色系',
+      };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return settingsNavRow(
+      key: const ValueKey('appearanceModeEntry'),
+      context: context,
+      tvMode: settings.tvMode,
+      icon: Icons.brightness_6_outlined,
+      title: '外观模式',
+      subtitle: '当前：${labelOf(settings.appearanceMode)}',
+      onTap: () => _show(context, ref, settings.appearanceMode),
+    );
+  }
+
+  Future<void> _show(
+      BuildContext context, WidgetRef ref, String current) async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Theme.of(context).bottomSheetTheme.backgroundColor,
+      shape: Theme.of(context).bottomSheetTheme.shape,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text('外观模式',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            ),
+            for (final mode in const ['dark', 'light', 'system'])
+              ListTile(
+                key: ValueKey('appearanceMode_$mode'),
+                title: Text(labelOf(mode)),
+                trailing: mode == current
+                    ? Icon(Icons.check_rounded,
+                        color: Theme.of(ctx).colorScheme.primary)
+                    : null,
+                onTap: () => Navigator.of(ctx).pop(mode),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (picked != null) {
+      await ref.read(settingsProvider.notifier).update(appearanceMode: picked);
+    }
   }
 }
 
@@ -365,7 +429,7 @@ class _ThemeColorSectionState extends ConsumerState<_ThemeColorSection> {
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: color ?? Colors.white12,
+          color: color ?? HimiColors.of(context).inputFill,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: selected ? HimiText.primary(context) : HimiText.t24(context),

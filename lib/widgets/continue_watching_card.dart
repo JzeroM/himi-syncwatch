@@ -5,6 +5,7 @@ import 'package:himi_syncwatch/utils/media_time.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 首页「继续观看」横卡：16:9 剧照 + 底部观看进度条 + 标题/副标题。
 /// 电影：标题=片名、副标题=年份；集：标题=剧名、副标题=`S1:E10 - 集名`。
@@ -204,8 +205,8 @@ class ContinueWatchingCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: HimiText.primary(context),
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
@@ -216,7 +217,7 @@ class ContinueWatchingCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+              style: TextStyle(fontSize: 12, color: HimiText.t62(context)),
             ),
         ],
       ),

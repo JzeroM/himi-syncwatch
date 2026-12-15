@@ -3,6 +3,8 @@ import 'dart:math' show min;
 import 'package:flutter/material.dart';
 
 import 'package:himi_syncwatch/widgets/tintable_icon.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 721：收藏页顶栏**票券形**搜索条（设计稿 v17 实测 2.73px/dp 1:1）。
 ///
@@ -57,7 +59,7 @@ class _FavoritesSearchBarState extends State<FavoritesSearchBar> {
       child: Container(
         height: TicketClipper.height,
         padding: const EdgeInsets.only(left: 14, right: 6),
-        color: Colors.white.withValues(alpha: 0.10),
+        color: HimiColors.of(context).inputFill,
         child: Row(
           children: [
             TintableIcon(
@@ -73,10 +75,10 @@ class _FavoritesSearchBarState extends State<FavoritesSearchBar> {
                 controller: _controller,
                 textInputAction: TextInputAction.search,
                 onSubmitted: (_) => _submit(),
-                style: const TextStyle(color: Colors.white, fontSize: 15),
-                decoration: const InputDecoration(
+                style: TextStyle(color: HimiText.primary(context), fontSize: 15),
+                decoration: InputDecoration(
                   hintText: '搜索收藏的影片',
-                  hintStyle: TextStyle(color: Colors.white38, fontSize: 15),
+                  hintStyle: TextStyle(color: HimiText.t54(context), fontSize: 15),
                   isDense: true,
                   border: InputBorder.none,
                   contentPadding: EdgeInsets.symmetric(vertical: 8),

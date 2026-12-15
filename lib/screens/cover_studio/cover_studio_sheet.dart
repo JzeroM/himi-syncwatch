@@ -34,6 +34,7 @@ import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_context_menu.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 库卡片长按菜单：「自定义封面」。
 Future<void> showLibraryCoverMenu(
@@ -84,9 +85,9 @@ Future<bool?> showCoverStudioSheet(
             filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
             child: Container(
               decoration: BoxDecoration(
-                color: const Color(0xCC1B1B20),
+                color: HimiColors.of(context).popupBg,
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.white24),
+                border: Border.all(color: HimiColors.of(context).border),
               ),
               padding: const EdgeInsets.all(12),
               child: SizedBox(
@@ -1055,12 +1056,12 @@ class _CoverStudioSheetState extends ConsumerState<_CoverStudioSheet> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.08),
+                color: HimiColors.of(context).inputFill,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: _secondaryCtrl.text == p
                       ? Theme.of(context).colorScheme.primary
-                      : Colors.white24,
+                      : HimiColors.of(context).border,
                 ),
               ),
               child: Text(
@@ -1217,12 +1218,14 @@ class _TemplateCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: selected ? 0.16 : 0.07),
+          color: selected
+              ? HimiColors.of(context).navIndicator
+              : HimiColors.of(context).inputFill,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: selected
                 ? Theme.of(context).colorScheme.primary
-                : Colors.white24,
+                : HimiColors.of(context).border,
             width: selected ? 2 : 1,
           ),
         ),
@@ -1238,8 +1241,10 @@ class _TemplateCard extends StatelessWidget {
                   width: 72,
                   height: 44,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox(
-                      width: 72, height: 44, child: ColoredBox(color: Colors.white12)),
+                  errorBuilder: (_, __, ___) => SizedBox(
+                      width: 72,
+                      height: 44,
+                      child: ColoredBox(color: HimiColors.of(context).inputFill)),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1283,12 +1288,14 @@ class _OptionChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: selected ? 0.16 : 0.07),
+          color: selected
+              ? HimiColors.of(context).navIndicator
+              : HimiColors.of(context).inputFill,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: selected
                 ? Theme.of(context).colorScheme.primary
-                : Colors.white24,
+                : HimiColors.of(context).border,
           ),
         ),
         child: Text(
@@ -1326,10 +1333,10 @@ class _GlassActionButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: filled
               ? accent.withValues(alpha: 0.28)
-              : Colors.white.withValues(alpha: 0.08),
+              : HimiColors.of(context).inputFill,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: filled ? accent : Colors.white24,
+            color: filled ? accent : HimiColors.of(context).border,
           ),
         ),
         child: Row(

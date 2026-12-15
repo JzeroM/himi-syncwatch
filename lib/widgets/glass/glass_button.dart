@@ -7,8 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
-import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/pressable_scale.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 测试注入：覆盖「桌面端」判定（null = 按运行平台判定）。
 /// 测试跑在 Linux 上，不覆盖的话桌面专属动效无法在单测中触发。
@@ -210,8 +210,8 @@ class GlassButton extends ConsumerWidget {
         ),
       GlassButtonLevel.secondary => BoxDecoration(
           borderRadius: radius,
-          color: Colors.white.withValues(alpha: 0.06),
-          border: Border.all(color: GlassConfig.rimColor, width: 1),
+          color: HimiColors.of(context).inputFill,
+          border: Border.all(color: HimiColors.of(context).border, width: 1),
         ),
       GlassButtonLevel.text => null,
     };

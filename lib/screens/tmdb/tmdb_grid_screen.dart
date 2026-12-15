@@ -18,6 +18,7 @@ import 'package:himi_syncwatch/widgets/tmdb_availability_image.dart';
 import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tmdb_poster_card.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 enum _PlatformFilter {
   all('全部', null),
@@ -320,7 +321,7 @@ class _TmdbGridScreenState extends ConsumerState<TmdbGridScreen> {
                             children: [
                               Text(
                                 _hasMore ? '本页暂无匹配条目' : '服务器中没有匹配的条目',
-                                style: const TextStyle(color: Colors.white70),
+                                style: TextStyle(color: HimiText.t62(context)),
                               ),
                               if (_hasMore) ...[
                                 const SizedBox(height: 12),
@@ -396,9 +397,10 @@ class _TmdbGridScreenState extends ConsumerState<TmdbGridScreen> {
                                       onPressed: () => _load(reset: false),
                                       child: const Text('加载更多'),
                                     )
-                                  : const Text(
+                                  : Text(
                                       '没有更多了',
-                                      style: TextStyle(color: Colors.white54),
+                                      style: TextStyle(
+                                          color: HimiText.t54(context)),
                                     ),
                         ),
                       ),
@@ -432,7 +434,7 @@ class _ErrorView extends StatelessWidget {
         children: [
           Text(error,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70)),
+              style: TextStyle(color: HimiText.t62(context))),
           const SizedBox(height: 12),
           ElevatedButton(onPressed: onRetry, child: const Text('重试')),
         ],

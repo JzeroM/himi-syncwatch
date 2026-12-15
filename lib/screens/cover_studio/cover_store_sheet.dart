@@ -18,6 +18,7 @@ import 'package:himi_syncwatch/services/log_service.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 打开商店面板；返回 true = 有新导入（调用方刷新模板选择器）。
 /// [store] 可注入（测试 mock / 调用方共享预热实例）。
@@ -43,9 +44,9 @@ Future<bool?> showCoverStoreSheet(
             filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
             child: Container(
               decoration: BoxDecoration(
-                color: const Color(0xCC1B1B20),
+                color: HimiColors.of(context).popupBg,
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.white24),
+                border: Border.all(color: HimiColors.of(context).border),
               ),
               padding: const EdgeInsets.all(12),
               child: SizedBox(
@@ -300,9 +301,9 @@ class _TemplateRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.07),
+          color: HimiColors.of(context).inputFill,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white24),
+          border: Border.all(color: HimiColors.of(context).border),
         ),
         child: Row(
           children: [
@@ -389,12 +390,14 @@ class _FilterChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: selected ? 0.16 : 0.07),
+          color: selected
+              ? HimiColors.of(context).navIndicator
+              : HimiColors.of(context).inputFill,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: selected
                 ? Theme.of(context).colorScheme.primary
-                : Colors.white24,
+                : HimiColors.of(context).border,
           ),
         ),
         child: Text(

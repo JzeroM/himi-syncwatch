@@ -10,6 +10,7 @@ import 'package:himi_syncwatch/screens/shell/shell_nav_bar.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 流体液态导航（698 N17-N22，样式注册表第②款）：Dribbble「Bottom
 /// Navigation Micro Interaction」**几何/动效/图标 1:1 复刻**（N21 真机
@@ -780,7 +781,7 @@ class _FluidGlassNavBarState extends ConsumerState<FluidGlassNavBar>
                 color: selected
                     ? UiTokens.navAccent(
                         ref.watch(settingsProvider.select((s) => s.themeColor)))
-                    : Colors.white70,
+                    : HimiText.t62(context),
               ),
               const SizedBox(height: 2),
               Text(
@@ -791,7 +792,7 @@ class _FluidGlassNavBarState extends ConsumerState<FluidGlassNavBar>
                   color: selected
                       ? UiTokens.navAccent(ref.watch(
                           settingsProvider.select((s) => s.themeColor)))
-                      : Colors.white70,
+                      : HimiText.t62(context),
                   fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                 ),
               ),

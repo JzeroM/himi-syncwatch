@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
@@ -728,12 +729,12 @@ class SettingsGroupCard extends StatelessWidget {
                     children[i],
                     // 组内细线（最后一项之后不加）
                     if (i < children.length - 1)
-                      const Padding(
-                        padding: EdgeInsets.only(left: 16, right: 16),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 16, right: 16),
                         child: Divider(
                           height: 1,
                           thickness: 0.5,
-                          color: Color(0x0FFFFFFF),
+                          color: HimiColors.of(context).divider,
                         ),
                       ),
                   ],

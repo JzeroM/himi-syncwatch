@@ -7,6 +7,7 @@ import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 资源海报卡片：完整 2:3 圆角海报（右下评分徽章、左上集数角标），
 /// 标题与年份徽章显示在海报正下方，直接落在页面背景上，不套黑底卡片。
@@ -223,8 +224,8 @@ class PosterCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: HimiText.primary(context),
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
@@ -241,7 +242,7 @@ class PosterCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.62),
+                  color: HimiText.t62(context),
                   fontSize: 11,
                   fontWeight: FontWeight.w500,
                 ),

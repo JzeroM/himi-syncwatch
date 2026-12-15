@@ -1342,11 +1342,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                 ),
                 title: Text(
                   source.name,
-                  // 710 用户拍板：可用版本文字固定白色（不跟随主题色）；
-                  // leading 对勾保留主题色作选中指示。
+                  // 710：不跟随主题色；795 跟随主题亮度（亮色深字保证弹层可读）。
                   style: selected
-                      ? const TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.w600)
+                      ? TextStyle(
+                          color: HimiText.primary(context),
+                          fontWeight: FontWeight.w600)
                       : null,
                 ),
                 subtitle: Text(source.displayLabel),
@@ -1958,8 +1958,10 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     }) {
       // 698 N77：onPressed == null 即禁用态（同资源播放中）——图标/文字灰化。
       final disabled = onPressed == null;
-      // 710 用户拍板：播放/建房图标固定白色（不跟随主题色）。
-      final accent = Colors.white.withValues(alpha: disabled ? 0.35 : 1.0);
+      // 710：播放/建房图标不跟随主题色；795 跟随主题亮度（暗色白/亮色深）
+      // 保证亮色系下玻璃上的图标可读。
+      final accent =
+          HimiText.primary(context).withValues(alpha: disabled ? 0.35 : 1.0);
       final labelColor = HimiText.primary(context)
           .withValues(alpha: disabled ? 0.35 : 1.0);
       final button = FilledButton(
@@ -1997,7 +1999,13 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
               child: FractionallySizedBox(
                 alignment: Alignment.centerLeft,
                 widthFactor: progress.clamp(0.0, 1.0),
-                child: ColoredBox(color: Colors.white.withValues(alpha: 0.18)),
+                child: ColoredBox(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? Colors.white.withValues(alpha: 0.18)
+                        : Theme.of(context)
+                            .colorScheme
+                            .primary
+                            .withValues(alpha: 0.14)),
               ),
             ),
           ),
@@ -2204,7 +2212,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.add, color: Colors.white, size: 24),
+                      Icon(Icons.add,
+                          color: HimiText.primary(context), size: 24),
                       const SizedBox(width: 8),
                       Text(
                         '加入资源',
@@ -2747,10 +2756,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                 ),
                 title: Text(
                   source.name,
-                  // 710 用户拍板：可用版本文字固定白色（不跟随主题色）。
+                  // 710：不跟随主题色；795 跟随主题亮度保证弹层可读。
                   style: selected
-                      ? const TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.w600)
+                      ? TextStyle(
+                          color: HimiText.primary(context),
+                          fontWeight: FontWeight.w600)
                       : null,
                 ),
                 subtitle: Text(source.displayLabel),

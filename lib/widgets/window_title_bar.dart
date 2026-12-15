@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 767：Windows 无边框自绘玻璃标题条（透明交互层）。
 ///
@@ -227,7 +228,11 @@ class _CaptionButtonState extends State<_CaptionButton> {
 
   @override
   Widget build(BuildContext context) {
-    final hover = widget.hoverColor ?? Colors.white.withValues(alpha: 0.10);
+    final hc = HimiColors.of(context);
+    final hover = widget.hoverColor ??
+        (hc.isDark
+            ? Colors.white.withValues(alpha: 0.10)
+            : hc.inputFill);
     // 780（白条根治）：**去掉 Material Tooltip** —— Flutter 3.47 的
     // `Tooltip` 在 visible 时给子树换层（`RawTooltip`/`OverlayPortal`），
     // 暗主题浮层是**白底**（`white@0.9`），hover 0.6s 冒出「白条」并顶乱
@@ -239,7 +244,9 @@ class _CaptionButtonState extends State<_CaptionButton> {
     if (_pressed) {
       bg = widget.hoverColor != null
           ? const Color(0xFFC50F1F) // Windows 关闭钮按下加深
-          : Colors.white.withValues(alpha: 0.18);
+          : (hc.isDark
+              ? Colors.white.withValues(alpha: 0.18)
+              : hc.border);
     } else if (_hovering) {
       bg = hover;
     } else {
@@ -277,7 +284,9 @@ class _CaptionButtonState extends State<_CaptionButton> {
                 data: IconThemeData(
                   color: _hovering && widget.hoverColor != null
                       ? Colors.white
-                      : Colors.white.withValues(alpha: 0.85),
+                      : (hc.isDark
+                          ? Colors.white.withValues(alpha: 0.85)
+                          : hc.textPrimary),
                 ),
                 child: widget.child,
               ),

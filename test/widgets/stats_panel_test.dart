@@ -15,6 +15,7 @@ Widget _wrap(Widget child, AppSettings settings) {
       settingsProvider.overrideWith((ref) => FakeSettingsNotifier(settings)),
     ],
     child: MaterialApp(
+      theme: ThemeData(brightness: Brightness.dark),
       home: Scaffold(body: SingleChildScrollView(child: child)),
     ),
   );

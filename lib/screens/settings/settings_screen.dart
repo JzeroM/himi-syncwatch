@@ -7,6 +7,8 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/settings_common.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 设置主页（690 方案）：**六个分类玻璃卡片**。
 ///
@@ -193,13 +195,13 @@ class _SettingsHeader extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
+        Text(
           '设置',
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.bold,
             letterSpacing: 3,
-            color: Colors.white,
+            color: HimiText.primary(context),
             height: 1.2,
           ),
         ),
@@ -210,7 +212,10 @@ class _SettingsHeader extends StatelessWidget {
             SizedBox(
               width: 56,
               height: 1,
-              child: const ColoredBox(color: Colors.white30),
+              child: ColoredBox(
+                    color: HimiColors.of(context).isDark
+                        ? Colors.white30
+                        : HimiColors.of(context).border),
             ),
             const SizedBox(width: 10),
             Text(
@@ -226,7 +231,10 @@ class _SettingsHeader extends StatelessWidget {
             SizedBox(
               width: 56,
               height: 1,
-              child: const ColoredBox(color: Colors.white30),
+              child: ColoredBox(
+                    color: HimiColors.of(context).isDark
+                        ? Colors.white30
+                        : HimiColors.of(context).border),
             ),
           ],
         ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:himi_syncwatch/core/himi_colors.dart';
 import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/utils/asset_image.dart';
 
@@ -50,7 +51,7 @@ class TintableIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final iconTheme = IconTheme.of(context);
-    final tint = color ?? iconTheme.color ?? Colors.white;
+    final tint = color ?? iconTheme.color ?? HimiColors.of(context).textPrimary;
     final side = size ?? iconTheme.size ?? 24.0;
     // 【布局坑】Image 不像 Icon 受 size 参数约束布局——cacheWidth 只管
     // 解码分辨率，布局仍按原图 → 512px 图撑爆 Column。必须 SizedBox 固盒。

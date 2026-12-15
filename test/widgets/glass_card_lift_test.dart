@@ -16,6 +16,7 @@ void main() {
             .overrideWith((ref) => FakeSettingsNotifier(AppSettings(glassUi: glassUi))),
       ],
       child: MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
         home: Scaffold(
           body: GlassContainer(
             popup: popup,

@@ -550,7 +550,7 @@ class AppSettings {
     this.deepDiagnostics = false,
     this.glassUi = true,
     this.navBarStyle = 'glassCapsule',
-    this.appearanceMode = 'system',
+    this.appearanceMode = 'dark',
     this.glassBlur,
     this.glassThickness,
     this.glassEdgeZone,
@@ -1141,7 +1141,8 @@ class AppSettings {
       appearanceMode: switch (json['appearanceMode'] as String?) {
         'light' => 'light',
         'dark' => 'dark',
-        _ => 'system', // 698 N43：未知值/缺省回跟随系统
+        'system' => 'system',
+        _ => 'dark', // 795：未知值/缺省回暗色系（保持既有暗色观感）
       },
       versionPreference: json['versionPreference'] as String? ?? '',
       // 旧数据无此字段 / 非法值 → 列表视图

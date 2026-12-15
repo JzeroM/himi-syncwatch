@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../services/player/media_info_summary.dart';
 import '../screens/player/widgets/selector_side_panel.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 695：「视频详细信息」面板——点按底栏信息按钮弹出。
 ///
@@ -73,19 +75,19 @@ class _GroupCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.07),
+            color: HimiColors.of(context).inputFill,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+            border: Border.all(color: HimiColors.of(context).border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 group.title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: Colors.white70,
+                  color: HimiText.t62(context),
                 ),
               ),
               const SizedBox(height: 6),
@@ -100,9 +102,9 @@ class _GroupCard extends StatelessWidget {
                         width: 92,
                         child: Text(
                           row.label,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: Colors.white54,
+                            color: HimiText.t54(context),
                           ),
                         ),
                       ),
@@ -111,10 +113,10 @@ class _GroupCard extends StatelessWidget {
                           row.value,
                           textAlign: TextAlign.right,
                           softWrap: true,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: Colors.white,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: HimiText.primary(context),
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),

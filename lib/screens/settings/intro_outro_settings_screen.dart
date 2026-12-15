@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/settings_common.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 片头片尾配置子页：总开关、自动跳过与操作说明。
 ///
@@ -57,9 +58,9 @@ class IntroOutroSettingsScreen extends ConsumerWidget {
           icon: Icons.menu_book_outlined,
           title: '使用说明',
           children: [
-            const Padding(
-              key: ValueKey('introOutroUsageSection'),
-              padding: EdgeInsets.fromLTRB(16, 12, 16, 16),
+            Padding(
+              key: const ValueKey('introOutroUsageSection'),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -71,7 +72,7 @@ class IntroOutroSettingsScreen extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 13,
                       height: 1.6,
-                      color: Colors.white60,
+                      color: HimiText.t62(context),
                     ),
                   ),
                   SizedBox(height: 8),
@@ -81,7 +82,7 @@ class IntroOutroSettingsScreen extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 13,
                       height: 1.6,
-                      color: Colors.white60,
+                      color: HimiText.t62(context),
                     ),
                   ),
                 ],

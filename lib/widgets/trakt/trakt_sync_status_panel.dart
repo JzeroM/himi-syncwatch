@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/services/trakt/trakt_sync_models.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 class TraktSyncStatusPanel extends StatelessWidget {
   final TraktSyncState syncState;
@@ -31,9 +32,9 @@ class TraktSyncStatusPanel extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.055),
+        color: HimiColors.of(context).inputFill,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        border: Border.all(color: HimiColors.of(context).border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -88,7 +89,7 @@ class TraktSyncStatusPanel extends StatelessWidget {
               child: LinearProgressIndicator(
                 minHeight: 4,
                 value: _progressValue(),
-                backgroundColor: Colors.white.withValues(alpha: 0.08),
+                backgroundColor: HimiColors.of(context).divider,
                 valueColor: const AlwaysStoppedAnimation(Color(0xFF818CF8)),
               ),
             ),
@@ -162,7 +163,7 @@ class _Metric extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.045),
+          color: HimiColors.of(context).inputFill,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(

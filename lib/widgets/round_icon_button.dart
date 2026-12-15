@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 723 B：顶栏**裸图标按钮**（资源页顶栏用）。
 ///
@@ -32,7 +33,7 @@ class RoundIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget btn = IconButton(
-      icon: Icon(icon, size: 26, color: Colors.white),
+      icon: Icon(icon, size: 26, color: HimiText.primary(context)),
       onPressed: onPressed,
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(minWidth: 40, minHeight: 40),

@@ -14,7 +14,10 @@ Widget _wrap(AppSettings settings) => ProviderScope(
       overrides: [
         settingsProvider.overrideWith((ref) => FakeSettingsNotifier(settings)),
       ],
-      child: const MaterialApp(home: SettingsScreen()),
+      child: MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: const SettingsScreen(),
+      ),
     );
 
 void main() {

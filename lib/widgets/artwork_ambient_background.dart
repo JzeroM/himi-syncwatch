@@ -18,6 +18,9 @@
 ///
 /// 卡片浮起（规格 3）不在本层——由 GlassContainer 统一叠
 /// [kCardLiftVeil] 白纱（比底色亮 +4~6% 明度）。
+///
+/// 795：跟随主题亮度切换暗色/亮色氛围（亮色系用浅色档，见
+/// `ambient_palette.dart`）。
 library;
 
 import 'package:flutter/material.dart';
@@ -43,7 +46,7 @@ class ArtworkAmbientBackground extends ConsumerStatefulWidget {
   /// 取色器（测试注入，不走网络）。
   final AmbientColorFetcher? fetchColor;
 
-  /// 取色结果缓存（色源 id → 处理后颜色；同图只算一次）。
+  /// 取色结果缓存（色源 id → 原始取色；按主题亮度再算画布色）。
   static final Map<String, Color> colorCache = {};
 
   /// 测试用：清缓存。
@@ -58,11 +61,32 @@ class _ArtworkState extends ConsumerState<ArtworkAmbientBackground> {
   /// 当前显示色（未就绪 = 纯底；算完经 AnimatedContainer 过渡进来）。
   Color _tint = kAmbientBase;
 
+  /// 当前画布对应的主题亮度（切换亮/暗系时重算画布色）。
+  Brightness? _brightness;
+
+  /// 原始取色（null = 无色源/取色失败 → 默认底）。
+  Color? _source;
+
   /// 已发起取色的色源 id（防重复触发）。
   String? _requestedId;
 
+  Color _computeTint(Brightness brightness) {
+    final src = _source;
+    if (src == null) {
+      return brightness == Brightness.dark
+          ? kAmbientBase
+          : kAmbientBaseLight;
+    }
+    return ambientTint(src, brightness: brightness);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    if (brightness != _brightness) {
+      _brightness = brightness;
+      _tint = _computeTint(brightness);
+    }
     final art = ref.watch(ambientArtworkProvider);
     final id = art?.id ?? '';
     if (id != _requestedId) {
@@ -72,7 +96,9 @@ class _ArtworkState extends ConsumerState<ArtworkAmbientBackground> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 400),
       curve: Curves.easeInOut,
-      decoration: BoxDecoration(gradient: ambientGradient(_tint)),
+      decoration: BoxDecoration(
+        gradient: ambientGradient(_tint, brightness: brightness),
+      ),
     );
   }
 
@@ -80,18 +106,21 @@ class _ArtworkState extends ConsumerState<ArtworkAmbientBackground> {
     // 同步路径（build 内触发）：直接赋值不走 setState（下方本轮 build
     // 即用新值渲染）；异步路径完成后再 setState 过渡。
     if (id.isEmpty) {
-      _tint = kAmbientBase;
+      _source = null;
+      _tint = _computeTint(_brightness ?? Brightness.dark);
       _writeTone(_tint);
       return;
     }
     final cached = ArtworkAmbientBackground.colorCache[id];
     if (cached != null) {
-      _tint = cached;
+      _source = cached;
+      _tint = _computeTint(_brightness ?? Brightness.dark);
       _writeTone(_tint);
       return;
     }
     if (url == null || url.isEmpty) {
-      _tint = kAmbientBase;
+      _source = null;
+      _tint = _computeTint(_brightness ?? Brightness.dark);
       _writeTone(_tint);
       return;
     }
@@ -105,13 +134,17 @@ class _ArtworkState extends ConsumerState<ArtworkAmbientBackground> {
       color = null;
     }
     // 兜底：取色失败 = 纯底（不报错不留白）。
-    final tint = color == null ? kAmbientBase : ambientTint(color);
-    ArtworkAmbientBackground.colorCache[id] = tint;
-    if (!mounted) return;
-    if (_tint != tint) {
-      setState(() => _tint = tint);
+    if (color != null) {
+      ArtworkAmbientBackground.colorCache[id] = color;
     }
-    _writeTone(tint);
+    if (!mounted) return;
+    final brightness = Theme.of(context).brightness;
+    _source = color;
+    final next = _computeTint(brightness);
+    if (_tint != next) {
+      setState(() => _tint = next);
+    }
+    _writeTone(next);
   }
 
   /// agora 组件（配置页/指南书皮）跟随氛围色——帧末写 provider

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 居中单选弹层的一个选项。
 class TvOptionEntry<T> {
@@ -139,7 +140,7 @@ class _TvOptionRow<T> extends StatelessWidget {
                     style: TextStyle(
                       color: selected
                           ? Theme.of(context).colorScheme.primary
-                          : Colors.white,
+                          : HimiText.primary(context),
                       fontSize: 15,
                       fontWeight:
                           selected ? FontWeight.w600 : FontWeight.normal,
@@ -151,9 +152,9 @@ class _TvOptionRow<T> extends StatelessWidget {
                       entry.subtitle!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Colors.white54,
+                        color: HimiText.t54(context),
                       ),
                     ),
                   ],

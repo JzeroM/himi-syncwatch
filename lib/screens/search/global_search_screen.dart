@@ -19,6 +19,7 @@ import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_exclude_editable.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 全局聚合搜索页：左栏服务器筛选 + 右栏资源卡片。
 ///
@@ -308,7 +309,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                             hintText: '输入关键词搜索全部服务器',
                             hintStyle: TextStyle(color: HimiText.t54(context)),
                             filled: true,
-                            fillColor: Colors.white.withValues(alpha: 0.10),
+                            fillColor: HimiColors.of(context).inputFill,
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 10),
                             border: OutlineInputBorder(
@@ -348,7 +349,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
     return Container(
       key: ValueKey('searchHistory_$term'),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.10),
+        color: HimiColors.of(context).inputFill,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -371,7 +372,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.87),
+                  color: HimiText.primary(context),
                   fontSize: 12,
                 ),
               ),
@@ -592,6 +593,7 @@ class _ServerChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const accent = Color(0xFF6366F1);
+    final hc = HimiColors.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: TvFocusable(
@@ -601,10 +603,10 @@ class _ServerChip extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
           decoration: BoxDecoration(
-            color: selected ? accent : Colors.white.withValues(alpha: 0.10),
+            color: selected ? accent : hc.inputFill,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected ? accent : Colors.white.withValues(alpha: 0.20),
+              color: selected ? accent : hc.border,
             ),
           ),
           child: Text(
@@ -613,7 +615,9 @@ class _ServerChip extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: HimiText.primary(context),
+              color: selected
+                  ? Theme.of(context).colorScheme.onPrimary
+                  : HimiText.primary(context),
               fontSize: 13,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             ),

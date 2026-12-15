@@ -18,6 +18,8 @@ import 'package:himi_syncwatch/widgets/slide_hide.dart';
 import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/window_title_bar.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+import 'package:himi_syncwatch/core/himi_colors.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 782（v8 桌面沉浸式壳，784 定稿 v5）：左侧无侧边栏、无连体标题栏。
 ///
@@ -247,7 +249,8 @@ class _DesktopRoomCapsuleState extends ConsumerState<_DesktopRoomCapsule> {
   @override
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
-    final color = _open ? accent : Colors.white.withValues(alpha: 0.82);
+    final hc = HimiColors.of(context);
+    final color = _open ? accent : hc.iconMuted;
     return Semantics(
       button: true,
       label: '房间',
@@ -457,7 +460,8 @@ class _CapsuleButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accent = Theme.of(context).colorScheme.primary;
-    final color = selected ? accent : Colors.white.withValues(alpha: 0.82);
+    final hc = HimiColors.of(context);
+    final color = selected ? accent : hc.iconMuted;
     final asset = selected
         ? (item.activeIconAsset ?? item.iconAsset)
         : item.iconAsset;
@@ -511,9 +515,10 @@ class _DropIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!glassOn) {
+      final hc = HimiColors.of(context);
       return DecoratedBox(
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.14),
+          color: hc.navIndicator,
           // 792：指示器 32×48 → 圆角 16（半宽）。
           borderRadius: BorderRadius.circular(16),
         ),
@@ -533,7 +538,7 @@ class _DropIndicator extends StatelessWidget {
           // （premium 请求在 Skia 由引擎自动封顶 standard，见上游
           // PLATFORM_SUPPORT：Windows = standard 轻量 shader 真玻璃）。
           quality: lg.GlassQuality.premium,
-          indicatorColor: Colors.white.withValues(alpha: 0.14),
+          indicatorColor: HimiColors.of(context).navIndicator,
           isBackgroundIndicator: false,
           paintBackground: true,
           paintGlass: true,
@@ -654,7 +659,7 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
                 TintableIcon(
                   ComponentIcons.search,
                   size: 18,
-                  color: Color(0xB3FFFFFF),
+                  color: HimiColors.of(context).iconMuted,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -665,15 +670,16 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
                     onChanged: _onChanged,
                     onSubmitted: (_) => _openFull(),
                     textInputAction: TextInputAction.search,
-                    cursorColor: Colors.white,
-                    style: const TextStyle(fontSize: 13, color: Colors.white),
+                    cursorColor: Theme.of(context).colorScheme.primary,
+                    style: TextStyle(
+                        fontSize: 13, color: HimiText.primary(context)),
                     decoration: InputDecoration(
                       isDense: true,
                       border: InputBorder.none,
                       hintText: '搜索影片、剧集、演员…',
                       hintStyle: TextStyle(
                         fontSize: 13,
-                        color: Colors.white.withValues(alpha: 0.5),
+                        color: HimiText.t54(context),
                       ),
                     ),
                   ),
@@ -706,15 +712,15 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
                     children: [
                       Icon(Icons.movie_outlined,
                           size: 16,
-                          color: Colors.white.withValues(alpha: 0.55)),
+                          color: HimiText.t54(context)),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           r.item.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 13, color: Colors.white),
+                          style: TextStyle(
+                              fontSize: 13, color: HimiText.primary(context)),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -722,13 +728,13 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
                         r.server.label,
                         style: TextStyle(
                             fontSize: 11,
-                            color: Colors.white.withValues(alpha: 0.5)),
+                            color: HimiText.t54(context)),
                       ),
                     ],
                   ),
                 ),
               ),
-            const Divider(height: 1, color: Color(0x22FFFFFF)),
+            Divider(height: 1, color: HimiColors.of(context).divider),
             InkWell(
               onTap: _openFull,
               child: Padding(
@@ -739,7 +745,7 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
                     TintableIcon(
                       ComponentIcons.search,
                       size: 16,
-                      color: Color(0xB3FFFFFF),
+                      color: HimiColors.of(context).iconMuted,
                     ),
                     const SizedBox(width: 10),
                     Text(
@@ -747,11 +753,11 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
                       style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: Colors.white.withValues(alpha: 0.85)),
+                          color: HimiText.primary(context)),
                     ),
                     const Spacer(),
                     Icon(Icons.keyboard_return,
-                        size: 14, color: Colors.white.withValues(alpha: 0.4)),
+                        size: 14, color: HimiText.t54(context)),
                   ],
                 ),
               ),
@@ -779,7 +785,13 @@ class _CapsulePill extends StatelessWidget {
       borderRadius: BorderRadius.circular(22),
       padding: const EdgeInsets.symmetric(
           horizontal: 14, vertical: verticalPadding),
-      tint: frosted ? const Color(0x33000000) : const Color(0x1AFFFFFF),
+      tint: frosted
+          ? (HimiColors.of(context).isDark
+              ? const Color(0x33000000)
+              : HimiColors.of(context).glassTint)
+          : (HimiColors.of(context).isDark
+              ? const Color(0x1AFFFFFF)
+              : HimiColors.of(context).glassTint),
       showShadow: true,
       child: child,
     );

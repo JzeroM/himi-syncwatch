@@ -13,6 +13,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_controls.dart';
 import 'package:himi_syncwatch/widgets/settings/device_capability_card.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 「播放器配置」：顶部 TabBar 按引擎分页（MDK / Erika / MPV），
 /// 每个 tab 是**该引擎专属设置**。
@@ -673,15 +674,15 @@ List<Widget> _erikaChildren(
       icon: Icons.info_outlined,
       title: '内核',
       children: [
-        const Padding(
-          padding: EdgeInsets.all(16),
+        Padding(
+          padding: const EdgeInsets.all(16),
           child: Text(
             'Erika：原生位图字幕（PGS/VobSub）、原生 GPU 弹幕、'
             '真 HDR10/EDR 输出。\n'
             '输出模式由 Erika 按显示能力协商（HDR/EDR 或 SDR），不再按片源自动切内核。'
             'Android HDR 需可渲染（Vulkan/GLES3，能力卡片可查）：'
             '真 HDR10 另需 Vulkan + HDR 显示，无 HDR 显示时自动回退 SDR。',
-            style: TextStyle(fontSize: 12, color: Colors.white54),
+            style: TextStyle(fontSize: 12, color: HimiText.t54(context)),
           ),
         ),
       ],

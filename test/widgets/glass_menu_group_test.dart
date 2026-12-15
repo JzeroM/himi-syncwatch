@@ -17,6 +17,7 @@ Widget _host(List<GlassMenuAction> actions) {
   return UncontrolledProviderScope(
     container: container,
     child: MaterialApp(
+      theme: ThemeData(brightness: Brightness.dark),
       home: Scaffold(
         body: Builder(
           builder: (context) => Center(

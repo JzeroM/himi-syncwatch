@@ -4,6 +4,8 @@ import 'package:himi_syncwatch/utils/motion.dart';
 
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 玻璃浮层菜单里的一个选项。
 class GlassMenuAction {
@@ -136,7 +138,7 @@ class GlassMenuDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 1,
-      color: UiTokens.dividerColor,
+      color: HimiColors.of(context).divider,
     );
   }
 }
@@ -150,8 +152,10 @@ class _GlassMenuRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 70X #8：危险项红色系——红字/红图标 + 红色微底，与常规项拉开层级。
-    final color =
-        action.destructive ? UiTokens.dangerColor : Colors.white;
+    // 795：亮色系常规项用深色字、危险红加深一档保证白底可读。
+    final hc = HimiColors.of(context);
+    final danger = hc.isDark ? UiTokens.dangerColor : const Color(0xFFB42318);
+    final color = action.destructive ? danger : HimiText.primary(context);
     return TvFocusable(
       autofocus: autofocus,
       radius: 12,
@@ -166,7 +170,9 @@ class _GlassMenuRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: action.destructive ? UiTokens.dangerTint : Colors.transparent,
+            color: action.destructive
+                ? (hc.isDark ? UiTokens.dangerTint : const Color(0x14B42318))
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(UiTokens.radiusMd),
           ),
           child: Padding(

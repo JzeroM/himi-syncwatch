@@ -85,6 +85,7 @@ Future<GoRouter> _pumpApp(
           // 与生产（core/app.dart）一致：提供 GlassBackgroundSource 所需的采样键
           return lg.LiquidGlassScope(
             child: MaterialApp.router(
+              theme: ThemeData(brightness: Brightness.dark),
               routerConfig: router,
               // 模拟真机系统栏（edge-to-edge 下 padding 已被消费，仅 viewPadding 保留）
               builder: (context, child) => MediaQuery(

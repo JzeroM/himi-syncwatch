@@ -15,6 +15,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/hover_scroll_row.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
 import 'package:himi_syncwatch/widgets/poster_hero.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 收藏页（壳层分支，导航栏 index 1）：电影 / 电视剧 / 集 三分区，
 /// 764：每区一行横滑（首页分类同款），右上「查看所有」进全量网格；数据源为当前服务器
@@ -48,13 +49,13 @@ class FavoritesScreen extends ConsumerWidget {
               automaticallyImplyLeading: false,
               centerTitle: true,
               toolbarHeight: 48,
-              title: const Text(
+              title: Text(
                 '收藏',
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 2,
-                  color: Colors.white,
+                  color: HimiText.primary(context),
                 ),
               ),
               // 721：票券形搜索条（左右半圆缺口，设计稿 v17 1:1）——
@@ -125,7 +126,7 @@ class FavoritesScreen extends ConsumerWidget {
                 child: Text(
                   text,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70, fontSize: 15),
+                  style: TextStyle(color: HimiText.t62(context), fontSize: 15),
                 ),
               ),
             ),

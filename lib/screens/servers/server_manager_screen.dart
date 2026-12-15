@@ -34,6 +34,7 @@ import 'package:himi_syncwatch/widgets/round_icon_button.dart';
 import 'package:himi_syncwatch/widgets/server_service_settings_sheet.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 import 'package:himi_syncwatch/widgets/tv_device_sheet.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 按 serverId 去重（同服务器多 session 只展示第一个）。
 List<EmbyServerConfig> _dedupServers(List<EmbyServerConfig> servers) {
@@ -438,13 +439,13 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                     ),
                   ],
                 ),
-                title: const Text(
+                title: Text(
                   '资源',
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 3,
-                    color: Colors.white,
+                    color: HimiText.primary(context),
                   ),
                 ),
                 centerTitle: true,
@@ -607,7 +608,6 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
   void _showServerTypeSheet() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF1C1F26),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -684,7 +684,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: Colors.white.withValues(alpha: 0.06),
+        color: HimiColors.of(context).inputFill,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           key: key,
@@ -711,11 +711,11 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                       Text(subtitle,
                           style: TextStyle(
                               fontSize: 12,
-                              color: Colors.white.withValues(alpha: 0.6))),
+                              color: HimiText.secondary(context))),
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right, color: Colors.white54),
+                Icon(Icons.chevron_right, color: HimiText.t54(context)),
               ],
             ),
           ),
@@ -840,7 +840,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
             width: 22,
             height: 22,
             child: asset == null
-                ? const Icon(Icons.dns, size: 20, color: Colors.white54)
+                ? Icon(Icons.dns, size: 20, color: HimiText.t54(context))
                 : Image.asset(asset),
           ),
           const SizedBox(width: 8),
@@ -850,7 +850,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
           const SizedBox(width: 6),
           Text('$count',
               style: TextStyle(
-                  fontSize: 12, color: Colors.white.withValues(alpha: 0.5))),
+                  fontSize: 12, color: HimiText.t54(context))),
         ],
       ),
     );
@@ -1996,7 +1996,7 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
             decoration: InputDecoration(
               hintText: hintText,
               filled: true,
-              fillColor: Colors.white.withValues(alpha: 0.06),
+              fillColor: HimiColors.of(context).inputFill,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide.none,
@@ -2084,8 +2084,8 @@ class _ServerTypeTabs extends StatelessWidget {
                                 ? FontWeight.bold
                                 : FontWeight.normal,
                             color: it.type == selected
-                                ? Colors.white
-                                : Colors.white54,
+                                ? HimiText.primary(context)
+                                : HimiText.t54(context),
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -2108,7 +2108,7 @@ class _ServerTypeTabs extends StatelessWidget {
             ],
           ),
         ),
-        const Divider(height: 1, thickness: 1, color: Colors.white12),
+        Divider(height: 1, thickness: 1, color: HimiColors.of(context).divider),
       ],
     );
   }

@@ -1533,16 +1533,17 @@ void main() {
     });
   });
 
-  group('appearanceMode（698 N43 明暗三档）', () {
-    test('存档读回：light/dark/system 不丢，未知值容错 system', () {
+  group('appearanceMode（795 明暗三档：暗色/亮色/跟随系统）', () {
+    test('存档读回：light/dark/system 不丢，未知值/缺省容错 dark', () {
       for (final mode in ['light', 'dark', 'system']) {
         final settings = AppSettings.fromJson({'appearanceMode': mode});
         expect(settings.appearanceMode, mode, reason: '$mode 读回不丢');
       }
       expect(AppSettings.fromJson({'appearanceMode': 'x'}).appearanceMode,
-          'system');
-      expect(AppSettings.fromJson(const {}).appearanceMode, 'system');
-      expect(const AppSettings().appearanceMode, 'system', reason: '默认跟随系统');
+          'dark');
+      expect(AppSettings.fromJson(const {}).appearanceMode, 'dark');
+      expect(const AppSettings().appearanceMode, 'dark',
+          reason: '795 默认暗色系（保持既有暗色观感）');
     });
   });
 

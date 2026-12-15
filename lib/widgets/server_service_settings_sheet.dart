@@ -15,6 +15,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/server_card.dart';
 import 'package:himi_syncwatch/widgets/sheet_bottom_safe_area.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 打开「服务设置」底部面板（重新登录 / 修改密码 / 上传头像 / STRM 直链播放）。
 /// 703e M2：液态玻璃弹层 + 档位吸附（[anchorRect] 传触发钮矩形可液态变形弹出）。
@@ -436,7 +437,7 @@ class _ActionTile extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.08),
+                  color: HimiColors.of(context).inputFill,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(icon, color: HimiText.secondary(context), size: 22),

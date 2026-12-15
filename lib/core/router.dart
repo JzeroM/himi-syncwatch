@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 import 'package:himi_syncwatch/core/no_barrier_page.dart';
 import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
 import 'package:himi_syncwatch/screens/home/home_screen.dart';
@@ -281,7 +282,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               (MpvSessionPlatform.qtPlayerExePath ??
                       MpvSessionPlatform.resolveQtPlayerExePath()) !=
                   null;
-          final Widget child = WindowChromeInset(
+          // 795：播放器恒暗——亮色系不影响播放器内 UI/玻璃面板。
+          final Widget child = HimiBrightnessScope(
+            brightness: Brightness.dark,
+            child: WindowChromeInset(
             child: PlayerScreen(
               itemId: state.pathParameters['id']!,
               roomCode: state.uri.queryParameters['roomCode'],
@@ -296,6 +300,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               kind: state.uri.queryParameters['kind'],
               isAnimation: state.uri.queryParameters['anim'] == '1',
             ),
+          ),
           );
           if (singleQt) {
             return NoBarrierPage<void>(

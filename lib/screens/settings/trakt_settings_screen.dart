@@ -225,11 +225,11 @@ class _TraktSettingsScreenState extends ConsumerState<TraktSettingsScreen> {
                 children: [
                   Text(
                     trakt.deviceCode!.userCode,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w600,
                       letterSpacing: 4,
-                      color: Colors.white,
+                      color: HimiText.primary(context),
                     ),
                   ),
                   IconButton(

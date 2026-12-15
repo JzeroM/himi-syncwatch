@@ -15,6 +15,7 @@ import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 服务器头像渐变调色板（按 serverId hash 取色，同服务器恒定色）。
 const List<List<Color>> _avatarGradients = [
@@ -570,11 +571,11 @@ class _ServerActionPanelState extends State<_ServerActionPanel>
             children: [
               for (var i = 0; i < actions.length; i++) ...[
                 if (i == actions.length - 1)
-                  const Divider(
+                  Divider(
                     height: 1,
                     indent: 16,
                     endIndent: 16,
-                    color: Color(0x1AFFFFFF),
+                    color: HimiColors.of(context).divider,
                   ),
                 ValueListenableBuilder<int>(
                   valueListenable: widget.selection,

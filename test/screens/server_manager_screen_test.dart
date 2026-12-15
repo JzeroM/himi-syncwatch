@@ -2365,11 +2365,14 @@ void main() {
           reason: '底部留导航安全距');
     });
 
-    test('TV 配对弹窗背景不透明（U1 同款修法）', () {
+    test('TV 配对弹窗背景不透明（U1 同款修法；795 走主题 bottomSheet 亮/暗自适应）', () {
       final src = File('lib/widgets/tv_device_sheet.dart').readAsStringSync();
-      expect(src, contains('backgroundColor: const Color(0xFF1C1F26)'));
+      // 795：亮色系下不再写死深色底——统一走主题 bottomSheetTheme（不透明
+      // 亮/暗底），仍不得用 transparent + 自绘容器（会透出页面）。
       expect(src, isNot(contains('backgroundColor: Colors.transparent')),
           reason: 'transparent + 自绘容器会透出页面（背景没填满）');
+      expect(src, isNot(contains('backgroundColor: const Color(0xFF1C1F26)')),
+          reason: '亮色系下硬编码深色底会导致文字不可读');
     });
   });
 }

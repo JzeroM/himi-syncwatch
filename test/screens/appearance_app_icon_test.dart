@@ -46,11 +46,13 @@ void main() {
     await _pump(tester, platform: TargetPlatform.android);
     expect(find.byKey(const ValueKey('navBarStyleEntry')), findsOneWidget,
         reason: '手机布局（底部导航生效处）显示');
-    // N48：外观模式行已删（只留暗版）——导航栏样式行紧随轮播区下方。
+    // 795：外观模式三档行恢复（暗色系/亮色系/跟随系统）。
     final carouselY = tester.getTopLeft(find.text('首页轮播')).dy;
     final navY = tester.getTopLeft(find.text('导航栏样式')).dy;
     expect(navY, greaterThan(carouselY), reason: '导航栏样式紧随轮播区下方');
-    expect(find.text('外观模式'), findsNothing, reason: 'N48 外观模式行已删');
+    expect(find.byKey(const ValueKey('appearanceModeEntry')), findsOneWidget,
+        reason: '795 外观模式三档行恢复显示');
+    expect(find.text('外观模式'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 

@@ -17,9 +17,6 @@ import 'package:himi_syncwatch/widgets/swipe_reveal_action.dart';
 Future<void> showTvDeviceSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
-    // 700（U1 同款修法）：背景不透明直赋——transparent + 自绘容器会从
-    // SafeArea 下沿与圆角外透出页面（「背景色没填满」）。
-    backgroundColor: const Color(0xFF1C1F26),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
@@ -158,7 +155,7 @@ class _TvDeviceSheetState extends ConsumerState<TvDeviceSheet> {
             const SizedBox(height: 4),
             Text(
               '确保 TV 版 HIMI 与本机在同一局域网',
-              style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.5)),
+              style: TextStyle(fontSize: 12, color: HimiText.t62(context)),
             ),
             const SizedBox(height: 12),
             if (devices.isEmpty)
@@ -168,7 +165,7 @@ class _TvDeviceSheetState extends ConsumerState<TvDeviceSheet> {
                   child: Text(
                     '未发现 TV 设备，搜索中…',
                     style: TextStyle(
-                        fontSize: 13, color: Colors.white.withValues(alpha: 0.5)),
+                        fontSize: 13, color: HimiText.t62(context)),
                   ),
                 ),
               )

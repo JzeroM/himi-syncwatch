@@ -13,6 +13,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/sheet_bottom_safe_area.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 打开线路管理底部弹层（703e M2：液态玻璃弹层 + peek/half/full 档位吸附；
 /// [anchorRect] 传触发钮矩形即可液态变形弹出）。
@@ -204,7 +205,7 @@ class _RouteManagerSheetState extends ConsumerState<RouteManagerSheet> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.06),
+                  color: HimiColors.of(context).inputFill,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
@@ -374,7 +375,9 @@ class _RouteTile extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 4),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: selected ? 0.10 : 0.05),
+        color: selected
+            ? HimiColors.of(context).navIndicator
+            : HimiColors.of(context).inputFill,
         borderRadius: BorderRadius.circular(14),
         border: selected
             ? Border.all(color: Colors.greenAccent.withValues(alpha: 0.4))
@@ -791,7 +794,7 @@ class _AddRouteSheetState extends ConsumerState<AddRouteSheet> {
             decoration: InputDecoration(
               hintText: hintText,
               filled: true,
-              fillColor: Colors.white.withValues(alpha: 0.06),
+              fillColor: HimiColors.of(context).inputFill,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide.none,

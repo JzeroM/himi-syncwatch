@@ -78,6 +78,7 @@ Future<void> _pump(
   await tester.pumpWidget(UncontrolledProviderScope(
     container: container,
     child: MaterialApp.router(
+      theme: ThemeData(brightness: Brightness.dark),
       routerConfig: router,
       builder: (context, child) =>
           TvRemoteShell(child: child ?? const SizedBox.shrink()),
