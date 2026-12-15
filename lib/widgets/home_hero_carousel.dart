@@ -761,19 +761,30 @@ class _HeroSlide extends StatelessWidget {
   }
 }
 
-/// 793：hero 顶部清晰图渐隐层（底部渐隐到透明，溶进全局氛围背景）。
+/// 793/794：hero 顶部清晰图渐隐层（底部渐隐到透明，溶进全局氛围背景）。
 ///
-/// **双层 ClipRect**（缺一不可）：
-/// - **外层 ClipRect**：把 ShaderMask 层整体裁回 hero 盒子，防分数像素
-///   高度/滚动偏移时遮罩底边与布局盒子取整不一致漏出 1 行未渐隐原图；
+/// **外层 ClipRect + 内层 ClipRect + 底边守卫**（缺一不可）：
+/// - **外层 ClipRect**：把 ShaderMask 层整体裁回 hero 盒子；
 /// - **内层 ClipRect**：包住会做 KenBurns `Transform.scale`（1.0→1.04）/
 ///   视差平移的子层——`ShaderMask(BlendMode.dstIn)` 的遮罩只在自身
 ///   `maskRect` 内生效，子层画到盒子外的部分是**未经过渐隐的原图**，
-///   会在轮播与内容交界处露出一条亮/白边（「白色漏光」+「分层感」）。
+///   会在轮播与内容交界处露出亮/白边（「白色漏光」+「分层感」）；
+/// - **底边守卫 [bottomGuard]**：逻辑像素硬裁剪在底边落在分数像素时，
+///   栅格化可能多算最后 1 行物理像素——那行正好是遮罩矩形底边没盖到的
+///   原图（794 真机截图实测：1 物理像素高、颜色随画面横向变化的亮线）。
+///   内层内容只画到 `height - bottomGuard`（留 ≥ 数物理像素），遮罩底边
+///   那 1 行物理像素为空（透明），彻底杜绝漏光。
 class HeroFadeMask extends StatelessWidget {
   const HeroFadeMask({super.key, required this.child});
 
   final Widget child;
+
+  /// 794：内层图片内容距 ShaderMask 盒子底边让出的逻辑像素。
+  ///
+  /// 4 逻辑像素在 dpr 3 下 ≈ 12 物理像素，远大于硬裁剪取整偏差（≤1 物理
+  /// 像素）——底边守卫区只落在渐隐末段（mask α ≈ 1~2%），视觉无感；
+  /// 同时保证遮罩矩形底边那行物理像素里没有任何已绘制内容。
+  static const double bottomGuard = 4;
 
   @override
   Widget build(BuildContext context) {
@@ -783,7 +794,15 @@ class HeroFadeMask extends StatelessWidget {
           shaderCallback: (rect) =>
               HomeHeroCarousel.imageFadeGradient.createShader(rect),
           blendMode: BlendMode.dstIn,
-          child: ClipRect(child: child),
+          child: Padding(
+            key: const ValueKey('heroFadeBottomGuard'),
+            // 渐隐梯度仍按完整 hero 高度计算（ShaderMask 盒子 = hero 盒子）。
+            padding: const EdgeInsets.only(bottom: bottomGuard),
+            child: ClipRect(
+              key: const ValueKey('heroFadeClippedContent'),
+              child: child,
+            ),
+          ),
         ),
       ),
     );

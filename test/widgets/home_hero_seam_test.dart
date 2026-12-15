@@ -91,6 +91,56 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('底边守卫（794）：内容只画到 hero 高度 - bottomGuard，遮罩底行无内容',
+      (tester) async {
+    expect(HeroFadeMask.bottomGuard, greaterThanOrEqualTo(2),
+        reason: '底边守卫至少 2 逻辑像素（≥1 物理像素取整偏差）');
+
+    const h = 300.0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 390,
+            height: h,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                HeroFadeMask(
+                  child: Transform.scale(
+                    scale: 1.04,
+                    child: const ColoredBox(color: bright),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final shaderMask = find.byType(ShaderMask);
+    expect(tester.getSize(shaderMask).height, h,
+        reason: 'ShaderMask 盒子仍是完整 hero 高度（渐隐梯度按全高算）');
+
+    final guard = find.byKey(const ValueKey('heroFadeBottomGuard'));
+    expect(guard, findsOneWidget);
+    final padding = tester.widget<Padding>(guard);
+    expect(padding.padding, const EdgeInsets.only(bottom: HeroFadeMask.bottomGuard));
+    expect(tester.getSize(guard).height, h);
+
+    final clipped = find.byKey(const ValueKey('heroFadeClippedContent'));
+    expect(clipped, findsOneWidget);
+    expect(find.ancestor(of: clipped, matching: shaderMask), findsOneWidget,
+        reason: '内层 ClipRect 在 ShaderMask 之内');
+    expect(tester.getSize(clipped).height, h - HeroFadeMask.bottomGuard,
+        reason: '缩放/平移内容只画到 hero 高度 - bottomGuard，遮罩底行留空');
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
   testWidgets('像素守卫：缩放的渐隐图不向 hero 底边外漏亮线（dpr 2.75 / 分数偏移）',
       (tester) async {
     const dpr = 2.75;
