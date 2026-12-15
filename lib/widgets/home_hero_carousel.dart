@@ -624,30 +624,26 @@ class _HeroSlide extends StatelessWidget {
           // （v1.2.15；与 home_screen 的虚化背景共用同一取图优先级）。
           // 700（流畅度）：RepaintBoundary 固化 ShaderMask+图层——轮播滑动
           // 只移动合成层，不逐帧重算渐隐着色/解码图。
-          RepaintBoundary(
-            child: ShaderMask(
-              shaderCallback: (rect) =>
-                  HomeHeroCarousel.imageFadeGradient.createShader(rect),
-              blendMode: BlendMode.dstIn,
-              child: bg == null
-                  ? const SizedBox.shrink()
-                  : Transform.translate(
-                      // 图层：视差全量平移（前景快、制造贴前纵深）。
-                      offset: Offset(dx, 0),
-                      // 786：图层包 KenBurns（B 停留微缩放）+ 淡入（C 翻页
-                      // 150ms）双动效；减少动画时直出。
-                      child: Motion.reduced(context)
-                          ? _heroImageLayer(item, bg, dx, width, dpr, heroW,
-                              wide: wide, imageBuilder: imageBuilder)
-                          : _KenBurnsFade(
-                              duration: interval,
-                              // 新页淡入（C）：每页首建渐显，翻页不生硬切换。
-                              child: _heroImageLayer(item, bg, dx, width, dpr,
-                                  heroW,
-                                  wide: wide, imageBuilder: imageBuilder),
-                            ),
-                    ),
-            ),
+          // 793：**双层 ClipRect** 补漏光白线/分层感（见 [HeroFadeMask]）。
+          HeroFadeMask(
+            child: bg == null
+                ? const SizedBox.shrink()
+                : Transform.translate(
+                    // 图层：视差全量平移（前景快、制造贴前纵深）。
+                    offset: Offset(dx, 0),
+                    // 786：图层包 KenBurns（B 停留微缩放）+ 淡入（C 翻页
+                    // 150ms）双动效；减少动画时直出。
+                    child: Motion.reduced(context)
+                        ? _heroImageLayer(item, bg, dx, width, dpr, heroW,
+                            wide: wide, imageBuilder: imageBuilder)
+                        : _KenBurnsFade(
+                            duration: interval,
+                            // 新页淡入（C）：每页首建渐显，翻页不生硬切换。
+                            child: _heroImageLayer(item, bg, dx, width, dpr,
+                                heroW,
+                                wide: wide, imageBuilder: imageBuilder),
+                          ),
+                  ),
           ),
           // 底部压暗：保证标题/信息可读；底边归零（v1.2.17），接缝暗度
           // 完全由背景蒙罩连续提供，避免叠加出暗带。
@@ -760,6 +756,35 @@ class _HeroSlide extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 793：hero 顶部清晰图渐隐层（底部渐隐到透明，溶进全局氛围背景）。
+///
+/// **双层 ClipRect**（缺一不可）：
+/// - **外层 ClipRect**：把 ShaderMask 层整体裁回 hero 盒子，防分数像素
+///   高度/滚动偏移时遮罩底边与布局盒子取整不一致漏出 1 行未渐隐原图；
+/// - **内层 ClipRect**：包住会做 KenBurns `Transform.scale`（1.0→1.04）/
+///   视差平移的子层——`ShaderMask(BlendMode.dstIn)` 的遮罩只在自身
+///   `maskRect` 内生效，子层画到盒子外的部分是**未经过渐隐的原图**，
+///   会在轮播与内容交界处露出一条亮/白边（「白色漏光」+「分层感」）。
+class HeroFadeMask extends StatelessWidget {
+  const HeroFadeMask({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: RepaintBoundary(
+        child: ShaderMask(
+          shaderCallback: (rect) =>
+              HomeHeroCarousel.imageFadeGradient.createShader(rect),
+          blendMode: BlendMode.dstIn,
+          child: ClipRect(child: child),
+        ),
       ),
     );
   }
