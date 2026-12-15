@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:himi_syncwatch/screens/shell/desktop_shell.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_refresh_indicator.dart';
 import 'package:himi_syncwatch/widgets/skeleton.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -85,7 +86,8 @@ class FavoritesScreen extends ConsumerWidget {
               ),
               flexibleSpace: const GlassBackdrop(),
             ),
-      body: AnimatedContainer(
+      body: DesktopSafeBody(
+        child: AnimatedContainer(
         key: const Key('favoritesBackground'),
         duration: const Duration(milliseconds: 500),
         curve: Curves.easeOut,
@@ -106,7 +108,7 @@ class FavoritesScreen extends ConsumerWidget {
                     context, ref, groups, tvMode, aggregateMode),
           ),
         ),
-      ),
+      )),
     );
   }
 

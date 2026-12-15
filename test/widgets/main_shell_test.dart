@@ -161,9 +161,8 @@ void main() {
     expect(find.byKey(const ValueKey('settingsPage')), findsOneWidget);
     expect(find.byKey(const ValueKey('desktopContentDock')), findsOneWidget);
     expect(find.byKey(const ValueKey('desktopToolsDock')), findsOneWidget);
-    // 787：胶囊可见的非首页（设置页）内容让出安全轨道。
-    expect(contentWidth(tester), 1280 - 2 * DesktopShellLayout.railWidth,
-        reason: '胶囊可见 → 内容进安全区');
+    // 788：壳层内容列全宽（安全区只包页面 body）。
+    expect(contentWidth(tester), 1280, reason: '壳层内容全宽');
   });
 
   testWidgets('手机宽度保持底部胶囊导航且无汉堡无抽屉', (tester) async {

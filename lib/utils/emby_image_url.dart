@@ -44,7 +44,7 @@ const Map<EmbyImageSlot, EmbyImagePolicy> embyImagePolicies = {
   // hero：宁大勿糊（N7-D）——上限 3000 对齐 SenPlayer media-detail:large
   //（3000x4500/3000x1688 q90）档；dpr 封 3，3x 屏用满物理像素。
   EmbyImageSlot.hero:
-      EmbyImagePolicy(minWidth: 600, maxWidth: 3000, quality: 100, maxDpr: 3),
+      EmbyImagePolicy(minWidth: 600, maxWidth: 3840, quality: 100, maxDpr: 3),
   EmbyImageSlot.logo: EmbyImagePolicy(minWidth: 300, maxWidth: 800, quality: 100),
   // card：对齐 SenPlayer media-card:poster:w540:**q90**（698 N9-F 卡档）；
   // dpr 封 3——3x 屏卡片 1:1 不放大（糊=发闷显暗，图大而清楚自然亮堂）。

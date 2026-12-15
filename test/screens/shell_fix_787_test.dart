@@ -24,13 +24,24 @@ void main() {
     });
   });
 
-  group('787 安全轨道联动', () {
-    test('非首页 + 胶囊可见 → 左右各让 railWidth；首页/push 页全宽', () {
+  group('788 安全区只包 body', () {
+    test('壳层不再整列内缩（顶栏通栏）；新增 DesktopSafeBody', () {
       final s = src('lib/screens/shell/desktop_shell.dart');
-      expect(s, contains('(!isHome && _chromeVisible)'),
-          reason: '轨道随胶囊可见性联动');
-      expect(s, contains('left: sideInset, right: sideInset'));
+      expect(s, isNot(contains('left: sideInset, right: sideInset')),
+          reason: '整列内缩会把 AppBar 也缩进安全区');
+      expect(s, contains('class DesktopSafeBody'));
       expect(s, contains('DesktopShellLayout.railWidth'));
+    });
+
+    test('四个 tab 页 body 都包 DesktopSafeBody（AppBar 不动）', () {
+      for (final p in [
+        'lib/screens/favorites/favorites_screen.dart',
+        'lib/screens/servers/server_manager_screen.dart',
+        'lib/screens/agora/agora_config_screen.dart',
+        'lib/screens/settings/settings_screen.dart',
+      ]) {
+        expect(src(p), contains('DesktopSafeBody('), reason: '$p 缺安全区');
+      }
     });
   });
 

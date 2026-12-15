@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:himi_syncwatch/screens/shell/desktop_shell.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/core/ui_tokens.dart';
@@ -113,7 +114,8 @@ class SettingsScreen extends ConsumerWidget {
         elevation: 0,
         flexibleSpace: const GlassBackdrop(),
       ),
-      body: LayoutBuilder(
+      body: DesktopSafeBody(
+        child: LayoutBuilder(
         builder: (context, constraints) {
           // 690：响应式列数——手机 1 / 平板 2 / 宽屏 3。
           final width = constraints.maxWidth;
@@ -174,7 +176,7 @@ class SettingsScreen extends ConsumerWidget {
             },
           );
         },
-      ),
+      )),
     );
   }
 }

@@ -951,15 +951,17 @@ class _HeroGrainPainter extends CustomPainter {
     if (size.isEmpty) return;
     final paint = Paint();
     // 4px 网格 + 确定性伪随机（x*c1 ^ y*c2 取模），保证每帧一致（无闪烁）。
-    const step = 4.0;
+    // 788（用户反馈「能看到纹理」）：2px 细粒度、命中率 ~20%、
+    // 透明度压到 ≤1.6%——去色带但对肉眼不可见。
+    const step = 2.0;
     for (double y = 0; y < size.height; y += step) {
       for (double x = 0; x < size.width; x += step) {
         final k = (x.toInt() * 73856093) ^ (y.toInt() * 19349663);
         final v = k & 0xFF;
-        if (v > 200) {
-          paint.color = Colors.white.withValues(alpha: 0.03);
-        } else if (v < 55) {
-          paint.color = Colors.black.withValues(alpha: 0.05);
+        if (v > 230) {
+          paint.color = Colors.white.withValues(alpha: 0.012);
+        } else if (v < 25) {
+          paint.color = Colors.black.withValues(alpha: 0.016);
         } else {
           continue;
         }

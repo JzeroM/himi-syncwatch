@@ -7,6 +7,8 @@ import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/search/global_search_screen.dart';
 import 'package:himi_syncwatch/services/global_search_service.dart';
+import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart'
+    show kShellDesktopBreakpoint;
 import 'package:himi_syncwatch/services/shell/shell_push_observer.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
@@ -103,20 +105,14 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
         // 786：首页 hero 满屏出血（顶部 0，系统钮/胶囊浮图上）；非首页让出顶行。
         final topInset =
             isHome ? 0.0 : DesktopShellLayout.topRowHeight;
-        // 787：安全轨道按胶囊可见性联动——胶囊可见时非首页内容左右让 84
-        //（收藏/资源/设置不再被胶囊压住）；push 页胶囊已收起 → 全宽；
-        // 首页 hero 全宽（首页各行自加轨道）。
-        final sideInset = (!isHome && _chromeVisible)
-            ? DesktopShellLayout.railWidth
-            : 0.0;
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            // 内容列：顶部让出顶栏；左右按胶囊可见性让安全轨道。
+            // 内容列：顶部让出顶栏（**顶栏不通栏内缩**——788 安全区改由
+            // 页面 `DesktopSafeBody` 只包 body，AppBar 保持通栏）。
             Positioned.fill(
               child: Padding(
-                padding: EdgeInsets.only(
-                    top: topInset, left: sideInset, right: sideInset),
+                padding: EdgeInsets.only(top: topInset),
                 child: NotificationListener<ScrollNotification>(
                   onNotification: _onScroll,
                   child: KeyedSubtree(
@@ -290,6 +286,44 @@ class _DesktopRoomCapsuleState extends ConsumerState<_DesktopRoomCapsule> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 788：页面内容安全区——**只包 body，不包 AppBar**（用户反馈：顶栏
+/// 也进安全区会两边空出来）。
+///
+/// 语义：
+/// - Windows 非房间 + 桌面宽度 + 胶囊可见 → body 左右各让 [railWidth]
+///   （内容不被常驻胶囊压住）；
+/// - 房间（frameless=false）/ 手机 / push 页（胶囊已收起）→ 0；
+/// - **781 恒定子树**：始终 Padding，只有内缩值变化，页面 State 不重建。
+class DesktopSafeBody extends StatelessWidget {
+  const DesktopSafeBody({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!WindowControls.isSupported) return child;
+    return ValueListenableBuilder<bool>(
+      valueListenable: WindowControls.frameless,
+      builder: (context, framelessOn, _) {
+        return ValueListenableBuilder<bool>(
+          valueListenable: ShellPushObserver.visibility,
+          builder: (context, covered, _) {
+            final desktop = MediaQuery.sizeOf(context).width >=
+                kShellDesktopBreakpoint;
+            final inset = (framelessOn && desktop && !covered)
+                ? DesktopShellLayout.railWidth
+                : 0.0;
+            return Padding(
+              padding: EdgeInsets.symmetric(horizontal: inset),
+              child: child,
+            );
+          },
+        );
+      },
     );
   }
 }

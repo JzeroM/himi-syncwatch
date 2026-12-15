@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:himi_syncwatch/screens/shell/desktop_shell.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/providers/palette_provider.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
@@ -149,7 +150,8 @@ class _AgoraConfigScreenState extends ConsumerState<AgoraConfigScreen> {
       // 「屏幕 − 状态栏 − 顶栏 − 底部导航」区域，永不遮挡、不滚。
       // 723 C：书+笔自适应可用高度、整页不滚动——等比 FittedBox 塞进
       // 「屏幕 − 状态栏 − 顶栏 − 底部导航」区域，永不遮挡、不滚。
-      body: LayoutBuilder(
+      body: DesktopSafeBody(
+        child: LayoutBuilder(
         builder: (context, _) {
           final top = tvMode
               ? GlassConfig.topInsetOf(context) + 8
@@ -214,7 +216,7 @@ class _AgoraConfigScreenState extends ConsumerState<AgoraConfigScreen> {
             ),
           );
         },
-      ),
+      )),
     );
   }
 

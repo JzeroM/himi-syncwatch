@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:io';
+
+import 'package:cached_network_image/cached_network_image.dart';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
@@ -34,6 +37,7 @@ import 'package:himi_syncwatch/services/emby_service.dart';
 import 'package:himi_syncwatch/services/media_server_service.dart';
 import 'package:himi_syncwatch/services/server_error_text.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
+import 'package:himi_syncwatch/services/media_auth_headers.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/home_hero_carousel.dart';
@@ -99,6 +103,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// 加载请求序号：切换/刷新并发时丢弃过期结果，防止旧数据覆盖新内容。
   int _loadSeq = 0;
 
+  /// 788：轮播图预热延迟定时器（dispose 取消——测试环境防悬挂 Timer）。
+  Timer? _heroWarmTimer;
+
   /// 首页轮播候选（每次加载随机抽取，最多 6 条）。
   List<HomeHeroItem> _heroItems = [];
   int _heroIndex = 0;
@@ -137,6 +144,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void dispose() {
     _homeScrollController.dispose();
+    _heroWarmTimer?.cancel();
     _capsuleRestoreTimer?.cancel();
     _capsulesVisible.dispose();
     _updateCheckTimer?.cancel();
@@ -443,7 +451,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (s != null && s.items.isNotEmpty) s,
     ];
     final nonEmptyIds = {for (final c in categories) c.folder.id};
-    final heroItems = _pickHeroItems(categories);
+    // 788：轮播候选池（优先有 Backdrop 的条目）；同一池同时用于预热缓存。
+    final heroPool = _heroPool(categories);
+    final heroItems = _pickHeroItemsFromPool(heroPool);
     // 752：本地自定义封面优先于服务端封面（工作室「设为封面（本机）」产物）。
     final serverId = ref.read(embyConfigProvider)?.id;
     setState(() {
@@ -458,6 +468,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       _isLoading = false;
     });
     _enrichHeroBackdrops();
+    // 788：后台预热轮播图（本次 6 张 + 随机 12 张写盘）——下次启动读盘秒开。
+    _heroWarmTimer?.cancel();
+    _heroWarmTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) unawaited(_warmHeroCache(heroPool, heroItems));
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
           _heroController.hasClients &&
@@ -465,6 +480,55 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         _heroController.jumpToPage(0);
       }
     });
+  }
+
+  /// 788：轮播图后台预热（用户要求：每次启动提前缓存，下次进软件秒开）。
+  ///
+  /// - 形如 `CachedNetworkImageProvider` 的图会经 cached_network_image 落
+  ///   **磁盘缓存**（flutter_cache_manager，默认 30 天/200 条）；预热后下次
+  ///   启动随机抽到的同条目直接读盘、不再走网络；
+  /// - 本次轮播 6 张（本次翻页秒出）+ 再从候选池随机抽 12 条（提高下次启动
+  ///   随机命中的概率）；
+  /// - 首帧后延迟 2s 启动（不抢首屏带宽）；串行、单张 8s 超时、去重、失败
+  ///   静默；页面销毁即停。
+  Future<void> _warmHeroCache(
+    List<MediaItem> pool,
+    List<HomeHeroItem> current,
+  ) async {
+    if (!mounted) return;
+    // 测试环境跳过：widget 测试无真实网络，预热会挂起超时定时器。
+    if (Platform.environment['FLUTTER_TEST'] == 'true') return;
+    final token = ref.read(embyConfigProvider)?.accessToken ?? '';
+    final width = MediaQuery.sizeOf(context).width;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final urls = <String>{};
+    void collect(HomeHeroItem item) {
+      final raw = item.backdropUrl ?? item.imageUrl;
+      if (raw == null || raw.isEmpty) return;
+      final sized =
+          embyImageUrlForSlot(raw, EmbyImageSlot.hero, width, dpr) ?? raw;
+      urls.add(sized);
+    }
+
+    for (final item in current) {
+      collect(item);
+    }
+    final extra = [...pool]..shuffle();
+    for (final m in extra.take(12)) {
+      collect(HomeHeroItem.fromMediaItem(m));
+    }
+
+    for (final url in urls) {
+      if (!mounted) return;
+      try {
+        await precacheImage(
+          CachedNetworkImageProvider(url, headers: mediaAuthHeaders(url, token)),
+          context,
+        ).timeout(const Duration(seconds: 8));
+      } catch (_) {
+        // 单张失败静默（网络/鉴权/超时），继续下一张。
+      }
+    }
   }
 
   /// 轮播横图补齐（700）：飞牛列表行无 `backdrops` 键 → hero 回退竖海报
@@ -498,20 +562,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
-  static List<HomeHeroItem> _pickHeroItems(List<_CategoryData> categories) {
-    final pool = <MediaItem>[];
+  /// 788：轮播候选池——**优先有横版背景图（Backdrop）的条目**（满屏
+  /// 不硬裁、观感最好）；整池都没有 Backdrop 才回退「有封面」的条目。
+  static List<MediaItem> _heroPool(List<_CategoryData> categories) {
+    final withBackdrop = <MediaItem>[];
+    final withPoster = <MediaItem>[];
     final seen = <String>{};
     for (final category in categories) {
       for (final item in category.items) {
-        // 698 N1：轮播只获取电影封面（Primary 海报），按海报有无取候选。
-        if (item.posterUrl == null || item.posterUrl!.isEmpty) {
-          continue;
+        if (!seen.add(item.id)) continue;
+        final hasBackdrop =
+            item.backdropUrl != null && item.backdropUrl!.isNotEmpty;
+        final hasPoster = item.posterUrl != null && item.posterUrl!.isNotEmpty;
+        if (hasBackdrop) {
+          withBackdrop.add(item);
+        } else if (hasPoster) {
+          withPoster.add(item);
         }
-        if (seen.add(item.id)) pool.add(item);
       }
     }
-    pool.shuffle();
-    return pool.take(6).map(HomeHeroItem.fromMediaItem).toList(growable: false);
+    return withBackdrop.isNotEmpty ? withBackdrop : withPoster;
+  }
+
+  static List<HomeHeroItem> _pickHeroItemsFromPool(List<MediaItem> pool) {
+    final shuffled = [...pool]..shuffle();
+    return shuffled
+        .take(6)
+        .map(HomeHeroItem.fromMediaItem)
+        .toList(growable: false);
   }
 
   @override

@@ -6,7 +6,8 @@ void main() {
     test('三档定值：hero 宁大勿糊 / logo 不抠质量 / card 对齐 w540:q90', () {
       final hero = embyImagePolicies[EmbyImageSlot.hero]!;
       expect(hero.minWidth, 600);
-      expect(hero.maxWidth, 3000, reason: 'N7-D：上限 3000 对齐 media-detail:large 档');
+      // 788：4K 屏满幅（Emby 不放大超源宽）。
+      expect(hero.maxWidth, 3840);
       // 786：hero 槽以最高画质出图（详情页 hero 与首页轮播共用）。
       expect(hero.quality, 100);
       expect(hero.maxDpr, 3, reason: 'N7-D：hero 用满物理像素（dpr 封 3）');
@@ -23,9 +24,9 @@ void main() {
     });
 
     test('embyImageSlotWidth：按槽位钳位 + 按档 dpr 封顶', () {
-      // hero：390×3=1170（dpr 封 3，用满物理像素）；大窗钳 3000。
+      // hero：390×3=1170（dpr 封 3，用满物理像素）；大窗钳 3840（788）。
       expect(embyImageSlotWidth(EmbyImageSlot.hero, 390, 3), 1170);
-      expect(embyImageSlotWidth(EmbyImageSlot.hero, 2000, 2), 3000);
+      expect(embyImageSlotWidth(EmbyImageSlot.hero, 2000, 2), 3840);
       // card：小卡 120×2=240 钳下限 300；大卡钳 540。
       expect(embyImageSlotWidth(EmbyImageSlot.card, 120, 2), 300);
       expect(embyImageSlotWidth(EmbyImageSlot.card, 400, 2), 540);

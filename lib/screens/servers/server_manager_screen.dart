@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:himi_syncwatch/screens/shell/desktop_shell.dart';
 
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, visibleForTesting;
@@ -488,7 +489,8 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                 elevation: 0,
                 flexibleSpace: const GlassBackdrop(),
               ),
-        body: Column(
+        body: DesktopSafeBody(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // 722：避让 = 状态栏 + 顶栏高（与 AppBar 共用常量）。
@@ -592,7 +594,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                       ),
               ),
           ],
-        ),
+        )),
       ),
     );
   }

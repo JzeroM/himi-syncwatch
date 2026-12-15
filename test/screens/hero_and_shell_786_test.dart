@@ -45,7 +45,7 @@ void main() {
     });
 
     test('hero 槽位画质 = q100（详情页 + 轮播共用）', () {
-      expect(urlUtil, contains('maxWidth: 3000, quality: 100'));
+      expect(urlUtil, contains('maxWidth: 3840, quality: 100'));
     });
 
     test('Backdrop 宽幅 URL 与缩略档同画质', () {
