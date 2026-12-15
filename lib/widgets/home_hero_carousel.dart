@@ -24,7 +24,9 @@ typedef HomeHeroImageBuilder = Widget Function(
 class HomeHeroItem {
   const HomeHeroItem({
     required this.title,
+    this.id,
     this.imageUrl,
+    this.thumbUrl,
     this.backdropUrl,
     this.logoUrl,
     this.year,
@@ -36,7 +38,14 @@ class HomeHeroItem {
   });
 
   final String title;
+
+  /// 条目 id（789 持久化用：下次启动按 id 命中磁盘缓存）。
+  final String? id;
+
   final String? imageUrl;
+
+  /// 缩略图（16:9 宽图，Emby `Images/Thumb`）——Win/TV 轮播首选。
+  final String? thumbUrl;
 
   /// 横版背景图（698 N78：桌面轮播/详情 hero 用 16:9 横图，null 回退竖海报）。
   final String? backdropUrl;
@@ -53,11 +62,57 @@ class HomeHeroItem {
 
   final Object? payload;
 
+  /// 789：持久化（下次启动按此集合渲染，图已在磁盘缓存）。
+  Map<String, Object?> toCacheJson() {
+    final p = payload;
+    return {
+      'id': id,
+      'title': title,
+      'type': p is MediaItem ? p.type : 'Movie',
+      'imageUrl': imageUrl,
+      'thumbUrl': thumbUrl,
+      'backdropUrl': backdropUrl,
+      'logoUrl': logoUrl,
+      'year': year,
+      'rating': rating,
+      'genres': genres,
+      'overview': overview,
+    };
+  }
+
+  /// 反序列化；payload 用最小 [MediaItem]（点击跳详情只需 id/name）。
+  static HomeHeroItem? fromCacheJson(Map<String, Object?> m) {
+    final id = m['id'] as String?;
+    final title = m['title'] as String?;
+    if (id == null || id.isEmpty || title == null || title.isEmpty) {
+      return null;
+    }
+    return HomeHeroItem(
+      title: title,
+      id: id,
+      imageUrl: m['imageUrl'] as String?,
+      thumbUrl: m['thumbUrl'] as String?,
+      backdropUrl: m['backdropUrl'] as String?,
+      logoUrl: m['logoUrl'] as String?,
+      year: m['year'] as String?,
+      rating: (m['rating'] as num?)?.toDouble(),
+      genres: (m['genres'] as List?)?.cast<String>() ?? const [],
+      overview: m['overview'] as String?,
+      payload: MediaItem(
+        id: id,
+        name: title,
+        type: (m['type'] as String?) ?? 'Movie',
+      ),
+    );
+  }
+
   factory HomeHeroItem.fromMediaItem(MediaItem item, {Object? payload}) {
     return HomeHeroItem(
       title: item.name,
+      id: item.id,
       // 698 N1：手机轮播用电影封面（Primary 海报）；N78 桌面改用横版背景图。
       imageUrl: item.posterUrl,
+      thumbUrl: item.thumbUrl,
       backdropUrl: item.backdropUrl,
       logoUrl: item.logoUrl,
       year: item.year,
@@ -215,10 +270,13 @@ class HomeHeroCarousel extends StatefulWidget {
         desktop: desktop);
   }
 
-  /// 轮播 hero 图片源（784）：**统一取封面图（竖版海报）**——桌面宽幅窗口
-  /// 由渲染层按「封面图上部」裁切（标题区优先）；无海报才回退横版背景图。
+  /// 轮播 hero 图片源（789）：桌面/TV 优先**缩略图（Thumb，16:9 宽图、
+  /// 通常 2666×1500+）**→ 缺 Thumb 回退 Backdrop → 最后回退封面（渲染层
+  /// 按上部裁切）。手机仍用封面图。
   static String? heroImageUrl(HomeHeroItem item, {bool wide = false}) =>
-      (_isDesktop || wide) ? (item.backdropUrl ?? item.imageUrl) : item.imageUrl;
+      (_isDesktop || wide)
+          ? (item.thumbUrl ?? item.backdropUrl ?? item.imageUrl)
+          : item.imageUrl;
 
   /// 轮播高度（取 MediaQuery）。
   static double carouselHeightOf(BuildContext context, {bool wide = false}) {
@@ -575,6 +633,16 @@ class _HeroSlide extends StatelessWidget {
                   : HomeHeroCarousel.scrimGradient,
             ),
           ),
+          // 789：去色带噪点**只盖底部压暗区**（主图零噪点，暗场更干净）。
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: FractionallySizedBox(
+              heightFactor: 0.62,
+              child: const IgnorePointer(
+                child: RepaintBoundary(child: _HeroGrain()),
+              ),
+            ),
+          ),
           Positioned(
             // 729：TV 加 overscan 安全边距（左右≈4%、底部加大），防电视裁边。
             left: lean ? (width * 0.04).clamp(16.0, 64.0) : 20,
@@ -928,8 +996,6 @@ class _KenBurnsFadeState extends State<_KenBurnsFade> {
             child: const ColoredBox(color: Colors.black),
           ),
         ),
-        // 去色带噪点（D）：静态一次绘制，不参与动画。
-        const IgnorePointer(child: RepaintBoundary(child: _HeroGrain())),
       ],
     );
   }

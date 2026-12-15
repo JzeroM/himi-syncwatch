@@ -18,11 +18,12 @@ void main() {
   });
 
   group('788 轮播选高质量图', () {
-    test('候选池优先有 Backdrop 的条目（无则回退有封面的）', () {
+    test('候选池优先有 Thumb 的条目（其次 Backdrop、最后封面）', () {
       final s = src('lib/screens/home/home_screen.dart');
       expect(s, contains('static List<MediaItem> _heroPool('));
-      expect(s, contains('hasBackdrop'));
-      expect(s, contains('withBackdrop.isNotEmpty ? withBackdrop : withPoster'));
+      expect(s, contains('hasThumb'));
+      expect(s, contains('if (withThumb.isNotEmpty) return withThumb;'));
+      expect(s, contains('if (withBackdrop.isNotEmpty) return withBackdrop;'));
     });
 
     test('hero 槽位上限 3840（4K 满幅）', () {
@@ -31,18 +32,37 @@ void main() {
     });
   });
 
-  group('788 下次启动预热缓存', () {
-    test('首帧后延迟预热本次 6 张 + 随机 12 张，带鉴权/超时/去重', () {
+  group('789 下次启动秒开（持久化 + 预热）', () {
+    test('启动先读盘渲染，不等媒体元数据', () {
       final s = src('lib/screens/home/home_screen.dart');
-      expect(s, contains('_warmHeroCache('));
+      expect(s, contains('_restoreHeroFromCache()'));
+      expect(s, contains('HomeHeroCache.load()'));
+      expect(s, contains('_heroRestored = true'));
+      // 读盘在 initState（媒体加载之前）。
+      final i1 = s.indexOf('unawaited(_restoreHeroFromCache());');
+      final i2 = s.indexOf('HomeHeroCache.load()');
+      expect(i1, greaterThan(0));
+      expect(i2, greaterThan(i1));
+    });
+
+    test('媒体加载完成：缓存集合有效则保持；后台为下次抽新集合并持久化', () {
+      final s = src('lib/screens/home/home_screen.dart');
+      expect(s, contains('cachedValid'), reason: '缓存集合有效性合并');
+      expect(s, contains('_prepareNextHeroSet('));
+      expect(s, contains('HomeHeroCache.save('), reason: '持久化下次集合');
       expect(s, contains('precacheImage('));
-      expect(s, contains('CachedNetworkImageProvider('),
-          reason: '走 cached_network_image 的磁盘缓存');
-      expect(s, contains('mediaAuthHeaders('), reason: '带鉴权头');
+      expect(s, contains('CachedNetworkImageProvider('), reason: '落磁盘缓存');
+      expect(s, contains('mediaAuthHeaders('));
       expect(s, contains('Duration(seconds: 8)'), reason: '单张超时');
-      expect(s, contains('Duration(seconds: 2)'), reason: '首帧后延迟，不抢带宽');
-      expect(s, contains('take(12)'), reason: '预热池随机 12 条');
-      expect(s, contains('urls.add('), reason: '去重');
+      expect(s, contains('Duration(seconds: 2)'), reason: '首帧后延迟');
+    });
+  });
+
+  group('789 详情页 hero 不改', () {
+    test('详情仍 Backdrop → 封面（不含 Thumb 优先）', () {
+      final s = src('lib/screens/detail/detail_screen.dart');
+      expect(s, contains('item.backdropUrl ?? item.posterUrl'));
+      expect(s, isNot(contains('item.thumbUrl ??')), reason: '详情 hero 不改');
     });
   });
 }

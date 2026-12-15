@@ -37,6 +37,7 @@ import 'package:himi_syncwatch/services/emby_service.dart';
 import 'package:himi_syncwatch/services/media_server_service.dart';
 import 'package:himi_syncwatch/services/server_error_text.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
+import 'package:himi_syncwatch/services/home_hero_cache.dart';
 import 'package:himi_syncwatch/services/media_auth_headers.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
@@ -106,6 +107,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// 788：轮播图预热延迟定时器（dispose 取消——测试环境防悬挂 Timer）。
   Timer? _heroWarmTimer;
 
+  /// 789：本次轮播是否来自磁盘缓存（媒体加载完成后据此保持展示不闪）。
+  bool _heroRestored = false;
+
   /// 首页轮播候选（每次加载随机抽取，最多 6 条）。
   List<HomeHeroItem> _heroItems = [];
   int _heroIndex = 0;
@@ -173,6 +177,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    // 789：启动先读盘渲染上次的轮播集（图已落盘 → 秒出，不等媒体元数据）。
+    unawaited(_restoreHeroFromCache());
     _init();
     // 688：切回首页时回到顶部（用户明确要求「每次都回顶部」）。
     //
@@ -453,7 +459,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final nonEmptyIds = {for (final c in categories) c.folder.id};
     // 788：轮播候选池（优先有 Backdrop 的条目）；同一池同时用于预热缓存。
     final heroPool = _heroPool(categories);
-    final heroItems = _pickHeroItemsFromPool(heroPool);
+    // 789：启动时已用磁盘缓存渲染过 → 若那些条目仍在池中则保持展示
+    //（不闪不换，图全在盘上）；否则用池重新抽取。
+    final poolIds = {for (final m in heroPool) m.id};
+    final cachedValid = _heroItems
+        .where((h) => h.id != null && poolIds.contains(h.id))
+        .toList(growable: false);
+    final heroItems = (_heroRestored && cachedValid.length >= 3)
+        ? cachedValid
+        : _pickHeroItemsFromPool(heroPool);
     // 752：本地自定义封面优先于服务端封面（工作室「设为封面（本机）」产物）。
     final serverId = ref.read(embyConfigProvider)?.id;
     setState(() {
@@ -468,10 +482,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       _isLoading = false;
     });
     _enrichHeroBackdrops();
-    // 788：后台预热轮播图（本次 6 张 + 随机 12 张写盘）——下次启动读盘秒开。
+    // 789：后台为**下一次启动**抽新集合 → 预热写盘 → 持久化替换。
     _heroWarmTimer?.cancel();
     _heroWarmTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted) unawaited(_warmHeroCache(heroPool, heroItems));
+      if (mounted) unawaited(_prepareNextHeroSet(heroPool, heroItems));
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
@@ -482,28 +496,52 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     });
   }
 
-  /// 788：轮播图后台预热（用户要求：每次启动提前缓存，下次进软件秒开）。
+  /// 789：启动先读盘渲染上次的轮播集——媒体元数据还没加载完就先出图
+  ///（图片上次已由 `CachedNetworkImageProvider` 落盘，零网络）。
+  Future<void> _restoreHeroFromCache() async {
+    try {
+      final items = await HomeHeroCache.load();
+      if (!mounted || items.isEmpty) return;
+      final restored = <HomeHeroItem>[];
+      for (final m in items) {
+        final it = HomeHeroItem.fromCacheJson(m);
+        if (it != null) restored.add(it);
+      }
+      if (!mounted || restored.isEmpty) return;
+      if (!ref.read(settingsProvider).homeCarousel) return;
+      setState(() {
+        _heroItems = restored;
+        _heroIndex = 0;
+        _heroRestored = true;
+      });
+    } catch (_) {}
+  }
+
+  /// 789：为下一次启动准备轮播集——抽新集合 → 预热当前+新集合的图写盘
+  /// → 持久化新集合（下次启动直接读盘渲染）。
   ///
-  /// - 形如 `CachedNetworkImageProvider` 的图会经 cached_network_image 落
-  ///   **磁盘缓存**（flutter_cache_manager，默认 30 天/200 条）；预热后下次
-  ///   启动随机抽到的同条目直接读盘、不再走网络；
-  /// - 本次轮播 6 张（本次翻页秒出）+ 再从候选池随机抽 12 条（提高下次启动
-  ///   随机命中的概率）；
+  /// - 图片经 `CachedNetworkImageProvider` 落磁盘缓存（flutter_cache_manager，
+  ///   默认 30 天/200 条）；
   /// - 首帧后延迟 2s 启动（不抢首屏带宽）；串行、单张 8s 超时、去重、失败
-  ///   静默；页面销毁即停。
-  Future<void> _warmHeroCache(
+  ///   静默；页面销毁即停；测试环境短路（无真实网络）。
+  Future<void> _prepareNextHeroSet(
     List<MediaItem> pool,
     List<HomeHeroItem> current,
   ) async {
     if (!mounted) return;
-    // 测试环境跳过：widget 测试无真实网络，预热会挂起超时定时器。
     if (Platform.environment['FLUTTER_TEST'] == 'true') return;
     final token = ref.read(embyConfigProvider)?.accessToken ?? '';
     final width = MediaQuery.sizeOf(context).width;
     final dpr = MediaQuery.devicePixelRatioOf(context);
+    // 下一次启动展示的新集合。
+    final next = _pickHeroItemsFromPool(pool);
     final urls = <String>{};
     void collect(HomeHeroItem item) {
-      final raw = item.backdropUrl ?? item.imageUrl;
+      final raw = HomeHeroCarousel.heroImageUrl(
+        item,
+        wide: defaultTargetPlatform == TargetPlatform.windows ||
+            ref.read(settingsProvider).tvMode,
+      );
       if (raw == null || raw.isEmpty) return;
       final sized =
           embyImageUrlForSlot(raw, EmbyImageSlot.hero, width, dpr) ?? raw;
@@ -513,9 +551,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     for (final item in current) {
       collect(item);
     }
-    final extra = [...pool]..shuffle();
-    for (final m in extra.take(12)) {
-      collect(HomeHeroItem.fromMediaItem(m));
+    for (final item in next) {
+      collect(item);
     }
 
     for (final url in urls) {
@@ -529,6 +566,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         // 单张失败静默（网络/鉴权/超时），继续下一张。
       }
     }
+    if (!mounted) return;
+    // 预热完成后持久化「下次集合」。
+    await HomeHeroCache.save(next.map((e) => e.toCacheJson()).toList());
   }
 
   /// 轮播横图补齐（700）：飞牛列表行无 `backdrops` 键 → hero 回退竖海报
@@ -562,26 +602,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
-  /// 788：轮播候选池——**优先有横版背景图（Backdrop）的条目**（满屏
-  /// 不硬裁、观感最好）；整池都没有 Backdrop 才回退「有封面」的条目。
+  /// 789：轮播候选池——**优先有缩略图（Thumb，16:9 宽图）的条目**
+  ///（满屏不裁、画质最好）；其次有 Backdrop；最后回退有封面的条目。
   static List<MediaItem> _heroPool(List<_CategoryData> categories) {
+    final withThumb = <MediaItem>[];
     final withBackdrop = <MediaItem>[];
     final withPoster = <MediaItem>[];
     final seen = <String>{};
     for (final category in categories) {
       for (final item in category.items) {
         if (!seen.add(item.id)) continue;
+        final hasThumb = item.thumbUrl != null && item.thumbUrl!.isNotEmpty;
         final hasBackdrop =
             item.backdropUrl != null && item.backdropUrl!.isNotEmpty;
         final hasPoster = item.posterUrl != null && item.posterUrl!.isNotEmpty;
-        if (hasBackdrop) {
+        if (hasThumb) {
+          withThumb.add(item);
+        } else if (hasBackdrop) {
           withBackdrop.add(item);
         } else if (hasPoster) {
           withPoster.add(item);
         }
       }
     }
-    return withBackdrop.isNotEmpty ? withBackdrop : withPoster;
+    if (withThumb.isNotEmpty) return withThumb;
+    if (withBackdrop.isNotEmpty) return withBackdrop;
+    return withPoster;
   }
 
   static List<HomeHeroItem> _pickHeroItemsFromPool(List<MediaItem> pool) {

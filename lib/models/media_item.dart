@@ -435,6 +435,10 @@ class MediaItem {
   final String? posterUrl;
   final String? backdropUrl;
 
+  /// 缩略图（`ImageTags.Thumb`，通常 16:9 宽图，如 2666×1500）——789：
+  /// 轮播（Win/TV）与详情 hero 的首选宽图源；无则为 null。
+  final String? thumbUrl;
+
   /// 首页轮播用宽幅背景（`Backdrop` 高分辨率，`maxWidth=1600&quality=90`）；
   /// 无 Backdrop 资源为 null（回退 [posterUrl]）。
   final String? backdropWideUrl;
@@ -524,6 +528,7 @@ class MediaItem {
     required this.name,
     this.overview,
     this.posterUrl,
+    this.thumbUrl,
     this.backdropUrl,
     this.backdropWideUrl,
     this.logoUrl,
@@ -610,6 +615,10 @@ class MediaItem {
       posterUrl: imageTags?['Primary'] != null
           ? buildUrl(
               '/Items/${json["Id"]}/Images/Primary?maxHeight=400&tag=${imageTags!['Primary']}')
+          : null,
+      thumbUrl: imageTags?['Thumb'] != null
+          ? buildUrl(
+              '/Items/${json["Id"]}/Images/Thumb?tag=${imageTags!['Thumb']}')
           : null,
       backdropUrl: backdropTags != null && backdropTags.isNotEmpty
           ? buildUrl(
