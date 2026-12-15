@@ -50,21 +50,22 @@ void main() {
       expect(HomeHeroCarousel.detailHeightFor(1920, 1080), 720);
     });
 
-    test('784：轮播统一取封面图（封面优先），无封面回退横版背景', () {
+    test('786：桌面取横版背景图（Backdrop 优先），缺图回退封面', () {
       const item = HomeHeroItem(
         title: 't',
         imageUrl: 'poster.jpg',
         backdropUrl: 'backdrop.jpg',
       );
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      expect(HomeHeroCarousel.heroImageUrl(item), 'poster.jpg',
-          reason: '784：桌面与手机同用封面图（渲染层按上部裁切）');
+      expect(HomeHeroCarousel.heroImageUrl(item), 'backdrop.jpg',
+          reason: '786：桌面优先横版背景图（不硬裁）');
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      expect(HomeHeroCarousel.heroImageUrl(item), 'poster.jpg');
-      // 无封面时回退横版背景图（避免空图）。
+      expect(HomeHeroCarousel.heroImageUrl(item), 'poster.jpg',
+          reason: '手机仍用封面图');
+      // 无 Backdrop 时回退封面（渲染层按上部裁切）。
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      const noPoster = HomeHeroItem(title: 't', backdropUrl: 'backdrop.jpg');
-      expect(HomeHeroCarousel.heroImageUrl(noPoster), 'backdrop.jpg');
+      const noBackdrop = HomeHeroItem(title: 't', imageUrl: 'poster.jpg');
+      expect(HomeHeroCarousel.heroImageUrl(noBackdrop), 'poster.jpg');
     });
 
     test('785：Windows 首页轮播满屏（只看到轮播，内容需滚动）', () {

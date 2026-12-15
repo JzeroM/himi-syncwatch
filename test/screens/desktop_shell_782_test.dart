@@ -97,8 +97,8 @@ void main() {
           tester.getSize(content).width,
           1280,
           reason: '首页内容列全宽');
-      expect(tester.getTopLeft(content).dy,
-          DesktopShellLayout.topRowHeight + DesktopShellLayout.capsuleRowHeight);
+      // 786：首页轮播满屏出血——内容从 y=0 起，顶行/胶囊行浮在图上。
+      expect(tester.getTopLeft(content).dy, 0);
     });
 
     testWidgets('非首页：双轨安全带、顶栏第二行与房间胶囊隐藏', (tester) async {
@@ -196,7 +196,11 @@ void main() {
       expect(src, contains('hideOffset: const Offset(0, -1.2)'));
       expect(src, contains('hideOffset: const Offset(-2, 0)'));
       expect(src, contains('hideOffset: const Offset(2, 0)'));
-      expect(src, contains('Duration(milliseconds: 120)'));
+      // 786：胶囊常驻（滚动不再收起）——收起只由 push 覆盖触发。
+      expect(src, contains('ShellPushObserver'));
+      expect(src, isNot(contains('ScrollEndNotification')));
+      // 786：首页顶部内缩 0（轮播顶到窗口最沿）。
+      expect(src, contains('isHome ? 0.0 : DesktopShellLayout.topRowHeight'));
       // 房间面板复用既有静态入口。
       expect(src, contains('RoomMenuButton.showRoomCard('));
       expect(src, contains('NavIcons.roomSelected'));
@@ -204,8 +208,8 @@ void main() {
       expect(src, contains('ComponentIcons.search'));
       expect(src, contains('results.take(4)'));
       expect(src, isNot(contains('width: 380')));
-      // 安全轨道移除。
-      expect(src, isNot(contains('railWidth')));
+      // 786：安全轨道已恢复（胶囊常驻，内容行避让）。
+      expect(src, contains('railWidth'));
     });
 
     test('房间双形态图标资产在仓（512×512 透明 PNG）', () {

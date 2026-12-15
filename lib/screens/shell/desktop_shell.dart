@@ -7,6 +7,7 @@ import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/search/global_search_screen.dart';
 import 'package:himi_syncwatch/services/global_search_service.dart';
+import 'package:himi_syncwatch/services/shell/shell_push_observer.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/room_menu_button.dart';
@@ -46,6 +47,9 @@ class DesktopShellLayout extends ConsumerStatefulWidget {
   /// 第二行（胶囊行）高度。
   static const double capsuleRowHeight = 52;
 
+  /// 内容列左右安全带宽度（786 恢复：胶囊常驻，内容行避让；首页轮播除外）。
+  static const double railWidth = 84;
+
   /// 顶栏胶囊与搜索框的统一高度（782：实测 50，两胶囊严格同高）。
   static const double capsuleHeight = 50;
 
@@ -57,29 +61,34 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
   /// 滚动深度（>24 → 顶栏转磨砂，胶囊加深一档）。
   bool _frosted = false;
 
-  /// 785：滚动中**全部胶囊收起**，静止 ~120ms 后恢复（手机同款节奏）。
+  /// 786：胶囊**常驻**（不再随滚动收起）；仅当 push 了非弹窗页
+  /// （详情/搜索等）时收起，避免 shell 胶囊从透明 push 页底下透出。
   bool _chromeVisible = true;
-  Timer? _restoreTimer;
+
+  void _onOverlayRouteChanged(bool covered) {
+    if (!mounted || covered == !_chromeVisible) return;
+    setState(() => _chromeVisible = !covered);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    ShellPushObserver.visibility.addListener(_onShellCoveredChanged);
+  }
 
   @override
   void dispose() {
-    _restoreTimer?.cancel();
+    ShellPushObserver.visibility.removeListener(_onShellCoveredChanged);
     super.dispose();
   }
+
+  void _onShellCoveredChanged() =>
+      _onOverlayRouteChanged(ShellPushObserver.visibility.value);
 
   bool _onScroll(ScrollNotification n) {
     if (n.metrics.axis != Axis.vertical) return false;
     final f = n.metrics.pixels > 24;
     if (f != _frosted && mounted) setState(() => _frosted = f);
-    if (n is ScrollUpdateNotification || n is OverscrollNotification) {
-      _restoreTimer?.cancel();
-      if (_chromeVisible && mounted) setState(() => _chromeVisible = false);
-    } else if (n is ScrollEndNotification) {
-      _restoreTimer?.cancel();
-      _restoreTimer = Timer(const Duration(milliseconds: 120), () {
-        if (mounted && !_chromeVisible) setState(() => _chromeVisible = true);
-      });
-    }
     return false;
   }
 
@@ -91,8 +100,9 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
       builder: (context, framelessOn, _) {
         if (!framelessOn || !WindowControls.isSupported) return widget.content;
         final isHome = widget.currentIndex == 0;
-        final topInset = DesktopShellLayout.topRowHeight +
-            (isHome ? DesktopShellLayout.capsuleRowHeight : 0);
+        // 786：首页 hero 满屏出血（顶部 0，系统钮/胶囊浮图上）；非首页让出顶行。
+        final topInset =
+            isHome ? 0.0 : DesktopShellLayout.topRowHeight;
         return Stack(
           clipBehavior: Clip.none,
           children: [

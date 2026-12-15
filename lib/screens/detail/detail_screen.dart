@@ -2296,6 +2296,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                           fit: BoxFit.cover,
                           cacheWidth: embyImageSlotWidth(
                               EmbyImageSlot.hero, width, dpr),
+                          // 786（G2）：hero 采样 high——放大不发糊。
+                          filterQuality: FilterQuality.high,
                         ),
                       ),
                     );

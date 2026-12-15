@@ -23,7 +23,8 @@ void main() {
               {BoxFit fit = BoxFit.cover,
               int? cacheWidth,
               bool transparent = false,
-              Widget? errorWidget}) {
+              Widget? errorWidget,
+              FilterQuality filterQuality = FilterQuality.low}) {
             onImage?.call(url, fit, cacheWidth);
             return const SizedBox.expand();
           },
@@ -63,7 +64,7 @@ void main() {
     ));
     await tester.pump();
 
-    expect(url, contains('quality=90'), reason: 'hero 槽 q90');
+    expect(url, contains('quality=100'), reason: '786：hero 槽 q100');
     expect(url, contains('tag=p'), reason: 'tag 不改写');
     final w =
         int.parse(RegExp(r'maxWidth=(\d+)').firstMatch(url!)!.group(1)!);

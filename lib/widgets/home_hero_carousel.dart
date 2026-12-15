@@ -18,6 +18,7 @@ typedef HomeHeroImageBuilder = Widget Function(
   int? cacheWidth,
   bool transparent,
   Widget? errorWidget,
+  FilterQuality filterQuality,
 });
 
 class HomeHeroItem {
@@ -86,11 +87,13 @@ Widget embyHeroImageBuilder(
   int? cacheWidth,
   bool transparent = false,
   Widget? errorWidget,
+  FilterQuality filterQuality = FilterQuality.low,
 }) {
   return EmbyImage(
     url: url,
     fit: fit,
     cacheWidth: cacheWidth,
+    filterQuality: filterQuality,
     placeholder: transparent ? const SizedBox.shrink() : null,
     errorWidget: errorWidget ?? (transparent ? const SizedBox.shrink() : null),
   );
@@ -215,7 +218,7 @@ class HomeHeroCarousel extends StatefulWidget {
   /// 轮播 hero 图片源（784）：**统一取封面图（竖版海报）**——桌面宽幅窗口
   /// 由渲染层按「封面图上部」裁切（标题区优先）；无海报才回退横版背景图。
   static String? heroImageUrl(HomeHeroItem item, {bool wide = false}) =>
-      item.imageUrl ?? item.backdropUrl;
+      (_isDesktop || wide) ? (item.backdropUrl ?? item.imageUrl) : item.imageUrl;
 
   /// 轮播高度（取 MediaQuery）。
   static double carouselHeightOf(BuildContext context, {bool wide = false}) {
@@ -382,6 +385,7 @@ class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
                   ratingsService: widget.ratingsService,
                   wide: widget.wide,
                   lean: widget.lean,
+                  interval: widget.interval,
                 );
                 if (widget.lean || Motion.reduced(context)) return slide;
                 return AnimatedBuilder(
@@ -435,6 +439,7 @@ class _HeroSlide extends StatelessWidget {
     this.ratingsService,
     this.wide = false,
     this.lean = false,
+    this.interval = const Duration(seconds: 5),
   });
   final HomeHeroItem item;
   final HomeHeroImageBuilder imageBuilder;
@@ -442,6 +447,65 @@ class _HeroSlide extends StatelessWidget {
   final HeroRatingsSource? ratingsService;
   final bool wide;
   final bool lean;
+
+  /// 786：停留时长（= 父级切页间隔），驱动 Ken Burns 缩放节奏。
+  final Duration interval;
+
+  /// 786：图层本体——Backdrop（横版）直接 cover 满幅；仅当**缺 Backdrop**
+  /// 回退封面图时才按上部裁切（竖版 2:3 顶部对齐，标题区优先）。
+  Widget _heroImageLayer(
+    HomeHeroItem item,
+    String? bg,
+    double dx,
+    double width,
+    double dpr,
+    int heroW, {
+    required bool wide,
+    required HomeHeroImageBuilder imageBuilder,
+  }) {
+    return Transform.translate(
+      // 图层：视差全量平移（前景快、制造贴前纵深）。
+      offset: Offset(dx, 0),
+      child: (HomeHeroCarousel._isDesktop &&
+              !wide &&
+              item.backdropUrl == null)
+          // 784：封面兜底才上部裁切（竖版按宽度铺满、顶部对齐）。
+          ? LayoutBuilder(
+              builder: (context, constraints) {
+                final w = constraints.maxWidth;
+                return ClipRect(
+                  child: OverflowBox(
+                    alignment: Alignment.topCenter,
+                    minWidth: w,
+                    maxWidth: w,
+                    minHeight: 0,
+                    maxHeight: double.infinity,
+                    child: SizedBox(
+                      width: w,
+                      height: w * 1.5,
+                      child: imageBuilder(
+                        embyImageUrlForSlot(
+                                bg, EmbyImageSlot.hero, width, dpr) ??
+                            bg!,
+                        fit: BoxFit.cover,
+                        cacheWidth: heroW,
+                        transparent: true,
+                        filterQuality: FilterQuality.high,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            )
+          : imageBuilder(
+              embyImageUrlForSlot(bg, EmbyImageSlot.hero, width, dpr) ?? bg!,
+              fit: BoxFit.cover,
+              cacheWidth: heroW,
+              transparent: true,
+              filterQuality: FilterQuality.high,
+            ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -486,43 +550,17 @@ class _HeroSlide extends StatelessWidget {
                   : Transform.translate(
                       // 图层：视差全量平移（前景快、制造贴前纵深）。
                       offset: Offset(dx, 0),
-                      child: (HomeHeroCarousel._isDesktop && !wide)
-                          // 784：桌面 = 封面图按宽幅比例裁**上部**——图按宽度
-                          // 铺满、竖版比例（2:3）顶部对齐，底部溢出由 Hero
-                          // 高度裁掉（标题区优先，不居中裁脸）。
-                          ? LayoutBuilder(
-                              builder: (context, constraints) {
-                                final w = constraints.maxWidth;
-                                return ClipRect(
-                                  child: OverflowBox(
-                                    alignment: Alignment.topCenter,
-                                    minWidth: w,
-                                    maxWidth: w,
-                                    minHeight: 0,
-                                    maxHeight: double.infinity,
-                                    child: SizedBox(
-                                      width: w,
-                                      height: w * 1.5,
-                                      child: imageBuilder(
-                                        embyImageUrlForSlot(bg,
-                                                EmbyImageSlot.hero, width, dpr) ??
-                                            bg,
-                                        fit: BoxFit.cover,
-                                        cacheWidth: heroW,
-                                        transparent: true,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            )
-                          : imageBuilder(
-                              embyImageUrlForSlot(
-                                      bg, EmbyImageSlot.hero, width, dpr) ??
-                                  bg,
-                              fit: BoxFit.cover,
-                              cacheWidth: heroW,
-                              transparent: true,
+                      // 786：图层包 KenBurns（B 停留微缩放）+ 淡入（C 翻页
+                      // 150ms）双动效；减少动画时直出。
+                      child: Motion.reduced(context)
+                          ? _heroImageLayer(item, bg, dx, width, dpr, heroW,
+                              wide: wide, imageBuilder: imageBuilder)
+                          : _KenBurnsFade(
+                              duration: interval,
+                              // 新页淡入（C）：每页首建渐显，翻页不生硬切换。
+                              child: _heroImageLayer(item, bg, dx, width, dpr,
+                                  heroW,
+                                  wide: wide, imageBuilder: imageBuilder),
                             ),
                     ),
             ),
@@ -832,4 +870,104 @@ class HomeHeroBackground extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 786（B+C+D）：轮播图层的观感增强——停留期 Ken Burns 缓慢放大、
+/// 每页首建 150ms 淡入、叠一层极淡噪点消除渐变色带。
+///
+/// - Ken Burns：`1.0 → 1.04`（时长 = 切页间隔），曲线 easeOut——静图变
+///   「活」图（Netflix/Plex 同款高级感）；
+/// - 淡入：`Opacity` 0→1（150ms）——翻页不生硬跳变；
+/// - 噪点：4px 网格伪随机种子（固定 seed，静态；RepaintBoundary 只画一次），
+///   白/黑各约 3% 透明度平铺——8-bit 渐变的色带条纹消失。
+class _KenBurnsFade extends StatefulWidget {
+  const _KenBurnsFade({required this.child, required this.duration});
+
+  final Widget child;
+  final Duration duration;
+
+  @override
+  State<_KenBurnsFade> createState() => _KenBurnsFadeState();
+}
+
+class _KenBurnsFadeState extends State<_KenBurnsFade> {
+  double _fade = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // 首帧后渐显（C）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _fade = 1);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hold = widget.duration == Duration.zero
+        ? const Duration(seconds: 6)
+        : widget.duration;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Ken Burns（B）：缩放锚点居中，溢出由 Stack/Hero 裁掉。
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 1.0, end: 1.04),
+          duration: hold,
+          curve: Curves.easeOut,
+          builder: (context, scale, child) =>
+              Transform.scale(scale: scale, child: child),
+          child: widget.child,
+        ),
+        // 翻页淡入（C）：渐变覆盖层随首建渐隐（只作用于显示，不影响缩放）。
+        IgnorePointer(
+          child: AnimatedOpacity(
+            opacity: _fade == 0 ? 1 : 0,
+            duration: const Duration(milliseconds: 150),
+            curve: Curves.easeOut,
+            child: const ColoredBox(color: Colors.black),
+          ),
+        ),
+        // 去色带噪点（D）：静态一次绘制，不参与动画。
+        const IgnorePointer(child: RepaintBoundary(child: _HeroGrain())),
+      ],
+    );
+  }
+}
+
+/// 786（D）：极淡噪点纹理（256×256、4px 网格、固定种子）。
+class _HeroGrain extends StatelessWidget {
+  const _HeroGrain();
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(painter: _HeroGrainPainter(), size: Size.infinite);
+  }
+}
+
+class _HeroGrainPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final paint = Paint();
+    // 4px 网格 + 确定性伪随机（x*c1 ^ y*c2 取模），保证每帧一致（无闪烁）。
+    const step = 4.0;
+    for (double y = 0; y < size.height; y += step) {
+      for (double x = 0; x < size.width; x += step) {
+        final k = (x.toInt() * 73856093) ^ (y.toInt() * 19349663);
+        final v = k & 0xFF;
+        if (v > 200) {
+          paint.color = Colors.white.withValues(alpha: 0.03);
+        } else if (v < 55) {
+          paint.color = Colors.black.withValues(alpha: 0.05);
+        } else {
+          continue;
+        }
+        canvas.drawRect(Rect.fromLTWH(x, y, step, step), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HeroGrainPainter oldDelegate) => false;
 }

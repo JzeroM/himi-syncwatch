@@ -7,7 +7,8 @@ void main() {
       final hero = embyImagePolicies[EmbyImageSlot.hero]!;
       expect(hero.minWidth, 600);
       expect(hero.maxWidth, 3000, reason: 'N7-D：上限 3000 对齐 media-detail:large 档');
-      expect(hero.quality, 90);
+      // 786：hero 槽以最高画质出图（详情页 hero 与首页轮播共用）。
+      expect(hero.quality, 100);
       expect(hero.maxDpr, 3, reason: 'N7-D：hero 用满物理像素（dpr 封 3）');
 
       final logo = embyImagePolicies[EmbyImageSlot.logo]!;
@@ -117,14 +118,15 @@ void main() {
   });
 
   group('embyImageUrlForSlot（槽位取图入口，698 N5-A）', () {
-    test('quality 跟槽位策略（hero q90 / logo q100 / card q90）', () {
+    test('quality 跟槽位策略（hero q100 / logo q100 / card q90）', () {
       String urlFor(EmbyImageSlot slot) => embyImageUrlForSlot(
             'https://e.test/Items/1/Images/Primary?maxHeight=400&tag=abc',
             slot,
             390,
             2,
           )!;
-      expect(urlFor(EmbyImageSlot.hero), contains('quality=90'));
+      // 786：hero 槽升到 q100（详情页/轮播大图观感）。
+      expect(urlFor(EmbyImageSlot.hero), contains('quality=100'));
       expect(urlFor(EmbyImageSlot.logo), contains('quality=100'));
       expect(urlFor(EmbyImageSlot.card), contains('quality=90'));
     });

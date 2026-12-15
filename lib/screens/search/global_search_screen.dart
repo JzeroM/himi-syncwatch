@@ -12,6 +12,7 @@ import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/favorites_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/services/global_search_service.dart';
+import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/services/search_history_store.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
 import 'package:himi_syncwatch/widgets/poster_hero.dart';
@@ -258,9 +259,17 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
       }
     }
 
+    // 786：桌面 frameless 下顶部让出标题行（44）——系统三钮在上，本页
+    // 搜索栏落在其下方，不再压在三钮上（此前标题栏等于 0）。
+    final chromeInset = WindowControls.isSupported &&
+            WindowControls.frameless.value
+        ? 44.0
+        : 0.0;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: Container(
+      body: Padding(
+        padding: EdgeInsets.only(top: chromeInset),
+        child: Container(
         key: const Key('searchBackground'),
         decoration:
             BoxDecoration(
@@ -329,6 +338,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

@@ -41,6 +41,10 @@ class EmbyImage extends ConsumerWidget {
   /// 小尺寸海报可缩短以减少迟滞感。
   final Duration fadeInDuration;
 
+  /// 786：采样质量（默认 low 保持全站现状）；hero 大图传 high——
+  /// 源图小于解码目标时（1080p 源/dpr 放大）放大采样不发糊。
+  final FilterQuality filterQuality;
+
   const EmbyImage({
     super.key,
     required this.url,
@@ -53,6 +57,7 @@ class EmbyImage extends ConsumerWidget {
     this.accessToken,
     this.userAgent,
     this.fadeInDuration = const Duration(milliseconds: 250),
+    this.filterQuality = FilterQuality.low,
   });
 
   @override
@@ -79,6 +84,7 @@ class EmbyImage extends ConsumerWidget {
         height: height,
         fit: fit,
         duration: fadeInDuration,
+        filterQuality: filterQuality,
         placeholder: placeholder ?? Container(color: Colors.grey[850]),
         errorWidget: errorWidget ?? _defaultError(),
       );
@@ -112,6 +118,7 @@ class EmbyImage extends ConsumerWidget {
       height: height,
       fit: fit,
       duration: fadeInDuration,
+      filterQuality: filterQuality,
       // 默认占位用静态灰块（698）：转圈 spinner 是永动动画——图片未落定
       // 期间每张海报一个持续 ticker（列表滚动 N 张 = N 个永动源，拖累帧率），
       // 测试环境 pumpAndSettle 也因此永不收敛。静态占位 + 加载完成渐清晰

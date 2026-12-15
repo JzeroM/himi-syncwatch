@@ -133,6 +133,7 @@ class _HomeListState extends ConsumerState<_HomeList> {
     int? cacheWidth,
     bool transparent = false,
     Widget? errorWidget,
+    FilterQuality filterQuality = FilterQuality.low,
   }) {
     final entry = _heroSources[_urlBase(url)];
     if (entry == null) {

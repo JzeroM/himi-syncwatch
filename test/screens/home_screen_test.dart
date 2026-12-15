@@ -1421,11 +1421,14 @@ void main() {
 
     PageController controller() =>
         tester.widget<PageView>(find.byType(PageView)).controller!;
-    expect(controller().page, 0);
+    // 786：_pumpScreen 会推进 2.6s（tone 提取消化），这里以「再等 5s 后
+    // 页码前进」为断言（切页定时器按间隔递增，起点不固定为 0）。
+    final before = controller().page!.round();
 
     await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(controller().page, 1, reason: '5 秒后应自动切到第 2 页');
+    expect(controller().page, isNot(before.toDouble()),
+        reason: '满间隔应自动切到下一页');
 
     // 收尾：等下一轮定时器走完并停掉（widget 销毁时 cancel）
     await tester.pump(const Duration(seconds: 5));

@@ -613,11 +613,11 @@ class MediaItem {
           : null,
       backdropUrl: backdropTags != null && backdropTags.isNotEmpty
           ? buildUrl(
-              '/Items/${json["Id"]}/Images/Backdrop?maxHeight=400&tag=${backdropTags[0]}')
+              '/Items/${json["Id"]}/Images/Backdrop?maxHeight=400&quality=100&tag=${backdropTags[0]}')
           : null,
       backdropWideUrl: backdropTags != null && backdropTags.isNotEmpty
           ? buildUrl(
-              '/Items/${json["Id"]}/Images/Backdrop?maxWidth=1600&quality=90&tag=${backdropTags[0]}')
+              '/Items/${json["Id"]}/Images/Backdrop?maxWidth=1600&quality=100&tag=${backdropTags[0]}')
           : null,
       logoUrl: imageTags?['Logo'] != null
           ? buildUrl(

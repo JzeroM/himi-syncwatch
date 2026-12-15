@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_visibility.dart';
+import 'package:himi_syncwatch/screens/shell/desktop_shell.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart'
     show kShellDesktopBreakpoint;
@@ -670,15 +671,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   itemBuilder: (context, index) {
                                     // 687：每项独立图层——滚动时只移动合成层，
                                     // 不重绘内容（玻璃/阴影项尤其明显）。
-                                    // 785：左右安全轨道已移除，内容全宽。
+                                    final item = _buildHomeItem(
+                                      context,
+                                      index,
+                                      showHero: showHero,
+                                      heroHeight: heroHeight,
+                                      resumeVisible: resumeVisible,
+                                    );
+                                    // 786：轮播全宽出血；其余行恢复到左右安全
+                                    // 轨道内（胶囊常驻也不遮挡内容）。
+                                    final isHero = showHero && index == 0;
+                                    final rail = (!isHero &&
+                                            _desktopShellChromeActive(context))
+                                        ? DesktopShellLayout.railWidth
+                                        : 0.0;
                                     return RepaintBoundary(
-                                      child: _buildHomeItem(
-                                        context,
-                                        index,
-                                        showHero: showHero,
-                                        heroHeight: heroHeight,
-                                        resumeVisible: resumeVisible,
-                                      ),
+                                      child: rail > 0
+                                          ? Padding(
+                                              padding: EdgeInsets.symmetric(
+                                                  horizontal: rail),
+                                              child: item,
+                                            )
+                                          : item,
                                     );
                                   },
                                 ),

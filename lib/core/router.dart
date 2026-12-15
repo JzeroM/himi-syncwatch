@@ -33,6 +33,7 @@ import 'package:himi_syncwatch/screens/servers/server_manager_screen.dart';
 import 'package:himi_syncwatch/screens/agora/agora_config_screen.dart';
 import 'package:himi_syncwatch/screens/shell/main_shell.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_visibility.dart';
+import 'package:himi_syncwatch/services/shell/shell_push_observer.dart';
 import 'package:himi_syncwatch/widgets/window_chrome_inset.dart';
 
 final routerKey = GlobalKey<NavigatorState>();
@@ -40,6 +41,9 @@ final routerKey = GlobalKey<NavigatorState>();
 /// 设置子页统一转场入口（773 转场统一 Option A：并入全站「液态揭开」
 /// 主题帘幕，原 200ms 淡入淡出的 `_fadePage` 退役）。
 MaterialPage<void> _themePage(Widget child) => MaterialPage<void>(child: child);
+
+/// 786：push 覆盖观察者（shell 胶囊据此收起，防透明 push 页串出胶囊）。
+final shellPushObserver = ShellPushObserver();
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   // 分支导航器：push 子路由隐藏底部导航；pop 回根路由恢复（v1.1.243）
@@ -51,6 +55,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       [ShellNavRouteObserver(onReturnToRoot, onPushSubPage: onPushSubPage)];
 
   return GoRouter(
+    // 786：根级 push 页（详情/搜索/播放等）覆盖 shell 时收起悬浮胶囊；
+    // 分支内 push（设置子页等）由 mobile 底部导航自己处理，不计入。
+    observers: <NavigatorObserver>[shellPushObserver],
     navigatorKey: routerKey,
     initialLocation: '/',
     routes: [
