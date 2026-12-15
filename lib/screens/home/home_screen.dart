@@ -111,9 +111,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// 789：本次轮播是否来自磁盘缓存（媒体加载完成后据此保持展示不闪）。
   bool _heroRestored = false;
 
-  /// 790：图片探测会话缓存（id → 挑好/放行；miss 集合防重复探测）。
-  final Map<String, String> _heroProbeCache = {};
+  /// 790：图片探测会话缓存（id → 挑好的宽图；miss 集合防重复探测）。
+  final Map<String, _HeroWidePick?> _heroProbeCache = {};
   final Set<String> _heroProbeMiss = {};
+
+  /// 791：手机封面探测放行集合（不重复请求）。
+  final Set<String> _heroPosterOk = {};
 
   /// 790：桌面/TV 走宽图（只认 Backdrop），手机走封面（Primary）。
   bool get _heroWantsWide =>
@@ -536,7 +539,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     });
   }
 
-  /// 790：探测解析候选池——宽图（桌面/TV）=只认 Backdrop；手机=封面校验。
+  /// 791：解析候选池——年份过滤 → 宽图分档（4K/FHD/未知）或手机封面校验
+  /// → 封面兜底（保证轮播不消失）。
   ///
   /// 预算：最多探 [probeBudget] 条、收 [maxPick] 条（避免大库逐项请求）；
   /// 探测**分批并发**（每批 [concurrency] 条）——串行 24×6s 会把首页轮播
@@ -546,7 +550,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   ) async {
     if (rawPool.isEmpty) return const [];
     final wide = _heroWantsWide;
-    final shuffled = [...rawPool]..shuffle();
+    // 791：年份硬门槛（<1970 或缺失不进轮播）；兜底阶段才放行。
+    final yearOk = [
+      for (final m in rawPool)
+        if (_passesHeroYear(m)) m,
+    ];
+    final base = yearOk.isEmpty ? rawPool : yearOk;
+    final shuffled = [...base]..shuffle();
     final candidates = shuffled.take(probeBudget).toList(growable: false);
     final out = <HomeHeroItem>[];
     final testing = Platform.environment['FLUTTER_TEST'] == 'true';
@@ -559,25 +569,57 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       return out;
     }
     if (wide) {
-      for (var i = 0; i < candidates.length && out.length < maxPick; i += concurrency) {
-        final batch = candidates.skip(i).take(concurrency).toList(growable: false);
-        final urls = await Future.wait(batch.map(_probeWideUrl));
+      for (var i = 0;
+          i < candidates.length && out.length < maxPick;
+          i += concurrency) {
+        final batch =
+            candidates.skip(i).take(concurrency).toList(growable: false);
+        final picks = await Future.wait(batch.map(_probeWideUrl));
         for (var k = 0; k < batch.length; k++) {
-          final url = urls[k];
-          if (url == null) continue; // 无合格 Backdrop → 不进轮播
-          out.add(HomeHeroItem.fromMediaItem(batch[k], heroWideUrl: url));
+          final pick = picks[k];
+          if (pick == null) continue; // 真无 Backdrop（或确定不合格）→ 跳过
+          out.add(HomeHeroItem.fromMediaItem(
+            batch[k],
+            heroWideUrl: pick.url,
+            heroTier: pick.tier,
+          ));
           if (out.length >= maxPick) break;
         }
       }
     } else {
-      for (var i = 0; i < candidates.length && out.length < maxPick; i += concurrency) {
-        final batch = candidates.skip(i).take(concurrency).toList(growable: false);
+      for (var i = 0;
+          i < candidates.length && out.length < maxPick;
+          i += concurrency) {
+        final batch =
+            candidates.skip(i).take(concurrency).toList(growable: false);
         final oks = await Future.wait(batch.map(_probeMobilePosterOk));
         for (var k = 0; k < batch.length; k++) {
           if (!oks[k]) continue; // 封面不合格（低清/横图）→ 不进轮播
           out.add(HomeHeroItem.fromMediaItem(batch[k]));
           if (out.length >= maxPick) break;
         }
+      }
+    }
+    // 791：封面兜底——合格宽图不足 [heroMinWidePool] 条（或全无）时，用
+    // 有封面的条目补齐（stripBackdrop：绝不回退不合格低清 Backdrop）。
+    // 这是「轮播不消失」的最后一道闸（用户拍板：宁可竖版裁切，也不要空）。
+    if (out.length < heroMinWidePool) {
+      final have = {for (final h in out) h.id};
+      final posters = [
+        for (final m in [...rawPool]..shuffle())
+          if (m.posterUrl != null &&
+              m.posterUrl!.isNotEmpty &&
+              !have.contains(m.id))
+            m,
+      ];
+      for (final m in posters) {
+        if (out.length >= heroMinWidePool) break;
+        // heroTier=9：封面兜底永远排在 4K/FHD/未知 宽图之后。
+        out.add(HomeHeroItem.fromMediaItem(m,
+            stripBackdrop: true, heroTier: 9));
+      }
+      if (posters.isNotEmpty) {
+        LogService().log('Hero', '封面兜底：补入 ${out.length} 条（宽图不足）');
       }
     }
     return out;
@@ -588,17 +630,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   static const int maxPick = 12;
   static const int concurrency = 6;
 
-  /// 790：宽图探测——`GET /Items/{id}/Images` → 只认 Backdrop、按分辨率 +
-  /// 压缩质量（bpp）挑最优；探测不可用（飞牛/失败）回退 ImageTags 的 Backdrop。
-  Future<String?> _probeWideUrl(MediaItem item) async {
-    final cached = _heroProbeCache[item.id];
-    if (cached != null) return cached.isEmpty ? null : cached;
+  /// 791：合格宽图少于该条数时用封面兜底（保证轮播不空）。
+  static const int heroMinWidePool = 3;
+
+  /// 791：轮播年份硬门槛——<1970 或年份缺失不进轮播。
+  static const int heroMinYear = 1970;
+
+  /// 791：软偏好窗口——优先近 20 年（不足才下探更老）。
+  static int get heroRecentFloor => DateTime.now().year - 20;
+
+  static bool _passesHeroYear(MediaItem m) {
+    final y = int.tryParse(m.year ?? '');
+    return y != null && y >= heroMinYear;
+  }
+
+  /// 791：宽图探测——`GET /Items/{id}/Images` → 只认 Backdrop 的
+  /// 4K(3840×2160)/FHD(1920×1080) 两档（尺寸未知降权保留）；探测不可用
+  /// （飞牛/空数组/异常）回退 `ImageTags` 的 Backdrop（按未知档保留）。
+  Future<_HeroWidePick?> _probeWideUrl(MediaItem item) async {
+    if (_heroProbeCache.containsKey(item.id)) return _heroProbeCache[item.id];
     if (_heroProbeMiss.contains(item.id)) return null;
-    String? fallbackBackdrop() {
+
+    _HeroWidePick? fallbackBackdrop() {
       final fb = item.backdropUrl;
       if (fb != null && fb.isNotEmpty) {
-        _heroProbeCache[item.id] = fb;
-        return fb;
+        final pick = _HeroWidePick(fb, HeroWideTier.unknown.rank);
+        _heroProbeCache[item.id] = pick;
+        return pick;
       }
       _heroProbeMiss.add(item.id);
       return null;
@@ -609,17 +667,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final infos = await service
           .getImageInfos(item.id)
           .timeout(const Duration(seconds: 6));
-      if (infos == null) return fallbackBackdrop();
+      // 791：空数组/失败同样回退——不能把「探测没结果」当「没图」。
+      if (infos == null || infos.isEmpty) return fallbackBackdrop();
       final pick = pickHeroImage(infos, target: HeroImageTarget.wide);
       if (pick == null) {
         _heroProbeMiss.add(item.id);
+        LogService().log('Hero',
+            '探测淘汰 ${item.id}：无 1920/3840 Backdrop（${infos.length} 张图）');
         return null;
       }
       final url = _heroIndexedUrl(item, pick);
       if (url == null) return fallbackBackdrop();
-      _heroProbeCache[item.id] = url;
-      return url;
-    } catch (_) {
+      final result = _HeroWidePick(url, pick.tier!.rank);
+      _heroProbeCache[item.id] = result;
+      LogService().log('Hero',
+          '探测 ${item.id}：${pick.imageType}#${pick.imageIndex} '
+          '${pick.width}x${pick.height} tier=${pick.tier!.name}');
+      return result;
+    } catch (e) {
+      LogService().log('Hero', '探测异常 ${item.id}：$e（回退 ImageTags）');
       return fallbackBackdrop();
     }
   }
@@ -627,28 +693,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// 790：手机封面探测——校验 `Primary` 分辨率（≥500）与竖版比例；
   /// URL 不变（仍用 posterUrl）；探测不可用/失败按既有封面放行。
   Future<bool> _probeMobilePosterOk(MediaItem item) async {
-    final cached = _heroProbeCache[item.id];
-    if (cached != null) return true;
+    if (_heroPosterOk.contains(item.id)) return true;
     if (_heroProbeMiss.contains(item.id)) return false;
     try {
       final service = ref.read(mediaServerProvider);
       final infos = await service
           .getImageInfos(item.id)
           .timeout(const Duration(seconds: 6));
-      if (infos == null) return true;
+      if (infos == null || infos.isEmpty) return true;
       final pick = pickHeroImage(infos, target: HeroImageTarget.portrait);
       if (pick == null) {
         _heroProbeMiss.add(item.id);
         return false;
       }
-      _heroProbeCache[item.id] = item.posterUrl ?? '';
+      _heroPosterOk.add(item.id);
       return true;
     } catch (_) {
       return true;
     }
   }
 
-  /// 790：探测结果拼成带索引的宽图 URL。
+  /// 791：探测结果拼成带索引的宽图 URL。
   ///
   /// 关键：**清掉列表档的尺寸参数**（`backdropUrl` 是 `maxHeight=400` 的
   /// 小图，残留会把满屏 hero 压到 400 高 → 必糊），并对齐该索引的
@@ -690,7 +755,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return uri.replace(path: newPath, queryParameters: q).toString();
   }
 
-  /// 790：从合格集合抽 [take] 条；[exclude] 用于轮换（优先换新，不足补齐）。
+  /// 791：从合格集合抽 [take] 条，规则：
+  /// 1. 按档位升序（4K → FHD → 尺寸未知 → 封面兜底）；
+  /// 2. 档内「近 20 年优先」，同年随机；
+  /// 3. [exclude] 保证轮换（排除刚展示过的，不足才补齐）。
   static List<HomeHeroItem> _pickFromQualified(
     List<HomeHeroItem> qualified, {
     Set<String>? exclude,
@@ -701,12 +769,48 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       for (final h in qualified)
         if (exclude == null || h.id == null || !exclude.contains(h.id)) h,
     ];
-    final picked = ([...fresh]..shuffle()).take(take).toList();
-    if (picked.length >= take) return picked;
-    final rest = ([...qualified]..shuffle())
-        .where((h) => !picked.any((p) => p.id == h.id))
-        .take(take - picked.length);
-    return [...picked, ...rest];
+    final picked = <HomeHeroItem>[];
+    void pump(List<HomeHeroItem> pool) {
+      if (picked.length >= take) return;
+      final byTier = <int, List<HomeHeroItem>>{};
+      for (final h in pool) {
+        byTier.putIfAbsent(h.heroTier, () => []).add(h);
+      }
+      final tiers = byTier.keys.toList()..sort();
+      for (final tier in tiers) {
+        if (picked.length >= take) return;
+        final group = byTier[tier]!;
+        final recent = [
+          for (final h in group)
+            if (_isRecentHeroYear(h.year)) h,
+        ]..shuffle();
+        final older = [
+          for (final h in group)
+            if (!_isRecentHeroYear(h.year)) h,
+        ]..shuffle();
+        for (final h in [...recent, ...older]) {
+          if (picked.length >= take) return;
+          picked.add(h);
+        }
+      }
+    }
+
+    pump(fresh);
+    if (picked.length < take) {
+      // 候选不足：允许重复（从全集补齐，仍按档位/年份偏好）。
+      final rest = [
+        for (final h in qualified)
+          if (!picked.any((p) => p.id == h.id)) h,
+      ];
+      pump(rest);
+    }
+    return picked;
+  }
+
+  /// 791：是否落在「近 20 年」软偏好窗口内（年份缺失视为不优先）。
+  static bool _isRecentHeroYear(String? year) {
+    final y = int.tryParse(year ?? '');
+    return y != null && y >= heroRecentFloor;
   }
 
   /// 790：为下一次启动准备并**立即持久化**新集合（先存后热）。
@@ -812,8 +916,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
-  /// 790：轮播候选池——宽图模式（桌面/TV）只收**有 Backdrop** 的条目
-  ///（只取 Backdrop）；手机模式只收**有封面**的条目（取图口径不变）。
+  /// 791：轮播候选池——宽图模式（桌面/TV）把**有 Backdrop** 的条目排前，
+  /// 手机模式把**有封面**的条目排前；其余条目仍保留（探测/封面兜底要用，
+  /// 否则「库最新条目都没 Backdrop」时轮播会直接消失）。
   List<MediaItem> _heroPool(List<_CategoryData> categories) {
     final wide = _heroWantsWide;
     final pool = <MediaItem>[];
@@ -821,15 +926,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     for (final category in categories) {
       for (final item in category.items) {
         if (!seen.add(item.id)) continue;
-        final ok = wide
-            ? (item.backdropUrl != null && item.backdropUrl!.isNotEmpty)
-            : (item.posterUrl != null && item.posterUrl!.isNotEmpty);
-        if (ok) pool.add(item);
+        final hasWide =
+            item.backdropUrl != null && item.backdropUrl!.isNotEmpty;
+        final hasPoster = item.posterUrl != null && item.posterUrl!.isNotEmpty;
+        if (wide ? (hasWide || hasPoster) : hasPoster) pool.add(item);
       }
+    }
+    if (wide) {
+      pool.sort((a, b) {
+        final aWide = a.backdropUrl != null && a.backdropUrl!.isNotEmpty;
+        final bWide = b.backdropUrl != null && b.backdropUrl!.isNotEmpty;
+        if (aWide == bWide) return 0;
+        return aWide ? -1 : 1;
+      });
     }
     return pool;
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -1652,4 +1764,14 @@ class _CapsuleScrollVisibility extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 791：宽图探测结果（URL + 档位）。
+class _HeroWidePick {
+  const _HeroWidePick(this.url, this.tier);
+
+  final String url;
+
+  /// [HeroWideTier.rank]（1=4K / 2=FHD / 3=尺寸未知）。
+  final int tier;
 }

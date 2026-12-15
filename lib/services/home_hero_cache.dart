@@ -17,8 +17,9 @@ class HomeHeroCache {
 
   static const String fileName = 'himi_home_hero.json';
 
-  /// 790：缓存格式版本——语义变更（Backdrop-only/探测宽图）后旧格式直接丢弃。
-  static const int schemaVersion = 2;
+  /// 缓存格式版本——语义变更（791：Backdrop 分档 4K/FHD/未知 + 年份
+  /// 门槛 + 封面兜底）后旧格式直接丢弃。
+  static const int schemaVersion = 3;
 
   /// 测试注入：替换存储目录。
   @visibleForTesting

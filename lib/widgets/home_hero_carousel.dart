@@ -36,6 +36,7 @@ class HomeHeroItem {
     this.overview,
     this.ratingQuery,
     this.payload,
+    this.heroTier = 0,
   });
 
   final String title;
@@ -54,6 +55,10 @@ class HomeHeroItem {
 
   /// 横版背景图（698 N78：桌面轮播/详情 hero 用 16:9 横图，null 回退竖海报）。
   final String? backdropUrl;
+
+  /// 791：宽图档位（1=4K / 2=FHD / 3=尺寸未知 / 0=手机或封面兜底）。
+  /// 抽轮播时按档位升序优先，保证 4K 源先用完再降级。
+  final int heroTier;
   final String? logoUrl;
   final String? year;
   final double? rating;
@@ -83,6 +88,7 @@ class HomeHeroItem {
       'rating': rating,
       'genres': genres,
       'overview': overview,
+      'heroTier': heroTier,
     };
   }
 
@@ -105,6 +111,7 @@ class HomeHeroItem {
       rating: (m['rating'] as num?)?.toDouble(),
       genres: (m['genres'] as List?)?.cast<String>() ?? const [],
       overview: m['overview'] as String?,
+      heroTier: (m['heroTier'] as num?)?.toInt() ?? 0,
       payload: MediaItem(
         id: id,
         name: title,
@@ -117,15 +124,20 @@ class HomeHeroItem {
     MediaItem item, {
     Object? payload,
     String? heroWideUrl,
+    int heroTier = 0,
+    bool stripBackdrop = false,
   }) {
     return HomeHeroItem(
       title: item.name,
       id: item.id,
       heroWideUrl: heroWideUrl,
+      heroTier: heroTier,
       // 698 N1：手机轮播用电影封面（Primary 海报）；N78 桌面改用横版背景图。
       imageUrl: item.posterUrl,
       thumbUrl: item.thumbUrl,
-      backdropUrl: item.backdropUrl,
+      // 791：封面兜底时清掉 backdropUrl——否则宽图模式会回退到**不合格**
+      // 的低清 Backdrop（用户拍板只取 1920/3840），封面竖版裁切更好看。
+      backdropUrl: stripBackdrop ? null : item.backdropUrl,
       logoUrl: item.logoUrl,
       year: item.year,
       rating: item.communityRating,

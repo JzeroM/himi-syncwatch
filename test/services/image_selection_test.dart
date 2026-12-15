@@ -28,58 +28,86 @@ void main() {
         sizeBytes: bytes,
       );
 
-  group('790 pickHeroImage · wide（只认 Backdrop）', () {
-    test('选最大 Backdrop；Backdrop 缺失时返回 null（不回落 Thumb/竖图）', () {
+  group('791 pickHeroImage · wide（只取 1920×1080 / 3840×2160）', () {
+    test('分档：4K 优于 FHD，且只认 Backdrop', () {
       final infos = [
         img('Primary', w: 2000, h: 3000, bytes: 900000),
-        img('Backdrop', w: 1280, h: 720, bytes: 200000),
-        img('Backdrop', w: 1920, h: 1080, bytes: 400000),
-        img('Thumb', w: 2666, h: 1500, bytes: 500000),
+        img('Thumb', w: 1920, h: 1080, bytes: 300000),
+        img('Backdrop', w: 1920, h: 1080, bytes: 200000),
+        img('Backdrop', w: 3840, h: 2160, bytes: 400000),
       ];
       final pick = pickHeroImage(infos, target: HeroImageTarget.wide)!;
       expect(pick.imageType, 'Backdrop');
-      expect(pick.width, 1920);
+      expect(pick.width, 3840);
+      expect(pick.tier, HeroWideTier.uhd);
 
-      // 没有 Backdrop → null（即使有超大 Thumb 也不取）。
-      final onlyThumb = [img('Thumb', w: 4000, h: 2250, bytes: 900000)];
-      expect(pickHeroImage(onlyThumb, target: HeroImageTarget.wide), isNull);
+      // 只有 FHD Backdrop → 取 FHD。
+      final fhd = pickHeroImage(
+        [img('Backdrop', w: 1920, h: 1080, bytes: 200000)],
+        target: HeroImageTarget.wide,
+      )!;
+      expect(fhd.tier, HeroWideTier.fhd);
     });
 
-    test('低分辨率（<1024）与竖版淘汰', () {
+    test('Size=0（本库实测）不再误杀——bpp 不参与淘汰', () {
+      // 3840×2160 但 Size=0：790 会因 bpp=0 全淘汰（轮播消失的真因）。
+      final pick = pickHeroImage(
+        [img('Backdrop', w: 3840, h: 2160, bytes: 0)],
+        target: HeroImageTarget.wide,
+      );
+      expect(pick, isNotNull);
+      expect(pick!.tier, HeroWideTier.uhd);
+    });
+
+    test('非目标分辨率淘汰（1280×720 / 2560×1440 / 1600×900）', () {
+      for (final w in [1280, 1600, 2560, 1366]) {
+        expect(
+          pickHeroImage([img('Backdrop', w: w, h: (w * 9 / 16).round())],
+              target: HeroImageTarget.wide),
+          isNull,
+          reason: '${w} 宽不在 1920/3840 档内',
+        );
+      }
+    });
+
+    test('尺寸未知（Width=0）→ 保留为最低优先档', () {
+      final unknown = pickHeroImage(
+        [img('Backdrop', w: 0, h: 0, bytes: 0)],
+        target: HeroImageTarget.wide,
+      );
+      expect(unknown, isNotNull);
+      expect(unknown!.tier, HeroWideTier.unknown);
+
+      // 与 FHD 同场时 FHD 优先。
+      final pick = pickHeroImage(
+        [
+          img('Backdrop', w: 0, h: 0, bytes: 0, index: 1),
+          img('Backdrop', w: 1920, h: 1080, bytes: 300000, index: 0),
+        ],
+        target: HeroImageTarget.wide,
+      )!;
+      expect(pick.tier, HeroWideTier.fhd);
+      expect(pick.imageIndex, 0);
+    });
+
+    test('真的没有 Backdrop → null（该条目不进轮播）', () {
       expect(
-        pickHeroImage([img('Backdrop', w: 800, h: 450, bytes: 200000)],
+        pickHeroImage([img('Primary', w: 2000, h: 3000, bytes: 900000)],
             target: HeroImageTarget.wide),
         isNull,
       );
-      expect(
-        pickHeroImage([img('Backdrop', w: 1080, h: 1920, bytes: 400000)],
-            target: HeroImageTarget.wide),
-        isNull,
-        reason: '竖版不是横图',
-      );
+      expect(pickHeroImage(const [], target: HeroImageTarget.wide), isNull);
     });
 
-    test('压缩质量门槛（bpp<0.05 视为旧图/糊图）', () {
-      // 1920×1080 只有 80KB → bpp≈0.039 → 淘汰。
-      expect(
-        pickHeroImage([img('Backdrop', w: 1920, h: 1080, bytes: 80000)],
-            target: HeroImageTarget.wide),
-        isNull,
-      );
-      // 同尺寸 400KB → bpp≈0.19 → 合格。
-      expect(
-        pickHeroImage([img('Backdrop', w: 1920, h: 1080, bytes: 400000)],
-            target: HeroImageTarget.wide),
-        isNotNull,
-      );
-    });
-
-    test('同宽时比 bpp（质量更高者优先）', () {
-      final low = img('Backdrop', w: 1920, h: 1080, bytes: 100000, index: 0);
-      final high = img('Backdrop', w: 1920, h: 1080, bytes: 600000, index: 1);
-      final pick =
-          pickHeroImage([low, high], target: HeroImageTarget.wide)!;
-      expect(pick.imageIndex, 1, reason: '同宽取压缩质量更高');
+    test('同档同宽：Size 更大者优先（仅 tie-break）', () {
+      final pick = pickHeroImage(
+        [
+          img('Backdrop', w: 1920, h: 1080, bytes: 100000, index: 0),
+          img('Backdrop', w: 1920, h: 1080, bytes: 600000, index: 1),
+        ],
+        target: HeroImageTarget.wide,
+      )!;
+      expect(pick.imageIndex, 1);
     });
   });
 
@@ -159,9 +187,43 @@ void main() {
       expect(none.backdropTags, isEmpty);
     });
 
-    test('缓存 v2（旧格式丢弃）', () {
+    test('791：年份硬门槛 1970 + 近 20 年软偏好', () {
+      final s = src('lib/screens/home/home_screen.dart');
+      expect(s, contains('static const int heroMinYear = 1970'));
+      expect(s, contains('static int get heroRecentFloor'));
+      expect(s, contains('_passesHeroYear('));
+      expect(s, contains('_isRecentHeroYear('));
+      // 抽 6 条时档位升序 + 近 20 年优先。
+      expect(s, contains('final tiers = byTier.keys.toList()..sort();'));
+      expect(s, contains('final recent = ['));
+    });
+
+    test('791：探测空数组也回退（不能把「无结果」当「无图」）', () {
+      final s = src('lib/screens/home/home_screen.dart');
+      expect(s, contains('infos == null || infos.isEmpty'),
+          reason: 'null 与空数组都要回退');
+      expect(s, contains('_HeroWidePick(fb, HeroWideTier.unknown.rank)'),
+          reason: '回退按尺寸未知档保留');
+    });
+
+    test('791：封面兜底（宽图不足 → 竖版顶上，且清掉不合格 Backdrop）', () {
+      final s = src('lib/screens/home/home_screen.dart');
+      expect(s, contains('static const int heroMinWidePool = 3'));
+      expect(s, contains('stripBackdrop: true'));
+      expect(s, contains('heroTier: 9'), reason: '兜底排在宽图之后');
+      final hero = src('lib/widgets/home_hero_carousel.dart');
+      expect(hero, contains('stripBackdrop ? null : item.backdropUrl'));
+    });
+
+    test('791：宽图候选池不再只收有 Backdrop 的条目（防池空）', () {
+      final s = src('lib/screens/home/home_screen.dart');
+      expect(s, contains('if (wide ? (hasWide || hasPoster) : hasPoster)'),
+          reason: '无 Backdrop 但可封面兜底的条目也进池');
+    });
+
+    test('缓存 v3（791 语义变更旧格式丢弃）', () {
       final s = src('lib/services/home_hero_cache.dart');
-      expect(s, contains('schemaVersion = 2'));
+      expect(s, contains('schemaVersion = 3'));
       expect(s, contains("data['v']"));
     });
 
