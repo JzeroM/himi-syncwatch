@@ -105,11 +105,12 @@ void main() {
       await pumpShell(tester, index: 1);
       final content = find.byKey(const ValueKey('shellContentArea'));
       // 785：左右安全轨道已移除——非首页内容同样全宽。
-      expect(tester.getTopLeft(content).dx, 0);
+      // 787：胶囊可见时非首页内容让出安全轨道（84），不被胶囊压住。
+      expect(tester.getTopLeft(content).dx, DesktopShellLayout.railWidth);
       expect(
           tester.getSize(content).width,
-          1280,
-          reason: '安全轨道移除，内容全宽');
+          1280 - 2 * DesktopShellLayout.railWidth,
+          reason: '胶囊可见 → 内容进安全区');
       expect(tester.getTopLeft(content).dy, DesktopShellLayout.topRowHeight,
           reason: '非首页只有一个顶行');
       expect(find.byType(ServerTitleDropdown), findsNothing,

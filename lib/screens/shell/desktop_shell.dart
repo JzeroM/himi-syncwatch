@@ -103,13 +103,20 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
         // 786：首页 hero 满屏出血（顶部 0，系统钮/胶囊浮图上）；非首页让出顶行。
         final topInset =
             isHome ? 0.0 : DesktopShellLayout.topRowHeight;
+        // 787：安全轨道按胶囊可见性联动——胶囊可见时非首页内容左右让 84
+        //（收藏/资源/设置不再被胶囊压住）；push 页胶囊已收起 → 全宽；
+        // 首页 hero 全宽（首页各行自加轨道）。
+        final sideInset = (!isHome && _chromeVisible)
+            ? DesktopShellLayout.railWidth
+            : 0.0;
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            // 内容列：全宽（785 已移除左右安全轨道）；顶部让出顶栏。
+            // 内容列：顶部让出顶栏；左右按胶囊可见性让安全轨道。
             Positioned.fill(
               child: Padding(
-                padding: EdgeInsets.only(top: topInset),
+                padding: EdgeInsets.only(
+                    top: topInset, left: sideInset, right: sideInset),
                 child: NotificationListener<ScrollNotification>(
                   onNotification: _onScroll,
                   child: KeyedSubtree(

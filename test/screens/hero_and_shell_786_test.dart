@@ -102,16 +102,18 @@ void main() {
   });
 
   group('786 ShellPushObserver', () {
-    test('push 页 → 覆盖；pop → 恢复', () {
+    testWidgets('push 页 → 覆盖；pop → 恢复', (tester) async {
       ShellPushObserver.resetForTest();
       final obs = ShellPushObserver();
       final child = MaterialPageRoute<void>(
         builder: (_) => const SizedBox.shrink(),
       );
       obs.didPush(child, null);
+      await tester.pump(); // notify 走 microtask（787 防 build 期间 setState）
       expect(ShellPushObserver.visibility.value, isTrue,
           reason: 'push 页覆盖 shell → 胶囊收起');
       obs.didPop(child, null);
+      await tester.pump();
       expect(ShellPushObserver.visibility.value, isFalse,
           reason: 'pop 回来恢复');
       ShellPushObserver.resetForTest();

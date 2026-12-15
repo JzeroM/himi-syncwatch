@@ -90,7 +90,11 @@ class RoomMenuButton extends ConsumerWidget {
         insetPadding: const EdgeInsets.symmetric(horizontal: 36),
         child: Material(
           type: MaterialType.transparency,
-          child: GlassContainer(
+          // 787：面板宽度封顶 520——此前 Column(stretch) 撑满整窗宽，
+          // 桌面上成一条 ~1200px 长条（用户反馈「太长」）。
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: GlassContainer(
             borderRadius: const BorderRadius.all(Radius.circular(20)),
             padding: const EdgeInsets.fromLTRB(8, 14, 8, 10),
             child: Column(
@@ -128,6 +132,7 @@ class RoomMenuButton extends ConsumerWidget {
                       qrScan: qrScan, imageScan: imageScan),
                 ),
               ],
+            ),
             ),
           ),
         ),

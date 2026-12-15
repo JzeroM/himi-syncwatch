@@ -19,6 +19,7 @@ import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart';
 import 'package:himi_syncwatch/screens/shell/desktop_shell.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/screens/shell/tv_top_nav_bar.dart';
+import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../helpers/test_fakes.dart';
@@ -131,9 +132,8 @@ void main() {
           reason: '缺「$l」胶囊项');
     }
 
-    // 785：安全轨道已移除，内容全宽。
-    expect(contentWidth(tester), 1280,
-        reason: '安全轨道移除，内容全宽');
+    // 786/787：首页 hero 全宽出血（首页各行自加安全带）。
+    expect(contentWidth(tester), 1280, reason: '首页内容列全宽');
 
     // 底层背景仍全宽
     final bg = tester.renderObject<RenderBox>(
@@ -161,8 +161,9 @@ void main() {
     expect(find.byKey(const ValueKey('settingsPage')), findsOneWidget);
     expect(find.byKey(const ValueKey('desktopContentDock')), findsOneWidget);
     expect(find.byKey(const ValueKey('desktopToolsDock')), findsOneWidget);
-    expect(contentWidth(tester), 1280,
-        reason: '785：左右安全轨道已移除，内容全宽');
+    // 787：胶囊可见的非首页（设置页）内容让出安全轨道。
+    expect(contentWidth(tester), 1280 - 2 * DesktopShellLayout.railWidth,
+        reason: '胶囊可见 → 内容进安全区');
   });
 
   testWidgets('手机宽度保持底部胶囊导航且无汉堡无抽屉', (tester) async {
@@ -249,6 +250,13 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const ValueKey('settingsSubPageList')), findsOneWidget);
+
+    // 787：设置子页上胶囊按用户要求收起（与手机端子页隐藏底部导航同语义）——
+    // 先返回设置首页（胶囊恢复），再切 tab。
+    expect(find.byType(TvBackButton), findsOneWidget);
+    await tester.tap(find.byType(TvBackButton));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settingsPage')), findsOneWidget);
 
     // 胶囊切到资源（源分支设置的子页应被弹回首页）
     await tester.tap(find.byKey(const ValueKey('desktopCapsule_资源')));

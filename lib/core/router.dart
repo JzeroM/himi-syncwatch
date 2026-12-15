@@ -51,8 +51,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ref.read(shellNavVisibilityProvider.notifier).reset();
   void onPushSubPage() =>
       ref.read(shellNavVisibilityProvider.notifier).hideFor(kShellNavHideRoute);
-  List<NavigatorObserver> branchObservers() =>
-      [ShellNavRouteObserver(onReturnToRoot, onPushSubPage: onPushSubPage)];
+  // 787：分支内 push（设置子页等）也要收起桌面壳胶囊——每分支一个
+  // 实例（计数器类级共享，根/分支任一 Navigator 的 push 都算）。
+  List<NavigatorObserver> branchObservers() => [
+        ShellNavRouteObserver(onReturnToRoot, onPushSubPage: onPushSubPage),
+        ShellPushObserver(),
+      ];
 
   return GoRouter(
     // 786：根级 push 页（详情/搜索/播放等）覆盖 shell 时收起悬浮胶囊；
