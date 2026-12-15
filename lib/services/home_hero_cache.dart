@@ -17,6 +17,9 @@ class HomeHeroCache {
 
   static const String fileName = 'himi_home_hero.json';
 
+  /// 790：缓存格式版本——语义变更（Backdrop-only/探测宽图）后旧格式直接丢弃。
+  static const int schemaVersion = 2;
+
   /// 测试注入：替换存储目录。
   @visibleForTesting
   static String? dirOverride;
@@ -34,6 +37,7 @@ class HomeHeroCache {
       if (!f.existsSync()) return const [];
       final data = jsonDecode(await f.readAsString());
       if (data is! Map) return const [];
+      if ((data['v'] as num?)?.toInt() != schemaVersion) return const [];
       final items = data['items'];
       if (items is! List) return const [];
       return [
@@ -51,6 +55,7 @@ class HomeHeroCache {
     try {
       final f = await _file();
       await f.writeAsString(jsonEncode({
+        'v': schemaVersion,
         'savedAt': DateTime.now().toIso8601String(),
         'items': items,
       }));

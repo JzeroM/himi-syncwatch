@@ -38,6 +38,7 @@ import 'package:himi_syncwatch/services/media_server_service.dart';
 import 'package:himi_syncwatch/services/server_error_text.dart';
 import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/services/home_hero_cache.dart';
+import 'package:himi_syncwatch/services/image_selection.dart';
 import 'package:himi_syncwatch/services/media_auth_headers.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
@@ -109,6 +110,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   /// 789：本次轮播是否来自磁盘缓存（媒体加载完成后据此保持展示不闪）。
   bool _heroRestored = false;
+
+  /// 790：图片探测会话缓存（id → 挑好/放行；miss 集合防重复探测）。
+  final Map<String, String> _heroProbeCache = {};
+  final Set<String> _heroProbeMiss = {};
+
+  /// 790：桌面/TV 走宽图（只认 Backdrop），手机走封面（Primary）。
+  bool get _heroWantsWide =>
+      ref.read(settingsProvider).tvMode ||
+      defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.linux;
 
   /// 首页轮播候选（每次加载随机抽取，最多 6 条）。
   List<HomeHeroItem> _heroItems = [];
@@ -298,14 +310,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// 面向用户的错误文案：按异常类型分级（飞牛公网入口/网络层给明确提示）。
   static String _errorText(Object e) => serverErrorText(e);
 
-  Future<void> _loadMedia([MediaServerService? serviceOverride]) async {
+  Future<void> _loadMedia([MediaServerService? serviceOverride, bool rotateHero = false]) async {
     final seq = ++_loadSeq;
     setState(() {
       _isLoading = true;
       _error = null;
     });
     try {
-      await _loadOnce(serviceOverride, seq);
+      await _loadOnce(serviceOverride, seq, rotateHero: rotateHero);
     } catch (e) {
       if (!mounted || seq != _loadSeq) return;
       setState(() {
@@ -321,6 +333,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     MediaServerService? serviceOverride,
     int seq, {
     int attempt = 0,
+    bool rotateHero = false,
   }) async {
     final MediaServerService embyService =
         serviceOverride ?? ref.read(mediaServerProvider);
@@ -368,13 +381,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (!mounted || seq != _loadSeq) return;
       // 兜底：库为空或全部同步完成时确保转圈结束
       if (_isLoading) setState(() => _isLoading = false);
+      // 790：库齐了再解析轮播（探测挑图/缓存/换组），不阻塞分类先出。
+      await _resolveHeroes(rotateHero: rotateHero);
     } catch (e) {
       if (!mounted || seq != _loadSeq) return;
       if (attempt == 0) {
         // 自动重试一次：短退避后重跑（首次失败常为瞬时网络抖动）
         await Future<void>.delayed(const Duration(milliseconds: 800));
         if (!mounted || seq != _loadSeq) return;
-        await _loadOnce(serviceOverride, seq, attempt: 1);
+        await _loadOnce(serviceOverride, seq, attempt: 1, rotateHero: rotateHero);
         return;
       }
       rethrow;
@@ -457,23 +472,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (s != null && s.items.isNotEmpty) s,
     ];
     final nonEmptyIds = {for (final c in categories) c.folder.id};
-    // 788：轮播候选池（优先有 Backdrop 的条目）；同一池同时用于预热缓存。
-    final heroPool = _heroPool(categories);
-    // 789：启动时已用磁盘缓存渲染过 → 若那些条目仍在池中则保持展示
-    //（不闪不换，图全在盘上）；否则用池重新抽取。
-    final poolIds = {for (final m in heroPool) m.id};
-    final cachedValid = _heroItems
-        .where((h) => h.id != null && poolIds.contains(h.id))
-        .toList(growable: false);
-    final heroItems = (_heroRestored && cachedValid.length >= 3)
-        ? cachedValid
-        : _pickHeroItemsFromPool(heroPool);
     // 752：本地自定义封面优先于服务端封面（工作室「设为封面（本机）」产物）。
     final serverId = ref.read(embyConfigProvider)?.id;
     setState(() {
       _categories = categories;
-      _heroItems = heroItems;
-      if (_heroIndex >= heroItems.length) _heroIndex = 0;
       _libraries = [
         for (final lib in libs)
           if (nonEmptyIds.contains(lib.id))
@@ -481,12 +483,50 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ];
       _isLoading = false;
     });
-    _enrichHeroBackdrops();
-    // 789：后台为**下一次启动**抽新集合 → 预热写盘 → 持久化替换。
-    _heroWarmTimer?.cancel();
-    _heroWarmTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted) unawaited(_prepareNextHeroSet(heroPool, heroItems));
+  }
+
+  /// 789：启动先读盘渲染上次的轮播集——媒体元数据还没加载完就先出图
+  ///（图片上次已由 `CachedNetworkImageProvider` 落盘，零网络）。
+  /// 790：解析轮播——候选池 → 探测挑图（分辨率/压缩质量）→ 决定展示集合
+  ///（启动保持缓存组 / 手动刷新换新组）→ 为下一次启动抽新集合并
+  /// **先持久化**，再后台预热图片。
+  Future<void> _resolveHeroes({required bool rotateHero}) async {
+    if (_categories.isEmpty) return;
+    final rawPool = _heroPool(_categories);
+    final qualified = await _resolveQualifiedHeroItems(rawPool);
+    if (!mounted) return;
+    final poolIds = {for (final h in qualified) h.id};
+    final cachedValid = _heroItems
+        .where((h) => h.id != null && poolIds.contains(h.id))
+        .toList(growable: false);
+    final currentIds =
+        _heroItems.map((e) => e.id).whereType<String>().toSet();
+    final List<HomeHeroItem> heroItems;
+    if (rotateHero) {
+      // 手动刷新 → 立即换一组（排除当前展示的）。
+      heroItems = _pickFromQualified(qualified, exclude: currentIds);
+    } else if (_heroRestored && cachedValid.length >= 3) {
+      // 启动读盘那组仍合格 → 保持展示（不闪不换）。
+      heroItems = cachedValid;
+    } else {
+      heroItems = _pickFromQualified(qualified);
+    }
+    LogService().log('Hero',
+        '候选池 ${rawPool.length} → 合格 ${qualified.length}，展示 ${heroItems.length}（换组=$rotateHero）');
+    setState(() {
+      _heroItems = heroItems;
+      if (_heroIndex >= heroItems.length) _heroIndex = 0;
     });
+    _enrichHeroBackdrops();
+    // 为下一次启动抽新集合（排除本次展示的）→ 先写盘再后台预热。
+    final nextHero = _pickFromQualified(
+      qualified,
+      exclude: {
+        for (final h in heroItems)
+          if (h.id != null) h.id!,
+      },
+    );
+    _persistNextHeroSet(nextHero, showHeroItems: heroItems);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
           _heroController.hasClients &&
@@ -496,8 +536,232 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     });
   }
 
-  /// 789：启动先读盘渲染上次的轮播集——媒体元数据还没加载完就先出图
-  ///（图片上次已由 `CachedNetworkImageProvider` 落盘，零网络）。
+  /// 790：探测解析候选池——宽图（桌面/TV）=只认 Backdrop；手机=封面校验。
+  ///
+  /// 预算：最多探 [probeBudget] 条、收 [maxPick] 条（避免大库逐项请求）；
+  /// 探测**分批并发**（每批 [concurrency] 条）——串行 24×6s 会把首页轮播
+  /// 拖到几分钟，公网上尤其致命。结果按 id 会话内缓存。
+  Future<List<HomeHeroItem>> _resolveQualifiedHeroItems(
+    List<MediaItem> rawPool,
+  ) async {
+    if (rawPool.isEmpty) return const [];
+    final wide = _heroWantsWide;
+    final shuffled = [...rawPool]..shuffle();
+    final candidates = shuffled.take(probeBudget).toList(growable: false);
+    final out = <HomeHeroItem>[];
+    final testing = Platform.environment['FLUTTER_TEST'] == 'true';
+    if (testing) {
+      // 测试环境无真实网络：按既有字段放行（守卫测试不依赖探测）。
+      for (final m in candidates) {
+        out.add(HomeHeroItem.fromMediaItem(m));
+        if (out.length >= maxPick) break;
+      }
+      return out;
+    }
+    if (wide) {
+      for (var i = 0; i < candidates.length && out.length < maxPick; i += concurrency) {
+        final batch = candidates.skip(i).take(concurrency).toList(growable: false);
+        final urls = await Future.wait(batch.map(_probeWideUrl));
+        for (var k = 0; k < batch.length; k++) {
+          final url = urls[k];
+          if (url == null) continue; // 无合格 Backdrop → 不进轮播
+          out.add(HomeHeroItem.fromMediaItem(batch[k], heroWideUrl: url));
+          if (out.length >= maxPick) break;
+        }
+      }
+    } else {
+      for (var i = 0; i < candidates.length && out.length < maxPick; i += concurrency) {
+        final batch = candidates.skip(i).take(concurrency).toList(growable: false);
+        final oks = await Future.wait(batch.map(_probeMobilePosterOk));
+        for (var k = 0; k < batch.length; k++) {
+          if (!oks[k]) continue; // 封面不合格（低清/横图）→ 不进轮播
+          out.add(HomeHeroItem.fromMediaItem(batch[k]));
+          if (out.length >= maxPick) break;
+        }
+      }
+    }
+    return out;
+  }
+
+  /// 探测预算：最多探 24 条、收 12 条、每批 6 条并发。
+  static const int probeBudget = 24;
+  static const int maxPick = 12;
+  static const int concurrency = 6;
+
+  /// 790：宽图探测——`GET /Items/{id}/Images` → 只认 Backdrop、按分辨率 +
+  /// 压缩质量（bpp）挑最优；探测不可用（飞牛/失败）回退 ImageTags 的 Backdrop。
+  Future<String?> _probeWideUrl(MediaItem item) async {
+    final cached = _heroProbeCache[item.id];
+    if (cached != null) return cached.isEmpty ? null : cached;
+    if (_heroProbeMiss.contains(item.id)) return null;
+    String? fallbackBackdrop() {
+      final fb = item.backdropUrl;
+      if (fb != null && fb.isNotEmpty) {
+        _heroProbeCache[item.id] = fb;
+        return fb;
+      }
+      _heroProbeMiss.add(item.id);
+      return null;
+    }
+
+    try {
+      final service = ref.read(mediaServerProvider);
+      final infos = await service
+          .getImageInfos(item.id)
+          .timeout(const Duration(seconds: 6));
+      if (infos == null) return fallbackBackdrop();
+      final pick = pickHeroImage(infos, target: HeroImageTarget.wide);
+      if (pick == null) {
+        _heroProbeMiss.add(item.id);
+        return null;
+      }
+      final url = _heroIndexedUrl(item, pick);
+      if (url == null) return fallbackBackdrop();
+      _heroProbeCache[item.id] = url;
+      return url;
+    } catch (_) {
+      return fallbackBackdrop();
+    }
+  }
+
+  /// 790：手机封面探测——校验 `Primary` 分辨率（≥500）与竖版比例；
+  /// URL 不变（仍用 posterUrl）；探测不可用/失败按既有封面放行。
+  Future<bool> _probeMobilePosterOk(MediaItem item) async {
+    final cached = _heroProbeCache[item.id];
+    if (cached != null) return true;
+    if (_heroProbeMiss.contains(item.id)) return false;
+    try {
+      final service = ref.read(mediaServerProvider);
+      final infos = await service
+          .getImageInfos(item.id)
+          .timeout(const Duration(seconds: 6));
+      if (infos == null) return true;
+      final pick = pickHeroImage(infos, target: HeroImageTarget.portrait);
+      if (pick == null) {
+        _heroProbeMiss.add(item.id);
+        return false;
+      }
+      _heroProbeCache[item.id] = item.posterUrl ?? '';
+      return true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// 790：探测结果拼成带索引的宽图 URL。
+  ///
+  /// 关键：**清掉列表档的尺寸参数**（`backdropUrl` 是 `maxHeight=400` 的
+  /// 小图，残留会把满屏 hero 压到 400 高 → 必糊），并对齐该索引的
+  /// `backdropTags[N]`——服务端换图换 tag，客户端旧缓存即失效。
+  /// 尺寸由渲染/预热层按当前物理宽统一补（`embyImageUrlForSlot` 见 tag
+  /// 自动补 `maxWidth`），窗口缩放也能自适应。
+  String? _heroIndexedUrl(MediaItem item, HeroImagePick pick) {
+    final base = item.backdropUrl ?? item.posterUrl;
+    if (base == null || base.isEmpty) return null;
+    final uri = Uri.tryParse(base);
+    if (uri == null) return null;
+    final newPath = uri.path.replaceFirst(
+      RegExp(r'/Images/[^/]+$'),
+      '/Images/${pick.imageType}/${pick.imageIndex}',
+    );
+    if (newPath == uri.path) return null; // 非 Emby 图像路径形态
+    final q = Map<String, String>.from(uri.queryParameters);
+    for (final k in [
+      'maxWidth',
+      'maxHeight',
+      'width',
+      'height',
+      'quality',
+      'tag',
+    ]) {
+      q.remove(k);
+    }
+    final tags = item.backdropTags;
+    final tag = pick.imageIndex >= 0 && pick.imageIndex < tags.length
+        ? tags[pick.imageIndex]
+        : null;
+    if (tag != null && tag.isNotEmpty) {
+      q['tag'] = tag;
+    } else {
+      // 无对齐 tag：直接按槽位上限请求（服务端缩放），避免拉原图。
+      q['maxWidth'] = '${embyImageSlotWidth(EmbyImageSlot.hero, 1280, 3)}';
+      q['quality'] = '100';
+    }
+    return uri.replace(path: newPath, queryParameters: q).toString();
+  }
+
+  /// 790：从合格集合抽 [take] 条；[exclude] 用于轮换（优先换新，不足补齐）。
+  static List<HomeHeroItem> _pickFromQualified(
+    List<HomeHeroItem> qualified, {
+    Set<String>? exclude,
+    int take = 6,
+  }) {
+    if (qualified.isEmpty) return const [];
+    final fresh = [
+      for (final h in qualified)
+        if (exclude == null || h.id == null || !exclude.contains(h.id)) h,
+    ];
+    final picked = ([...fresh]..shuffle()).take(take).toList();
+    if (picked.length >= take) return picked;
+    final rest = ([...qualified]..shuffle())
+        .where((h) => !picked.any((p) => p.id == h.id))
+        .take(take - picked.length);
+    return [...picked, ...rest];
+  }
+
+  /// 790：为下一次启动准备并**立即持久化**新集合（先存后热）。
+  void _persistNextHeroSet(
+    List<HomeHeroItem> next, {
+    required List<HomeHeroItem> showHeroItems,
+  }) {
+    if (next.isEmpty) return;
+    final payload = next.map((e) => e.toCacheJson()).toList();
+    unawaited(HomeHeroCache.save(payload).then((_) {
+      LogService().log('Hero', '缓存已写盘（下次启动展示 ${next.length} 条）');
+    }));
+    _heroWarmTimer?.cancel();
+    _heroWarmTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) unawaited(_warmHeroImages(showHeroItems, next));
+    });
+  }
+
+  /// 790：串行预热（当前展示 + 下次集合），单张 8s 超时、去重、静默。
+  Future<void> _warmHeroImages(
+    List<HomeHeroItem> current,
+    List<HomeHeroItem> next,
+  ) async {
+    if (!mounted) return;
+    if (Platform.environment['FLUTTER_TEST'] == 'true') return;
+    final token = ref.read(embyConfigProvider)?.accessToken ?? '';
+    final width = MediaQuery.sizeOf(context).width;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final wide = _heroWantsWide;
+    final urls = <String>{};
+    void collect(HomeHeroItem item) {
+      final raw = HomeHeroCarousel.heroImageUrl(item, wide: wide);
+      if (raw == null || raw.isEmpty) return;
+      final sized =
+          embyImageUrlForSlot(raw, EmbyImageSlot.hero, width, dpr) ?? raw;
+      urls.add(sized);
+    }
+
+    for (final item in current) {
+      collect(item);
+    }
+    for (final item in next) {
+      collect(item);
+    }
+    for (final url in urls) {
+      if (!mounted) return;
+      try {
+        await precacheImage(
+          CachedNetworkImageProvider(url, headers: mediaAuthHeaders(url, token)),
+          context,
+        ).timeout(const Duration(seconds: 8));
+      } catch (_) {}
+    }
+  }
+
   Future<void> _restoreHeroFromCache() async {
     try {
       final items = await HomeHeroCache.load();
@@ -515,60 +779,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         _heroRestored = true;
       });
     } catch (_) {}
-  }
-
-  /// 789：为下一次启动准备轮播集——抽新集合 → 预热当前+新集合的图写盘
-  /// → 持久化新集合（下次启动直接读盘渲染）。
-  ///
-  /// - 图片经 `CachedNetworkImageProvider` 落磁盘缓存（flutter_cache_manager，
-  ///   默认 30 天/200 条）；
-  /// - 首帧后延迟 2s 启动（不抢首屏带宽）；串行、单张 8s 超时、去重、失败
-  ///   静默；页面销毁即停；测试环境短路（无真实网络）。
-  Future<void> _prepareNextHeroSet(
-    List<MediaItem> pool,
-    List<HomeHeroItem> current,
-  ) async {
-    if (!mounted) return;
-    if (Platform.environment['FLUTTER_TEST'] == 'true') return;
-    final token = ref.read(embyConfigProvider)?.accessToken ?? '';
-    final width = MediaQuery.sizeOf(context).width;
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    // 下一次启动展示的新集合。
-    final next = _pickHeroItemsFromPool(pool);
-    final urls = <String>{};
-    void collect(HomeHeroItem item) {
-      final raw = HomeHeroCarousel.heroImageUrl(
-        item,
-        wide: defaultTargetPlatform == TargetPlatform.windows ||
-            ref.read(settingsProvider).tvMode,
-      );
-      if (raw == null || raw.isEmpty) return;
-      final sized =
-          embyImageUrlForSlot(raw, EmbyImageSlot.hero, width, dpr) ?? raw;
-      urls.add(sized);
-    }
-
-    for (final item in current) {
-      collect(item);
-    }
-    for (final item in next) {
-      collect(item);
-    }
-
-    for (final url in urls) {
-      if (!mounted) return;
-      try {
-        await precacheImage(
-          CachedNetworkImageProvider(url, headers: mediaAuthHeaders(url, token)),
-          context,
-        ).timeout(const Duration(seconds: 8));
-      } catch (_) {
-        // 单张失败静默（网络/鉴权/超时），继续下一张。
-      }
-    }
-    if (!mounted) return;
-    // 预热完成后持久化「下次集合」。
-    await HomeHeroCache.save(next.map((e) => e.toCacheJson()).toList());
   }
 
   /// 轮播横图补齐（700）：飞牛列表行无 `backdrops` 键 → hero 回退竖海报
@@ -602,41 +812,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
-  /// 789：轮播候选池——**优先有缩略图（Thumb，16:9 宽图）的条目**
-  ///（满屏不裁、画质最好）；其次有 Backdrop；最后回退有封面的条目。
-  static List<MediaItem> _heroPool(List<_CategoryData> categories) {
-    final withThumb = <MediaItem>[];
-    final withBackdrop = <MediaItem>[];
-    final withPoster = <MediaItem>[];
+  /// 790：轮播候选池——宽图模式（桌面/TV）只收**有 Backdrop** 的条目
+  ///（只取 Backdrop）；手机模式只收**有封面**的条目（取图口径不变）。
+  List<MediaItem> _heroPool(List<_CategoryData> categories) {
+    final wide = _heroWantsWide;
+    final pool = <MediaItem>[];
     final seen = <String>{};
     for (final category in categories) {
       for (final item in category.items) {
         if (!seen.add(item.id)) continue;
-        final hasThumb = item.thumbUrl != null && item.thumbUrl!.isNotEmpty;
-        final hasBackdrop =
-            item.backdropUrl != null && item.backdropUrl!.isNotEmpty;
-        final hasPoster = item.posterUrl != null && item.posterUrl!.isNotEmpty;
-        if (hasThumb) {
-          withThumb.add(item);
-        } else if (hasBackdrop) {
-          withBackdrop.add(item);
-        } else if (hasPoster) {
-          withPoster.add(item);
-        }
+        final ok = wide
+            ? (item.backdropUrl != null && item.backdropUrl!.isNotEmpty)
+            : (item.posterUrl != null && item.posterUrl!.isNotEmpty);
+        if (ok) pool.add(item);
       }
     }
-    if (withThumb.isNotEmpty) return withThumb;
-    if (withBackdrop.isNotEmpty) return withBackdrop;
-    return withPoster;
+    return pool;
   }
 
-  static List<HomeHeroItem> _pickHeroItemsFromPool(List<MediaItem> pool) {
-    final shuffled = [...pool]..shuffle();
-    return shuffled
-        .take(6)
-        .map(HomeHeroItem.fromMediaItem)
-        .toList(growable: false);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -660,7 +853,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // 续播相关操作（播放停止/标记已观看）后即时刷新「继续观看」栏
     ref.listen<int>(resumeRevisionProvider, (_, __) => _refreshResume());
 
-    if (!_initialized) {
+    // 790：有缓存轮播时先渲染（轮播+轻占位），不整屏转圈等媒体元数据。
+    if (!_initialized && _heroItems.isEmpty) {
       return const Scaffold(
         backgroundColor: Colors.transparent,
         body: Center(child: CircularProgressIndicator()),
@@ -756,9 +950,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     : !hasContent
                         ? emptyView
                         : TvRefreshHotkey(
-                            onRefresh: _loadMedia,
+                            onRefresh: () => _loadMedia(null, true),
                             child: GlassRefreshIndicator(
-                              onRefresh: _loadMedia,
+                              onRefresh: () => _loadMedia(null, true),
                               // 697：列表外层挂滚动状态广播——滚动中把列表内
                               // 玻璃项降级为纯色，停止 120ms 后恢复真折射。
                               //

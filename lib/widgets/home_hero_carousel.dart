@@ -27,6 +27,7 @@ class HomeHeroItem {
     this.id,
     this.imageUrl,
     this.thumbUrl,
+    this.heroWideUrl,
     this.backdropUrl,
     this.logoUrl,
     this.year,
@@ -44,8 +45,12 @@ class HomeHeroItem {
 
   final String? imageUrl;
 
-  /// 缩略图（16:9 宽图，Emby `Images/Thumb`）——Win/TV 轮播首选。
+  /// 缩略图（16:9 宽图，Emby `Images/Thumb`）。
   final String? thumbUrl;
+
+  /// 790：探测（ImageInfo）挑出的**宽图 URL**（Backdrop/索引最优），
+  /// Win/TV 轮播首选；探测不可用时为 null（回退 [backdropUrl]）。
+  final String? heroWideUrl;
 
   /// 横版背景图（698 N78：桌面轮播/详情 hero 用 16:9 横图，null 回退竖海报）。
   final String? backdropUrl;
@@ -71,6 +76,7 @@ class HomeHeroItem {
       'type': p is MediaItem ? p.type : 'Movie',
       'imageUrl': imageUrl,
       'thumbUrl': thumbUrl,
+      'heroWideUrl': heroWideUrl,
       'backdropUrl': backdropUrl,
       'logoUrl': logoUrl,
       'year': year,
@@ -92,6 +98,7 @@ class HomeHeroItem {
       id: id,
       imageUrl: m['imageUrl'] as String?,
       thumbUrl: m['thumbUrl'] as String?,
+      heroWideUrl: m['heroWideUrl'] as String?,
       backdropUrl: m['backdropUrl'] as String?,
       logoUrl: m['logoUrl'] as String?,
       year: m['year'] as String?,
@@ -106,10 +113,15 @@ class HomeHeroItem {
     );
   }
 
-  factory HomeHeroItem.fromMediaItem(MediaItem item, {Object? payload}) {
+  factory HomeHeroItem.fromMediaItem(
+    MediaItem item, {
+    Object? payload,
+    String? heroWideUrl,
+  }) {
     return HomeHeroItem(
       title: item.name,
       id: item.id,
+      heroWideUrl: heroWideUrl,
       // 698 N1：手机轮播用电影封面（Primary 海报）；N78 桌面改用横版背景图。
       imageUrl: item.posterUrl,
       thumbUrl: item.thumbUrl,
@@ -273,9 +285,10 @@ class HomeHeroCarousel extends StatefulWidget {
   /// 轮播 hero 图片源（789）：桌面/TV 优先**缩略图（Thumb，16:9 宽图、
   /// 通常 2666×1500+）**→ 缺 Thumb 回退 Backdrop → 最后回退封面（渲染层
   /// 按上部裁切）。手机仍用封面图。
+  /// 790：Win/TV 只用 Backdrop（探测挑出的最优宽图优先）；手机用封面。
   static String? heroImageUrl(HomeHeroItem item, {bool wide = false}) =>
       (_isDesktop || wide)
-          ? (item.thumbUrl ?? item.backdropUrl ?? item.imageUrl)
+          ? (item.heroWideUrl ?? item.backdropUrl ?? item.imageUrl)
           : item.imageUrl;
 
   /// 轮播高度（取 MediaQuery）。

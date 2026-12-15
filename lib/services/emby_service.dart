@@ -621,6 +621,24 @@ class EmbyService implements MediaServerService {
   }
 
   @override
+  /// 790：条目图片真实信息（类型/索引/分辨率/字节数）——轮播按画质挑图。
+  /// 失败返回 null（调用方回退 ImageTags 逻辑）。
+  @override
+  Future<List<ServerImageInfo>?> getImageInfos(String id) async {
+    try {
+      final response = await _dio.get('/Items/$id/Images');
+      final data = response.data;
+      if (data is! List) return null;
+      return [
+        for (final e in data)
+          if (e is Map)
+            ServerImageInfo.fromJson(e.map((k, v) => MapEntry(k.toString(), v))),
+      ];
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<MediaItem?> getItemDetails(String id, {bool light = false}) async {
     try {
       final response = await _dio.get(

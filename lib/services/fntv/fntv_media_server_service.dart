@@ -771,6 +771,10 @@ class FnTvMediaServerService implements MediaServerService {
     }).toList();
   }
 
+  /// 790：飞牛不做图片信息探测（轮播回退 ImageTags 的 Backdrop/封面）。
+  @override
+  Future<List<ServerImageInfo>?> getImageInfos(String id) async => null;
+
   @override
   Future<MediaItem?> getItemDetails(String id, {bool light = false}) async {
     _registerProxy();

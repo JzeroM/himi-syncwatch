@@ -443,6 +443,11 @@ class MediaItem {
   /// 无 Backdrop 资源为 null（回退 [posterUrl]）。
   final String? backdropWideUrl;
 
+  /// 790：服务端各张 Backdrop 的缓存 tag（`BackdropImageTags[]`，与索引
+  /// 一一对应）。轮播探测挑出第 N 张后，用 `backdropTags[N]` 对齐取图
+  /// tag——服务端换图即换 tag → 客户端旧缓存自动失效。
+  final List<String> backdropTags;
+
   /// 服务端刮削的烂番茄影评分（Emby `CriticRating`，0–100）；
   /// 无刮削数据为 null（698 字段挖掘）。
   final double? criticRating;
@@ -531,6 +536,7 @@ class MediaItem {
     this.thumbUrl,
     this.backdropUrl,
     this.backdropWideUrl,
+    this.backdropTags = const [],
     this.logoUrl,
     this.year,
     this.officialRating,
@@ -628,6 +634,9 @@ class MediaItem {
           ? buildUrl(
               '/Items/${json["Id"]}/Images/Backdrop?maxWidth=1600&quality=100&tag=${backdropTags[0]}')
           : null,
+      backdropTags: backdropTags == null
+          ? const []
+          : [for (final t in backdropTags) t.toString()],
       logoUrl: imageTags?['Logo'] != null
           ? buildUrl(
               '/Items/${json["Id"]}/Images/Logo?tag=${imageTags!['Logo']}')

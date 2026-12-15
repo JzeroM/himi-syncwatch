@@ -74,6 +74,12 @@ abstract class MediaServerService {
   /// 重往返——Emby 单 GET 无差别；飞牛可省 play_info/stream/list/person。
   Future<MediaItem?> getItemDetails(String id, {bool light = false});
 
+  /// 790：条目可用图片的**真实信息**（类型/索引/原始分辨率/字节数）。
+  ///
+  /// Emby：`GET /Items/{id}/Images`；轮播据此按「分辨率 + 压缩质量」挑图，
+  /// 跳过低清/旧图。默认 null（飞牛等不支持 → 调用方回退 ImageTags 逻辑）。
+  Future<List<ServerImageInfo>?> getImageInfos(String id) async => null;
+
   /// 条目可用版本（多版本切换 UI 用；单请求轻量）。
   /// 飞牛 = `stream/list` 的 `files[]`（每版本带归属流）；Emby = 详情
   /// MediaSources。失败返回空（UI 回退默认版本）。
@@ -263,4 +269,48 @@ class MediaServerPlayTarget {
 
   /// 服务器给出的时长（毫秒；起播回退时长用）。
   final int? runTimeMs;
+}
+
+
+/// 790：服务端图片信息（Emby `ImageInfo`）。
+class ServerImageInfo {
+  const ServerImageInfo({
+    required this.imageType,
+    required this.imageIndex,
+    required this.width,
+    required this.height,
+    this.sizeBytes = 0,
+  });
+
+  /// 图片类型（Emby 枚举名：`Primary` / `Backdrop` / `Thumb` / `Logo` …）。
+  final String imageType;
+
+  /// 同类型多图时的索引（Emby `ImageIndex`）。
+  final int imageIndex;
+
+  final int width;
+  final int height;
+
+  /// 原图字节数（用于每像素字节 bpp 判断压缩质量/旧图）。
+  final int sizeBytes;
+
+  /// 每像素字节数（压缩质量代理；旧图/低质图同分辨率下显著偏小）。
+  double get bitsPerPixel {
+    final px = width * height;
+    if (px <= 0) return 0;
+    return sizeBytes / px;
+  }
+
+  /// 宽高比（宽/高；横图 >1）。
+  double get aspect => height <= 0 ? 0 : width / height;
+
+  factory ServerImageInfo.fromJson(Map<String, dynamic> json) {
+    return ServerImageInfo(
+      imageType: (json['ImageType'] ?? '').toString(),
+      imageIndex: (json['ImageIndex'] as num?)?.toInt() ?? 0,
+      width: (json['Width'] as num?)?.toInt() ?? 0,
+      height: (json['Height'] as num?)?.toInt() ?? 0,
+      sizeBytes: (json['Size'] as num?)?.toInt() ?? 0,
+    );
+  }
 }

@@ -18,12 +18,12 @@ void main() {
   });
 
   group('788 轮播选高质量图', () {
-    test('候选池优先有 Thumb 的条目（其次 Backdrop、最后封面）', () {
+    test('790：候选池按平台分支（桌面/TV=Backdrop；手机=封面）', () {
       final s = src('lib/screens/home/home_screen.dart');
-      expect(s, contains('static List<MediaItem> _heroPool('));
-      expect(s, contains('hasThumb'));
-      expect(s, contains('if (withThumb.isNotEmpty) return withThumb;'));
-      expect(s, contains('if (withBackdrop.isNotEmpty) return withBackdrop;'));
+      expect(s, contains('List<MediaItem> _heroPool('));
+      expect(s, contains('final wide = _heroWantsWide;'));
+      expect(s, contains('item.backdropUrl != null && item.backdropUrl!.isNotEmpty'));
+      expect(s, contains('item.posterUrl != null && item.posterUrl!.isNotEmpty'));
     });
 
     test('hero 槽位上限 3840（4K 满幅）', () {
@@ -48,8 +48,13 @@ void main() {
     test('媒体加载完成：缓存集合有效则保持；后台为下次抽新集合并持久化', () {
       final s = src('lib/screens/home/home_screen.dart');
       expect(s, contains('cachedValid'), reason: '缓存集合有效性合并');
-      expect(s, contains('_prepareNextHeroSet('));
+      expect(s, contains('_persistNextHeroSet('));
       expect(s, contains('HomeHeroCache.save('), reason: '持久化下次集合');
+      // 790：先保存后预热（save 在 Timer 调度前）。
+      final iSave = s.indexOf('HomeHeroCache.save(payload)');
+      final iTimer = s.indexOf('_heroWarmTimer = Timer', iSave);
+      expect(iSave, greaterThan(0));
+      expect(iTimer, greaterThan(iSave), reason: '先写盘再后台预热');
       expect(s, contains('precacheImage('));
       expect(s, contains('CachedNetworkImageProvider('), reason: '落磁盘缓存');
       expect(s, contains('mediaAuthHeaders('));

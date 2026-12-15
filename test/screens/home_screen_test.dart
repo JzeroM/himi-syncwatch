@@ -1595,11 +1595,14 @@ void main() {
           libraries: [_lib('lib1', '电影')],
           items: [
             for (var i = 0; i < 5; i++)
+              // 790：TV/桌面宽图池只认 Backdrop（测试环境跳过探测）。
               MediaItem(
                 id: 'h$i',
                 name: '片$i',
                 type: 'Movie',
                 posterUrl: 'http://127.0.0.1:1/Items/h$i/Images/Primary?tag=t',
+                backdropUrl:
+                    'http://127.0.0.1:1/Items/h$i/Images/Backdrop?tag=b',
               ),
           ],
         ),
