@@ -85,7 +85,8 @@ void main() {
     });
 
     test('安全轨道恢复（胶囊常驻，内容行避让）', () {
-      expect(shell, contains('static const double railWidth = 84'));
+      // 792：胶囊瘦身 44 → 轨道 84 → 76。
+      expect(shell, contains('static const double railWidth = 76'));
       expect(src('lib/screens/home/home_screen.dart'),
           contains('DesktopShellLayout.railWidth'));
     });

@@ -46,14 +46,15 @@ class DesktopShellLayout extends ConsumerStatefulWidget {
   /// 顶行高度（系统三钮条，与全局 WindowControlsOverlay 同高）。
   static const double topRowHeight = WindowTitleBar.defaultHeight;
 
-  /// 第二行（胶囊行）高度。
-  static const double capsuleRowHeight = 52;
+  /// 第二行（胶囊行）高度（792：胶囊 44 高 + 上下各 1 呼吸）。
+  static const double capsuleRowHeight = 46;
 
   /// 内容列左右安全带宽度（786 恢复：胶囊常驻，内容行避让；首页轮播除外）。
-  static const double railWidth = 84;
+  /// 792：84 → 76（12 边距 + 44 胶囊 + 20 呼吸）。
+  static const double railWidth = 76;
 
-  /// 顶栏胶囊与搜索框的统一高度（782：实测 50，两胶囊严格同高）。
-  static const double capsuleHeight = 50;
+  /// 顶栏胶囊与搜索框的统一高度（782：实测 50；792 瘦身 50 → 44）。
+  static const double capsuleHeight = 44;
 
   @override
   ConsumerState<DesktopShellLayout> createState() => _DesktopShellLayoutState();
@@ -179,7 +180,7 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
                 ),
               ),
             ),
-            // 房间圆胶囊：左下角、仅首页、单个 52×52（向下收起）。
+            // 房间圆胶囊：左下角、仅首页、单个 44×44（792 瘦身，向下收起）。
             if (isHome)
               Positioned(
                 left: 12,
@@ -229,9 +230,9 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
   }
 }
 
-/// 785：房间 = 单个圆胶囊（52×52）——图标 = 用户交付的双形态自绘 PNG，
-/// 点击弹已有的房间卡片面板（开房/加入房/扫码/房间码）；面板打开期间
-/// 图标切选中态（实心），关闭后还原描边。
+/// 785：房间 = 单个圆胶囊（792 瘦身 52×52 → 44×44）——图标 = 用户交付的
+/// 双形态自绘 PNG，点击弹已有的房间卡片面板（开房/加入房/扫码/房间码）；
+/// 面板打开期间图标切选中态（实心），关闭后还原描边。
 class _DesktopRoomCapsule extends ConsumerStatefulWidget {
   const _DesktopRoomCapsule({super.key});
 
@@ -267,18 +268,18 @@ class _DesktopRoomCapsuleState extends ConsumerState<_DesktopRoomCapsule> {
               if (mounted) setState(() => _open = false);
             }
           },
-          radius: 26,
+          radius: 22,
           child: GlassContainer(
-            borderRadius: BorderRadius.circular(26),
+            borderRadius: BorderRadius.circular(22),
             padding: EdgeInsets.zero,
             showShadow: true,
             child: SizedBox(
-              width: 52,
-              height: 52,
+              width: 44,
+              height: 44,
               child: Center(
                 child: TintableIcon(
                   _open ? NavIcons.roomSelected : NavIcons.roomOutline,
-                  size: 26,
+                  size: 22,
                   color: color,
                 ),
               ),
@@ -373,7 +374,9 @@ class DesktopCapsuleDock extends ConsumerWidget {
 
   /// 785：瘦长胶囊——内容宽 44（+左右各 4 内边距 = 52），单项高 52；
   /// 比例：3 项 52×164、2 项 52×112（不再是矮胖的 58×150/104）。
-  static const double dockWidth = 44;
+  /// 792：厚度再削——内容宽 44 → 36（总宽 52 → 44）；**长度不变**
+  /// （单项高仍 52，3 项总高仍 164、2 项仍 112）。
+  static const double dockWidth = 36;
   static const double itemHeight = 52;
 
   @override
@@ -406,7 +409,7 @@ class DesktopCapsuleDock extends ConsumerWidget {
     }
 
     return GlassContainer(
-      borderRadius: BorderRadius.circular(26),
+      borderRadius: BorderRadius.circular(22),
       padding: const EdgeInsets.all(4),
       showShadow: true,
       child: SizedBox(
@@ -464,16 +467,17 @@ class _CapsuleButton extends ConsumerWidget {
     final Widget glyph;
     if (asset != null) {
       // 784：自绘 PNG（705 套件）优先——TintableIcon 按主题色着色。
+      // 792：22 → 20（胶囊内容宽 44 → 36，20 图标左右各 8 才不挤）。
       glyph = TintableIcon(
         asset,
-        size: 22,
+        size: 20,
         color: color,
         semanticLabel: item.label,
       );
     } else if (iconData != null) {
-      glyph = Icon(iconData, size: 22, color: color);
+      glyph = Icon(iconData, size: 20, color: color);
     } else {
-      glyph = const SizedBox(width: 22, height: 22);
+      glyph = const SizedBox(width: 20, height: 20);
     }
     return Semantics(
       button: true,
@@ -484,7 +488,7 @@ class _CapsuleButton extends ConsumerWidget {
         child: InkResponse(
           key: ValueKey('desktopCapsule_${item.label}'),
           onTap: onTap,
-          radius: 24,
+          radius: 18,
           containedInkWell: false,
           child: SizedBox(
             width: DesktopCapsuleDock.dockWidth,
@@ -510,7 +514,8 @@ class _DropIndicator extends StatelessWidget {
       return DecoratedBox(
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(21),
+          // 792：指示器 32×48 → 圆角 16（半宽）。
+          borderRadius: BorderRadius.circular(16),
         ),
       );
     }
@@ -770,7 +775,8 @@ class _CapsulePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GlassContainer(
-      borderRadius: BorderRadius.circular(24),
+      // 792：胶囊高 44 → 圆角 22（半高，严格药丸形）。
+      borderRadius: BorderRadius.circular(22),
       padding: const EdgeInsets.symmetric(
           horizontal: 14, vertical: verticalPadding),
       tint: frosted ? const Color(0x33000000) : const Color(0x1AFFFFFF),

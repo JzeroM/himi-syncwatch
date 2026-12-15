@@ -190,7 +190,8 @@ class HomeHeroCarousel extends StatefulWidget {
     required this.height,
     required this.onPageChanged,
     this.onTap,
-    this.interval = const Duration(seconds: 5),
+    // 792：全平台统一 8s（5s 被嫌切太快）。
+    this.interval = const Duration(seconds: 8),
     this.onUserInteract,
     this.imageBuilder = embyHeroImageBuilder,
     this.ratingsService,
@@ -522,7 +523,7 @@ class _HeroSlide extends StatelessWidget {
     this.ratingsService,
     this.wide = false,
     this.lean = false,
-    this.interval = const Duration(seconds: 5),
+    this.interval = const Duration(seconds: 8),
   });
   final HomeHeroItem item;
   final HomeHeroImageBuilder imageBuilder;

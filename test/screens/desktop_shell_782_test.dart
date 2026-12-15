@@ -132,6 +132,56 @@ void main() {
     });
   });
 
+  group('792 胶囊瘦身（只削厚度，长度不改）', () {
+    test('源码常量：高 44 / 行 46 / 轨道 76 / dock 内容宽 36、项高 52', () {
+      final src = File('lib/screens/shell/desktop_shell.dart').readAsStringSync();
+      expect(src, contains('static const double capsuleHeight = 44'),
+          reason: '顶栏胶囊 50 → 44');
+      expect(src, contains('static const double capsuleRowHeight = 46'),
+          reason: '胶囊行 52 → 46');
+      expect(src, contains('static const double railWidth = 76'),
+          reason: '安全轨道 84 → 76');
+      expect(src, contains('static const double dockWidth = 36'),
+          reason: 'dock 内容宽 44 → 36（厚度削）');
+      expect(src, contains('static const double itemHeight = 52'),
+          reason: 'dock 项高 52 不变（长度不改）');
+      // 房间圆胶囊 52 → 44。
+      expect(src, contains('width: 44,\n              height: 44,'),
+          reason: '房间胶囊 44×44');
+      // 搜索框内容宽 340 不变（长度不改）。
+      expect(src, contains('width: 340,'), reason: '搜索胶囊长度不改');
+      // 图标随厚度收窄：22 → 20。
+      expect(src, contains('size: 20,'));
+    });
+
+    testWidgets('实物尺寸：房间 44×44、内容 dock 44×164、工具 dock 44×112',
+        (tester) async {
+      await pumpShell(tester);
+      final room = tester.getSize(find.byKey(const ValueKey('desktopRoomDock')));
+      expect(room, const Size(44, 44), reason: '房间圆胶囊 52 → 44');
+
+      final contentDock =
+          tester.getSize(find.byKey(const ValueKey('desktopContentDock')));
+      expect(contentDock.width, 44, reason: '内容 dock 总宽 52 → 44');
+      expect(contentDock.height, 164, reason: '长度不改：3 项 × 52 + 8 内距');
+
+      final toolsDock =
+          tester.getSize(find.byKey(const ValueKey('desktopToolsDock')));
+      expect(toolsDock.width, 44, reason: '工具 dock 总宽 52 → 44');
+      expect(toolsDock.height, 112, reason: '长度不改：2 项 × 52 + 8 内距');
+    });
+
+    testWidgets('实物尺寸：标题/搜索胶囊高 44、行高 46', (tester) async {
+      await pumpShell(tester);
+      final title = tester.getSize(find.byType(ServerTitleDropdown));
+      expect(title.height, 44, reason: '标题胶囊 50 → 44');
+      final search = tester.getSize(find.byType(DesktopSearchCapsule));
+      expect(search.height, 44, reason: '搜索胶囊 50 → 44（与标题同高）');
+      // 胶囊 = 内容 340 + 左右各 14 内距；长度由源码 340 内容宽守住。
+      expect(search.width, 368, reason: '搜索长度不改（340 + 2×14）');
+    });
+  });
+
   group('784 胶囊导航接线', () {
     testWidgets('内容胶囊 → onSelect(1/2)；工具胶囊 → onSelect(3/4)', (tester) async {
       await pumpShell(tester);

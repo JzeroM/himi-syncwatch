@@ -1382,7 +1382,7 @@ void main() {
     expect(g.colors[3], Colors.transparent);
   });
 
-  testWidgets('首页轮播满 5 秒自动切到下一页', (tester) async {
+  testWidgets('首页轮播满 8 秒自动切到下一页（792 全平台 8s）', (tester) async {
     final auth = FakeEmbyAuthService(
       serverIds: ['s1'],
       sessions: {
@@ -1419,19 +1419,26 @@ void main() {
       settings: const AppSettings(homeCarousel: true),
     );
 
+    // 792：非 TV（默认手机/桌面）也是 8s——全平台统一，不再 5s。
+    final carousel =
+        tester.widget<HomeHeroCarousel>(find.byType(HomeHeroCarousel));
+    expect(carousel.interval, const Duration(seconds: 8),
+        reason: '792：非 TV 轮播也统一 8s');
+
     PageController controller() =>
         tester.widget<PageView>(find.byType(PageView)).controller!;
-    // 786：_pumpScreen 会推进 2.6s（tone 提取消化），这里以「再等 5s 后
+    // 786：_pumpScreen 会推进 2.6s（tone 提取消化），这里以「再等 8s 后
     // 页码前进」为断言（切页定时器按间隔递增，起点不固定为 0）。
+    // 792：间隔 5s → 8s（全平台统一），泵时长同步放大。
     final before = controller().page!.round();
 
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 8));
     await tester.pump(const Duration(milliseconds: 500));
     expect(controller().page, isNot(before.toDouble()),
         reason: '满间隔应自动切到下一页');
 
     // 收尾：等下一轮定时器走完并停掉（widget 销毁时 cancel）
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 8));
     await tester.pump(const Duration(milliseconds: 500));
 
     // 698 N43：切页触发 tone 提取 → 消化其超时 Timer。

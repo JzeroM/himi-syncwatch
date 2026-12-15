@@ -1177,7 +1177,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         // 729：TV 宽屏 + 稳妥轻量（16:9 横图、无逐帧视差、8s 切换）。
         wide: tv,
         lean: tv,
-        interval: Duration(seconds: tv ? 8 : 5),
+        // 792：5s 被嫌「切太快」→ 全平台统一 8s（用户拍板），与 TV 同节奏。
+        interval: const Duration(seconds: 8),
         onPageChanged: (i) => setState(() => _heroIndex = i),
         onTap: (item) {
           final media = item.payload;

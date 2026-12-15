@@ -31,21 +31,21 @@ Future<void> _pump(
 }
 
 void main() {
-  testWidgets('渲染多页 + 页码点，满 5 秒自动切页', (tester) async {
+  testWidgets('渲染多页 + 页码点，满 8 秒自动切页（792 全平台 8s）', (tester) async {
     final controller = PageController();
     addTearDown(controller.dispose);
     await _pump(tester, controller,
         items: [_item('1'), _item('2'), _item('3')]);
 
     expect(controller.page, 0);
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 8));
     await tester.pump(const Duration(milliseconds: 500));
     expect(controller.page, 1);
 
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('末页满 5 秒回卷到首页', (tester) async {
+  testWidgets('末页满 8 秒回卷到首页（792 全平台 8s）', (tester) async {
     final controller = PageController();
     addTearDown(controller.dispose);
     await _pump(tester, controller, items: [_item('1'), _item('2')]);
@@ -54,7 +54,7 @@ void main() {
     await tester.pump();
     expect(controller.page, 1);
 
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 8));
     await tester.pump(const Duration(milliseconds: 500));
     expect(controller.page, 0, reason: '末页应回卷首页');
 

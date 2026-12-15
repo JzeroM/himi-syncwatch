@@ -217,7 +217,8 @@ class _HomeListState extends ConsumerState<_HomeList> {
                     // TV 宽屏 + 稳妥轻量：16:9 横图、无逐帧视差、8s 切换。
                     wide: widget.tvMode,
                     lean: widget.tvMode,
-                    interval: Duration(seconds: widget.tvMode ? 8 : 5),
+                    // 792：全平台统一 8s（5s 被嫌切太快）。
+                    interval: const Duration(seconds: 8),
                     onPageChanged: (value) =>
                         setState(() => _heroIndex = value),
                     onTap: (item) {
