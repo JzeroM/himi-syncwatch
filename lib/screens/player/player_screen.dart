@@ -10516,6 +10516,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 706：CRT 关机动画播放中（点返回后先播完再 pop）。
   bool _crtClosing = false;
 
+  /// 806：隐身播放页被返回（ESC/系统返回）——连弹「播放页 + 详情页」两层。
+  ///
+  /// 与详情页返回键（798 `_handleDetailBack`）同语义：用户在 Flutter 窗
+  /// 看到的是详情页，一次返回就应回到它的上一层（通常首页）。Qt 播放窗
+  /// 不跟着关（会话已交接，见 `dispose` 里的 `_qtHandedOver` 判定）。
+  void _popPastHiddenPlayer() {
+    if (!mounted || _disposed) return;
+    final nav = Navigator.of(context);
+    if (!nav.canPop()) return;
+    nav.pop(); // 隐身播放页
+    if (nav.canPop()) {
+      nav.pop(); // 详情页 → 上一级
+    }
+  }
+
   Future<void> _safePopPlayerPage({bool popUntilFirst = false}) async {
     if (!mounted) return;
     // 649：退出前先复位全局标志，避免详情页误判「窗口还开着」。
@@ -10730,7 +10745,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 加载在 Qt 窗口内完成；本页首帧即退场（详情页在下方透出）。
     // 任何失败路径走 [_abandonQtTakeover] 恢复本页 UI（回退兜底）。
     if (_qtUiHidden) {
-      return const SizedBox.shrink();
+      // 806：**ESC 一次退到上层（首页）**，且 **Qt 播放窗不关**。
+      //
+      // 隐身播放页是零尺寸透明路由，用户在 Flutter 窗看到的其实是下方
+      // 详情页；旧行为 ESC 只弹掉这层「看不见的页」，要按两次才回首页。
+      // 这里拦截 maybePop（全局 ESC 走 `routerKey.maybePop()`），按详情页
+      // 返回键（798）同语义连弹两层；Qt 会话已交接（`_qtHandedOver`），
+      // dispose 不会关闭播放窗 → 回首页后播放继续、可随时换片源。
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          _popPastHiddenPlayer();
+        },
+        child: const SizedBox.shrink(),
+      );
     }
     // 677：房间模式 + Qt 接管 → 本页全窗渲染**房间面板**（房间头部 +
     // 资源列表 + 播报板），视频区不渲染（视频在 Qt 窗）。

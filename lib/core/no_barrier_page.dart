@@ -80,6 +80,19 @@ class _NoBarrierPageRoute<T> extends PageRoute<T> {
   @override
   bool get opaque => _page.opaque;
 
+  /// 806：透明零尺寸页（单人 Qt 播放页）压栈时**不驱动**下层路由的
+  /// `secondaryAnimation`。
+  ///
+  /// 803 的 iOS 滑动推入给「被覆盖页」加了 1/3 视差：播放页一 push，下方
+  /// 详情页就被左移 1/3 幅——而播放页是透明的，用户看到的就是「详情页
+  /// 整体左移、右边空一块」（真机截图）。`PageRoute` 默认对 PageRoute
+  /// 互相返回 true，所以必须在这里显式关掉。
+  ///
+  /// 弹窗/抽屉是 `PopupRoute`（非 PageRoute），框架本来就不驱动下层视差，
+  /// 不受影响；普通不透明页面之间仍走既有视差（803 手感不回退）。
+  @override
+  bool canTransitionFrom(TransitionRoute<dynamic> previousRoute) => false;
+
   @override
   bool get barrierDismissible => false;
 
