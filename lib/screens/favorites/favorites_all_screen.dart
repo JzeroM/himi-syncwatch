@@ -356,7 +356,7 @@ class _FavoritesAllScreenState extends ConsumerState<FavoritesAllScreen> {
     if (aggregateMode) {
       return aggregate!.when(
         // 687：骨架屏
-        loading: () => const SkeletonPosterGrid(columns: 3, rows: 3),
+        loading: () => const SkeletonPosterGrid(rows: 3),
         error: (e, _) => _errorView(e.toString()),
         data: (groups) {
           final all = _entriesOf(groups);

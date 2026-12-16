@@ -10,6 +10,7 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/tv_sync_provider.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/widgets/boot_skeleton_gate.dart';
+import 'package:himi_syncwatch/widgets/skeleton.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_pipeline_warmup.dart';
 import 'package:himi_syncwatch/widgets/glass/motion_light_driver.dart';
 import 'package:himi_syncwatch/widgets/trakt_deep_link_listener.dart';
@@ -78,6 +79,8 @@ class HimiSyncApp extends ConsumerWidget {
                 // 698 N74d：玻璃采样源——背景层纳入 scope（Windows Skia
                 // standard 只采样背景[不卡]；Impeller premium 真透底不截帧，
                 // 透视全内容零开销）。
+                // 802：骨架屏共享微光 ticker（全站单控制器，引用计数起停）。
+                child: SkeletonScope(
                 child: BootSkeletonGate(
                   // 713（R2）：Windows 首帧只画纯色骨架（零玻璃），着色器
                   // 编译挪到窗口已可见之后——窗口 Show 不再被编译风暴拖 13s。
@@ -110,6 +113,7 @@ class HimiSyncApp extends ConsumerWidget {
                       const _FramelessWindowChrome(),
                     ],
                   ),
+                ),
                 ),
               ),
               ),

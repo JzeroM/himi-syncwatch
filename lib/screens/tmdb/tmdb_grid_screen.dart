@@ -19,6 +19,7 @@ import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tmdb_poster_card.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/widgets/skeleton.dart';
 
 enum _PlatformFilter {
   all('全部', null),
@@ -292,13 +293,17 @@ class _TmdbGridScreenState extends ConsumerState<TmdbGridScreen> {
                       ),
                     ),
                   if (_loading)
+                    // 802：初始加载改网格骨架（列数与真实网格同源）。
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: EdgeInsets.only(
-                          top: widget.isPlatform ? 120 : topInset + 120,
+                          top: widget.isPlatform ? 120 : topInset + 12,
                         ),
-                        child: const Center(
-                          child: CircularProgressIndicator(),
+                        child: SkeletonPosterGrid(
+                          columns: columns,
+                          rows: 3,
+                          spacing: 8,
+                          padding: const EdgeInsets.all(8),
                         ),
                       ),
                     )

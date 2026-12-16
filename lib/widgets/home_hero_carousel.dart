@@ -346,6 +346,8 @@ class HomeHeroCarousel extends StatefulWidget {
   /// 亮底上图片与背景明暗交界突兀。
   static LinearGradient imageFadeGradientFor(Brightness brightness) {
     if (brightness == Brightness.dark) return imageFadeGradient;
+    // 802：渐隐起点后移（0.42 → 0.52）——图片多留一会儿，底部露出的
+    // 氛围渐变更短更克制；0.80 后加速淡出，保持四停靠平滑无分割感。
     return const LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
@@ -355,7 +357,7 @@ class HomeHeroCarousel extends StatefulWidget {
         Color(0x80FFFFFF),
         Colors.transparent,
       ],
-      stops: [0.0, 0.42, 0.72, 1.0],
+      stops: [0.0, 0.52, 0.80, 1.0],
     );
   }
 

@@ -19,6 +19,7 @@ import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:himi_syncwatch/core/himi_colors.dart';
+import 'package:himi_syncwatch/widgets/skeleton.dart';
 
 /// 打开商店面板；返回 true = 有新导入（调用方刷新模板选择器）。
 /// [store] 可注入（测试 mock / 调用方共享预热实例）。
@@ -263,7 +264,8 @@ class _CoverStoreSheetState extends State<_CoverStoreSheet> {
           const SizedBox(height: 8),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                ? // 802：商店列表加载改列表骨架。
+                  const SkeletonTileList(count: 4)
                 : _error != null
                     ? Center(
                         child: Text(

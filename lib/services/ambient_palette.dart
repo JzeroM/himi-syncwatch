@@ -23,7 +23,7 @@ import 'package:flutter/material.dart';
 const Color kAmbientBase = Color(0xFF14171C);
 
 /// 795：亮色系默认底（浅灰蓝）。
-const Color kAmbientBaseLight = Color(0xFFA6C6F0);
+const Color kAmbientBaseLight = Color(0xFFB7D0F0);
 
 /// 卡片浮起白纱（规格 3）：叠在非弹层玻璃面上，6% 白纱在任意底上
 /// 净提亮明度约 +4~6%，卡片从画布上浮起（GlassContainer 统一施加）。
@@ -36,11 +36,11 @@ const Color kCardLiftVeil = Color(0x0FFFFFFF);
 Color ambientTint(Color source, {Brightness brightness = Brightness.dark}) {
   final hsl = HSLColor.fromColor(source);
   if (brightness == Brightness.light) {
-    // 801：亮色背景压暗一档（明度 0.72~0.77、饱和 0.60~0.80），
-    // 给首页胶囊的纯白字更多衬底；常规深字由加深文字档兜底对比度。
+    // 802：氛围降一档（用户反馈 801 过重）——明度 0.77~0.81、
+    // 饱和 0.42~0.58，保留海报色相但更轻；深字档仍保对比度。
     return hsl
-        .withLightness(hsl.lightness.clamp(0.72, 0.77))
-        .withSaturation(hsl.saturation.clamp(0.60, 0.80))
+        .withLightness(hsl.lightness.clamp(0.77, 0.81))
+        .withSaturation(hsl.saturation.clamp(0.42, 0.58))
         .toColor();
   }
   return hsl
@@ -53,10 +53,10 @@ Color ambientTint(Color source, {Brightness brightness = Brightness.dark}) {
 Color ambientBoost(Color tint, {Brightness brightness = Brightness.dark}) {
   final hsl = HSLColor.fromColor(tint);
   if (brightness == Brightness.light) {
-    // 亮色：顶部加强区明度 0.67（饱和钳 0.35~0.55 护文字对比）。
+    // 802：顶部加强区明度 0.72（饱和钳 0.30~0.45，氛围整体降饱和）。
     return hsl
-        .withLightness(0.67)
-        .withSaturation(hsl.saturation.clamp(0.35, 0.55))
+        .withLightness(0.72)
+        .withSaturation(hsl.saturation.clamp(0.30, 0.45))
         .toColor();
   }
   return hsl.withLightness(0.22).toColor();

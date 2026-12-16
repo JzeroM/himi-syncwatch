@@ -465,11 +465,11 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
     final results = _results;
     if (results == null) {
       // 687：骨架屏
-      return const SkeletonPosterGrid(columns: 3, rows: 3);
+      return const SkeletonPosterGrid(rows: 3);
     }
     if (results.isEmpty) {
       return _loading
-          ? const SkeletonPosterGrid(columns: 3, rows: 3)
+          ? const SkeletonPosterGrid(rows: 3)
           : Center(
               child: Text('未找到结果', style: TextStyle(color: HimiText.secondary(context))),
             );

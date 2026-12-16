@@ -101,7 +101,7 @@ class FavoritesScreen extends ConsumerWidget {
           child: async.when(
             // 687：骨架屏
             loading: () =>
-                const SkeletonPosterGrid(columns: 3, rows: 3),
+                const SkeletonPosterGrid(rows: 3),
             error: (e, _) => _centered('收藏加载失败：$e'),
             data: (groups) => groups.isEmpty
                 ? _centered('所有服务器都没有收藏')

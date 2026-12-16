@@ -20,6 +20,7 @@ import 'package:himi_syncwatch/widgets/tmdb_poster_card.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_remote_shell.dart';
 
 import '../helpers/test_fakes.dart';
+import 'package:himi_syncwatch/widgets/skeleton.dart';
 
 final _server = EmbyServerConfig(
   id: 's1',
@@ -150,7 +151,9 @@ void main() {
 
     expect(find.text('TMDB 暂无聚合内容\n请确认服务器媒体带 TMDB id，或换个观看区域'), findsNothing);
     expect(find.text('流媒体平台'), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    // 802：hero 占位改骨架（不再转圈）。
+    expect(find.byType(SkeletonHero), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
   testWidgets('首页聚合为空时保留平台栏并提示', (tester) async {

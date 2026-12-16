@@ -148,18 +148,18 @@ class HimiColors {
 
   static const HimiColors light = HimiColors(
     isDark: false,
-    pageBg: Color(0xFFC2D8F4),
-    // 800：亮色去白——胶囊/玻璃 4% / 顶栏 3% / 下拉控件 5% / 降级 6%；
-    // 玻璃卡片 10%；弹层 popupBg 保持 ~95% 保证列表文字清晰。
-    panelBg: Color(0x0DFFFFFF),
+    pageBg: Color(0xFFD3E2F6),
+    // 802：玻璃加回「体感」（801 过透）——胶囊/玻璃 12% / 顶栏 8% /
+    // 下拉控件 12% / 降级 14%；玻璃卡片 16%；弹层 popupBg 保持 ~95%。
+    panelBg: Color(0x1FFFFFFF),
     popupBg: Color(0xF2FFFFFF),
-    cardBg: Color(0x1AFFFFFF),
+    cardBg: Color(0x29FFFFFF),
     inputFill: Color(0xF2F4F9),
-    border: Color(0xCCB0BCCF),
+    border: Color(0xE6A9B6CA),
     divider: Color(0xFFD9DFEA),
-    shadow: Color(0x24000000),
-    glassTint: Color(0x0AFFFFFF),
-    glassTintSoft: Color(0x08FFFFFF),
+    shadow: Color(0x2E000000),
+    glassTint: Color(0x1FFFFFFF),
+    glassTintSoft: Color(0x14FFFFFF),
     glassRim: Color(0xCCFFFFFF),
     glassHighlightTop: Color(0xCCFFFFFF),
     glassHighlightBottom: Color(0x00FFFFFF),
@@ -176,7 +176,7 @@ class HimiColors {
     text24: Color(0xFF444C56),
     iconMuted: Color(0xFF0E1319),
     navIndicator: Color(0xCCFFFFFF),
-    fallbackColor: Color(0x0FFFFFFF),
+    fallbackColor: Color(0x24FFFFFF),
   );
 
   /// 按当前主题亮度取色板（支持 [HimiBrightnessScope] 局部强制暗色——

@@ -411,8 +411,20 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
 
   Widget _buildBody() {
     if (_isLoading) {
-      // 687：骨架屏（形状预告内容布局，感知速度比转圈快）
-      return const SkeletonPosterGrid(columns: 3, rows: 3);
+      // 687：骨架屏（形状预告内容布局，感知速度比转圈快）。
+      // 802：列数与真实网格同源（设置项/宽度响应式）。
+      return LayoutBuilder(
+        builder: (context, constraints) => SkeletonPosterGrid(
+          columns: CategoryScreen.gridColumns(
+            width: constraints.maxWidth,
+            tvMode: ref.watch(settingsProvider.select((s) => s.tvMode)),
+            columns: ref.watch(settingsProvider.select((s) => s.categoryColumns)),
+          ),
+          rows: 3,
+          spacing: 8,
+          padding: const EdgeInsets.all(8),
+        ),
+      );
     }
 
     if (_error != null) {

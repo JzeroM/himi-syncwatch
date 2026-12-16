@@ -45,6 +45,7 @@ import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/home_hero_carousel.dart';
 import 'package:himi_syncwatch/widgets/continue_watching_card.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
+import 'package:himi_syncwatch/widgets/skeleton.dart';
 import 'package:himi_syncwatch/widgets/slide_hide.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
 import 'package:himi_syncwatch/widgets/hover_scroll_row.dart';
@@ -965,18 +966,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // 续播相关操作（播放停止/标记已观看）后即时刷新「继续观看」栏
     ref.listen<int>(resumeRevisionProvider, (_, __) => _refreshResume());
 
-    // 790：有缓存轮播时先渲染（轮播+轻占位），不整屏转圈等媒体元数据。
+    // TV 模式：标题/房间/搜索全部上移到壳层顶部导航，首页自身不渲染顶栏
+    final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
+
+    // 802：骨架屏（hero 同高 + 横栏/网格）替代整屏转圈——形状预告布局。
     if (!_initialized && _heroItems.isEmpty) {
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: Colors.transparent,
-        body: Center(child: CircularProgressIndicator()),
+        body: _HomeSkeleton(tvMode: tvMode),
       );
     }
 
     final hasServer = ref.watch(embyConfigProvider)?.isAuthenticated == true;
-
-    // TV 模式：标题/房间/搜索全部上移到壳层顶部导航，首页自身不渲染顶栏
-    final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
     final tmdbMode = ref.watch(settingsProvider.select((s) => s.isTmdbHome));
 
     // 「重播」乐观隐藏：点重播即从继续观看栏移除，服务器真相回来后交回
@@ -1058,7 +1059,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             : !hasServer
                 ? const _EmptyState()
                 : _isLoading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? _HomeSkeleton(tvMode: tvMode)
                     : !hasContent
                         ? emptyView
                         : TvRefreshHotkey(
@@ -1775,4 +1776,44 @@ class _HeroWidePick {
 
   /// [HeroWideTier.rank]（1=4K / 2=FHD / 3=尺寸未知）。
   final int tier;
+}
+
+
+/// 802：首页加载骨架——hero 同高占位 + 横栏/网格（桌面带胶囊安全轨道），
+/// 形状预告真实布局（替代整屏转圈）。
+class _HomeSkeleton extends StatelessWidget {
+  const _HomeSkeleton({required this.tvMode});
+
+  final bool tvMode;
+
+  @override
+  Widget build(BuildContext context) {
+    // 698：hero 高度与真实轮播单源同公式。
+    final heroHeight = tvMode
+        ? HomeHeroCarousel.carouselHeightOfLean(context)
+        : HomeHeroCarousel.carouselHeightOf(context);
+    // 786：桌面胶囊常驻时内容行落在左右安全轨道内（与真实行同规则）。
+    final rail = (WindowControls.isSupported &&
+            WindowControls.frameless.value &&
+            MediaQuery.sizeOf(context).width >= kShellDesktopBreakpoint)
+        ? DesktopShellLayout.railWidth
+        : 0.0;
+    return ListView(
+      physics: const NeverScrollableScrollPhysics(),
+      children: [
+        SkeletonHero(height: heroHeight),
+        const SizedBox(height: 18),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: rail),
+          child: const SkeletonPosterRow(),
+        ),
+        const SizedBox(height: 22),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: rail),
+          child: const SkeletonPosterRow(itemWidth: 150, count: 3),
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
 }

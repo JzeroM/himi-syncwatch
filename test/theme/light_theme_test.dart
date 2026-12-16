@@ -186,8 +186,9 @@ void main() {
     test('ambientTint(light)：保留色相、有明显色彩（不再近白）', () {
       final blue = HSLColor.fromColor(
           ambientTint(const Color(0xFF336699), brightness: Brightness.light));
-      expect(blue.lightness, inInclusiveRange(0.715, 0.775));
-      expect(blue.saturation, inInclusiveRange(0.585, 0.805));
+      // 802：氛围降一档（用户反馈 801 过重）：明度 0.77~0.81、饱和 0.42~0.58。
+      expect(blue.lightness, inInclusiveRange(0.765, 0.815));
+      expect(blue.saturation, inInclusiveRange(0.415, 0.585));
       expect(blue.hue, closeTo(HSLColor.fromColor(const Color(0xFF336699)).hue, 2.0),
           reason: '保留源图色相');
       final red = HSLColor.fromColor(
@@ -197,7 +198,7 @@ void main() {
     });
 
     test('默认底亮色为 kAmbientBaseLight（带色浅灰蓝）', () {
-      expect(kAmbientBaseLight, const Color(0xFFA6C6F0));
+      expect(kAmbientBaseLight, const Color(0xFFB7D0F0));
       expect(kAmbientBaseLight.computeLuminance(), greaterThan(0.4));
     });
 
@@ -308,19 +309,18 @@ void main() {
   group('795b 亮色玻璃/胶囊恢复通透（不再是白板）', () {
     test('亮色玻璃膜/胶囊/降级底均为半透明白，弹层保留高不透明白', () {
       final c = HimiColors.light;
-      expect(c.glassTint.a, lessThanOrEqualTo(0.05), reason: '亮色玻璃膜 4% 白，去白');
-      expect(c.glassTint.a, greaterThan(0.02), reason: '保留最低白膜基底可读性');
-      expect(c.glassTintSoft.a, lessThanOrEqualTo(0.04), reason: '亮色顶栏 3% 白');
-      expect(c.panelBg.a, lessThanOrEqualTo(0.06), reason: '亮色胶囊 5% 白，去白');
-      expect(c.cardBg.a, lessThanOrEqualTo(0.11), reason: '亮色玻璃卡片 10% 白，透出背景');
-      expect(c.fallbackColor.a, lessThanOrEqualTo(0.07), reason: '亮色关玻璃降级 ~6%');
-      // 799：暗色同级再透一档（玻璃 8% / 顶栏 5% / 胶囊 10%）。
-      expect(HimiColors.dark.glassTint.a, lessThanOrEqualTo(0.09),
-          reason: '暗色玻璃膜 8%（更透）');
-      expect(HimiColors.dark.glassTint.a, greaterThan(c.glassTint.a),
-          reason: '亮色白色叠加更显白，故亮色膜(4%)低于暗色(8%)达到同等体感');
-      expect(HimiColors.dark.glassTintSoft.a, lessThanOrEqualTo(0.06));
-      expect(HimiColors.dark.panelBg.a, lessThanOrEqualTo(0.11));
+      // 802：玻璃加回「体感」（801 过透被否）：胶囊 12% / 顶栏 8% /
+      // 控件 12% / 卡片 16% / 降级 14% 白膜——仍浅色通透，无深色膜。
+      expect(c.glassTint.a, inInclusiveRange(0.11, 0.13), reason: '亮色玻璃膜 12% 白');
+      expect(c.glassTintSoft.a, inInclusiveRange(0.07, 0.09), reason: '亮色顶栏 8% 白');
+      expect(c.panelBg.a, inInclusiveRange(0.11, 0.13), reason: '亮色胶囊 12% 白');
+      expect(c.cardBg.a, inInclusiveRange(0.15, 0.17), reason: '亮色玻璃卡片 16% 白');
+      expect(c.fallbackColor.a, inInclusiveRange(0.13, 0.15), reason: '亮色关玻璃降级 14%');
+      // 暗色系保持现状（玻璃 8% / 顶栏 5% / 胶囊 10%），不跟着变。
+      expect(HimiColors.dark.glassTint.a, inInclusiveRange(0.07, 0.09),
+          reason: '暗色玻璃膜 8% 不动');
+      expect(HimiColors.dark.glassTintSoft.a, inInclusiveRange(0.04, 0.06));
+      expect(HimiColors.dark.panelBg.a, inInclusiveRange(0.09, 0.11));
       expect(c.popupBg.a, greaterThan(0.9), reason: '弹层/菜单保高不透明可读');
       expect(kCardLiftVeil, const Color(0x0FFFFFFF), reason: '暗色白纱常量不动');
     });
@@ -477,7 +477,8 @@ void main() {
       final dark = HomeHeroCarousel.imageFadeGradientFor(Brightness.dark);
       expect(identical(dark, HomeHeroCarousel.imageFadeGradient), isTrue);
       final light = HomeHeroCarousel.imageFadeGradientFor(Brightness.light);
-      expect(light.stops, [0.0, 0.42, 0.72, 1.0]);
+      // 802：渐隐起点后移（0.52 起、0.80 后加速淡出）。
+      expect(light.stops, [0.0, 0.52, 0.80, 1.0]);
       expect(light.colors.last, Colors.transparent);
     });
 
@@ -503,8 +504,10 @@ void main() {
       expect(HimiColors.onGlassInactiveIcon, Colors.white,
           reason: '未选态图标纯白（比 82% 更亮）');
       final c = HimiColors.light;
-      expect(c.glassTint.a, lessThanOrEqualTo(0.05),
-          reason: '浅玻璃不变，不加厚膜');
+      // 802：玻璃加回体感（12% 白膜），但仍是白色系浅玻璃——
+      // 无深色膜、无黑描边、无投影。
+      expect(c.glassTint.a, inInclusiveRange(0.11, 0.13),
+          reason: '浅玻璃 12% 白膜，可见体感');
       expect(c.glassTint.r, greaterThan(0.9),
           reason: '玻璃膜仍是白色系而非深色膜');
     });

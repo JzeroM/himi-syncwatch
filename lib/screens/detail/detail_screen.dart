@@ -51,6 +51,7 @@ import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_option_dialog.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
+import 'package:himi_syncwatch/widgets/skeleton.dart';
 
 class DetailScreen extends ConsumerStatefulWidget {
   final String itemId;
@@ -1651,7 +1652,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
 
     final content = _isLoading
-        ? const Center(child: CircularProgressIndicator())
+        ? const SkeletonDetail()
         : _error != null
             ? Center(
                 child: Column(

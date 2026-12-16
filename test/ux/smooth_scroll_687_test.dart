@@ -514,7 +514,9 @@ void main() {
 
     test('J2 微光循环 + 减少动画时静态', () {
       final s = File('lib/widgets/skeleton.dart').readAsStringSync();
-      expect(s, contains('_shimmer.repeat()'));
+      // 802：共享单 ticker（_controller.repeat）+ 无 scope 时自建兜底。
+      expect(s, contains('class SkeletonScope'));
+      expect(s, contains('_controller.repeat()'));
       expect(s, contains('Motion.reduced(context)'));
     });
 

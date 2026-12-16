@@ -24,6 +24,7 @@ import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tmdb_poster_card.dart';
 import 'package:himi_syncwatch/widgets/tmdb_resume_bar.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:himi_syncwatch/widgets/skeleton.dart';
 
 /// TMDB 聚合首页：跨服务器续播 + 流媒体平台 + 趋势/热门栏目。
 class TmdbHomeView extends ConsumerWidget {
@@ -36,7 +37,8 @@ class TmdbHomeView extends ConsumerWidget {
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvMode));
 
     return async.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      // 802：骨架屏（hero + 横栏）替代整屏转圈。
+      loading: () => const _TmdbHomeSkeleton(),
       error: (e, _) => _ErrorView(
         error: e.toString(),
         onRetry: () => refreshTmdbHome(ref),
@@ -323,27 +325,28 @@ class _HeroSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: height,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomLeft,
-            colors: [Color(0xFF202329), Color(0xFF111317)],
-          ),
-        ),
-        child: Center(
-          child: SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: HimiText.t24(context),
-            ),
-          ),
-        ),
-      ),
+    // 802：hero 占位改走骨架色板（双主题）+ 共享微光，不再转圈。
+    return SkeletonHero(height: height);
+  }
+}
+
+/// 802：TMDB 首页整页加载骨架——hero 同高 + 横栏占位。
+class _TmdbHomeSkeleton extends StatelessWidget {
+  const _TmdbHomeSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final heroHeight = HomeHeroCarousel.carouselHeightOf(context);
+    return ListView(
+      physics: const NeverScrollableScrollPhysics(),
+      children: [
+        SkeletonHero(height: heroHeight),
+        const SizedBox(height: 18),
+        const SkeletonPosterRow(),
+        const SizedBox(height: 22),
+        const SkeletonPosterRow(itemWidth: 150, count: 3),
+        const SizedBox(height: 24),
+      ],
     );
   }
 }

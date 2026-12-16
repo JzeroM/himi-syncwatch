@@ -357,7 +357,7 @@ void main() {
     });
   });
 
-  group('800 亮色包内玻璃降白（ios27Light glassColor 53% → 10%）', () {
+  group('802 亮色包内玻璃适度白膜（ios27Light glassColor 53% → 16%）', () {
     testWidgets('亮色 GlassContainer/GlassBackdrop 显式传低白 settings；暗色保持包默认', (tester) async {
       GlassContainer.desktopNativeGlassOverride = () => false;
       addTearDown(() => GlassContainer.desktopNativeGlassOverride = null);
@@ -384,7 +384,7 @@ void main() {
       expect(lightPkg, isNotEmpty);
       for (final g in lightPkg) {
         expect(g.settings, isNotNull, reason: '亮色需显式覆盖包内白底');
-        expect(g.settings!.glassColor.a, lessThanOrEqualTo(0.11),
+        expect(g.settings!.glassColor.a, closeTo(0.16, 0.01),
             reason: '包内亮色玻璃色 ≤10% 白（默认 53%）');
       }
       await tester.pumpWidget(const SizedBox());

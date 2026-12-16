@@ -17,6 +17,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_confirm_dialog.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/core/himi_colors.dart';
+import 'package:himi_syncwatch/widgets/skeleton.dart';
 
 class CacheSettingsScreen extends ConsumerStatefulWidget {
   const CacheSettingsScreen({
@@ -254,9 +255,10 @@ class _CacheSettingsScreenState extends ConsumerState<CacheSettingsScreen> {
       title: '数据',
       children: [
         if (snapshot == null && _scanning)
+          // 802：扫描中改列表骨架（不再整块转圈）。
           const Padding(
-            padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator()),
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: SkeletonTileList(count: 3),
           )
         else if (snapshot == null && _error != null)
           _CacheErrorView(error: _error!, onRetry: _scan)

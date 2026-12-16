@@ -30,10 +30,10 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 /// 手机/TV/鸿蒙保持 1.25.2 真折射（酷安式水滴只在那里需要）。
 /// 800：亮色玻璃的包内折射体默认预设 `ios27Light` 带 53% 白底
 ///（`glassColor: 0x87F8F8F8`），叠上外层白膜后胶囊/顶栏仍显白。显式传入
-/// 低白度覆盖（10% 白），保留折射/厚度/饱和度/rim 等全部光学参数。
+/// 适度白膜覆盖（16% 白，802 加回体感），保留折射/厚度/饱和度/rim 等全部光学参数。
 final lg.LiquidGlassSettings kLightGlassPackageSettings =
     lg.GlassThemeSettings.ios27Light
-        .copyWith(glassColor: const Color(0x1AFFFFFF))
+        .copyWith(glassColor: const Color(0x29FFFFFF))
         .applyTo(const lg.LiquidGlassSettings());
 
 class GlassContainer extends ConsumerWidget {
@@ -168,9 +168,9 @@ class GlassContainer extends ConsumerWidget {
                           ])
                     : (light && isDefaultTint
                         ? [
-                            // 798：亮色玻璃「顶部高光 → 低白膜 → 更透」——
-                            // 靠高光/折射/描边显玻璃质感，不再靠白膜盖实。
-                            Colors.white.withValues(alpha: 0.08),
+                            // 802：亮色玻璃「顶部高光 14% → 白膜 → 渐透」——
+                            // 靠高光/折射/描边显玻璃质感，膜度回到可见体感。
+                            Colors.white.withValues(alpha: 0.14),
                             effectiveTint,
                             effectiveTint.withValues(
                                 alpha: effectiveTint.a * 0.58),
