@@ -702,18 +702,44 @@ void main() {
         reason: '刷新应重新走服务工厂测延迟/拉计数');
   });
 
-  testWidgets('扫码图标进入手机配置页（仅 TV 模式显示）', (tester) async {
+  testWidgets('扫码图标 → 先选类型（Emby / 飞牛）→ 进对应配置页（仅 TV）',
+      (tester) async {
     await _pumpScreen(tester, settings: const AppSettings(tvMode: true));
 
+    // 805：TV 扫码入口先弹类型选择（Emby / 飞牛影视），不再固定 Emby。
     await tester.tap(find.byTooltip('手机扫码配置'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('serverTypeEmby')), findsOneWidget);
+    expect(find.byKey(const ValueKey('serverTypeFnos')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('serverTypeEmby')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.byType(QrConfigScreen), findsOneWidget);
+    final qr = tester.widget<QrConfigScreen>(find.byType(QrConfigScreen));
+    expect(qr.mode, 'emby');
 
     Navigator.of(tester.element(find.byType(QrConfigScreen))).pop();
     await tester.pumpAndSettle();
     expect(find.byType(QrConfigScreen), findsNothing);
+  });
+
+  testWidgets('TV 扫码选飞牛 → 飞牛影视独立配置页', (tester) async {
+    await _pumpScreen(tester, settings: const AppSettings(tvMode: true));
+
+    await tester.tap(find.byTooltip('手机扫码配置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('serverTypeFnos')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.byType(QrConfigScreen), findsOneWidget);
+    final qr = tester.widget<QrConfigScreen>(find.byType(QrConfigScreen));
+    expect(qr.mode, 'fntv');
+
+    Navigator.of(tester.element(find.byType(QrConfigScreen))).pop();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('非 TV 模式隐藏扫码入口（手动输入服务器）', (tester) async {

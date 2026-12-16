@@ -18,6 +18,7 @@ import 'package:himi_syncwatch/providers/server_stats_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/tv_sync_provider.dart';
 import 'package:himi_syncwatch/screens/settings/qr_config_screen.dart';
+import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/screens/servers/route_manager_sheet.dart';
 import 'package:himi_syncwatch/screens/shell/shell_back_intercept_provider.dart';
 import 'package:himi_syncwatch/screens/shell/shell_nav_visibility.dart';
@@ -244,9 +245,12 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
   void _onEditServer(EmbyServerConfig server) {
     final tvMode = ref.read(settingsProvider.select((s) => s.tvMode));
     if (tvMode) {
+      // 805：按服务器类型进对应独立页（飞牛 → /fntv，Emby → /emby）。
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => const QrConfigScreen(mode: 'emby'),
+          builder: (_) => QrConfigScreen(
+            mode: server.serverType == ServerTypes.fnos ? 'fntv' : 'emby',
+          ),
         ),
       );
       return;
@@ -378,11 +382,9 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
               TvAppBarIconButton(
                 icon: Icons.qr_code_scanner,
                 tooltip: '手机扫码配置',
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const QrConfigScreen(mode: 'emby'),
-                  ),
-                ),
+                // 805：先选类型（Emby / 飞牛影视）再出码——两种资源服务器
+                // 都有独立扫码页（遥控器无输入法，扫码是 TV 唯一入口）。
+                onPressed: () => _showServerTypeSheet(forQr: true),
               ),
             // TV 不提供手动添加表单（遥控器无输入法）：走上方扫码入口
             if (!tvMode)
@@ -605,7 +607,17 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
   /// 【U1】背景不透明直赋（同 media_filter_panel 的 691 修法）：旧实现
   /// `backgroundColor: transparent` + 手绘 Container，SafeArea 下沿与
   /// 圆角外透出页面（「背景色没填满」）。
-  void _showServerTypeSheet() {
+  /// [forQr]：扫码入口（TV）——选中类型后进对应二维码页，不开表单。
+  void _showServerTypeSheet({bool forQr = false}) {
+    final tvMode = ref.read(settingsProvider.select((s) => s.tvMode));
+    void open(String mode) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => QrConfigScreen(mode: mode),
+        ),
+      );
+    }
+
     showModalBottomSheet<void>(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -639,9 +651,15 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                 color: Colors.greenAccent,
                 title: 'Emby',
                 subtitle: '功能丰富，可自部署的媒体服务器',
+                tvMode: tvMode,
+                autofocus: forQr,
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  _openAddForm(ServerTypes.emby);
+                  if (forQr) {
+                    open('emby');
+                  } else {
+                    _openAddForm(ServerTypes.emby);
+                  }
                 },
               ),
               _serverTypeCard(
@@ -650,9 +668,14 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                 color: Colors.lightBlue,
                 title: '飞牛影视 FnNas',
                 subtitle: '飞牛 NAS 自带影视管理',
+                tvMode: tvMode,
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  _openAddForm(ServerTypes.fnos);
+                  if (forQr) {
+                    open('fntv');
+                  } else {
+                    _openAddForm(ServerTypes.fnos);
+                  }
                 },
               ),
             ],
@@ -680,8 +703,10 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
     required String title,
     required String subtitle,
     required VoidCallback onTap,
+    bool tvMode = false,
+    bool autofocus = false,
   }) {
-    return Padding(
+    final card = Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
         color: HimiColors.of(context).inputFill,
@@ -721,6 +746,14 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
           ),
         ),
       ),
+    );
+    // TV：遥控器无触屏——包一层可聚焦项（OK 键触发同一 onTap）。
+    if (!tvMode) return card;
+    return TvFocusable(
+      onTap: onTap,
+      autofocus: autofocus,
+      radius: 16,
+      child: card,
     );
   }
 

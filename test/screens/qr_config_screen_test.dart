@@ -85,38 +85,47 @@ void main() {
     expect(find.textContaining('同一 WiFi'), findsOneWidget);
   });
 
-  testWidgets('mode=emby 时二维码 URL 携带 mode 参数', (tester) async {
+  testWidgets('mode=emby 时二维码 URL 走独立页路径 /emby', (tester) async {
     await pumpScreen(tester, mode: 'emby');
 
-    // 页面展示的地址（即二维码内容）带 mode 锚点
-    expect(find.textContaining('mode=emby'), findsOneWidget);
+    // 805：一功能一页——二维码地址是 /emby?t=…（不再是 ?mode=emby）
+    expect(find.textContaining('/emby?t='), findsOneWidget);
   });
 
-  testWidgets('mode=danmaku：标题与提示切换为弹幕配置，二维码带 mode 参数', (tester) async {
+  testWidgets('mode=fntv：标题切换飞牛影视，二维码走 /fntv', (tester) async {
+    await pumpScreen(tester, mode: 'fntv');
+
+    expect(find.text('扫码配置飞牛影视'), findsOneWidget);
+    expect(find.textContaining('飞牛影视服务器地址'), findsOneWidget);
+    expect(find.textContaining('/fntv?t='), findsOneWidget);
+    expect(find.byType(QrImageView), findsOneWidget);
+  });
+
+  testWidgets('mode=danmaku：标题与提示切换为弹幕配置，二维码走 /danmaku', (tester) async {
     await pumpScreen(tester, mode: 'danmaku');
 
     expect(find.text('扫码配置弹幕源'), findsOneWidget);
     expect(find.textContaining('填写弹幕源地址'), findsOneWidget);
-    expect(find.textContaining('mode=danmaku'), findsOneWidget);
+    expect(find.textContaining('/danmaku?t='), findsOneWidget);
     expect(find.byType(QrImageView), findsOneWidget);
   });
 
-  testWidgets('mode=tmdb：标题与提示切换为 TMDB 配置，二维码带 mode 参数', (tester) async {
+  testWidgets('mode=tmdb：标题与提示切换为 TMDB 配置，二维码走 /tmdb', (tester) async {
     await pumpScreen(tester, mode: 'tmdb');
 
     expect(find.text('扫码配置 TMDB'), findsOneWidget);
     expect(find.textContaining('TMDB API Key'), findsOneWidget);
-    expect(find.textContaining('mode=tmdb'), findsOneWidget);
+    expect(find.textContaining('/tmdb?t='), findsOneWidget);
     expect(find.byType(QrImageView), findsOneWidget);
   });
 
-  testWidgets('mode=route：标题切换、二维码带 mode=route、注入目标服务器（v1.1.243）',
+  testWidgets('mode=route：标题切换、二维码走 /route、注入目标服务器（v1.1.243）',
       (tester) async {
     final container = await pumpScreen(tester, mode: 'route', serverId: 'cfg1');
 
     expect(find.text('扫码添加备用线路'), findsOneWidget);
     expect(find.textContaining('填写线路信息并提交'), findsOneWidget);
-    expect(find.textContaining('mode=route'), findsOneWidget);
+    expect(find.textContaining('/route?t='), findsOneWidget);
     expect(
       container.read(lanConfigProvider.notifier).routeTargetServerId,
       'cfg1',

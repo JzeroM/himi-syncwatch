@@ -2,90 +2,175 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:himi_syncwatch/services/lan_config/lan_config_html.dart';
 
 void main() {
-  String html({String mode = ''}) => buildLanConfigHtml(
+  String page(LanConfigFeature feature) => buildLanConfigPage(
+        feature,
         ips: ['192.168.1.5'],
         port: 8096,
         token: 'tok',
-        mode: mode,
       );
 
-  test('任意 mode：恒为配置页（Emby+TMDB+弹幕区块），不出现声网任何痕迹', () {
-    for (final mode in ['', 'emby', 'agora', 'danmaku', 'tmdb']) {
-      final text = html(mode: mode);
-      expect(text, contains('<section id="emby">'));
-      expect(text, contains('emby_url'));
-      expect(text, contains('<section id="tmdb">'));
-      expect(text, contains('tmdb_key'));
-      expect(text, contains('<section id="danmaku">'));
-      expect(text, contains('danmaku_url'));
-      expect(text, isNot(contains('<section id="agora">')));
-      expect(text, isNot(contains('agora_id')));
-      expect(text, isNot(contains('submitAgora()')));
-      expect(text, isNot(contains("highlight('agora')")));
-    }
+  String index({Set<LanConfigFeature>? available}) => buildLanConfigIndex(
+        ips: ['192.168.1.5'],
+        port: 8096,
+        token: 'tok',
+        available: available ?? LanConfigFeature.values.toSet(),
+      );
+
+  group('805 一功能一页：每页只含自己的表单', () {
+    test('Emby 页：字段与顺序对齐手机端（名称/地址/路径+端口/HTTPS/账号/密码/备注/UA）',
+        () {
+      final html = page(LanConfigFeature.emby);
+      // 字段
+      expect(html, contains('id="emby_name"'));
+      expect(html, contains('id="emby_host"'));
+      expect(html, contains('id="emby_path"'));
+      expect(html, contains('id="emby_port"'));
+      expect(html, contains('id="emby_https"'));
+      expect(html, contains('id="emby_user"'));
+      expect(html, contains('id="emby_pass"'));
+      expect(html, contains('id="emby_remark"'));
+      expect(html, contains('id="emby_ua"'));
+      // 端口默认 + 手机端同款交互
+      expect(html, contains('value="8096"'));
+      expect(html, contains('togglePw'));
+      expect(html, contains('submitServer'));
+      expect(html, contains('连接并登录'));
+      // 字段顺序（手机端同序）
+      final order = [
+        'emby_name',
+        'emby_host',
+        'emby_path',
+        'emby_port',
+        'emby_https',
+        'emby_user',
+        'emby_pass',
+        'emby_remark',
+        'emby_ua',
+      ];
+      var last = -1;
+      for (final id in order) {
+        final at = html.indexOf('id="$id"');
+        expect(at, greaterThan(last), reason: '$id 顺序不对');
+        last = at;
+      }
+    });
+
+    test('Emby 页不含其它功能的表单项与提交函数', () {
+      final html = page(LanConfigFeature.emby);
+      for (final other in [
+        'tmdb_key',
+        'danmaku_url',
+        'route_host',
+        'fntv_host',
+        '/api/tmdb',
+        '/api/danmaku',
+        '/api/route',
+        '/api/fntv',
+      ]) {
+        expect(html, isNot(contains(other)), reason: 'Emby 页不应出现 $other');
+      }
+    });
+
+    test('飞牛页：端口默认 8005 + 品牌行 + 不出现 Emby 字眼', () {
+      final html = page(LanConfigFeature.fntv);
+      expect(html, contains('id="fntv_host"'));
+      expect(html, contains('value="8005"'));
+      expect(html, contains('飞牛影视 FnNas'));
+      expect(html, isNot(contains('id="emby_')));
+      expect(html, isNot(contains('/api/emby')));
+      expect(html, isNot(contains('Emby')));
+      expect(html, contains('Path（如有反代子路径）'));
+    });
+
+    test('TMDB / 弹幕 / 线路：各自独立、只提交自己的接口', () {
+      final tmdb = page(LanConfigFeature.tmdb);
+      expect(tmdb, contains('id="tmdb_key"'));
+      expect(tmdb, contains('/api/tmdb'));
+      expect(tmdb, isNot(contains('id="danmaku_url"')));
+      expect(tmdb, isNot(contains('id="route_host"')));
+
+      final danmaku = page(LanConfigFeature.danmaku);
+      expect(danmaku, contains('id="danmaku_url"'));
+      expect(danmaku, contains('/api/danmaku'));
+      expect(danmaku, isNot(contains('id="tmdb_key"')));
+      expect(danmaku, isNot(contains('id="route_host"')));
+
+      final route = page(LanConfigFeature.route);
+      expect(route, contains('id="route_host"'));
+      expect(route, contains('id="route_https"'));
+      expect(route, contains('id="route_proxy"'));
+      expect(route, contains('/api/route'));
+      expect(route, isNot(contains('id="tmdb_key"')));
+      expect(route, isNot(contains('id="danmaku_url"')));
+    });
+
+    test('每页恒为单表单 + 单个主按钮（不再拼多个区块）', () {
+      for (final f in LanConfigFeature.values) {
+        final html = page(f);
+        expect('<form '.allMatches(html).length, 1, reason: '${f.path} 表单数');
+        expect('class="primary"'.allMatches(html).length, 1,
+            reason: '${f.path} 主按钮数');
+      }
+    });
+
+    test('页脚备选 IP 指向当前功能页（不丢 token）', () {
+      for (final f in LanConfigFeature.values) {
+        expect(page(f),
+            contains('http://192.168.1.5:8096/${f.path}?t=tok'));
+      }
+    });
   });
 
-  test('mode=emby：高亮滚动指向 emby', () {
-    final text = html(mode: 'emby');
-    expect(text, contains("highlight('emby')"));
-    expect(text, isNot(contains("highlight('danmaku')")));
+  group('805 导航页：只列入口、零表单', () {
+    test('含各功能链接（带 token），不含任何输入框/提交', () {
+      final html = index();
+      for (final f in LanConfigFeature.values) {
+        expect(html, contains('href="/${f.path}?t=tok"'));
+      }
+      expect(html, isNot(contains('<input')));
+      expect(html, isNot(contains('<form')));
+      expect(html, isNot(contains('submitServer')));
+      expect(html, isNot(contains('submitTmdb')));
+    });
+
+    test('只列可用功能（未接入回调的功能不出现）', () {
+      final html = index(available: {LanConfigFeature.emby});
+      expect(html, contains('href="/emby?t=tok"'));
+      expect(html, isNot(contains('href="/tmdb?t=tok"')));
+      expect(html, isNot(contains('href="/fntv?t=tok"')));
+    });
   });
 
-  test('mode=danmaku：高亮滚动指向 danmaku', () {
-    final text = html(mode: 'danmaku');
-    expect(text, contains("highlight('danmaku')"));
-    expect(text, isNot(contains("highlight('emby')")));
+  group('805 视觉与手机端一致（设计 token）', () {
+    test('底色 / 主题色 / 圆角 / 输入填充与 HimiColors 对齐', () {
+      final html = page(LanConfigFeature.emby);
+      expect(html, contains('#0F1116'), reason: '页面底色');
+      expect(html, contains('#6366F1'), reason: '主按钮主题色');
+      expect(html, contains('rgba(255,255,255,0.08)'), reason: '输入框填充');
+      expect(html, contains('border-radius: 12px'), reason: '输入圆角');
+      expect(html, contains('height: 44px'), reason: '主按钮高度');
+      expect(html, contains('color-scheme: dark'));
+    });
+
+    test('服务器地址提示包含 IPv6 与粘贴完整 URL', () {
+      final html = page(LanConfigFeature.emby);
+      expect(html, contains('[IPv6]'));
+      expect(html, contains('粘贴完整 URL'));
+    });
+
+    test('不再有旧版 mode 高亮逻辑', () {
+      for (final f in LanConfigFeature.values) {
+        final html = page(f);
+        expect(html, isNot(contains('highlight(')));
+        expect(html, isNot(contains('scrollIntoView')));
+      }
+    });
   });
 
-  test('mode=tmdb：高亮滚动指向 tmdb，并提交 /api/tmdb', () {
-    final text = html(mode: 'tmdb');
-    expect(text, contains("highlight('tmdb')"));
-    expect(text, isNot(contains("highlight('danmaku')")));
-    expect(text, contains('tmdb_api_base'));
-    expect(text, contains('tmdb_image_base'));
-    expect(text, contains('tmdb_region'));
-    expect(text, contains('submitTmdb()'));
-    expect(text, contains('/api/tmdb'));
-  });
-
-  test('mode 为空（旧链接）：不高亮、提交函数齐全', () {
-    final text = html();
-    expect(text, isNot(contains("highlight('")));
-    expect(text, contains('submitEmby()'));
-    expect(text, contains('submitTmdb()'));
-    expect(text, contains('submitDanmaku()'));
-    expect(text, contains('/api/danmaku'));
-  });
-
-  test('备用线路区块 + submitRoute 提交 /api/route（v1.1.243）', () {
-    for (final mode in ['', 'emby', 'danmaku', 'tmdb', 'route']) {
-      final text = html(mode: mode);
-      expect(text, contains('<section id="route">'));
-      expect(text, contains('route_host'));
-      expect(text, contains('submitRoute()'));
-      expect(text, contains("/api/route"));
-      expect(text, contains('route_https'));
-      expect(text, contains('route_proxy'));
-    }
-  });
-
-  test('mode=route：高亮滚动指向 route 区块', () {
-    final text = html(mode: 'route');
-    expect(text, contains("highlight('route')"));
-    expect(text, isNot(contains("highlight('emby')")));
-    expect(text, isNot(contains("highlight('danmaku')")));
-  });
-
-  test('服务器地址提示包含 IPv6 与完整 URL 粘贴', () {
-    final text = html();
-    expect(text, contains('[IPv6]'));
-    expect(text, contains('[2408:'));
-    expect(text, contains('可粘贴完整 URL'));
-  });
-
-  test('页脚备选链接带 token（各 mode 均保留）', () {
-    for (final mode in ['', 'emby', 'agora']) {
-      expect(html(mode: mode), contains('http://192.168.1.5:8096/?t=tok'));
-    }
+  test('feature 路径解析（含老链接 mode 兼容）', () {
+    expect(LanConfigFeature.fromPath('emby'), LanConfigFeature.emby);
+    expect(LanConfigFeature.fromPath('/fntv'), LanConfigFeature.fntv);
+    expect(LanConfigFeature.fromPath('agora'), isNull);
+    expect(LanConfigFeature.fromPath(''), isNull);
   });
 }

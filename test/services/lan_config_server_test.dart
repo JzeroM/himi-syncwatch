@@ -33,11 +33,13 @@ void main() {
     String path, {
     Map<String, String>? headers,
     Object? body,
+    bool followRedirects = true,
   }) async {
     final client = HttpClient()..findProxy = ((_) => 'DIRECT');
     addTearDown(client.close);
     final uri = Uri.parse('${base()}$path');
     final req = await client.openUrl(method, uri);
+    req.followRedirects = followRedirects;
     headers?.forEach(req.headers.add);
     if (body != null) {
       req.headers.contentType = ContentType.json;
@@ -56,16 +58,58 @@ void main() {
     expect(server.url, contains('t=${server.token}'));
   });
 
-  test('GET / 带正确 token → 200 且返回配置页', () async {
+  test('GET / 带正确 token → 200 且返回**导航页**（只列入口，无表单）', () async {
     final res = await request('GET', '/?t=${server.token}');
     expect(res.statusCode, HttpStatus.ok);
     expect(res.headers.contentType!.mimeType, 'text/html');
     final html = await bodyOf(res);
-    expect(html, contains('emby_url'));
+    // 805：一功能一页——首页只列可用入口
+    expect(html, contains('href="/emby?t=${server.token}"'));
+    expect(html, isNot(contains('<form')));
+    expect(html, isNot(contains('id="emby_host"')));
     expect(html, isNot(contains('agora_id')));
-    expect(html, contains('连接并登录'));
     expect(res.headers.value(HttpHeaders.setCookieHeader),
         contains('himi_cfg=${server.token}'));
+  });
+
+  test('GET /emby 带 token → 独立 Emby 配置页（只含 Emby 表单）', () async {
+    final res = await request('GET', '/emby?t=${server.token}');
+    expect(res.statusCode, HttpStatus.ok);
+    final html = await bodyOf(res);
+    expect(html, contains('id="emby_host"'));
+    expect(html, contains('连接并登录'));
+    expect(html, isNot(contains('id="tmdb_key"')));
+    expect(html, isNot(contains('id="danmaku_url"')));
+    expect(res.headers.value(HttpHeaders.setCookieHeader),
+        contains('himi_cfg=${server.token}'));
+  });
+
+  test('GET 未知功能页 → 404', () async {
+    final res = await request('GET', '/nope?t=${server.token}');
+    expect(res.statusCode, HttpStatus.notFound);
+    await bodyOf(res);
+  });
+
+  test('老链接 /?mode=emby → 302 到 /emby（token 保留）', () async {
+    final res = await request('GET', '/?mode=emby&t=${server.token}',
+        followRedirects: false);
+    expect(res.statusCode, HttpStatus.found);
+    expect(res.headers.value(HttpHeaders.locationHeader),
+        '/emby?t=${server.token}');
+    await bodyOf(res);
+  });
+
+  test('未接入飞牛回调 → GET /fntv 404、POST /api/fntv 404', () async {
+    final page = await request('GET', '/fntv?t=${server.token}');
+    expect(page.statusCode, HttpStatus.notFound);
+    await bodyOf(page);
+    final post = await request(
+      'POST',
+      '/api/fntv?t=${server.token}',
+      body: {'url': 'http://fn.lan', 'username': 'u'},
+    );
+    expect(post.statusCode, HttpStatus.notFound);
+    await bodyOf(post);
   });
 
   test('GET / token 错误 → 403', () async {
@@ -127,6 +171,50 @@ void main() {
     final json = jsonDecode(await bodyOf(res)) as Map<String, dynamic>;
     expect(json['ok'], isFalse);
     expect(json['error'], contains('连接超时'));
+  });
+
+  test('接入飞牛回调 → GET /fntv 200 且 POST /api/fntv 触发回调', () async {
+    Map<String, dynamic> captured = {};
+    final fn = LanConfigServer(
+      basePort: 0,
+      onEmby: (body) async => null,
+      onFntv: (body) async {
+        captured = body;
+        return null;
+      },
+    );
+    await fn.start();
+    addTearDown(fn.stop);
+    final fnBase = 'http://127.0.0.1:${fn.port}';
+
+    final client = HttpClient()..findProxy = ((_) => 'DIRECT');
+    addTearDown(client.close);
+
+    final pageReq =
+        await client.openUrl('GET', Uri.parse('$fnBase/fntv?t=${fn.token}'));
+    final pageRes = await pageReq.close();
+    expect(pageRes.statusCode, HttpStatus.ok);
+    final pageHtml = utf8.decoder.bind(pageRes).join();
+    final html = await pageHtml;
+    expect(html, contains('id="fntv_host"'));
+    expect(html, isNot(contains('id="emby_host"')));
+
+    final postReq = await client.openUrl(
+        'POST', Uri.parse('$fnBase/api/fntv?t=${fn.token}'));
+    postReq.headers.contentType = ContentType.json;
+    postReq.write(jsonEncode({
+      'url': 'http://fn.lan:8005',
+      'username': 'alice',
+      'password': 'pw',
+      'userAgent': 'UA/1.0',
+    }));
+    final postRes = await postReq.close();
+    expect(postRes.statusCode, HttpStatus.ok);
+    final json = jsonDecode(await utf8.decoder.bind(postRes).join())
+        as Map<String, dynamic>;
+    expect(json['ok'], isTrue);
+    expect(captured['url'], 'http://fn.lan:8005');
+    expect(captured['userAgent'], 'UA/1.0');
   });
 
   test('POST /api/agora → 404（声网扫码管道已移除）', () async {

@@ -17,6 +17,7 @@ typedef LanConfigHandler = Future<String?> Function(Map<String, dynamic> body);
 class LanConfigServer {
   LanConfigServer({
     required this.onEmby,
+    this.onFntv,
     this.onDanmaku,
     this.onRoute,
     this.onTmdb,
@@ -25,6 +26,9 @@ class LanConfigServer {
   });
 
   final LanConfigHandler onEmby;
+
+  /// 飞牛影视（FnNas）提交回调（null = 未接入，对应路由 404）。
+  final LanConfigHandler? onFntv;
 
   /// 弹幕源地址提交回调（null = 未接入弹幕配置，对应路由 404）。
   final LanConfigHandler? onDanmaku;
@@ -138,6 +142,14 @@ class LanConfigServer {
       final path = req.uri.path;
 
       if (req.method == 'GET' && (path == '/' || path.isEmpty)) {
+        // 805：`/` = 导航页（只列可用功能入口）；老链接 `/?mode=emby`
+        // 302 到独立页 `/emby`（已发出的二维码不失效）。
+        final legacyMode = req.uri.queryParameters['mode'] ?? '';
+        final legacy = LanConfigFeature.fromPath(legacyMode);
+        if (legacy != null) {
+          await _redirect(req, '/${legacy.path}');
+          return;
+        }
         await _handleIndex(req);
         return;
       }
@@ -145,8 +157,16 @@ class LanConfigServer {
         await _sendJson(req, 403, {'ok': false, 'error': '无效或过期的访问令牌'});
         return;
       }
+      if (req.method == 'GET') {
+        if (await _handleFeaturePage(req, path)) return;
+      }
       if (req.method == 'POST' && path == '/api/emby') {
         await _handleAction(req, onEmby, success: '资源已连接并激活');
+        return;
+      }
+      final fntv = onFntv;
+      if (req.method == 'POST' && path == '/api/fntv' && fntv != null) {
+        await _handleAction(req, fntv, success: '飞牛影视已连接并激活');
         return;
       }
       final danmaku = onDanmaku;
@@ -177,12 +197,63 @@ class LanConfigServer {
       await _sendText(req, 403, '无效或过期的访问令牌，请重新扫码');
       return;
     }
-    final html = buildLanConfigHtml(
+    final html = buildLanConfigIndex(
       ips: _ips,
       port: _port ?? 0,
       token: _token ?? '',
-      mode: req.uri.queryParameters['mode'] ?? '',
+      available: _availableFeatures(),
     );
+    await _sendHtml(req, html);
+  }
+
+  /// 805：独立功能页（`/emby` `/fntv` `/tmdb` `/danmaku` `/route`）。
+  ///
+  /// 返回 true 表示已处理；未知路径或功能未接入回调 → 404。
+  Future<bool> _handleFeaturePage(HttpRequest req, String path) async {
+    final feature = LanConfigFeature.fromPath(path);
+    if (feature == null) {
+      await _sendText(req, HttpStatus.notFound, '页面不存在，请重新扫码');
+      return true;
+    }
+    if (!_featureAvailable(feature)) {
+      await _sendText(req, HttpStatus.notFound, '该功能当前不可用');
+      return true;
+    }
+    final html = buildLanConfigPage(
+      feature,
+      ips: _ips,
+      port: _port ?? 0,
+      token: _token ?? '',
+    );
+    await _sendHtml(req, html);
+    return true;
+  }
+
+  /// 805：老链接 `/?mode=x` → 302 `/{x}`（带原 query，token 不丢）。
+  Future<void> _redirect(HttpRequest req, String target) async {
+    final query = Map<String, String>.from(req.uri.queryParameters)
+      ..remove('mode');
+    final suffix = query.isEmpty
+        ? ''
+        : '?${query.entries.map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}').join('&')}';
+    req.response.statusCode = HttpStatus.found;
+    req.response.headers.set(HttpHeaders.locationHeader, '$target$suffix');
+    await req.response.close();
+  }
+
+  Set<LanConfigFeature> _availableFeatures() => {
+        LanConfigFeature.emby,
+        if (onFntv != null) LanConfigFeature.fntv,
+        if (onTmdb != null) LanConfigFeature.tmdb,
+        if (onDanmaku != null) LanConfigFeature.danmaku,
+        if (onRoute != null) LanConfigFeature.route,
+      };
+
+  bool _featureAvailable(LanConfigFeature feature) =>
+      _availableFeatures().contains(feature);
+
+  /// 导航页/独立页共用的 cookie 下发与 HTML 输出。
+  Future<void> _sendHtml(HttpRequest req, String html) async {
     req.response.statusCode = HttpStatus.ok;
     req.response.headers.contentType = ContentType.html;
     req.response.headers.add(

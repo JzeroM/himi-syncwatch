@@ -8,9 +8,10 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 /// 局域网扫码配置页：展示二维码与地址，手机浏览器打开后提交即落到本机。
 ///
-/// [mode] 为 `emby` 时二维码打开 Emby 配置区块；`danmaku` 时打开弹幕
-/// API 地址区块；`route` 时打开备用线路区块（需配 [serverId] 指定目标
-/// 服务器）；`tmdb` 时打开 TMDB 配置区块；其余默认 Emby。进入自动启动服务，离开（返回）自动停止。
+/// 805：**一功能一网页**——[mode] 直接对应手机端独立页路径：
+/// `emby` → `/emby`、`fntv` → `/fntv`（飞牛影视）、`tmdb` → `/tmdb`、
+/// `danmaku` → `/danmaku`、`route` → `/route`（需配 [serverId] 指定目标
+/// 服务器）；其余默认 Emby。进入自动启动服务，离开（返回）自动停止。
 class QrConfigScreen extends ConsumerStatefulWidget {
   const QrConfigScreen({super.key, this.mode = '', this.serverId});
 
@@ -29,6 +30,7 @@ class _QrConfigScreenState extends ConsumerState<QrConfigScreen> {
   bool get _isRoute => widget.mode == 'route';
 
   String get _title => switch (widget.mode) {
+        'fntv' => '扫码配置飞牛影视',
         'danmaku' => '扫码配置弹幕源',
         'route' => '扫码添加备用线路',
         'tmdb' => '扫码配置 TMDB',
@@ -36,6 +38,7 @@ class _QrConfigScreenState extends ConsumerState<QrConfigScreen> {
       };
 
   String get _tip => switch (widget.mode) {
+        'fntv' => '用手机扫描二维码\n或在手机浏览器打开下方地址\n在手机上填写飞牛影视服务器地址与账号并提交',
         'danmaku' => '用手机扫描二维码\n或在手机浏览器打开下方地址\n在手机上填写弹幕源地址并提交',
         'route' => '用手机扫描二维码\n或在手机浏览器打开下方地址\n在手机上填写线路信息并提交',
         'tmdb' => '用手机扫描二维码\n或在手机浏览器打开下方地址\n在手机上填写 TMDB API Key、代理地址与区域并提交',
@@ -61,8 +64,12 @@ class _QrConfigScreenState extends ConsumerState<QrConfigScreen> {
     super.dispose();
   }
 
-  String _urlWithMode(String url) =>
-      widget.mode.isEmpty ? url : '$url&mode=${widget.mode}';
+  /// 805：路径式独立页 URL（`http://ip:port/<feature>?t=<token>`）。
+  String _urlWithMode(String url) {
+    if (widget.mode.isEmpty) return url;
+    final uri = Uri.parse(url);
+    return uri.replace(path: '/${widget.mode}').toString();
+  }
 
   @override
   Widget build(BuildContext context) {
