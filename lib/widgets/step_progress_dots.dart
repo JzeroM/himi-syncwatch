@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 721：步骤进度点条（声网页顶栏）——N 个点 + 点间连接线，当前点放大
 /// 填充主题色并带浅色外环，位置随 [position] **连续**滑动（翻页动画/拖拽
@@ -33,6 +34,7 @@ class StepProgressDots extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hc = HimiColors.of(context);
     return SizedBox(
       height: height,
       width: double.infinity,
@@ -41,6 +43,13 @@ class StepProgressDots extends StatelessWidget {
           count: count,
           position: position.clamp(0.0, (count - 1).toDouble()),
           color: color,
+          // 795b：亮色系下连接线/未激活点用深色（暗色保持原白系）。
+          lineColor: hc.isDark
+              ? Colors.white.withValues(alpha: 0.18)
+              : hc.divider,
+          idleColor: hc.isDark
+              ? Colors.white.withValues(alpha: 0.28)
+              : hc.text38,
         ),
       ),
     );
@@ -52,11 +61,15 @@ class _StepDotsPainter extends CustomPainter {
     required this.count,
     required this.position,
     required this.color,
+    required this.lineColor,
+    required this.idleColor,
   });
 
   final int count;
   final double position;
   final Color color;
+  final Color lineColor;
+  final Color idleColor;
 
   static const double _inactiveRadius = 3.2;
   static const double _activeRadius = 5.8;
@@ -69,7 +82,7 @@ class _StepDotsPainter extends CustomPainter {
 
     // 连接线（灰、细）——先画，被点盖住中段。
     final line = Paint()
-      ..color = Colors.white.withValues(alpha: 0.18)
+      ..color = lineColor
       ..strokeWidth = 1.2
       ..strokeCap = StrokeCap.round;
     for (var i = 0; i < count - 1; i++) {
@@ -77,7 +90,7 @@ class _StepDotsPainter extends CustomPainter {
     }
 
     // 未激活点（全部先画，激活点随后盖上层）。
-    final idle = Paint()..color = Colors.white.withValues(alpha: 0.28);
+    final idle = Paint()..color = idleColor;
     final base = position.floor().clamp(0, count - 1);
     final next = (base + 1).clamp(0, count - 1);
     final frac = position - base;
@@ -97,5 +110,9 @@ class _StepDotsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_StepDotsPainter old) =>
-      old.count != count || old.position != position || old.color != color;
+      old.count != count ||
+      old.position != position ||
+      old.color != color ||
+      old.lineColor != lineColor ||
+      old.idleColor != idleColor;
 }

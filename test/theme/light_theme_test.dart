@@ -8,6 +8,9 @@ import 'package:himi_syncwatch/core/himi_colors.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/models/app_settings.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
+import 'package:himi_syncwatch/providers/agora_provider.dart';
+import 'package:himi_syncwatch/screens/agora/agora_config_screen.dart';
+import 'package:himi_syncwatch/widgets/step_progress_dots.dart';
 import 'package:himi_syncwatch/screens/settings/appearance_settings_screen.dart';
 import 'package:himi_syncwatch/services/ambient_palette.dart';
 import 'package:himi_syncwatch/widgets/artwork_ambient_background.dart';
@@ -41,14 +44,31 @@ Color _blend(Color fg, Color bg) {
 }
 
 void main() {
-  group('795 亮色系：文字对比度硬门槛（WCAG）', () {
+  group('795b 亮色系：文字对比度硬门槛（WCAG，含彩色氛围/半透玻璃）', () {
     const c = HimiColors.light;
+    // 亮色氛围可能的最暗色：boost 停靠（明度 0.82、饱和 0.38）各种色相。
+    final ambientStops = <Color>[];
+    for (final src in const [
+      Color(0xFFE53935), Color(0xFF43A047), Color(0xFF1E88E5),
+      Color(0xFFFDD835), Color(0xFF00ACC1), Color(0xFFD81B60),
+      Color(0xFF336699), Color(0xFFFFFFFF), Color(0xFF000000),
+    ]) {
+      final tint = ambientTint(src, brightness: Brightness.light);
+      ambientStops.addAll([
+        ambientBoost(tint, brightness: Brightness.light),
+        tint,
+        ambientGlow(tint, brightness: Brightness.light),
+      ]);
+    }
+    final worstAmbient = ambientStops.reduce(
+        (a, b) => _luminance(a) < _luminance(b) ? a : b);
     final surfaces = <String, Color>{
       'pageBg': c.pageBg,
-      'cardBg': c.cardBg,
       'inputFill': c.inputFill,
-      'panelBg(叠加)': _blend(c.panelBg, c.pageBg),
-      'popupBg(叠加)': _blend(c.popupBg, c.pageBg),
+      'cardBg(叠加氛围)': _blend(c.cardBg, worstAmbient),
+      'panelBg(叠加氛围)': _blend(c.panelBg, worstAmbient),
+      'glassTint(叠加氛围)': _blend(c.glassTint, worstAmbient),
+      'popupBg(叠加氛围)': _blend(c.popupBg, worstAmbient),
     };
     final readable = <String, Color>{
       'textPrimary': c.textPrimary,
@@ -157,16 +177,22 @@ void main() {
   });
 
   group('795 亮色氛围背景', () {
-    test('ambientTint(light)：极浅低饱和（文字对比度可控）', () {
-      final out = HSLColor.fromColor(
+    test('ambientTint(light)：保留色相、有明显色彩（不再近白）', () {
+      final blue = HSLColor.fromColor(
           ambientTint(const Color(0xFF336699), brightness: Brightness.light));
-      expect(out.lightness, inInclusiveRange(0.92, 0.95));
-      expect(out.saturation, inInclusiveRange(0.04, 0.101));
+      expect(blue.lightness, inInclusiveRange(0.88, 0.91));
+      expect(blue.saturation, inInclusiveRange(0.22, 0.381));
+      expect(blue.hue, closeTo(HSLColor.fromColor(const Color(0xFF336699)).hue, 2.0),
+          reason: '保留源图色相');
+      final red = HSLColor.fromColor(
+          ambientTint(const Color(0xFFCC3333), brightness: Brightness.light));
+      expect((red.hue - blue.hue).abs(), greaterThan(60),
+          reason: '不同海报 → 明显不同色调');
     });
 
-    test('默认底亮色为 kAmbientBaseLight（浅灰蓝，非白非黑）', () {
-      expect(kAmbientBaseLight, const Color(0xFFEEF1F6));
-      expect(kAmbientBaseLight.computeLuminance(), greaterThan(0.8));
+    test('默认底亮色为 kAmbientBaseLight（带色浅灰蓝）', () {
+      expect(kAmbientBaseLight, const Color(0xFFE3E9F4));
+      expect(kAmbientBaseLight.computeLuminance(), greaterThan(0.75));
     });
 
     testWidgets('亮色主题下 ArtworkAmbientBackground 用亮色渐变', (tester) async {
@@ -270,6 +296,88 @@ void main() {
       await tester.pumpAndSettle();
       expect(container.read(settingsProvider).appearanceMode, 'light');
       expect(find.textContaining('当前：亮色系'), findsOneWidget);
+    });
+  });
+
+  group('795b 亮色玻璃/胶囊恢复通透（不再是白板）', () {
+    test('亮色玻璃膜/胶囊/降级底均为半透明白，弹层保留高不透明白', () {
+      final c = HimiColors.light;
+      expect(c.glassTint.a, lessThan(0.8), reason: '玻璃膜必须半透（<80%）');
+      expect(c.glassTint.a, greaterThan(0.35), reason: '保留白膜基底可读性');
+      expect(c.panelBg.a, lessThan(0.8), reason: '胶囊半透，不是实心白');
+      expect(c.fallbackColor.a, lessThan(0.85), reason: '关玻璃降级底仍有玻璃感');
+      expect(c.popupBg.a, greaterThan(0.9), reason: '弹层/菜单保高不透明可读');
+      expect(kCardLiftVeil, const Color(0x0FFFFFFF), reason: '暗色白纱常量不动');
+    });
+
+    testWidgets('GlassContainer 亮色降级底 == 半透 fallbackColor（非不透明）', (tester) async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith((ref) =>
+              FakeSettingsNotifier(const AppSettings(glassUi: false))),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(brightness: Brightness.light),
+          home: const Scaffold(body: GlassContainer(child: Text('x'))),
+        ),
+      ));
+      final boxes = tester
+          .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+          .map((d) => d.decoration)
+          .whereType<BoxDecoration>()
+          .toList();
+      final hit = boxes.where(
+          (b) => b.color == HimiColors.light.fallbackColor).toList();
+      expect(hit, isNotEmpty);
+      expect(hit.first.color!.a, lessThan(0.85));
+    });
+  });
+
+  group('795b 声网页亮色可读性', () {
+    Widget wrap() => ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(
+                (ref) => FakeSettingsNotifier(const AppSettings())),
+            agoraConfigProvider
+                .overrideWith((ref) => FakeAgoraConfigNotifier()),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(brightness: Brightness.light),
+            home: const AgoraConfigScreen(),
+          ),
+        );
+
+    testWidgets('顶栏标题/状态文字为亮色深字（不再白字隐形），进度点非白', (tester) async {
+      tester.view.physicalSize = const Size(400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(wrap());
+      await tester.pumpAndSettle();
+
+      final title = tester.widget<Text>(find.text('声网配置'));
+      expect(title.style?.color, HimiColors.light.textPrimary,
+          reason: '亮色顶栏标题深色可读（非白）');
+      final status = tester.widget<Text>(find.text('待配置 · 共 5 步'));
+      expect(status.style?.color, HimiColors.light.text62);
+      expect(find.byType(StepProgressDots), findsOneWidget);
+    });
+
+    testWidgets('书封面白字 + 黑描边（磨砂白玻璃封面可读）', (tester) async {
+      tester.view.physicalSize = const Size(400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(wrap());
+      await tester.pumpAndSettle();
+
+      for (final label in ['声网接入指南', '四步完成声网配置', '轻触封面翻开']) {
+        final t = tester.widget<Text>(find.text(label));
+        expect(t.style?.color, Colors.white, reason: '$label 白色填充');
+        final shadows = t.style?.shadows ?? const <Shadow>[];
+        expect(shadows.length, greaterThanOrEqualTo(8),
+            reason: '$label 需要多向黑色描边');
+        expect(shadows.every((sh) => sh.color.a > 0.5), isTrue,
+            reason: '$label 描边应足够黑');
+      }
     });
   });
 }

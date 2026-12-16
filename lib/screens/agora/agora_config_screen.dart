@@ -15,6 +15,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/step_progress_dots.dart';
 import 'package:himi_syncwatch/utils/asset_image.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 声网（Agora RTM）配置页（原侧边栏底部入口，现为独立标签页）。
 class AgoraConfigScreen extends ConsumerStatefulWidget {
@@ -286,16 +287,22 @@ class _AgoraHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hc = HimiColors.of(context);
+    final light = !hc.isDark;
+    // 795b：顶栏文字/胶囊跟随主题亮度（亮色深字，不再白字白底隐形）；
+    // 状态点亮色用深一档绿/琥珀保证白底可辨。
+    final okColor = light ? const Color(0xFF1E8E4E) : const Color(0xFF3DDC84);
+    final warnColor = light ? const Color(0xFF9A6B00) : const Color(0xFFFFC53D);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
+        Text(
           '声网配置',
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
             letterSpacing: 3,
-            color: Colors.white,
+            color: HimiText.primary(context),
             height: 1.2,
           ),
         ),
@@ -303,8 +310,11 @@ class _AgoraHeader extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.10),
+            color: light
+                ? hc.panelBg
+                : Colors.white.withValues(alpha: 0.10),
             borderRadius: BorderRadius.circular(999),
+            border: light ? Border.all(color: hc.border) : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -314,18 +324,16 @@ class _AgoraHeader extends StatelessWidget {
                 height: 8,
                 decoration: BoxDecoration(
                   // 状态色（拍板：待配置黄 / 已配置绿，不跟主题）。
-                  color: configured
-                      ? const Color(0xFF3DDC84)
-                      : const Color(0xFFFFC53D),
+                  color: configured ? okColor : warnColor,
                   shape: BoxShape.circle,
                 ),
               ),
               const SizedBox(width: 7),
               Text(
                 '${configured ? '已配置' : '待配置'} · 共 $totalSteps 步',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
-                  color: Colors.white70,
+                  color: HimiText.t62(context),
                   letterSpacing: 1,
                 ),
               ),
