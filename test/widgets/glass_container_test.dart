@@ -356,6 +356,47 @@ void main() {
       expect(GlassConfig.barTint.a, lessThan(0.3));
     });
   });
+
+  group('800 亮色包内玻璃降白（ios27Light glassColor 53% → 10%）', () {
+    testWidgets('亮色 GlassContainer/GlassBackdrop 显式传低白 settings；暗色保持包默认', (tester) async {
+      GlassContainer.desktopNativeGlassOverride = () => false;
+      addTearDown(() => GlassContainer.desktopNativeGlassOverride = null);
+      Widget host(Brightness b) => ProviderScope(
+            overrides: [
+              settingsProvider.overrideWith((ref) =>
+                  FakeSettingsNotifier(const AppSettings(glassUi: true))),
+            ],
+            child: MaterialApp(
+              theme: ThemeData(brightness: b),
+              home: const Scaffold(
+                body: Column(
+                  children: [
+                    GlassContainer(child: Text('面板')),
+                    SizedBox(height: 40, child: GlassBackdrop()),
+                  ],
+                ),
+              ),
+            ),
+          );
+      await tester.pumpWidget(host(Brightness.light));
+      final lightPkg = tester.widgetList<lg.GlassContainer>(
+          find.byType(lg.GlassContainer)).toList();
+      expect(lightPkg, isNotEmpty);
+      for (final g in lightPkg) {
+        expect(g.settings, isNotNull, reason: '亮色需显式覆盖包内白底');
+        expect(g.settings!.glassColor.a, lessThanOrEqualTo(0.11),
+            reason: '包内亮色玻璃色 ≤10% 白（默认 53%）');
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(host(Brightness.dark));
+      final darkPkg = tester.widgetList<lg.GlassContainer>(
+          find.byType(lg.GlassContainer)).toList();
+      if (darkPkg.isNotEmpty) {
+        expect(darkPkg.every((g) => g.settings == null), isTrue,
+            reason: '暗色沿用包默认主题（零回归）');
+      }
+    });
+  });
 }
 
 /// 本层悬浮投影（GlassConfig.panelShadow）是否存在——按样式精确匹配，

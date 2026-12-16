@@ -789,7 +789,7 @@ class _CapsulePill extends StatelessWidget {
       tint: frosted
           ? (HimiColors.of(context).isDark
               ? const Color(0x24000000)
-              : const Color(0x24FFFFFF))
+              : const Color(0x14FFFFFF))
           : HimiColors.of(context).glassTint,
       showShadow: true,
       child: child,

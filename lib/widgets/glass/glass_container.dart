@@ -28,6 +28,14 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 /// 现在桌面三端回到那条路径：观感 = 原版磨砂玻璃（模糊 σ=20 + 饱和
 /// 1.6，见 [GlassConfig.filter]），代价从「~10 秒编译」降到「0」。
 /// 手机/TV/鸿蒙保持 1.25.2 真折射（酷安式水滴只在那里需要）。
+/// 800：亮色玻璃的包内折射体默认预设 `ios27Light` 带 53% 白底
+///（`glassColor: 0x87F8F8F8`），叠上外层白膜后胶囊/顶栏仍显白。显式传入
+/// 低白度覆盖（10% 白），保留折射/厚度/饱和度/rim 等全部光学参数。
+final lg.LiquidGlassSettings kLightGlassPackageSettings =
+    lg.GlassThemeSettings.ios27Light
+        .copyWith(glassColor: const Color(0x1AFFFFFF))
+        .applyTo(const lg.LiquidGlassSettings());
+
 class GlassContainer extends ConsumerWidget {
   const GlassContainer({
     super.key,
@@ -162,7 +170,7 @@ class GlassContainer extends ConsumerWidget {
                         ? [
                             // 798：亮色玻璃「顶部高光 → 低白膜 → 更透」——
                             // 靠高光/折射/描边显玻璃质感，不再靠白膜盖实。
-                            Colors.white.withValues(alpha: 0.18),
+                            Colors.white.withValues(alpha: 0.08),
                             effectiveTint,
                             effectiveTint.withValues(
                                 alpha: effectiveTint.a * 0.58),
@@ -214,6 +222,7 @@ class GlassContainer extends ConsumerWidget {
         shape: lg.LiquidRoundedSuperellipse(
           borderRadius: borderRadius.topLeft.x,
         ),
+        settings: light ? kLightGlassPackageSettings : null,
         child: content,
       );
     } else if (useDesktopNative && glassEnabled) {
@@ -300,6 +309,7 @@ class GlassBackdrop extends ConsumerWidget {
     return ClipRect(
       child: lg.GlassContainer(
         shape: const lg.LiquidRoundedSuperellipse(borderRadius: 0),
+        settings: light ? kLightGlassPackageSettings : null,
         child: surface(),
       ),
     );
