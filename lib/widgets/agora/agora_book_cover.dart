@@ -232,12 +232,11 @@ class _CoverContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 796b：封面文字不再用黑描边——按封面底色自适应取深/浅字：
-    // 磨砂白玻璃封面用 palette.ink/mutedInk（深灰高对比），若换深色皮面
-    // 则回退金/纸色浅字。
+    // 799：封面文字亮/暗主题统一（与暗色系一致）——磨砂白玻璃封面
+    // 恒用 palette.ink / mutedInk 深灰字，无描边、无主题分叉。
     final lightCover = palette.leather.computeLuminance() > 0.4;
-    final primaryCoverText = lightCover ? palette.ink : palette.foil;
-    final secondaryCoverText = lightCover ? palette.mutedInk : palette.foilDim;
+    final primaryCoverText = palette.ink;
+    final secondaryCoverText = palette.mutedInk;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 340),

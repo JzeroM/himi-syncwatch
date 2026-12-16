@@ -309,12 +309,33 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                             hintText: '输入关键词搜索全部服务器',
                             hintStyle: TextStyle(color: HimiText.t54(context)),
                             filled: true,
-                            fillColor: HimiColors.of(context).inputFill,
+                            // 799：亮色系搜索框用高不透明浅白底 + 清晰描边
+                            //（原先 fill 近白且无边框，在亮色氛围底上看不清）。
+                            fillColor: HimiColors.of(context).isDark
+                                ? HimiColors.of(context).inputFill
+                                : const Color(0xE6FFFFFF),
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 10),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
+                              borderSide: HimiColors.of(context).isDark
+                                  ? BorderSide.none
+                                  : BorderSide(
+                                      color: HimiColors.of(context).border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: HimiColors.of(context).isDark
+                                  ? BorderSide.none
+                                  : BorderSide(
+                                      color: HimiColors.of(context).border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(
+                                color: Theme.of(context).colorScheme.primary,
+                                width: 1.5,
+                              ),
                             ),
                             suffixIcon: ValueListenableBuilder<String>(
                               valueListenable: _liveQuery,

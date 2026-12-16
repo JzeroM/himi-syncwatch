@@ -120,8 +120,14 @@ class GlassContainer extends ConsumerWidget {
     final light = !hc.isDark;
     // iOS 用更淡的默认着色（自定义 tint 不覆盖）→ 背景更透。
     final isDefaultTint = tint == GlassConfig.panelTint;
+    // 799：暗色 Android/Windows 默认膜改用更透的 hc.glassTint（8%）；
+    // iOS 保留包内更淡档（5%）。亮色两平台统一 hc.glassTint（8%）。
     final effectiveTint = isDefaultTint
-        ? (light ? hc.glassTint : GlassConfig.panelTintOf())
+        ? (light
+            ? hc.glassTint
+            : (defaultTargetPlatform == TargetPlatform.iOS
+                ? GlassConfig.panelTintIos
+                : hc.glassTint))
         : tint;
     final effectiveFallback = fallbackColor == GlassConfig.fallbackColor
         ? hc.fallbackColor
@@ -156,7 +162,7 @@ class GlassContainer extends ConsumerWidget {
                         ? [
                             // 798：亮色玻璃「顶部高光 → 低白膜 → 更透」——
                             // 靠高光/折射/描边显玻璃质感，不再靠白膜盖实。
-                            Colors.white.withValues(alpha: 0.34),
+                            Colors.white.withValues(alpha: 0.18),
                             effectiveTint,
                             effectiveTint.withValues(
                                 alpha: effectiveTint.a * 0.58),
@@ -269,9 +275,8 @@ class GlassBackdrop extends ConsumerWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: light
-                  ? [hc.glassTint, hc.glassTintSoft]
-                  : [GlassConfig.barTintOf(), GlassConfig.barTintSoftOf()],
+              // 799：亮/暗顶栏统一走各自 glassTint → glassTintSoft（8%→5%）。
+              colors: [hc.glassTint, hc.glassTintSoft],
             ),
             border: Border(
               bottom: BorderSide(

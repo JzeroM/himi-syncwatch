@@ -3937,7 +3937,7 @@ void main() {
         final texts = tester.widgetList<Text>(find.text(sizeLabel));
         expect(texts, isNotEmpty);
         final style = texts.last.style!;
-        expect(style.color, const Color(0xFF1B2028),
+        expect(style.color, const Color(0xFF161B22),
             reason: '页面 lead 资源大小用亮色 secondary 深字（非白）');
         expect(style.shadows, anyOf(isNull, isEmpty));
       } finally {

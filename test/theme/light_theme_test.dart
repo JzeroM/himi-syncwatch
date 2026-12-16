@@ -186,8 +186,8 @@ void main() {
     test('ambientTint(light)：保留色相、有明显色彩（不再近白）', () {
       final blue = HSLColor.fromColor(
           ambientTint(const Color(0xFF336699), brightness: Brightness.light));
-      expect(blue.lightness, inInclusiveRange(0.775, 0.825));
-      expect(blue.saturation, inInclusiveRange(0.40, 0.585));
+      expect(blue.lightness, inInclusiveRange(0.745, 0.805));
+      expect(blue.saturation, inInclusiveRange(0.50, 0.665));
       expect(blue.hue, closeTo(HSLColor.fromColor(const Color(0xFF336699)).hue, 2.0),
           reason: '保留源图色相');
       final red = HSLColor.fromColor(
@@ -197,8 +197,8 @@ void main() {
     });
 
     test('默认底亮色为 kAmbientBaseLight（带色浅灰蓝）', () {
-      expect(kAmbientBaseLight, const Color(0xFFC6D8F0));
-      expect(kAmbientBaseLight.computeLuminance(), greaterThan(0.55));
+      expect(kAmbientBaseLight, const Color(0xFFB9D1F0));
+      expect(kAmbientBaseLight.computeLuminance(), greaterThan(0.5));
     });
 
     testWidgets('亮色主题下 ArtworkAmbientBackground 用亮色渐变', (tester) async {
@@ -308,11 +308,19 @@ void main() {
   group('795b 亮色玻璃/胶囊恢复通透（不再是白板）', () {
     test('亮色玻璃膜/胶囊/降级底均为半透明白，弹层保留高不透明白', () {
       final c = HimiColors.light;
-      expect(c.glassTint.a, lessThanOrEqualTo(0.2), reason: '玻璃膜 18% 白，恢复通透玻璃质感');
-      expect(c.glassTint.a, greaterThan(0.1), reason: '保留最低白膜基底可读性');
-      expect(c.panelBg.a, lessThanOrEqualTo(0.22), reason: '胶囊 20% 白，不是实心白');
-      expect(c.cardBg.a, lessThanOrEqualTo(0.42), reason: '玻璃卡片 40% 白，透出背景');
-      expect(c.fallbackColor.a, lessThanOrEqualTo(0.48), reason: '关玻璃降级底 ~45% 仍有玻璃感');
+      expect(c.glassTint.a, lessThanOrEqualTo(0.09), reason: '亮色玻璃膜 8% 白，与暗色同级');
+      expect(c.glassTint.a, greaterThan(0.05), reason: '保留最低白膜基底可读性');
+      expect(c.panelBg.a, lessThanOrEqualTo(0.11), reason: '亮色胶囊 10% 白，不是实心白');
+      expect(c.cardBg.a, lessThanOrEqualTo(0.11), reason: '亮色玻璃卡片 10% 白，透出背景');
+      expect(c.fallbackColor.a, lessThanOrEqualTo(0.11), reason: '亮色关玻璃降级 ~10%');
+      // 799：暗色同级再透一档（玻璃 8% / 顶栏 5% / 胶囊 10%）。
+      expect(HimiColors.dark.glassTint.a, lessThanOrEqualTo(0.09),
+          reason: '暗色玻璃膜也降到 8%');
+      expect(HimiColors.dark.glassTint.a, moreOrLessEquals(c.glassTint.a, epsilon: 0.01),
+          reason: '亮/暗玻璃膜 alpha 同级');
+      expect(HimiColors.dark.glassTintSoft.a, lessThanOrEqualTo(0.06));
+      expect(HimiColors.dark.glassTintSoft.a, moreOrLessEquals(c.glassTintSoft.a, epsilon: 0.01));
+      expect(HimiColors.dark.panelBg.a, moreOrLessEquals(c.panelBg.a, epsilon: 0.01));
       expect(c.popupBg.a, greaterThan(0.9), reason: '弹层/菜单保高不透明可读');
       expect(kCardLiftVeil, const Color(0x0FFFFFFF), reason: '暗色白纱常量不动');
     });
@@ -384,8 +392,27 @@ void main() {
       final sub = tester.widget<Text>(find.text('四步完成声网配置'));
       expect(sub.style?.color, palette.mutedInk);
       expect(sub.style?.shadows, anyOf(isNull, isEmpty));
-      // 深色封面兜底仍取浅字（无描边也能读）。
-      expect(palette.ink.computeLuminance(), lessThan(0.1));
+      // 799：亮/暗主题封面文字完全一致（与暗色系同款）。
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(
+              (ref) => FakeSettingsNotifier(const AppSettings())),
+          agoraConfigProvider.overrideWith((ref) => FakeAgoraConfigNotifier()),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(brightness: Brightness.dark),
+          home: const AgoraConfigScreen(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final darkTitle = tester.widget<Text>(find.text('声网接入指南'));
+      final darkSub = tester.widget<Text>(find.text('四步完成声网配置'));
+      expect(darkTitle.style?.color, title.style?.color,
+          reason: '亮/暗封面主标题文字同色（palette.ink）');
+      expect(darkSub.style?.color, sub.style?.color,
+          reason: '亮/暗封面副题文字同色（palette.mutedInk）');
     });
   });
 
@@ -452,6 +479,14 @@ void main() {
       final light = HomeHeroCarousel.imageFadeGradientFor(Brightness.light);
       expect(light.stops, [0.0, 0.42, 0.72, 1.0]);
       expect(light.colors.last, Colors.transparent);
+    });
+
+    test('亮色搜索结果页搜索框：浅白底 + 清晰描边（避免看不清）', () {
+      final src = File('lib/screens/search/global_search_screen.dart')
+          .readAsStringSync();
+      expect(src, contains('enabledBorder'));
+      expect(src, contains('0xE6FFFFFF'));
+      expect(src, contains('focusedBorder'));
     });
 
     test('资源渠道「切换资源」亮色深字、暗色保持白灰；选中态走主题色', () {

@@ -785,13 +785,12 @@ class _CapsulePill extends StatelessWidget {
       borderRadius: BorderRadius.circular(22),
       padding: const EdgeInsets.symmetric(
           horizontal: 14, vertical: verticalPadding),
+      // 799：亮/暗同为 14% 磨砂态 / 8% 常态（与 hc.glassTint 同级）。
       tint: frosted
           ? (HimiColors.of(context).isDark
-              ? const Color(0x33000000)
-              : HimiColors.of(context).glassTint)
-          : (HimiColors.of(context).isDark
-              ? const Color(0x1AFFFFFF)
-              : HimiColors.of(context).glassTint),
+              ? const Color(0x24000000)
+              : const Color(0x24FFFFFF))
+          : HimiColors.of(context).glassTint,
       showShadow: true,
       child: child,
     );

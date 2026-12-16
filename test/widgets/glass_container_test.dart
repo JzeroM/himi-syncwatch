@@ -11,6 +11,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../helpers/test_fakes.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 Widget _wrap(Widget child, AppSettings settings) {
   return ProviderScope(
@@ -226,7 +227,7 @@ void main() {
       expect(box.gradient, isA<LinearGradient>());
       expect(
         (box.gradient! as LinearGradient).colors,
-        [GlassConfig.barTintOf(), GlassConfig.barTintSoftOf()],
+        [HimiColors.dark.glassTint, HimiColors.dark.glassTintSoft],
       );
       expect(box.border?.bottom.color, GlassConfig.rimColor);
       expect(box.border?.bottom.width, 1);
@@ -257,13 +258,13 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('Android 沿用原 tint（约 12%）', (tester) async {
+    testWidgets('Android 沿用新暗色膜（8%，799 与亮色同级）', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       await tester.pumpWidget(_wrap(
         const GlassContainer(child: Text('面板内容')),
         const AppSettings(glassUi: true),
       ));
-      expect(midTint(tester), GlassConfig.panelTint);
+      expect(midTint(tester), HimiColors.dark.glassTint);
       debugDefaultTargetPlatformOverride = null;
     });
 
