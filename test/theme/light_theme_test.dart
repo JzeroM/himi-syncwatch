@@ -186,7 +186,7 @@ void main() {
     test('ambientTint(light)：保留色相、有明显色彩（不再近白）', () {
       final blue = HSLColor.fromColor(
           ambientTint(const Color(0xFF336699), brightness: Brightness.light));
-      expect(blue.lightness, inInclusiveRange(0.745, 0.805));
+      expect(blue.lightness, inInclusiveRange(0.715, 0.775));
       expect(blue.saturation, inInclusiveRange(0.585, 0.805));
       expect(blue.hue, closeTo(HSLColor.fromColor(const Color(0xFF336699)).hue, 2.0),
           reason: '保留源图色相');
@@ -197,8 +197,8 @@ void main() {
     });
 
     test('默认底亮色为 kAmbientBaseLight（带色浅灰蓝）', () {
-      expect(kAmbientBaseLight, const Color(0xFFAACBF4));
-      expect(kAmbientBaseLight.computeLuminance(), greaterThan(0.45));
+      expect(kAmbientBaseLight, const Color(0xFFA6C6F0));
+      expect(kAmbientBaseLight.computeLuminance(), greaterThan(0.4));
     });
 
     testWidgets('亮色主题下 ArtworkAmbientBackground 用亮色渐变', (tester) async {
@@ -494,6 +494,36 @@ void main() {
           .readAsStringSync();
       expect(src, contains('Brightness.dark'));
       expect(src, contains('HimiText.primary(context)'));
+    });
+  });
+
+  group('801 亮色首页胶囊/房间面板/搜索提示：浅玻璃 + 纯白前景（原型）', () {
+    test('纯白前景常量；玻璃仍为浅色低白膜（不加深色膜/描边/投影）', () {
+      expect(HimiColors.onGlassPrimary, Colors.white);
+      expect(HimiColors.onGlassInactiveIcon, Colors.white,
+          reason: '未选态图标纯白（比 82% 更亮）');
+      final c = HimiColors.light;
+      expect(c.glassTint.a, lessThanOrEqualTo(0.05),
+          reason: '浅玻璃不变，不加厚膜');
+      expect(c.glassTint.r, greaterThan(0.9),
+          reason: '玻璃膜仍是白色系而非深色膜');
+    });
+
+    test('各组件前景走 onGlass 纯白色（无黑描边/投影）', () {
+      final desktop = File('lib/screens/shell/desktop_shell.dart').readAsStringSync();
+      expect(desktop, contains('HimiColors.onGlassInactiveIcon'));
+      expect(desktop, contains('HimiColors.onGlassPrimary'));
+      final dropdown = File('lib/widgets/server_title_dropdown.dart').readAsStringSync();
+      expect(dropdown, contains('HimiColors.onGlassPrimary'));
+      final room = File('lib/widgets/room_menu_button.dart').readAsStringSync();
+      expect(room, contains('HimiColors.onGlassPrimary'));
+      expect(room, contains('HimiColors.onGlassSecondary'));
+      final search = File('lib/widgets/media_search_button.dart').readAsStringSync();
+      expect(search, contains('HimiColors.onGlassPrimary'));
+      // 不加描边/投影：这些组件源码不引入多向阴影/onGlass 暗影 API。
+      for (final src in [desktop, dropdown, room, search]) {
+        expect(src, isNot(contains('onGlassOutline')));
+      }
     });
   });
 }

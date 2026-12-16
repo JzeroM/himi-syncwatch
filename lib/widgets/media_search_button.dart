@@ -8,6 +8,7 @@ import 'package:himi_syncwatch/screens/search/global_search_screen.dart';
 import 'package:himi_syncwatch/screens/search/remote_search_screen.dart';
 import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 打开聚合搜索页（手机本机 / TV 远程）——首页顶栏搜索钮与①款导航栏
 /// 搜索钮共用的唯一入口（702：搜索界面留在现位，导航钮只做启动器）。
@@ -42,6 +43,7 @@ class MediaSearchButton extends ConsumerWidget {
           ComponentIcons.search,
           size: UiTokens.topCapsuleIconSize,
           fallback: Icons.search,
+          color: HimiColors.onGlassPrimary,
         ),
         padding: EdgeInsets.zero,
         // 704：tapTargetSize shrinkWrap——否则 Material 48×48 触控垫把
@@ -73,6 +75,7 @@ class MediaSearchButton extends ConsumerWidget {
           child: TintableIcon(
             ComponentIcons.search,
             fallback: Icons.search,
+            color: HimiColors.onGlassPrimary,
             // 720：按墨迹反算（搜索素材墨迹占比 71.7% → 盒 26），墨迹与
             // 导航同为 18px 等大（719 的 16 是对着「恒渲染 44」假象的
             // 过度纠正，随真因修复一并撤销）。

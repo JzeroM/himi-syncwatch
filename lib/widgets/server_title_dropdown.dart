@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/models/emby_server_config.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
@@ -65,7 +65,8 @@ class ServerTitleDropdown extends ConsumerWidget {
                 const Padding(
                   padding: EdgeInsets.only(left: 2, right: 6),
                   // 706：24 → 20（与 15px 标题配重，不再喧宾夺主）。
-                  child: Icon(Icons.arrow_drop_down, size: 20),
+                  child: Icon(Icons.arrow_drop_down,
+                      size: 20, color: HimiColors.onGlassPrimary),
                 ),
               ],
             ),
@@ -79,18 +80,18 @@ class ServerTitleDropdown extends ConsumerWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14),
+        Icon(icon, size: 14, color: HimiColors.onGlassPrimary),
         const SizedBox(width: 6),
         Flexible(
           child: Text(
             label,
             overflow: TextOverflow.ellipsis,
-            // 706：显式 15px——此前不设字号继承 AppBarTheme.titleTextStyle
-            // （Material 默认 titleLarge = 22px），塞进 44 高胶囊明显过大。
+            // 706：显式 15px；801：胶囊前景纯白（亮色浅玻璃同暗色）。
             style: const TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
               height: 1.2,
+              color: HimiColors.onGlassPrimary,
             ),
           ),
         ),
@@ -143,16 +144,16 @@ class ServerTitleDropdown extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _buildTmdbRow(dialogContext, ref),
-                          const Divider(height: 1),
+                          const Divider(height: 1, color: HimiColors.onGlassDivider),
                           if (servers.isEmpty)
                             Padding(
                               padding: EdgeInsets.symmetric(
                                 horizontal: 14,
                                 vertical: 12,
                               ),
-                              child: Text(
+                              child: const Text(
                                 '未添加服务器',
-                                style: TextStyle(color: HimiText.t54(titleContext)),
+                                style: TextStyle(color: HimiColors.onGlassMuted),
                               ),
                             )
                           else
@@ -217,7 +218,7 @@ class ServerTitleDropdown extends ConsumerWidget {
             Icon(
               active ? Icons.check_circle : Icons.local_movies_outlined,
               size: 18,
-              color: active ? accent : HimiText.secondary(dialogContext),
+              color: active ? accent : HimiColors.onGlassSecondary,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -225,7 +226,7 @@ class ServerTitleDropdown extends ConsumerWidget {
                 'TMDB 聚合',
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: HimiText.primary(dialogContext),
+                  color: HimiColors.onGlassPrimary,
                   fontWeight: active ? FontWeight.bold : FontWeight.normal,
                 ),
               ),
@@ -266,14 +267,14 @@ class ServerTitleDropdown extends ConsumerWidget {
             if (active)
               Icon(Icons.check_circle, size: 18, color: accent)
             else
-              Icon(Icons.dns_outlined, size: 18, color: HimiText.secondary(dialogContext)),
+              const Icon(Icons.dns_outlined, size: 18, color: HimiColors.onGlassSecondary),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 server.label,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: HimiText.primary(dialogContext),
+                  color: HimiColors.onGlassPrimary,
                   fontWeight: active ? FontWeight.bold : FontWeight.normal,
                 ),
               ),

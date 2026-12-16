@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/providers/agora_provider.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
@@ -21,6 +20,7 @@ import 'package:himi_syncwatch/widgets/tv/tv_exclude_editable.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 顶部「房间」入口按钮 + 房间卡片全套交互
 /// （创建房间 / 加入房间 / 扫码 / 房间码）。
@@ -52,7 +52,8 @@ class RoomMenuButton extends ConsumerWidget {
         child: const SizedBox(
           width: 44,
           height: 44,
-          child: Icon(Icons.meeting_room_outlined),
+          child: Icon(Icons.meeting_room_outlined,
+              color: HimiColors.onGlassPrimary),
         ),
       );
     }
@@ -62,6 +63,7 @@ class RoomMenuButton extends ConsumerWidget {
       icon: const Icon(
         Icons.meeting_room_outlined,
         size: UiTokens.topCapsuleIconSize,
+        color: HimiColors.onGlassPrimary,
       ),
       tooltip: '房间',
       padding: EdgeInsets.zero,
@@ -105,10 +107,10 @@ class RoomMenuButton extends ConsumerWidget {
                   padding: EdgeInsets.only(left: 12, bottom: 4),
                   child: Text(
                     '房间',
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
-                      color: HimiText.primary(context),
+                      color: HimiColors.onGlassPrimary,
                     ),
                   ),
                 ),
@@ -182,10 +184,10 @@ class RoomMenuButton extends ConsumerWidget {
                   iconAsset,
                   size: 24,
                   fallback: icon,
-                  color: HimiText.secondary(dialogContext),
+                  color: HimiColors.onGlassSecondary,
                 )
               else
-                Icon(icon, size: 24, color: HimiText.secondary(dialogContext)),
+                Icon(icon, size: 24, color: HimiColors.onGlassSecondary),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -196,7 +198,7 @@ class RoomMenuButton extends ConsumerWidget {
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
-                        color: HimiText.primary(dialogContext),
+                        color: HimiColors.onGlassPrimary,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -204,13 +206,13 @@ class RoomMenuButton extends ConsumerWidget {
                       subtitle,
                       style: TextStyle(
                         fontSize: 12,
-                        color: HimiText.t62(dialogContext),
+                        color: HimiColors.onGlassSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, size: 20, color: HimiText.t38(dialogContext)),
+              const Icon(Icons.chevron_right, size: 20, color: HimiColors.onGlassMuted),
             ],
           ),
         ),

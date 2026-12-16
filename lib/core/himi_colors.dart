@@ -103,6 +103,14 @@ class HimiColors {
   final Color fallbackColor;
 
   /// 图片上叠字（不跟主题，恒白 + 投影/压罩兜底）。
+  /// 801：首页胶囊/房间面板/搜索提示/服务器菜单在亮色浅玻璃上的
+  /// 原型白色前景（纯白；不加深色膜/描边/投影）。
+  static const Color onGlassPrimary = Colors.white;
+  static const Color onGlassSecondary = Color(0xB3FFFFFF);
+  static const Color onGlassMuted = Color(0x8AFFFFFF);
+  static const Color onGlassInactiveIcon = Colors.white;
+  static const Color onGlassDivider = Color(0x38FFFFFF);
+
   static const Color onMediaPrimary = Colors.white;
   static const Color onMediaSecondary = Color(0xB3FFFFFF);
   static const Color onMediaMuted = Color(0x8AFFFFFF);
@@ -140,7 +148,7 @@ class HimiColors {
 
   static const HimiColors light = HimiColors(
     isDark: false,
-    pageBg: Color(0xFFC9DDF6),
+    pageBg: Color(0xFFC2D8F4),
     // 800：亮色去白——胶囊/玻璃 4% / 顶栏 3% / 下拉控件 5% / 降级 6%；
     // 玻璃卡片 10%；弹层 popupBg 保持 ~95% 保证列表文字清晰。
     panelBg: Color(0x0DFFFFFF),
@@ -157,16 +165,16 @@ class HimiColors {
     glassHighlightBottom: Color(0x00FFFFFF),
     glassInnerRim: Color(0x14000000),
     cardVeil: Color(0x00000000),
-    // 800：文字档再加深一档，最浓彩色氛围（boost L0.70）+ 4% 薄玻璃上 ≥4.5:1。
-    textPrimary: Color(0xFF05070A),
-    textSecondary: Color(0xFF0F1319),
-    textT75: Color(0xFF0B0E14),
-    text62: Color(0xFF151A22),
-    text54: Color(0xFF1A2028),
-    text38: Color(0xFF1E252E),
-    text30: Color(0xFF3A414C),
-    text24: Color(0xFF555B67),
-    iconMuted: Color(0xFF1A2028),
+    // 801：背景压暗后深字再加深（新最暗氛围原底仍 ≥4.5:1）。
+    textPrimary: Color(0xFF010203),
+    textSecondary: Color(0xFF080B10),
+    textT75: Color(0xFF04060A),
+    text62: Color(0xFF0B0F15),
+    text54: Color(0xFF0E1319),
+    text38: Color(0xFF11171E),
+    text30: Color(0xFF2A323C),
+    text24: Color(0xFF444C56),
+    iconMuted: Color(0xFF0E1319),
     navIndicator: Color(0xCCFFFFFF),
     fallbackColor: Color(0x0FFFFFFF),
   );

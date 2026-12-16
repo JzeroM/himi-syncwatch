@@ -19,7 +19,6 @@ import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/window_title_bar.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:himi_syncwatch/core/himi_colors.dart';
-import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 782（v8 桌面沉浸式壳，784 定稿 v5）：左侧无侧边栏、无连体标题栏。
 ///
@@ -249,8 +248,7 @@ class _DesktopRoomCapsuleState extends ConsumerState<_DesktopRoomCapsule> {
   @override
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
-    final hc = HimiColors.of(context);
-    final color = _open ? accent : hc.iconMuted;
+    final color = _open ? accent : HimiColors.onGlassInactiveIcon;
     return Semantics(
       button: true,
       label: '房间',
@@ -460,8 +458,7 @@ class _CapsuleButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accent = Theme.of(context).colorScheme.primary;
-    final hc = HimiColors.of(context);
-    final color = selected ? accent : hc.iconMuted;
+    final color = selected ? accent : HimiColors.onGlassInactiveIcon;
     final asset = selected
         ? (item.activeIconAsset ?? item.iconAsset)
         : item.iconAsset;
@@ -656,10 +653,10 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
             child: Row(
               children: [
                 const SizedBox(width: 12),
-                TintableIcon(
+                const TintableIcon(
                   ComponentIcons.search,
                   size: 18,
-                  color: HimiColors.of(context).iconMuted,
+                  color: HimiColors.onGlassPrimary,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -671,15 +668,15 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
                     onSubmitted: (_) => _openFull(),
                     textInputAction: TextInputAction.search,
                     cursorColor: Theme.of(context).colorScheme.primary,
-                    style: TextStyle(
-                        fontSize: 13, color: HimiText.primary(context)),
-                    decoration: InputDecoration(
+                    style: const TextStyle(
+                        fontSize: 13, color: HimiColors.onGlassPrimary),
+                    decoration: const InputDecoration(
                       isDense: true,
                       border: InputBorder.none,
                       hintText: '搜索影片、剧集、演员…',
                       hintStyle: TextStyle(
                         fontSize: 13,
-                        color: HimiText.t54(context),
+                        color: HimiColors.onGlassSecondary,
                       ),
                     ),
                   ),
@@ -710,31 +707,29 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   child: Row(
                     children: [
-                      Icon(Icons.movie_outlined,
-                          size: 16,
-                          color: HimiText.t54(context)),
+                      const Icon(Icons.movie_outlined,
+                          size: 16, color: HimiColors.onGlassMuted),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           r.item.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 13, color: HimiText.primary(context)),
+                          style: const TextStyle(
+                              fontSize: 13, color: HimiColors.onGlassPrimary),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         r.server.label,
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: HimiText.t54(context)),
+                        style: const TextStyle(
+                            fontSize: 11, color: HimiColors.onGlassMuted),
                       ),
                     ],
                   ),
                 ),
               ),
-            Divider(height: 1, color: HimiColors.of(context).divider),
+            const Divider(height: 1, color: HimiColors.onGlassDivider),
             InkWell(
               onTap: _openFull,
               child: Padding(
@@ -742,22 +737,22 @@ class _DesktopSearchCapsuleState extends ConsumerState<DesktopSearchCapsule> {
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 child: Row(
                   children: [
-                    TintableIcon(
+                    const TintableIcon(
                       ComponentIcons.search,
                       size: 16,
-                      color: HimiColors.of(context).iconMuted,
+                      color: HimiColors.onGlassMuted,
                     ),
                     const SizedBox(width: 10),
                     Text(
                       '查看全部结果',
-                      style: TextStyle(
+                      style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: HimiText.primary(context)),
+                          color: HimiColors.onGlassPrimary),
                     ),
                     const Spacer(),
-                    Icon(Icons.keyboard_return,
-                        size: 14, color: HimiText.t54(context)),
+                    const Icon(Icons.keyboard_return,
+                        size: 14, color: HimiColors.onGlassMuted),
                   ],
                 ),
               ),
