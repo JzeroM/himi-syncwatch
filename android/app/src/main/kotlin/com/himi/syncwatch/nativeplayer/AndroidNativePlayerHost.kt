@@ -62,11 +62,22 @@ class AndroidNativePlayerHost(
      */
     private var lastVideoInsetPx = 0
 
+    /**
+     * 803：亮度滑杆当前值（0..1，**滑杆语义**；-1 = 缓存失效需按真实值重算）。
+     *
+     * 与背光应用值的关系：`screenBrightness = curve(slider)`。缓存是为了
+     * 「手势增量累加」的连续性（每次从屏幕读回的已应用值再反解会有浮点
+     * 抖动）；[open]/[close] 会把它复位，重新按系统真实亮度起步。
+     */
+    private var brightnessSlider01: Double = -1.0
+
     val isOpen: Boolean get() = controlsDialog != null
 
     /** 打开 surface 窗 + 控件窗（幂等）。 */
     fun open() {
         if (controlsDialog != null) return
+        // 803：新窗口的亮度基准重新按系统真实值起步。
+        brightnessSlider01 = -1.0
 
         // ── 窗 A：surface 窗（只放 surface，置顶，不打洞）──────────
         val surf = com.himi.mpv.android.HimiMpvSurfaceView(
@@ -364,15 +375,37 @@ class AndroidNativePlayerHost(
             }
 
             override fun onGestureBrightness(delta01: Double) {
-                // 亮度写入**控件窗**的 screenBrightness（Flutter 走
-                // `WindowManager.LayoutParams.screenBrightness`）。相对增量
-                // 累加到当前值，范围 0..1。
-                val win = controlsDialog?.window ?: return
-                val attrs = win.attributes
-                val current = if (attrs.screenBrightness >= 0f) attrs.screenBrightness else 1f
-                attrs.screenBrightness =
-                    (current + delta01.toFloat()).coerceIn(0f, 1f)
-                win.attributes = attrs
+                // 803：基准 = 真实当前亮度（旧实现把 -1「跟随系统」当 1.0，
+                // 拖拽前半段写的全是当前值附近的数 → 体感「没多大变化」）；
+                // 应用感知曲线（与 Dart PlayerBrightness.curve 同公式）；
+                // 亮度的生效窗口是**顶层窗口**——只写控件窗（旧实现）在
+                // 控件隐藏/焦点落在视频窗时会失效，这里 surface 窗与控件窗
+                // 双写，谁也压不掉谁。
+                val slider =
+                    (currentBrightness01() + delta01).coerceIn(0.0, 1.0)
+                val applied = brightnessCurve(slider)
+                for (dlg in listOf(surfaceDialog, controlsDialog)) {
+                    val w = dlg?.window ?: continue
+                    try {
+                        val attrs = w.attributes
+                        attrs.screenBrightness = applied.toFloat()
+                        w.attributes = attrs
+                    } catch (t: Throwable) {
+                        // 803：失败不再静默（旧实现 catch 后无任何痕迹）。
+                        android.util.Log.w(
+                            "NativePlayerHost", "亮度写入失败: $t",
+                        )
+                    }
+                }
+                brightnessSlider01 = slider
+            }
+
+            override fun currentBrightness01(): Double {
+                val cached = brightnessSlider01
+                if (cached >= 0.0) return cached
+                val v = brightnessSliderFromApplied(appliedBrightness01())
+                brightnessSlider01 = v
+                return v
             }
 
             override fun onGestureVolumeDelta(delta01: Double) {
@@ -638,8 +671,39 @@ class AndroidNativePlayerHost(
         }
     }
 
+    /** 803：当前已应用的背光亮度（窗口属性 > 系统亮度 > 1.0）。 */
+    private fun appliedBrightness01(): Double {
+        val attr = controlsDialog?.window?.attributes?.screenBrightness ?: -1f
+        if (attr >= 0f) return attr.toDouble().coerceIn(0.0, 1.0)
+        return try {
+            (android.provider.Settings.System.getInt(
+                activity.contentResolver,
+                android.provider.Settings.System.SCREEN_BRIGHTNESS,
+            ) / 255.0).coerceIn(0.0, 1.0)
+        } catch (_: Throwable) {
+            1.0
+        }
+    }
+
+    /**
+     * 803：背光感知曲线（镜像 Dart `PlayerBrightness.curve`）——
+     * 低段放大暗部变化，端点 0/1 不动。
+     */
+    private fun brightnessCurve(t: Double): Double {
+        val v = t.coerceIn(0.0, 1.0)
+        return v * (0.55 + 0.45 * v)
+    }
+
+    /** 803：曲线反解（滑杆值 ← 已应用背光值；闭式解，与 Dart 同式）。 */
+    private fun brightnessSliderFromApplied(applied: Double): Double {
+        val a = applied.coerceIn(0.0, 1.0)
+        val v = (-0.55 + Math.sqrt(0.3025 + 1.8 * a)) / 0.9
+        return v.coerceIn(0.0, 1.0)
+    }
+
     /** 关闭双窗并释放 surface（幂等）。 */
     fun close() {
+        brightnessSlider01 = -1.0
         // 先关控件窗（z-order 高），再关 surface 窗；顺序反了会看到控件
         // 短暂悬空在黑底上。
         val ctrl = controlsDialog

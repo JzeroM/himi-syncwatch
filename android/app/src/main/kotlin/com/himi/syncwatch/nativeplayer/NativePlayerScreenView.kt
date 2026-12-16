@@ -131,7 +131,15 @@ class NativePlayerScreenView(
         /** 手势：相对 seek（横拖/甩动；对齐 Flutter `_seekRelative`，±60s 上限）。 */
         fun onSeekRelative(deltaMs: Long)
 
-        /** 手势：左侧纵拖调亮度（增量 0..1，写入控件窗 `screenBrightness`）。 */
+        /**
+         * 当前真实亮度（0..1，滑杆语义）——手势柱条的基准。
+         *
+         * 803：旧实现柱条硬编码从 1.0 起步，与系统实际亮度脱节，用户
+         * 「往下拖」的前半段写的就是当前值附近的值 → 体感「没多大变化」。
+         */
+        fun currentBrightness01(): Double
+
+        /** 手势：左侧纵拖调亮度（增量 0..1，写入 surface 窗 + 控件窗）。 */
         fun onGestureBrightness(delta01: Double)
 
         /**
@@ -732,6 +740,16 @@ class NativePlayerScreenView(
     private var brightness01 = 1.0
     private var volume01 = 1.0
 
+    /**
+     * 803：柱条基准同步（拖拽开始时调用）——亮度取宿主真实值、音量取
+     * 播放器当前音量，避免硬编码 1.0 造成的「起点错位」。
+     */
+    private fun syncDragBaseline() {
+        brightness01 = (listener?.currentBrightness01() ?: brightness01)
+            .coerceIn(0.0, 1.0)
+        volume01 = lastState.volume.coerceIn(0.0, 1.0)
+    }
+
     /** 柱条 800ms 后隐藏（独立句柄，与手势提示互不干扰）。 */
     private fun scheduleVerticalBarHide() {
         hideVerticalBar?.let { mainHandler.removeCallbacks(it) }
@@ -826,7 +844,12 @@ class NativePlayerScreenView(
         context,
         object : android.view.GestureDetector.SimpleOnGestureListener() {
 
-            override fun onDown(e: MotionEvent): Boolean = true
+            override fun onDown(e: MotionEvent): Boolean {
+                // 803：每次新触摸先把柱条基准同步到真实值（亮度/音量），
+                // 否则拖拽起点恒 100%（体感「没多大变化」的直接原因之一）。
+                syncDragBaseline()
+                return true
+            }
 
             // 双击：播放/暂停。
             override fun onDoubleTap(e: MotionEvent): Boolean {

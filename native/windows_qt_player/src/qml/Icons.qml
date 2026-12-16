@@ -39,6 +39,7 @@ QtObject {
     readonly property string volumeUp: "\uf028"           // fa-volume-high
     readonly property string volumeDown: "\uf027"         // fa-volume-low
     readonly property string volumeOff: "\uf6a9"          // fa-volume-xmark
+    readonly property string brightness: "\uf185"         // fa-sun
     readonly property string danmakuOn: "\uf086"          // fa-comments
     readonly property string danmakuOff: "\uf4b3"         // fa-comment-slash
     readonly property string subtitles: "\uf20a"          // fa-closed-captioning

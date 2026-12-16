@@ -333,32 +333,25 @@ class HomeHeroCarousel extends StatefulWidget {
   /// 清晰图底部渐隐（761 hero 观感统一·全端单源）：底部渐隐到透明，溶进
   /// 全局氛围层（首页轮播 / 详情 hero 同款，防两页观感分家）。历史：v1.2.15
   /// 去「清晰→虚化」硬切；698 N71 加宽溶解带；698 N11 回退 v1.6.14 原版
-  /// 观感（撤 N7/N9 收窄与模糊坡）；761 起点收敛 0.55 两页同值。
+  /// 观感（撤 N7/N9 收窄与模糊坡）；803 起亮暗统一 62% 起渐隐。
+  /// 803：渐隐统一——亮暗同曲线。图片 62% 高度内完全清晰，62%~80%
+  /// 柔和渐隐一半，80% 后加速淡完入氛围背景。
   static const LinearGradient imageFadeGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Colors.white, Colors.white, Colors.transparent],
-    stops: [0.0, 0.55, 1.0],
+    colors: [
+      Colors.white,
+      Colors.white,
+      Color(0x80FFFFFF),
+      Colors.transparent,
+    ],
+    stops: [0.0, 0.62, 0.80, 1.0],
   );
 
-  /// 798：按主题亮度取图片底部渐隐——暗色沿用 [imageFadeGradient]（零
-  /// 回归）；亮色用更长更柔和的四停靠淡出（0.42 起渐隐到 1.0），避免
-  /// 亮底上图片与背景明暗交界突兀。
+  /// 798：按主题亮度取图片底部渐隐——803 起亮暗两档**共用同一曲线**
+  /// （[imageFadeGradient]）；保留本 API 作为单源入口（两页 hero 共用）。
   static LinearGradient imageFadeGradientFor(Brightness brightness) {
-    if (brightness == Brightness.dark) return imageFadeGradient;
-    // 802：渐隐起点后移（0.42 → 0.52）——图片多留一会儿，底部露出的
-    // 氛围渐变更短更克制；0.80 后加速淡出，保持四停靠平滑无分割感。
-    return const LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [
-        Colors.white,
-        Colors.white,
-        Color(0x80FFFFFF),
-        Colors.transparent,
-      ],
-      stops: [0.0, 0.52, 0.80, 1.0],
-    );
+    return imageFadeGradient;
   }
 
   /// 可读性压暗罩（762 回调 60%——首页原值，两页单源共用；v1.6.81 曾折中

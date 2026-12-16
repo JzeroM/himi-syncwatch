@@ -77,6 +77,8 @@ void PlayerState::patchValue(const QString& key, const QVariant& value) {
         volume_ = value.toDouble();
     } else if (key == QLatin1String("speed")) {
         speed_ = value.toDouble();
+    } else if (key == QLatin1String("brightness")) {
+        brightness_ = value.toDouble();
     } else if (key == QLatin1String("subtitleScale")) {
         subtitleScale_ = value.toDouble();
     } else if (key == QLatin1String("subtitleMarginY")) {
@@ -181,6 +183,10 @@ void PlayerState::applyJson(const QJsonObject& jsonIn, bool remote) {
 
     // ── Logo（660）──
     dirty |= assign(logoUrl_, readString(json, "logoUrl", logoUrl_));
+
+    // ── 亮度（803：滑杆 0.0~1.0）──
+    dirty |= assign(brightness_,
+                    readDouble(json, "brightness", brightness_));
 
     // ── 弹幕 ──
     dirty |= assign(danmakuEnabled_,

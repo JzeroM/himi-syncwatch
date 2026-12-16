@@ -110,6 +110,8 @@ QtObject {
     readonly property real fpSliderTrackHeight: 4
     readonly property real fpSliderThumbRadius: 6
     readonly property real fpVolumeValueWidth: 28
+    readonly property real fpBrightnessValueWidth: 34
+    readonly property color fpBrightnessIcon: "#FFD54F"
     readonly property real fpLogoWidth: 240
     readonly property real fpLogoHeight: 44
 

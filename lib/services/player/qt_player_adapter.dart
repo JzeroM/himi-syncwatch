@@ -88,6 +88,13 @@ class QtPlayerAdapter implements PlayerAdapter {
   /// 671 A1：是否存活（进程在 + 管道未断）——死适配器不得复用。
   bool get isAlive => !_disposed && !_pipe.isClosed;
 
+  /// 803：Qt 亮度滑杆变更回调（滑杆语义 0~1，0.5 = 原始亮度）。
+  ///
+  /// 机制是 **mpv 视频亮度**——Qt 进程内已经直写 `mpv.brightness`，这里
+  /// 只做 Dart 侧状态同步（面板/兼容路径显示同一值），**不再**碰系统
+  /// 亮度（698 起「不覆盖系统亮度」的原则保留）。
+  void Function(double value)? onBrightnessChanged;
+
   /// 677：**播放控制意图**回调（Qt 本地已执行 → 只上报，不回发 IPC）。
   ///
   /// 【为什么要区分「意图」与「程序下发」】
@@ -386,6 +393,10 @@ class QtPlayerAdapter implements PlayerAdapter {
       case 'setVolume':
         // 音量是**本地 UI**（不影响房间同步），两端都允许。
         volume = (cmd['volume'] as num?)?.toDouble() ?? 1.0;
+      case 'setBrightness':
+        // 803：Qt 亮度滑杆（本地 UI，两端都允许；mpv 已直写，这里仅同步）。
+        final v = (cmd['brightness'] as num?)?.toDouble() ?? 0.5;
+        onBrightnessChanged?.call(v);
       default:
         // 其余命令（切集/选轨/选版本/弹幕/显示调节等）解析成
         // [NativePlayerCommand] 交给播放页（与安卓/鸿蒙原生 UI 同链路）。

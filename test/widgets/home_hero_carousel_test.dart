@@ -96,13 +96,14 @@ void main() {
       expect(g.stops, isNotNull);
       expect(g.stops!.last, 1.0);
       expect(g.stops![0], 0.0);
-      expect(g.stops, orderedEquals(<double>[0.0, 0.55, 1.0]),
-          reason: '761 hero 观感统一：0.55 起长渐隐（与详情 hero 同款单源）');
+      // 803：亮暗统一四停靠曲线——62% 前全清晰，80% 后加速淡完。
+      expect(g.stops, orderedEquals(<double>[0.0, 0.62, 0.80, 1.0]),
+          reason: '803 hero 渐隐统一：62% 起、80% 后加速淡出（两页单源）');
     });
 
-    test('过渡 = 渐隐带 N71 加宽（0.52）/接缝/压暗罩锁', () {
+    test('过渡 = 渐隐带 803 统一曲线（0.62）/接缝/压暗罩锁', () {
       expect(HomeHeroCarousel.imageFadeGradient.stops,
-          orderedEquals(<double>[0.0, 0.55, 1.0]));
+          orderedEquals(<double>[0.0, 0.62, 0.80, 1.0]));
       expect(HomeHeroBackground.seamFadeGradient.stops,
           orderedEquals(<double>[0.0, 0.5, 0.73, 1.0]),
           reason: '接缝镜像层渐隐（v1.2.16）保持原样');

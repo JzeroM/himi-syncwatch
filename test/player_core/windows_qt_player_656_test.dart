@@ -644,8 +644,9 @@ void main() {
       expect(bottomBar, contains('PlayerSlider'));
       expect(bottomBar, contains('skipPrevious'));
       expect(bottomBar, contains('skipNext'));
-      // 698：亮度控件已移除（亮度默认跟随屏幕），不再有亮度图标
-      expect(bottomBar, isNot(contains('Icons.brightness')));
+      // 803：亮度控件**还原**（698 曾移除；机制改为 mpv 视频亮度）
+      expect(bottomBar, contains('Icons.brightness'));
+      expect(bottomBar, contains('brightnessChanged'));
     });
 
     test('音量滑杆 96 宽 + 数值 28（Flutter 规格）', () {
@@ -673,11 +674,12 @@ void main() {
       expect(mainQmlSrc, contains('EpisodeLogo'));
     });
 
-    test('PlayerState 有 logoUrl（亮度已移除）', () {
+    test('PlayerState 有 logoUrl + brightness（803 还原）', () {
       expect(stateH, contains('Q_PROPERTY(QString logoUrl'));
-      // 698：亮度控件移除，PlayerState 不再有 brightness 字段
-      expect(stateH, isNot(contains('brightness')));
-      expect(stateCpp, isNot(contains('"brightness"')));
+      // 803：亮度控件还原——PlayerState 重新携带 brightness（滑杆 0~1）。
+      expect(stateH, contains('Q_PROPERTY(double brightness'));
+      expect(stateH, contains('double brightness_ = 0.5;'));
+      expect(stateCpp, contains('"brightness"'));
     });
 
     test('图标码点全为 FontAwesome（BMP 内，无 5 位码点问题）', () {
@@ -712,17 +714,25 @@ void main() {
       expect(ns, contains("'brightness': brightness"));
     });
 
-    test('Qt 亮度回调链路已移除（亮度默认跟随屏幕）', () {
+    test('Qt 亮度链路还原：mpv 视频亮度（不写系统亮度）', () {
       final adapterSrc =
           File('lib/services/player/qt_player_adapter.dart').readAsStringSync();
-      final sessionSrc =
-          File('lib/services/player/qt_player_session.dart').readAsStringSync();
       final screenSrc =
           File('lib/screens/player/player_screen.dart').readAsStringSync();
-      expect(adapterSrc, isNot(contains('onBrightnessChanged')));
-      expect(adapterSrc, isNot(contains("'setBrightness'")));
-      expect(sessionSrc, isNot(contains('applyBrightness')));
-      expect(screenSrc, isNot(contains('adapter.onBrightnessChanged')));
+      final mpvWindowH =
+          File('$dir/src/mpv_window.h').readAsStringSync();
+      final mpvWindowCpp =
+          File('$dir/src/mpv_window.cpp').readAsStringSync();
+      final overlay = read('$dir/src/qml/Overlay.qml');
+      // 命令链：QML → Dart 状态同步
+      expect(adapterSrc, contains('onBrightnessChanged'));
+      expect(adapterSrc, contains("'setBrightness'"));
+      expect(screenSrc, contains('_wireQtBrightness'));
+      // 机制：Qt 进程内直写 mpv 视频亮度（-100~+100，0.5 = 0）
+      expect(mpvWindowH, contains('Q_INVOKABLE void setBrightness'));
+      expect(mpvWindowCpp, contains('"brightness"'));
+      expect(overlay, contains('mpvWindow.setBrightness'));
+      // 803 拍板：不写系统亮度（旧 setApplicationScreenBrightness 链不还原）
       expect(screenSrc, isNot(contains("template['brightness']")));
     });
   });
@@ -1626,11 +1636,11 @@ void main() {
       expect(overlay4, isNot(contains('root.hideTimer')));
     });
 
-    test('B1 音量玻璃胶囊 + 数值无 %（亮度已移除）', () {
+    test('B1 音量 + 亮度玻璃胶囊 + 数值无 %（803 亮度还原）', () {
       expect(bottom4, contains('radius: 16'));
       expect(bottom4, contains('Math.round(playerState.volume * 100)'));
-      // 698：亮度胶囊已移除，仅音量保留
-      expect(bottom4, isNot(contains('playerState.brightness')));
+      // 803：亮度胶囊随控件一并还原
+      expect(bottom4, contains('playerState.brightness'));
       expect(bottom4, isNot(contains('valueSuffix: "%"')));
       expect(adjust4, isNot(contains('valueSuffix: "%"')));
     });
@@ -1661,8 +1671,8 @@ void main() {
       expect(state5, contains('Q_INVOKABLE void patchValue'));
       expect(stateCpp5, contains('void PlayerState::patchValue'));
       expect(overlay5, contains('root.patchState("volume"'));
-      // 698：亮度已移除，不再镜像 brightness
-      expect(overlay5, isNot(contains('patchState("brightness"')));
+      // 803：亮度还原，滑杆同样即时镜像（不跳位）
+      expect(overlay5, contains('patchState("brightness"'));
       expect(overlay5, contains('root.patchState("positionMs"'));
     });
 

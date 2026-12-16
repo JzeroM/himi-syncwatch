@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:himi_syncwatch/core/himi_platform.dart';
-import 'package:himi_syncwatch/core/transitions/curtain_reveal_transition.dart';
+import 'package:himi_syncwatch/core/transitions/ios_slide_transition.dart';
 import 'package:himi_syncwatch/core/page_transitions.dart';
 import 'package:himi_syncwatch/core/scroll_behavior.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
@@ -160,20 +160,20 @@ void main() {
   // ═══════════════════════════════════════════════════════════════
 
   group('B 页面转场', () {
-    // 706：全平台统一景深推移（Cupertino 横滑双层重叠已弃用）。
-    test('B1 手机（含鸿蒙）用景深推移', () {
+    // 803：全平台统一 iOS 式滑动推入（762 帘幕退役）。
+    test('B1 手机（含鸿蒙）用 iOS 滑动推入', () {
       final transitions = buildHimiPageTransitions();
       expect(transitions.builders[TargetPlatform.android],
-          isA<CurtainRevealPageTransitionsBuilder>());
+          isA<IosSlidePageTransitionsBuilder>());
       expect(transitions.builders[TargetPlatform.iOS],
-          isA<CurtainRevealPageTransitionsBuilder>());
+          isA<IosSlidePageTransitionsBuilder>());
       expect(transitions.builders[TargetPlatform.values.firstWhere(
               (p) => p.name == 'ohos',
               orElse: () => TargetPlatform.android)],
-          isA<CurtainRevealPageTransitionsBuilder>());
+          isA<IosSlidePageTransitionsBuilder>());
     });
 
-    test('B2 桌面同样景深推移（706 全平台统一）', () {
+    test('B2 桌面同样 iOS 滑动推入（全平台统一）', () {
       final transitions = buildHimiPageTransitions();
       for (final platform in [
         TargetPlatform.windows,
@@ -181,8 +181,8 @@ void main() {
         TargetPlatform.macOS,
       ]) {
         expect(transitions.builders[platform],
-            isA<CurtainRevealPageTransitionsBuilder>(),
-            reason: '706：全平台统一，不再分触屏/桌面两档');
+            isA<IosSlidePageTransitionsBuilder>(),
+            reason: '803：全平台统一 iOS 滑动推入，不再分触屏/桌面两档');
       }
     });
 
@@ -491,11 +491,17 @@ void main() {
           reason: '773：相似卡也参与卡片展开');
     });
 
-    test('I5 详情页 Hero 落点恢复（773 反转 763 退役拍板）', () {
-      expect(detailScreen, contains('PosterHero('),
-          reason: '773：落点恢复——卡片展开全入口的配对端');
-      expect(detailScreen, contains('posterHeroTag(item.id)'),
-          reason: '落点标签 = 入口标签');
+    test('I5 详情页 Hero 落点退役（803：改路由级卡片放大揭示）', () {
+      // 803：卡片展开改为路由级容器变换（CardExpandTransition：放大铺满
+      // 全屏 + 渐隐，详情背后渐显）。Hero 若同时飞会双重动画 → 落点关闭。
+      expect(detailScreen, contains('enabled: false'),
+          reason: 'Hero 落点关闭（路由层接管展开动画）');
+      final router =
+          File('lib/core/router.dart').readAsStringSync();
+      expect(router, contains('CardExpandTransition('),
+          reason: '/detail 路由走卡片放大揭示');
+      expect(router, contains('initialItem: origin?.'),
+          reason: '首帧即渲染详情（背后渐显的不是骨架屏）');
     });
   });
 

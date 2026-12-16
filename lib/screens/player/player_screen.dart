@@ -85,6 +85,7 @@ import 'package:himi_syncwatch/screens/settings/danmaku_config_screen.dart';
 import 'package:himi_syncwatch/services/danmaku/danmaku_match_memory.dart';
 import 'package:himi_syncwatch/services/player/anime4k/anime4k_catalog.dart';
 import 'package:himi_syncwatch/services/player/anime4k/anime4k_manager.dart';
+import 'package:himi_syncwatch/services/player/brightness_curve.dart';
 import 'package:himi_syncwatch/services/player/dynamic_brightness/dynamic_brightness_manager.dart';
 import 'package:himi_syncwatch/services/player/dv_fel/dv_fel_manager.dart';
 import 'package:himi_syncwatch/services/danmaku/danmaku_search_controller.dart';
@@ -2466,8 +2467,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             try {
               current = await ScreenBrightness().application;
             } catch (_) {}
+            // 803：屏幕读回的是**已应用值**（经感知曲线），滑杆显示要走
+            // 反解，否则「起点 = 当前真实亮度」会偏暗。
             _brightness = PlayerPlatform.initialBrightness(
-              current: current,
+              current: PlayerBrightness.sliderFromApplied(current),
               followSystem: true,
               fallback: kPlayerDefaultBrightness,
             );
@@ -2476,8 +2479,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             _brightness = kPlayerDefaultBrightness;
             _brightnessNotifier.value = kPlayerDefaultBrightness;
             try {
-              await ScreenBrightness()
-                  .setApplicationScreenBrightness(kPlayerDefaultBrightness);
+              await ScreenBrightness().setApplicationScreenBrightness(
+                PlayerBrightness.curve(kPlayerDefaultBrightness),
+              );
             } catch (_) {}
           }
         }),
@@ -3949,6 +3953,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 房间分支在 `_wireRoomQtAdapter` 里接；单人走 Session 接管，需在这里
     // 补上——否则 Windows 单人播完一集就停住（安卓靠 `MediaStatus.end`）。
     adapter.onPlaybackEnded = _handleQtPlaybackEnded;
+    // 803：单人模式同样接亮度滑杆（本地 UI，不依赖页面存活）。
+    _wireQtBrightness(adapter);
 
     // 664：Qt 窗口已出现 → **会话常驻接管 + 主窗口立即回详情页**
     // （用户要求：Qt 窗口一出现，另一个窗口就是详情页）。
@@ -3960,6 +3966,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final template = mpv is MpvPlayerAdapter
         ? mpv.buildNativePlayerState().toJson()
         : <String, Object?>{};
+    // 803：亮度由 Qt 本地持有（mpv 视频亮度），模板不覆盖（否则新会话
+    // 会把用户调好的滑杆拽回 50%）。
+    template.remove('brightness');
     final session = QtPlayerSession.attach(
       adapter: adapter,
       template: template,
@@ -4003,6 +4012,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     return true;
   }
 
+  /// 803：Qt 亮度滑杆 → Dart 状态同步。
+  ///
+  /// 机制在 Qt 进程内（mpv 视频亮度直写），这里只把值同步回
+  /// `_brightnessNotifier`（面板/兼容路径显示一致）——**不写系统亮度**，
+  /// 也**不做失败回退**（mpv 属性恒可用）。
+  void _wireQtBrightness(QtPlayerAdapter adapter) {
+    adapter.onBrightnessChanged = (v) {
+      if (_disposed) return;
+      _brightness = v.clamp(0.0, 1.0);
+      _brightnessNotifier.value = _brightness;
+    };
+  }
+
   // ── 677：房间模式的 Qt 适配器接线 ──────────────────────────
 
   /// 房间模式下把 Qt 适配器接进本页（**不建 QtPlayerSession**）。
@@ -4016,6 +4038,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (_roomQtWired) return;
     _roomQtWired = true;
     adapter.onNativeUiCommand = _handleNativeUiCommand;
+    _wireQtBrightness(adapter);
     // 677：观众权限注入（适配器侧最后一道防线）
     adapter.canControlPlayback = _canControlPlayback;
     adapter.onTransportIntent = _handleQtTransportIntent;
@@ -4799,6 +4822,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       stateJson['durationMs'] = qt.duration;
       stateJson['paused'] = qt.state != AdapterPlaybackState.playing;
       stateJson['speed'] = qt.playbackRate;
+      // 803：亮度是 **Qt 本地状态**（mpv 视频亮度，用户拖滑杆/QML 滚轮
+      // 改的就是它）。空闲引擎快照里的 brightness 恒为默认 0.5，不剔掉会
+      // 在每次状态推送时把滑杆拽回 50%（与音量/位置同类的「镜像拽回」坑）。
+      stateJson.remove('brightness');
       // 681：Qt 接管时 `_player` 是**空闲引擎**（`_prepared` 恒 false），
       // 直接用会让 Qt 的占位层「请从资源面板选择要播放的内容」永远显示
       // ——即使 mpv 正在播。改用 Qt 的真实播放态判断。
@@ -10071,12 +10098,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 604：先隐藏原生窗口，否则分享面板被它完全盖住。
     // 678：Qt 房间模式下「原生窗口」是独立的 Qt 播放窗——把它暂时
     // 置底/失焦，否则 Flutter 弹窗会被它盖住（真机：点分享没反应）。
-    final suspended = await _suspendNativeUiForDialog();
-    final qtSuspended = await _suspendQtForDialog();
+    // 803：**先弹窗、让位并行**——旧实现串行 await 两次「让位」IPC 之后
+    // 才 showDialog（真机「点分享要等一会儿」的一半）。让位命令在函数体内
+    // 同步发出（`setWindowVisible` 是 fire-and-forget），不会漏。
+    final suspendedFuture = _suspendNativeUiForDialog();
+    final qtSuspendedFuture = _suspendQtForDialog();
     if (!mounted) {
       _shareDialogOpen = false;
-      await _resumeNativeUiAfterDialog(suspended);
-      await _resumeQtAfterDialog(qtSuspended);
+      await _resumeNativeUiAfterDialog(await suspendedFuture);
+      await _resumeQtAfterDialog(await qtSuspendedFuture);
       return;
     }
     try {
@@ -10091,8 +10121,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       );
     } finally {
       _shareDialogOpen = false;
-      await _resumeNativeUiAfterDialog(suspended);
-      await _resumeQtAfterDialog(qtSuspended);
+      await _resumeNativeUiAfterDialog(await suspendedFuture);
+      await _resumeQtAfterDialog(await qtSuspendedFuture);
     }
   }
 
@@ -13363,9 +13393,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   Future<void> _setBrightness(double value) async {
+    // 803：统一感知曲线（与 Kotlin 原生 UI 同公式）——低段放大暗部变化。
     try {
-      await ScreenBrightness().setApplicationScreenBrightness(value);
-    } catch (_) {}
+      await ScreenBrightness()
+          .setApplicationScreenBrightness(PlayerBrightness.curve(value));
+    } catch (e) {
+      // 803：失败不再静默（旧实现 catch 后无任何痕迹）。
+      LogService().log('Player', '亮度设置失败: $e');
+    }
   }
 
   void _startGestureBarTimer() {

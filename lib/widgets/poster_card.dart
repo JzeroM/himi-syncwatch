@@ -5,6 +5,7 @@ import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/glass/scroll_glass_scope.dart';
+import 'package:himi_syncwatch/core/transitions/card_expand_transition.dart';
 import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
@@ -85,9 +86,17 @@ class PosterCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 803：点击时记录卡片矩形 → 详情路由做「缩放铺满 + 渐隐揭示」
+    // （[CardExpandOrigin]：全入口零改动，路由层取起点）。
+    return Builder(builder: (cardCtx) {
     return TvFocusable(
       radius: 12,
-      onTap: onTap,
+      onTap: onTap == null
+          ? null
+          : () {
+              CardExpandOrigin.record(cardCtx, item);
+              onTap!();
+            },
       onLongPress: onLongPress == null
           ? null
           : () {
@@ -252,6 +261,7 @@ class PosterCard extends StatelessWidget {
         ),
       ),
     );
+    });
   }
 }
 

@@ -1174,6 +1174,15 @@ void MpvWindow::setVolume(double volume) {
         QByteArray::number(static_cast<int>(clamped * 100.0)).constData());
 }
 
+void MpvWindow::setBrightness(double brightness) {
+    if (mpv_ == nullptr) return;
+    // 滑杆 0~1 → mpv -100~+100（0.5 = 0 = 原始亮度）。
+    const double clamped = qBound(0.0, brightness, 1.0);
+    const int value = qRound((clamped * 2.0 - 1.0) * 100.0);
+    mpv_set_property_string(mpv_, "brightness",
+                            QByteArray::number(value).constData());
+}
+
 void MpvWindow::setSpeed(double speed) {
     if (mpv_ == nullptr) return;
     mpv_set_property_string(mpv_, "speed",

@@ -138,15 +138,19 @@ void main() {
       expect(screen, contains('Future<void> _resumeNativeUiAfterDialog(bool suspended) async {'));
     });
 
-    test('分享面板：先 suspend 再 showDialog，关闭后 resume', () {
+    test('分享面板：让位与弹窗并行（803 点击即响应），关闭后 resume', () {
       final idx = screen.indexOf('Future<void> _showShareRoomDialog() async {');
       expect(idx, greaterThan(0));
-      final body = screen.substring(idx, idx + 1800);
-      final suspendIdx = body.indexOf('await _suspendNativeUiForDialog();');
+      final body = screen.substring(idx, idx + 2000);
+      // 803：让位命令同步发出（future 先拿到），不再串行 await 后才弹窗。
+      final suspendIdx = body.indexOf('_suspendNativeUiForDialog();');
       final dialogIdx = body.indexOf('await showDialog<void>(');
       expect(suspendIdx, greaterThan(0));
-      expect(dialogIdx, greaterThan(suspendIdx), reason: '必须先隐藏原生窗口');
-      expect(body, contains('await _resumeNativeUiAfterDialog(suspended);'));
+      expect(dialogIdx, greaterThan(suspendIdx),
+          reason: '让位命令先发出（fire-and-forget），弹窗随后立即显示');
+      expect(body, contains('suspendedFuture'));
+      expect(body, contains('await suspendedFuture'));
+      expect(body, contains('_resumeNativeUiAfterDialog('));
     });
 
     test('房间解散提示：弹框前 suspend', () {

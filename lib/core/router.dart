@@ -6,6 +6,8 @@ import 'package:himi_syncwatch/core/himi_colors.dart';
 import 'package:himi_syncwatch/core/no_barrier_page.dart';
 import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
 import 'package:himi_syncwatch/screens/home/home_screen.dart';
+import 'package:himi_syncwatch/core/transitions/card_expand_transition.dart';
+import 'package:himi_syncwatch/core/transitions/ios_slide_transition.dart';
 import 'package:himi_syncwatch/screens/detail/detail_screen.dart';
 import 'package:himi_syncwatch/screens/player/player_screen.dart';
 import 'package:himi_syncwatch/screens/room/room_screen.dart';
@@ -228,19 +230,53 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/detail/:id',
-        // 763 M1 撤下（拍板）：全站统一帘幕转场（主题 builder）。
-        builder: (context, state) => WindowChromeInset(
-          // 785：详情页整体上移、不要顶栏（桌面沉浸式壳下顶距 0）。
-          bleed: true,
-          child: DetailScreen(
-            itemId: state.pathParameters['id']!,
-            roomMode: state.uri.queryParameters['roomMode'] == 'true',
-            roomCode: state.uri.queryParameters['roomCode'],
-            serverId: state.uri.queryParameters['server'],
-            focusEpisodeId: state.uri.queryParameters['episode'],
-            aggregate: state.uri.queryParameters['aggregate'] == 'true',
-          ),
-        ),
+        // 803：卡片展开（容器变换）——入口卡片在 onTap 时记录了起始矩形
+        // （[CardExpandOrigin]），有起点走「缩放铺满 + 渐隐揭示」，无起点
+        // （深链/非卡片入口）回退主题的 iOS 滑动推入。
+        pageBuilder: (context, state) {
+          final origin = CardExpandOrigin.peek();
+          final screen = WindowChromeInset(
+            // 785：详情页整体上移、不要顶栏（桌面沉浸式壳下顶距 0）。
+            bleed: true,
+            child: DetailScreen(
+              itemId: state.pathParameters['id']!,
+              roomMode: state.uri.queryParameters['roomMode'] == 'true',
+              roomCode: state.uri.queryParameters['roomCode'],
+              serverId: state.uri.queryParameters['server'],
+              focusEpisodeId: state.uri.queryParameters['episode'],
+              aggregate: state.uri.queryParameters['aggregate'] == 'true',
+              // 首帧即渲染详情（背后渐显的不能是骨架屏）。
+              initialItem: origin?.$2,
+            ),
+          );
+          final expandDuration = origin != null
+              ? CardExpandTransition.duration
+              : IosSlidePageTransitionsBuilder.enterDuration;
+          return CustomTransitionPage<void>(
+            key: state.pageKey,
+            transitionDuration: expandDuration,
+            reverseTransitionDuration: expandDuration,
+            child: screen,
+            transitionsBuilder: (context, animation, secondary, child) {
+              final start = origin;
+              if (start == null) {
+                // 无卡片起点（深链/非卡片入口）→ 主题同款 iOS 滑动推入。
+                return IosSlidePageTransitionsBuilder.build(
+                  context,
+                  animation,
+                  secondary,
+                  child,
+                );
+              }
+              return CardExpandTransition(
+                animation: animation,
+                fromRect: start.$1,
+                item: start.$2,
+                child: child,
+              );
+            },
+          );
+        },
       ),
       GoRoute(
         path: '/tmdb/section/:section',

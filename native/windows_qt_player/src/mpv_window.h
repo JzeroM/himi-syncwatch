@@ -78,6 +78,10 @@ public:
     /// 语义在 QML 阶梯实现（Overlay.qml 单点连接防双重处理）。
     void notifyEscapePressed() { emit escapePressed(); }
     Q_INVOKABLE void setVolume(double volume);   ///< 0.0 ~ 1.0
+
+    /// 803：视频亮度（滑杆语义 0.0 ~ 1.0，0.5 = 原始亮度）。
+    /// 落到 mpv `brightness` 属性（-100~+100，0=原始）；不写系统亮度。
+    Q_INVOKABLE void setBrightness(double brightness);
     Q_INVOKABLE void setSpeed(double speed);
     Q_INVOKABLE void seekTo(qint64 positionMs);
 

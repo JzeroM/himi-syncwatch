@@ -68,6 +68,11 @@ class DetailScreen extends ConsumerStatefulWidget {
   /// TMDB 聚合模式：显示跨服务器资源栏。
   final bool aggregate;
 
+  /// 803：入口卡片带过来的条目——**首帧即渲染**详情（hero/标题/元信息），
+  /// 让「卡片放大铺满 + 渐隐揭示」时背后不是骨架屏而是真详情；完整数据
+  /// （集/季/相似/收藏态）随后异步到达并无缝替换。
+  final MediaItem? initialItem;
+
   const DetailScreen({
     super.key,
     required this.itemId,
@@ -76,6 +81,7 @@ class DetailScreen extends ConsumerStatefulWidget {
     this.serverId,
     this.focusEpisodeId,
     this.aggregate = false,
+    this.initialItem,
   });
 
   @override
@@ -230,6 +236,12 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   @override
   void initState() {
     super.initState();
+    // 803：入口卡片带来的条目 → 首帧就有内容（不等网络）。
+    final initial = widget.initialItem;
+    if (initial != null) {
+      _item = initial;
+      _isLoading = false;
+    }
     _loadDetails();
   }
 
@@ -2296,11 +2308,13 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
-          // 773（A）：Hero 落点恢复（763 退役的反转，本轮拍板「卡片展开
-          // 全入口」）——标签与海报卡统一 [posterHeroTag]；包 [PosterHero]
-          // 参与同帧去重（树序在前 → 落点恒优先，相似卡自引用自动降级）。
+          // 803：Hero 飞行退役——卡片展开改为**路由级容器变换**
+          // （[CardExpandTransition]：卡片放大铺满全屏 + 后半程渐隐，
+          // 详情在背后同步渐显）。Hero 若同时飞会双重动画，故落点关闭
+          // （`enabled: false`）；返回逆播同样由路由层负责。
           child: PosterHero(
             tag: posterHeroTag(item.id),
+            enabled: false,
             child: SizedBox(
               key: const Key('detailHeroBlock'),
               height: heroHeight,
@@ -2312,7 +2326,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                 ...[
                   // 满幅大图（N7-A 构图回归，SenPlayer 同款）：横版背景图
                   // cover 满幅（无 backdrop 用封面兜底）。698 N11：过渡回退
-                  // Releases v1.6.14 原版观感——0.55 起长渐隐柔和溶解进
+                  // 803：亮暗统一 62% 起渐隐柔和溶解进
                   // 同源虚化氛围层（撤 N9 σ12 模糊坡双层，回单层清晰图）。
                   // 698 N5-A/N7-D：hero 槽宁大勿糊（q90、cap 3000）+ 同宽解码。
                   // 763 M1 撤下（拍板）：全站统一帘幕转场，Hero 落点退役。

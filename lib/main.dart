@@ -448,6 +448,29 @@ Future<void> _bootstrap() async {
     ),
   );
 
+  // 803：Agora RTM SDK **启动期预热**（Windows）。
+  //
+  // 房间首开的「卡几秒」= 首次 `createAgoraRtmClient`（含 SDK 冷初始化）
+  // 同步跑在平台线程（Win32 消息泵被堵 → 窗口看得见点不动）。C++ 侧已把
+  // initialize 挪到工作线程（不再堵消息泵），这里再把一次性成本提前到
+  // 启动空闲期——进房时 RTM 建连显著变快。失败静默（进房会再试）。
+  if (Platform.isWindows) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final appId = agoraNotifier.snapshot?.appId;
+      if (appId == null || appId.isEmpty) return;
+      try {
+        final sw = Stopwatch()..start();
+        await WindowsRtmClient.initialize(
+          appId: appId,
+          userId: 'himi_rtm_prewarm',
+        );
+        LogService().log('RTM', '启动预热完成（${sw.elapsedMilliseconds}ms）');
+      } catch (e) {
+        LogService().log('RTM', '启动预热失败（进房重试）: $e');
+      }
+    });
+  }
+
   // 711：首帧完成打点。713 勘误：addPostFrameCallback = UI 线程**提交**
   // 绘制指令，不代表像素上屏（窗口 Show 已在 713 与首帧解耦，见
   // flutter_window.cpp；上屏耗时看上面的帧级 rasterDuration）。

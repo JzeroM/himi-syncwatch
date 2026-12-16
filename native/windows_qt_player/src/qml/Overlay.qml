@@ -72,7 +72,7 @@ ApplicationWindow {
     // 播放器又变成开（QML 初值没跟设置同步）。
     property bool danmakuOn: playerState.danmakuEnabled
 
-    // 672：滑杆选中态（"" / "volume"）——选中后窗口任意
+    // 672：滑杆选中态（"" / "volume" / "brightness"）——选中后窗口任意
     // 位置滚轮调节该滑杆；悬停胶囊滚轮直接调该胶囊（BottomBar 内）。
     property string selectedSlider: ""
 
@@ -82,6 +82,12 @@ ApplicationWindow {
             root.patchState("volume", v)
             mpvWindow.setVolume(v)
             pipeServer.sendCommand({"type": "setVolume", "volume": v})
+        } else if (which === "brightness") {
+            // 803：mpv 视频亮度直写（0~1 滑杆语义，50% = 原始亮度）。
+            var b = Math.max(0, Math.min(1, playerState.brightness + dir * 0.05))
+            root.patchState("brightness", b)
+            mpvWindow.setBrightness(b)
+            pipeServer.sendCommand({"type": "setBrightness", "brightness": b})
         }
     }
 
@@ -357,6 +363,12 @@ ApplicationWindow {
             mpvWindow.setVolume(v)
             pipeServer.sendCommand({"type": "setVolume", "volume": v})
             root.patchState("volume", v)
+        }
+        onBrightnessChanged: (v) => {
+            // 803：亮度只作用于 Qt 进程内的 mpv 画面（不写系统亮度）。
+            mpvWindow.setBrightness(v)
+            pipeServer.sendCommand({"type": "setBrightness", "brightness": v})
+            root.patchState("brightness", v)
         }
         onSeekFinished: (ratio) => {
             var ms = Math.round(ratio * playerState.durationMs)

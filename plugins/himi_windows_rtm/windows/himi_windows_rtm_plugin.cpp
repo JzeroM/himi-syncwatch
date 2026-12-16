@@ -3,6 +3,7 @@
 #include <flutter/standard_method_codec.h>
 
 #include <memory>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -107,6 +108,17 @@ HimiWindowsRtmPlugin::HimiWindowsRtmPlugin(flutter::PluginRegistrarWindows* regi
 }
 
 HimiWindowsRtmPlugin::~HimiWindowsRtmPlugin() {
+  // 803：先等在途 SDK 工作线程结束（它们持有 this/rtm_），再拆引擎。
+  {
+    std::vector<std::thread> pending;
+    {
+      std::lock_guard<std::mutex> lock(worker_mutex_);
+      pending.swap(workers_);
+    }
+    for (auto& worker : pending) {
+      if (worker.joinable()) worker.join();
+    }
+  }
   rtm_.reset();
   DestroyEventWindow();
 }
@@ -156,8 +168,37 @@ void HimiWindowsRtmPlugin::SendEvent(const flutter::EncodableMap& event) {
   }
 }
 
+void HimiWindowsRtmPlugin::PostTask(std::function<void()> task) {
+  {
+    std::lock_guard<std::mutex> lock(task_mutex_);
+    tasks_.push_back(std::move(task));
+  }
+  if (event_hwnd_ != nullptr) {
+    PostMessageW(event_hwnd_, kRtmTaskMessage, 0, 0);
+  }
+}
+
+void HimiWindowsRtmPlugin::DrainTasks() {
+  std::vector<std::function<void()>> pending;
+  {
+    std::lock_guard<std::mutex> lock(task_mutex_);
+    pending.swap(tasks_);
+  }
+  for (auto& task : pending) {
+    if (task) task();
+  }
+}
+
 LRESULT CALLBACK HimiWindowsRtmPlugin::WindowProc(HWND hwnd, UINT msg, WPARAM wparam,
                                                   LPARAM lparam) {
+  if (msg == kRtmTaskMessage) {
+    auto* self = reinterpret_cast<HimiWindowsRtmPlugin*>(
+        GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (self) {
+      self->DrainTasks();
+    }
+    return 0;
+  }
   if (msg == kRtmEventMessage) {
     auto* self = reinterpret_cast<HimiWindowsRtmPlugin*>(
         GetWindowLongPtrW(hwnd, GWLP_USERDATA));
@@ -194,11 +235,26 @@ void HimiWindowsRtmPlugin::HandleMethodCall(
   };
 
   if (method == "initialize") {
+    // 803：`createAgoraRtmClient`（首次调用含 SDK 冷初始化）**不能**在
+    // 平台线程跑——Win32 消息泵被堵 = 整个窗口「看得见点不动」（房间
+    // 首开卡几秒的真因）。放工作线程，完成后经 kRtmTaskMessage 回投。
     const auto appId = GetStringArg(args, "appId");
     const auto userId = GetStringArg(args, "userId");
-    const bool ok = !appId.empty() && !userId.empty() && rtm_ &&
-                    rtm_->Initialize(appId, userId);
-    result->Success(flutter::EncodableValue(ok));
+    auto shared_result =
+        std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(
+            std::move(result));
+    {
+      std::lock_guard<std::mutex> lock(worker_mutex_);
+      workers_.emplace_back([this, appId, userId, shared_result]() {
+        const bool ok = !appId.empty() && !userId.empty() && rtm_ &&
+                        rtm_->Initialize(appId, userId);
+        PostTask([shared_result, ok]() {
+          if (shared_result) {
+            shared_result->Success(flutter::EncodableValue(ok));
+          }
+        });
+      });
+    }
     return;
   }
   if (method == "login") {
@@ -250,8 +306,21 @@ void HimiWindowsRtmPlugin::HandleMethodCall(
     return;
   }
   if (method == "release") {
-    rtm_->Release();
-    result->Success(flutter::EncodableValue(true));
+    // 803：Release 同样含线程 join，不能堵消息泵。
+    auto shared_result =
+        std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(
+            std::move(result));
+    {
+      std::lock_guard<std::mutex> lock(worker_mutex_);
+      workers_.emplace_back([this, shared_result]() {
+        rtm_->Release();
+        PostTask([shared_result]() {
+          if (shared_result) {
+            shared_result->Success(flutter::EncodableValue(true));
+          }
+        });
+      });
+    }
     return;
   }
   if (method == "getSdkInfo") {

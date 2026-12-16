@@ -8,11 +8,11 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-import 'package:himi_syncwatch/core/transitions/curtain_reveal_transition.dart';
+import 'package:himi_syncwatch/core/transitions/ios_slide_transition.dart';
 
-/// 762：页面转场——**右向帘幕展开**（[CurtainRevealPageTransitionsBuilder]，
-/// 无卡入口基座）；海报卡→详情走 **M1 卡片展开**（Hero 共享元素 +
-/// 详情路由 fade 让位，飞行体见 `poster_card.dart` 的 flightShuttleBuilder）。
+/// 803：页面转场——**iOS 式滑动推入**（[IosSlidePageTransitionsBuilder]，
+/// 常规页基座）；海报卡→详情走 **缩放铺满 + 渐隐揭示**（[CardExpandTransition]
+/// 路由级容器变换，见 `core/transitions/card_expand_transition.dart`）。
 ///
 /// ## 分档历史
 ///
@@ -20,7 +20,8 @@ import 'package:himi_syncwatch/core/transitions/curtain_reveal_transition.dart';
 /// |---|---|---|
 /// | 687 | 触屏 Cupertino 横滑 / 桌面 FadeUpwards | — |
 /// | 706 | 全平台景深推移 | 横滑是「双层同平面反向位移」→ 新旧页重叠感（真机反馈） |
-/// | **762** | 右向帘幕展开（+ M1 卡片展开） | 景深推移逐帧整页 saveLayer/缩放重光栅 → 不流畅（用户反馈）；帘幕纯遮罩零位移最顺 |
+/// | 762 | 右向帘幕展开（+ M1 卡片展开） | 纯遮罩擦除、无方向纵深，用户反馈「转场不好看」 |
+/// | **803** | iOS 式滑动推入 + 卡片放大揭示 | — |
 ///
 /// ## 为什么必须运行时构建（697 修复点，勿回退）
 ///
@@ -31,7 +32,7 @@ import 'package:himi_syncwatch/core/transitions/curtain_reveal_transition.dart';
 PageTransitionsTheme buildHimiPageTransitions() {
   final builders = <TargetPlatform, PageTransitionsBuilder>{};
   for (final platform in TargetPlatform.values) {
-    builders[platform] = const CurtainRevealPageTransitionsBuilder();
+    builders[platform] = const IosSlidePageTransitionsBuilder();
   }
   return PageTransitionsTheme(builders: builders);
 }

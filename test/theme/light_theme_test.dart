@@ -473,12 +473,15 @@ void main() {
       await tester.pump();
     });
 
-    test('亮色 imageFadeGradientFor 更柔长；暗色保持原常量', () {
+    test('hero 渐隐统一：亮暗同曲线（62% 起、80% 后加速淡出）', () {
       final dark = HomeHeroCarousel.imageFadeGradientFor(Brightness.dark);
-      expect(identical(dark, HomeHeroCarousel.imageFadeGradient), isTrue);
       final light = HomeHeroCarousel.imageFadeGradientFor(Brightness.light);
-      // 802：渐隐起点后移（0.52 起、0.80 后加速淡出）。
-      expect(light.stops, [0.0, 0.52, 0.80, 1.0]);
+      // 803：两档统一为四停靠加速曲线——62% 前全不透明。
+      expect(identical(dark, HomeHeroCarousel.imageFadeGradient), isTrue);
+      expect(identical(light, HomeHeroCarousel.imageFadeGradient), isTrue);
+      expect(dark.stops, [0.0, 0.62, 0.80, 1.0]);
+      expect(light.stops, [0.0, 0.62, 0.80, 1.0]);
+      expect(dark.colors.last, Colors.transparent);
       expect(light.colors.last, Colors.transparent);
     });
 
