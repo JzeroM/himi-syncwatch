@@ -119,7 +119,8 @@ class GlassContainer extends ConsumerWidget {
     final hc = HimiColors.of(context);
     final light = !hc.isDark;
     // iOS 用更淡的默认着色（自定义 tint 不覆盖）→ 背景更透。
-    final effectiveTint = tint == GlassConfig.panelTint
+    final isDefaultTint = tint == GlassConfig.panelTint;
+    final effectiveTint = isDefaultTint
         ? (light ? hc.glassTint : GlassConfig.panelTintOf())
         : tint;
     final effectiveFallback = fallbackColor == GlassConfig.fallbackColor
@@ -143,19 +144,29 @@ class GlassContainer extends ConsumerWidget {
                     ? (light
                         ? [
                             Colors.white,
-                            hc.cardBg,
-                            Color.lerp(hc.cardBg, hc.inputFill, 0.5)!,
+                            hc.popupBg,
+                            Color.lerp(hc.popupBg, hc.inputFill, 0.5)!,
                           ]
                         : const [
                             GlassConfig.playerPanelTop,
                             GlassConfig.playerPanelBase,
                             GlassConfig.playerPanelBottom,
                           ])
-                    : [
-                        Color.lerp(effectiveTint, Colors.white, 0.06)!,
-                        effectiveTint,
-                        effectiveTint.withValues(alpha: effectiveTint.a * 0.72),
-                      ],
+                    : (light && isDefaultTint
+                        ? [
+                            // 798：亮色玻璃「顶部高光 → 低白膜 → 更透」——
+                            // 靠高光/折射/描边显玻璃质感，不再靠白膜盖实。
+                            Colors.white.withValues(alpha: 0.34),
+                            effectiveTint,
+                            effectiveTint.withValues(
+                                alpha: effectiveTint.a * 0.58),
+                          ]
+                        : [
+                            Color.lerp(effectiveTint, Colors.white, 0.06)!,
+                            effectiveTint,
+                            effectiveTint.withValues(
+                                alpha: effectiveTint.a * 0.72),
+                          ]),
               )
             : null,
         borderRadius: borderRadius,

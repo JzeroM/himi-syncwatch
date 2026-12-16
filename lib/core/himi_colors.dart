@@ -139,35 +139,35 @@ class HimiColors {
 
   static const HimiColors light = HimiColors(
     isDark: false,
-    pageBg: Color(0xFFE9EEF7),
-    // 796b：白膜比例再降（玻璃 42% / 胶囊 48% / 卡片 78%），让彩色氛围
-    // 透出来不再整体发白；弹层保持 ~95% 保证列表文字清晰。
-    panelBg: Color(0x7AFFFFFF),
+    pageBg: Color(0xFFE4ECF8),
+    // 798：白膜比例再降——玻璃 18% / 胶囊 20% / 玻璃卡片 40% / 降级 45%，
+    // 恢复通透玻璃质感；弹层 popupBg 保持 ~95% 保证列表文字清晰。
+    panelBg: Color(0x33FFFFFF),
     popupBg: Color(0xF2FFFFFF),
-    cardBg: Color(0xC7FFFFFF),
+    cardBg: Color(0x66FFFFFF),
     inputFill: Color(0xF2F4F9),
     border: Color(0xCCB9C2D2),
     divider: Color(0xFFD9DFEA),
     shadow: Color(0x1F000000),
-    glassTint: Color(0x6BFFFFFF),
-    glassTintSoft: Color(0x52FFFFFF),
+    glassTint: Color(0x2EFFFFFF),
+    glassTintSoft: Color(0x1AFFFFFF),
     glassRim: Color(0xCCFFFFFF),
     glassHighlightTop: Color(0xCCFFFFFF),
     glassHighlightBottom: Color(0x00FFFFFF),
     glassInnerRim: Color(0x14000000),
     cardVeil: Color(0x00000000),
-    // 796b：文字档加深，保证在「最暗彩色氛围」与 42% 玻璃膜上仍 ≥4.5:1。
-    textPrimary: Color(0xFF0A0C10),
-    textSecondary: Color(0xFF1F242D),
-    textT75: Color(0xFF181C24),
-    text62: Color(0xFF252C36),
-    text54: Color(0xFF2D343E),
-    text38: Color(0xFF323943),
-    text30: Color(0xFF4F5661),
-    text24: Color(0xFF6A707C),
-    iconMuted: Color(0xFF2D343E),
+    // 798：文字档再加深一档，最暗彩色氛围（boost L0.73）原底/薄玻璃上 ≥4.5:1。
+    textPrimary: Color(0xFF080A0D),
+    textSecondary: Color(0xFF1B2028),
+    textT75: Color(0xFF151920),
+    text62: Color(0xFF202730),
+    text54: Color(0xFF272E38),
+    text38: Color(0xFF2B323C),
+    text30: Color(0xFF4A515C),
+    text24: Color(0xFF646A76),
+    iconMuted: Color(0xFF272E38),
     navIndicator: Color(0xCCFFFFFF),
-    fallbackColor: Color(0x99FFFFFF),
+    fallbackColor: Color(0x73FFFFFF),
   );
 
   /// 按当前主题亮度取色板（支持 [HimiBrightnessScope] 局部强制暗色——

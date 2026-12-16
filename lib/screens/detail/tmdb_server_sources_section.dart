@@ -7,6 +7,7 @@ import 'package:himi_syncwatch/services/server_sources_service.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/server_card.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import 'package:himi_syncwatch/core/himi_text.dart';
 
 /// 详情页「资源渠道」栏：所有模式显示（含飞牛），多信号匹配跨服务器副本
 /// （不依赖 TMDB 配置）；副本 <2 自动隐藏。
@@ -145,7 +146,10 @@ class _TmdbServerSourcesSectionState
                               fontSize: 11,
                               color: current
                                   ? Theme.of(context).colorScheme.primary
-                                  : Colors.white54,
+                                  : (Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? Colors.white54
+                                      : HimiText.primary(context)),
                             ),
                           ),
                         ],

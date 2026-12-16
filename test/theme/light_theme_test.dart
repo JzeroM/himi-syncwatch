@@ -1,4 +1,7 @@
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +19,7 @@ import 'package:himi_syncwatch/services/ambient_palette.dart';
 import 'package:himi_syncwatch/widgets/artwork_ambient_background.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/agora/agora_book_palette.dart';
+import 'package:himi_syncwatch/widgets/home_hero_carousel.dart';
 
 import '../helpers/test_fakes.dart';
 
@@ -65,6 +69,7 @@ void main() {
         (a, b) => _luminance(a) < _luminance(b) ? a : b);
     final surfaces = <String, Color>{
       'pageBg': c.pageBg,
+      'ambientWorst(原始最暗氛围)': worstAmbient,
       'inputFill': c.inputFill,
       'cardBg(叠加氛围)': _blend(c.cardBg, worstAmbient),
       'panelBg(叠加氛围)': _blend(c.panelBg, worstAmbient),
@@ -181,8 +186,8 @@ void main() {
     test('ambientTint(light)：保留色相、有明显色彩（不再近白）', () {
       final blue = HSLColor.fromColor(
           ambientTint(const Color(0xFF336699), brightness: Brightness.light));
-      expect(blue.lightness, inInclusiveRange(0.818, 0.862));
-      expect(blue.saturation, inInclusiveRange(0.30, 0.501));
+      expect(blue.lightness, inInclusiveRange(0.775, 0.825));
+      expect(blue.saturation, inInclusiveRange(0.40, 0.585));
       expect(blue.hue, closeTo(HSLColor.fromColor(const Color(0xFF336699)).hue, 2.0),
           reason: '保留源图色相');
       final red = HSLColor.fromColor(
@@ -192,8 +197,8 @@ void main() {
     });
 
     test('默认底亮色为 kAmbientBaseLight（带色浅灰蓝）', () {
-      expect(kAmbientBaseLight, const Color(0xFFD8E3F4));
-      expect(kAmbientBaseLight.computeLuminance(), greaterThan(0.65));
+      expect(kAmbientBaseLight, const Color(0xFFC6D8F0));
+      expect(kAmbientBaseLight.computeLuminance(), greaterThan(0.55));
     });
 
     testWidgets('亮色主题下 ArtworkAmbientBackground 用亮色渐变', (tester) async {
@@ -303,11 +308,11 @@ void main() {
   group('795b 亮色玻璃/胶囊恢复通透（不再是白板）', () {
     test('亮色玻璃膜/胶囊/降级底均为半透明白，弹层保留高不透明白', () {
       final c = HimiColors.light;
-      expect(c.glassTint.a, lessThanOrEqualTo(0.45), reason: '玻璃膜更透（~42%），透出彩色氛围');
-      expect(c.glassTint.a, greaterThan(0.3), reason: '保留白膜基底可读性');
-      expect(c.panelBg.a, lessThanOrEqualTo(0.52), reason: '胶囊更透（~48%），不是实心白');
-      expect(c.cardBg.a, lessThanOrEqualTo(0.8), reason: '卡片 78% 白，不再盖死背景');
-      expect(c.fallbackColor.a, lessThanOrEqualTo(0.62), reason: '关玻璃降级底 ~60% 仍有玻璃感');
+      expect(c.glassTint.a, lessThanOrEqualTo(0.2), reason: '玻璃膜 18% 白，恢复通透玻璃质感');
+      expect(c.glassTint.a, greaterThan(0.1), reason: '保留最低白膜基底可读性');
+      expect(c.panelBg.a, lessThanOrEqualTo(0.22), reason: '胶囊 20% 白，不是实心白');
+      expect(c.cardBg.a, lessThanOrEqualTo(0.42), reason: '玻璃卡片 40% 白，透出背景');
+      expect(c.fallbackColor.a, lessThanOrEqualTo(0.48), reason: '关玻璃降级底 ~45% 仍有玻璃感');
       expect(c.popupBg.a, greaterThan(0.9), reason: '弹层/菜单保高不透明可读');
       expect(kCardLiftVeil, const Color(0x0FFFFFFF), reason: '暗色白纱常量不动');
     });
@@ -381,6 +386,79 @@ void main() {
       expect(sub.style?.shadows, anyOf(isNull, isEmpty));
       // 深色封面兜底仍取浅字（无描边也能读）。
       expect(palette.ink.computeLuminance(), lessThan(0.1));
+    });
+  });
+
+  group('798 亮色 hero 与背景融合（压暗罩随图片渐隐，不压暗氛围背景）', () {
+    testWidgets('亮色 hero 底部已淡出区域不被黑罩压暗', (tester) async {
+      final key = GlobalKey();
+      final controller = PageController();
+      addTearDown(controller.dispose);
+      await tester.binding.setSurfaceSize(const Size(390, 420));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(brightness: Brightness.light),
+        home: RepaintBoundary(
+          key: key,
+          child: ColoredBox(
+            color: Colors.white,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: 390,
+                height: 400,
+                child: HomeHeroCarousel(
+                  items: [HomeHeroItem(title: '影片', imageUrl: 'https://a/x.jpg')],
+                  controller: controller,
+                  height: 400,
+                  onPageChanged: (_) {},
+                  imageBuilder: (url,
+                          {BoxFit fit = BoxFit.cover,
+                          int? cacheWidth,
+                          bool transparent = false,
+                          Widget? errorWidget,
+                          FilterQuality filterQuality = FilterQuality.low}) =>
+                      const ColoredBox(color: Color(0xFF888888)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final boundary =
+          key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+      final image = (await tester.runAsync(() => boundary.toImage()))!;
+      final data = (await tester.runAsync(() async {
+        final b = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        return b!.buffer.asUint8List();
+      }))!;
+      final w = image.width;
+      // y=350（0.875×hero，图片已淡出大半）：若压暗罩仍在图外叠加，
+      // 白底会被压成 ~90 灰；随图渐隐后应保持明亮（>150）。
+      final idx = (350 * w + w ~/ 2) * 4;
+      final brightness = (data[idx] + data[idx + 1] + data[idx + 2]) / 3;
+      expect(brightness, greaterThan(150),
+          reason: '亮色 hero 底部背景不应被黑罩压暗（实际亮度 $brightness）');
+      image.dispose();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
+    test('亮色 imageFadeGradientFor 更柔长；暗色保持原常量', () {
+      final dark = HomeHeroCarousel.imageFadeGradientFor(Brightness.dark);
+      expect(identical(dark, HomeHeroCarousel.imageFadeGradient), isTrue);
+      final light = HomeHeroCarousel.imageFadeGradientFor(Brightness.light);
+      expect(light.stops, [0.0, 0.42, 0.72, 1.0]);
+      expect(light.colors.last, Colors.transparent);
+    });
+
+    test('资源渠道「切换资源」亮色深字、暗色保持白灰；选中态走主题色', () {
+      final src = File('lib/screens/detail/tmdb_server_sources_section.dart')
+          .readAsStringSync();
+      expect(src, contains('Brightness.dark'));
+      expect(src, contains('HimiText.primary(context)'));
     });
   });
 }

@@ -12,13 +12,13 @@ import 'package:himi_syncwatch/providers/agora_provider.dart';
 import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/hero_ratings_provider.dart';
 import 'package:himi_syncwatch/providers/media_state_override_provider.dart';
-import 'package:himi_syncwatch/providers/palette_provider.dart';
 import 'package:himi_syncwatch/providers/playback_report_provider.dart';
 import 'package:himi_syncwatch/providers/room_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/providers/track_provider.dart';
 import 'package:himi_syncwatch/screens/detail/detail_screen.dart';
 import 'package:himi_syncwatch/screens/detail/series_sections.dart';
+import 'package:himi_syncwatch/screens/detail/media_details_section.dart';
 import 'package:himi_syncwatch/screens/shell/main_shell.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
@@ -29,6 +29,7 @@ import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 import '../helpers/test_fakes.dart';
 import '../helpers/tintable_finder.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 
 const _posterUrl = 'https://emby.test/Items/m1/Images/Primary';
 
@@ -46,6 +47,7 @@ Future<ProviderContainer> _pumpDetail(
   bool tv = false,
   bool roomMode = false,
   MediaItem? item,
+  Brightness brightness = Brightness.dark,
 }) async {
   final targetItem = item ?? _item;
   final container = ProviderContainer(
@@ -63,7 +65,7 @@ Future<ProviderContainer> _pumpDetail(
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
-        theme: ThemeData.dark(),
+        theme: ThemeData(brightness: brightness),
         home: DetailScreen(itemId: targetItem.id, roomMode: roomMode),
       ),
     ),
@@ -3861,6 +3863,86 @@ void main() {
       expect(find.byKey(const Key('playFromBeginningButton')), findsOneWidget);
       expect(find.byKey(const Key('favoriteButton')), findsOneWidget);
       expect(find.byKey(const Key('watchedButton')), findsOneWidget);
+    });
+  });
+
+  group('798 详情页固定返回键与亮色可读性', () {
+    testWidgets('返回键固定：亮色滚动后屏幕位置不变，且全页仅一枚', (tester) async {
+      await _pumpDetail(tester, brightness: Brightness.light);
+      final back = find.byKey(const ValueKey('detailBackButton'));
+      expect(back, findsOneWidget);
+      expect(findTintableIcon(Icons.arrow_back), findsOneWidget,
+          reason: '无重复返回键');
+      final before = tester.getTopLeft(back);
+      await tester.drag(
+          find.byKey(const Key('detailHeroBlock')), const Offset(0, -80));
+      await tester.pump();
+      final after = tester.getTopLeft(back);
+      expect(after.dx, closeTo(before.dx, 0.01));
+      expect(after.dy, closeTo(before.dy, 0.01),
+          reason: '返回键固定常驻，不随 hero 滚动');
+    });
+
+    testWidgets('返回键固定：暗色同样固定', (tester) async {
+      await _pumpDetail(tester);
+      final back = find.byKey(const ValueKey('detailBackButton'));
+      final before = tester.getTopLeft(back);
+      await tester.drag(
+          find.byKey(const Key('detailHeroBlock')), const Offset(0, -80));
+      await tester.pump();
+      expect(tester.getTopLeft(back).dy, closeTo(before.dy, 0.01));
+    });
+
+    testWidgets('亮色手机 hero 叠加行资源大小仍白字+投影（onMedia）', (tester) async {
+      final sized = MediaItem(
+        id: 'm1',
+        name: '测试影片',
+        type: 'Movie',
+        posterUrl: _posterUrl,
+        overview: '这是一段测试简介。',
+        mediaSources: [
+          MediaSource(id: 's1', name: 'v1', size: 2 * 1024 * 1024 * 1024),
+        ],
+      );
+      await _pumpDetail(tester, brightness: Brightness.light, item: sized);
+      final sizeLabel =
+          MediaDetailsSection.formatSize(2 * 1024 * 1024 * 1024);
+      final texts = tester.widgetList<Text>(find.text(sizeLabel));
+      expect(texts, isNotEmpty);
+      final style = texts.first.style!;
+      expect(style.color, Colors.white70, reason: 'hero 图上叠字恒白');
+      expect(style.shadows, isNotEmpty);
+    });
+
+    testWidgets('亮色桌面 lead 徽章行资源大小深字无投影（页面背景）', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      try {
+        final sized = MediaItem(
+          id: 'm1',
+          name: '测试影片',
+          type: 'Movie',
+          posterUrl: _posterUrl,
+          overview: '这是一段测试简介。',
+          mediaSources: [
+            MediaSource(id: 's1', name: 'v1', size: 2 * 1024 * 1024 * 1024),
+          ],
+        );
+        await _pumpDetail(
+            tester, brightness: Brightness.light, item: sized);
+        final sizeLabel =
+            MediaDetailsSection.formatSize(2 * 1024 * 1024 * 1024);
+        final texts = tester.widgetList<Text>(find.text(sizeLabel));
+        expect(texts, isNotEmpty);
+        final style = texts.last.style!;
+        expect(style.color, const Color(0xFF1B2028),
+            reason: '页面 lead 资源大小用亮色 secondary 深字（非白）');
+        expect(style.shadows, anyOf(isNull, isEmpty));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
   });
 }

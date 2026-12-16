@@ -11,6 +11,7 @@ import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/widgets/dots_ellipsis_text.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/ratings_badge_row.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 
 typedef HomeHeroImageBuilder = Widget Function(
   String url, {
@@ -340,6 +341,24 @@ class HomeHeroCarousel extends StatefulWidget {
     stops: [0.0, 0.55, 1.0],
   );
 
+  /// 798：按主题亮度取图片底部渐隐——暗色沿用 [imageFadeGradient]（零
+  /// 回归）；亮色用更长更柔和的四停靠淡出（0.42 起渐隐到 1.0），避免
+  /// 亮底上图片与背景明暗交界突兀。
+  static LinearGradient imageFadeGradientFor(Brightness brightness) {
+    if (brightness == Brightness.dark) return imageFadeGradient;
+    return const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        Colors.white,
+        Colors.white,
+        Color(0x80FFFFFF),
+        Colors.transparent,
+      ],
+      stops: [0.0, 0.42, 0.72, 1.0],
+    );
+  }
+
   /// 可读性压暗罩（762 回调 60%——首页原值，两页单源共用；v1.6.81 曾折中
   /// 45%）。**底边必须归零**——本罩与背景蒙罩暗度叠加，底边留值会形成台阶
   ///（分割线）；底边归零后接缝两侧暗度连续。
@@ -591,6 +610,22 @@ class _HeroSlide extends StatelessWidget {
     );
   }
 
+  Widget _heroFadeContent(
+    BuildContext context, {
+    required bool light,
+    required LinearGradient scrim,
+    required Widget image,
+  }) {
+    if (!light) return image;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        image,
+        DecoratedBox(decoration: BoxDecoration(gradient: scrim)),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bg = HomeHeroCarousel.heroImageUrl(item, wide: wide);
@@ -625,36 +660,47 @@ class _HeroSlide extends StatelessWidget {
           // 700（流畅度）：RepaintBoundary 固化 ShaderMask+图层——轮播滑动
           // 只移动合成层，不逐帧重算渐隐着色/解码图。
           // 793：**双层 ClipRect** 补漏光白线/分层感（见 [HeroFadeMask]）。
+          // 798：亮色系把底部压暗罩一起放进 ShaderMask 随图片渐隐——否则
+          // 黑色压暗罩会压暗图片已淡出区域的明亮氛围背景，形成「分割感」；
+          // 暗色系保持原兄弟层级（零回归）。
           HeroFadeMask(
-            child: bg == null
-                ? const SizedBox.shrink()
-                : Transform.translate(
-                    // 图层：视差全量平移（前景快、制造贴前纵深）。
-                    offset: Offset(dx, 0),
-                    // 786：图层包 KenBurns（B 停留微缩放）+ 淡入（C 翻页
-                    // 150ms）双动效；减少动画时直出。
-                    child: Motion.reduced(context)
-                        ? _heroImageLayer(item, bg, dx, width, dpr, heroW,
-                            wide: wide, imageBuilder: imageBuilder)
-                        : _KenBurnsFade(
-                            duration: interval,
-                            // 新页淡入（C）：每页首建渐显，翻页不生硬切换。
-                            child: _heroImageLayer(item, bg, dx, width, dpr,
-                                heroW,
-                                wide: wide, imageBuilder: imageBuilder),
-                          ),
-                  ),
-          ),
-          // 底部压暗：保证标题/信息可读；底边归零（v1.2.17），接缝暗度
-          // 完全由背景蒙罩连续提供，避免叠加出暗带。
-          // 729：TV 稳妥轻量档用更深压暗（远看可读）。
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: lean
+            child: _heroFadeContent(
+              context,
+              light: !HimiColors.of(context).isDark,
+              scrim: lean
                   ? HomeHeroCarousel.leanScrimGradient
                   : HomeHeroCarousel.scrimGradient,
+              image: bg == null
+                  ? const SizedBox.shrink()
+                  : Transform.translate(
+                      // 图层：视差全量平移（前景快、制造贴前纵深）。
+                      offset: Offset(dx, 0),
+                      // 786：图层包 KenBurns（B 停留微缩放）+ 淡入（C 翻页
+                      // 150ms）双动效；减少动画时直出。
+                      child: Motion.reduced(context)
+                          ? _heroImageLayer(item, bg, dx, width, dpr, heroW,
+                              wide: wide, imageBuilder: imageBuilder)
+                          : _KenBurnsFade(
+                              duration: interval,
+                              // 新页淡入（C）：每页首建渐显，翻页不生硬切换。
+                              child: _heroImageLayer(item, bg, dx, width, dpr,
+                                  heroW,
+                                  wide: wide, imageBuilder: imageBuilder),
+                            ),
+                    ),
             ),
           ),
+          // 底部压暗（暗色系）：保证标题/信息可读；底边归零（v1.2.17），
+          // 接缝暗度完全由背景蒙罩连续提供，避免叠加出暗带。
+          // 729：TV 稳妥轻量档用更深压暗（远看可读）。
+          if (HimiColors.of(context).isDark)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: lean
+                    ? HomeHeroCarousel.leanScrimGradient
+                    : HomeHeroCarousel.scrimGradient,
+              ),
+            ),
           // 789：去色带噪点**只盖底部压暗区**（主图零噪点，暗场更干净）。
           Align(
             alignment: Alignment.bottomCenter,
@@ -791,8 +837,9 @@ class HeroFadeMask extends StatelessWidget {
     return ClipRect(
       child: RepaintBoundary(
         child: ShaderMask(
-          shaderCallback: (rect) =>
-              HomeHeroCarousel.imageFadeGradient.createShader(rect),
+          shaderCallback: (rect) => HomeHeroCarousel.imageFadeGradientFor(
+                  Theme.of(context).brightness)
+              .createShader(rect),
           blendMode: BlendMode.dstIn,
           child: Padding(
             key: const ValueKey('heroFadeBottomGuard'),
