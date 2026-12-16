@@ -232,6 +232,12 @@ class _CoverContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 796b：封面文字不再用黑描边——按封面底色自适应取深/浅字：
+    // 磨砂白玻璃封面用 palette.ink/mutedInk（深灰高对比），若换深色皮面
+    // 则回退金/纸色浅字。
+    final lightCover = palette.leather.computeLuminance() > 0.4;
+    final primaryCoverText = lightCover ? palette.ink : palette.foil;
+    final secondaryCoverText = lightCover ? palette.mutedInk : palette.foilDim;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 340),
@@ -243,11 +249,11 @@ class _CoverContent extends StatelessWidget {
               Text(
                 'AGORA · FIELD GUIDE',
                 textAlign: TextAlign.center,
-                style: _coverOutlinedText(
+                style: TextStyle(
+                  color: secondaryCoverText,
                   fontSize: 8,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 2.3,
-                  outline: 0.9,
                 ),
               ),
               const Spacer(),
@@ -260,11 +266,11 @@ class _CoverContent extends StatelessWidget {
                 child: Text(
                   '声网接入指南',
                   textAlign: TextAlign.center,
-                  style: _coverOutlinedText(
+                  style: TextStyle(
+                    color: primaryCoverText,
                     fontSize: 23,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 3.2,
-                    outline: 1.8,
                   ),
                 ),
               ),
@@ -274,11 +280,11 @@ class _CoverContent extends StatelessWidget {
               Text(
                 '四步完成声网配置',
                 textAlign: TextAlign.center,
-                style: _coverOutlinedText(
+                style: TextStyle(
+                  color: secondaryCoverText,
                   fontSize: 11,
                   fontWeight: FontWeight.w500,
                   letterSpacing: 1.8,
-                  outline: 1.2,
                 ),
               ),
               const Spacer(),
@@ -289,31 +295,25 @@ class _CoverContent extends StatelessWidget {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(99),
                     border: Border.all(
-                      color: palette.foilDim.withValues(alpha: 0.75),
+                      color: secondaryCoverText.withValues(alpha: 0.45),
                     ),
-                    color: Colors.black.withValues(alpha: 0.10),
+                    color: Colors.black.withValues(alpha: lightCover ? 0.04 : 0.10),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.touch_app_outlined,
                         size: 13,
-                        color: Colors.white,
-                        shadows: [
-                          Shadow(color: Color(0xCC000000), blurRadius: 0, offset: Offset(-0.8, -0.8)),
-                          Shadow(color: Color(0xCC000000), blurRadius: 0, offset: Offset(0.8, -0.8)),
-                          Shadow(color: Color(0xCC000000), blurRadius: 0, offset: Offset(-0.8, 0.8)),
-                          Shadow(color: Color(0xCC000000), blurRadius: 0, offset: Offset(0.8, 0.8)),
-                        ],
+                        color: primaryCoverText,
                       ),
                       const SizedBox(width: 6),
                       Text(
                         '轻触封面翻开',
-                        style: _coverOutlinedText(
+                        style: TextStyle(
+                          color: primaryCoverText,
                           fontSize: 11,
                           letterSpacing: 1.1,
-                          outline: 1.2,
                         ),
                       ),
                     ],
@@ -645,40 +645,4 @@ class _BindingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-/// 795b：封面文字统一「白字 + 黑描边」（多向 0 模糊黑阴影模拟硬描边 +
-/// 一层轻投影）——磨砂白玻璃封面 / 深色皮面都清晰，不再用浅色
-/// `palette.foil/paperLight` 导致白字白底隐形。
-TextStyle _coverOutlinedText({
-  required double fontSize,
-  FontWeight fontWeight = FontWeight.w500,
-  double letterSpacing = 0,
-  double outline = 1.4,
-}) {
-  const dirs = [
-    Offset(-1, -1),
-    Offset(0, -1),
-    Offset(1, -1),
-    Offset(-1, 0),
-    Offset(1, 0),
-    Offset(-1, 1),
-    Offset(0, 1),
-    Offset(1, 1),
-  ];
-  return TextStyle(
-    color: Colors.white,
-    fontSize: fontSize,
-    fontWeight: fontWeight,
-    letterSpacing: letterSpacing,
-    shadows: [
-      for (final d in dirs)
-        Shadow(color: const Color(0xCC000000), offset: d * outline),
-      const Shadow(
-        color: Color(0x88000000),
-        blurRadius: 4,
-        offset: Offset(0, 1.5),
-      ),
-    ],
-  );
 }

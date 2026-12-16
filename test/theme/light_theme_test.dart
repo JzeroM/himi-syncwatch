@@ -15,6 +15,7 @@ import 'package:himi_syncwatch/screens/settings/appearance_settings_screen.dart'
 import 'package:himi_syncwatch/services/ambient_palette.dart';
 import 'package:himi_syncwatch/widgets/artwork_ambient_background.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:himi_syncwatch/widgets/agora/agora_book_palette.dart';
 
 import '../helpers/test_fakes.dart';
 
@@ -180,8 +181,8 @@ void main() {
     test('ambientTint(light)：保留色相、有明显色彩（不再近白）', () {
       final blue = HSLColor.fromColor(
           ambientTint(const Color(0xFF336699), brightness: Brightness.light));
-      expect(blue.lightness, inInclusiveRange(0.88, 0.91));
-      expect(blue.saturation, inInclusiveRange(0.22, 0.381));
+      expect(blue.lightness, inInclusiveRange(0.818, 0.862));
+      expect(blue.saturation, inInclusiveRange(0.30, 0.501));
       expect(blue.hue, closeTo(HSLColor.fromColor(const Color(0xFF336699)).hue, 2.0),
           reason: '保留源图色相');
       final red = HSLColor.fromColor(
@@ -191,8 +192,8 @@ void main() {
     });
 
     test('默认底亮色为 kAmbientBaseLight（带色浅灰蓝）', () {
-      expect(kAmbientBaseLight, const Color(0xFFE3E9F4));
-      expect(kAmbientBaseLight.computeLuminance(), greaterThan(0.75));
+      expect(kAmbientBaseLight, const Color(0xFFD8E3F4));
+      expect(kAmbientBaseLight.computeLuminance(), greaterThan(0.65));
     });
 
     testWidgets('亮色主题下 ArtworkAmbientBackground 用亮色渐变', (tester) async {
@@ -302,10 +303,11 @@ void main() {
   group('795b 亮色玻璃/胶囊恢复通透（不再是白板）', () {
     test('亮色玻璃膜/胶囊/降级底均为半透明白，弹层保留高不透明白', () {
       final c = HimiColors.light;
-      expect(c.glassTint.a, lessThan(0.8), reason: '玻璃膜必须半透（<80%）');
-      expect(c.glassTint.a, greaterThan(0.35), reason: '保留白膜基底可读性');
-      expect(c.panelBg.a, lessThan(0.8), reason: '胶囊半透，不是实心白');
-      expect(c.fallbackColor.a, lessThan(0.85), reason: '关玻璃降级底仍有玻璃感');
+      expect(c.glassTint.a, lessThanOrEqualTo(0.45), reason: '玻璃膜更透（~42%），透出彩色氛围');
+      expect(c.glassTint.a, greaterThan(0.3), reason: '保留白膜基底可读性');
+      expect(c.panelBg.a, lessThanOrEqualTo(0.52), reason: '胶囊更透（~48%），不是实心白');
+      expect(c.cardBg.a, lessThanOrEqualTo(0.8), reason: '卡片 78% 白，不再盖死背景');
+      expect(c.fallbackColor.a, lessThanOrEqualTo(0.62), reason: '关玻璃降级底 ~60% 仍有玻璃感');
       expect(c.popupBg.a, greaterThan(0.9), reason: '弹层/菜单保高不透明可读');
       expect(kCardLiftVeil, const Color(0x0FFFFFFF), reason: '暗色白纱常量不动');
     });
@@ -362,22 +364,23 @@ void main() {
       expect(find.byType(StepProgressDots), findsOneWidget);
     });
 
-    testWidgets('书封面白字 + 黑描边（磨砂白玻璃封面可读）', (tester) async {
+    testWidgets('书封面按底色取深色字、无黑描边（磨砂白玻璃封面可读）', (tester) async {
       tester.view.physicalSize = const Size(400, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(wrap());
       await tester.pumpAndSettle();
 
-      for (final label in ['声网接入指南', '四步完成声网配置', '轻触封面翻开']) {
-        final t = tester.widget<Text>(find.text(label));
-        expect(t.style?.color, Colors.white, reason: '$label 白色填充');
-        final shadows = t.style?.shadows ?? const <Shadow>[];
-        expect(shadows.length, greaterThanOrEqualTo(8),
-            reason: '$label 需要多向黑色描边');
-        expect(shadows.every((sh) => sh.color.a > 0.5), isTrue,
-            reason: '$label 描边应足够黑');
-      }
+      final palette = AgoraBookPalette.fromTone(null);
+      final title = tester.widget<Text>(find.text('声网接入指南'));
+      expect(title.style?.color, palette.ink, reason: '浅色封面用深灰字');
+      expect(title.style?.shadows, anyOf(isNull, isEmpty),
+          reason: '封面不再用黑描边阴影');
+      final sub = tester.widget<Text>(find.text('四步完成声网配置'));
+      expect(sub.style?.color, palette.mutedInk);
+      expect(sub.style?.shadows, anyOf(isNull, isEmpty));
+      // 深色封面兜底仍取浅字（无描边也能读）。
+      expect(palette.ink.computeLuminance(), lessThan(0.1));
     });
   });
 }
