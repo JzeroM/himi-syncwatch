@@ -725,6 +725,36 @@ void main() {
     expect(find.byType(QrConfigScreen), findsNothing);
   });
 
+  testWidgets('807 TV：类型弹层每卡单焦点（不再两个选项同时锁定）', (tester) async {
+    await _pumpScreen(tester, settings: const AppSettings(tvMode: true));
+
+    await tester.tap(find.byTooltip('手机扫码配置'));
+    await tester.pumpAndSettle();
+
+    // 每张卡的 InkWell 必须被 ExcludeFocus 包住（只剩 TvFocusable 一个节点，
+    // 否则方向键会在两个节点间跳、且 TvFocusable 焦点环 + InkWell 高亮同时亮）。
+    for (final k in ['serverTypeEmby', 'serverTypeFnos']) {
+      expect(
+        find.ancestor(
+          of: find.byKey(ValueKey(k)),
+          matching: find.byType(ExcludeFocus),
+        ),
+        findsWidgets,
+        reason: '$k 的 InkWell 必须排除焦点',
+      );
+    }
+
+    // 打开后焦点落在 TvFocusable（不是内层 InkWell）。
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'TvFocusable');
+
+    // Down 一次：在两张卡之间移动，仍停在 TvFocusable。
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'TvFocusable',
+        reason: '方向键不应进入卡片内部的 InkWell');
+  });
+
   testWidgets('TV 扫码选飞牛 → 飞牛影视独立配置页', (tester) async {
     await _pumpScreen(tester, settings: const AppSettings(tvMode: true));
 

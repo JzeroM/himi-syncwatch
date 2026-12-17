@@ -1,18 +1,26 @@
 import 'package:flutter/material.dart';
 
-/// 803：常规页面转场——**iOS 式滑动推入**（替换 762 右向帘幕）。
+/// 807：常规页面转场——**纯覆盖滑入**（替换 803 的 iOS 推入）。
 ///
 /// | 方向 | 动效 | 参数 |
 /// |---|---|---|
-/// | 前进 | 新页从右缘滑入（零淡入），旧页左移 1/3 幅做视差，新页左缘带投影 | 340ms easeOutCubic |
-/// | 后退 | **逆播**（新页右滑出、旧页视差回正） | 300ms easeInOutCubic |
-/// | 减少动画 | 纯淡入（无位移） | 120ms |
+/// | 前进 | 新页从右缘滑入**盖住**旧页；旧页完全不动、不淡、不投影 | 340ms easeOutCubic |
+/// | 后退 | **逆播**（新页原路滑出，旧页仍不动） | 300ms easeInOutCubic |
+/// | 减少动画 | 纯淡入 | 120ms |
 ///
-/// 为什么退役帘幕：762 的 ClipRect 右缘遮蔽本质是「擦除」，无方向纵深，
-/// 用户反馈「转场不好看」。iOS 推入手感更自然：新页有实体滑动 + 底边
-/// 投影，旧页轻微后撤形成纵深。
-class IosSlidePageTransitionsBuilder extends PageTransitionsBuilder {
-  const IosSlidePageTransitionsBuilder();
+/// ## 为什么去掉旧页视差/淡化
+///
+/// 803 的 iOS 推入让旧页左移 1/3 幅 + 新页淡入，用户反馈「能看到两个页面
+/// 内容叠在一起 / 不好看」。纯覆盖滑入的关键约束：
+///
+/// - 新页**全程不透明**、无淡入 → 任一像素在任一时刻只属于一页，不会叠加；
+/// - 旧页**零位移零淡出** → 不会被「拽走」露出下一层，也不会和壳层背景错位；
+/// - 唯一的装饰是滑入中的新页左缘轻投影（落位归零），只加纵深、不改内容。
+///
+/// 透明零尺寸路由（单人 Qt 播放页）仍由 `_NoBarrierPageRoute.canTransitionFrom
+/// => false` 兜住——它不参与任何转场联动，下面详情页纹丝不动。
+class CoverSlidePageTransitionsBuilder extends PageTransitionsBuilder {
+  const CoverSlidePageTransitionsBuilder();
 
   /// 进入时长。
   static const Duration enterDuration = Duration(milliseconds: 340);
@@ -22,9 +30,6 @@ class IosSlidePageTransitionsBuilder extends PageTransitionsBuilder {
 
   /// 减少动画时的淡入时长。
   static const Duration reducedDuration = Duration(milliseconds: 120);
-
-  /// 旧页视差后撤幅度（占自身宽度的比例）。
-  static const double parallaxFraction = 1 / 3;
 
   @override
   Duration get transitionDuration => enterDuration;
@@ -42,8 +47,10 @@ class IosSlidePageTransitionsBuilder extends PageTransitionsBuilder {
   ) =>
       build(context, animation, secondaryAnimation, child);
 
-  /// 静态实现（不依赖 route 实例）——供自定义路由（如卡片展开的
-  /// `CustomTransitionPage` 回退分支）复用同一套滑动推入。
+  /// 静态实现（不依赖 route 实例）——供自定义路由（如 `/detail` 无卡片
+  /// 起点时回退）复用同一套滑入。
+  ///
+  /// [secondaryAnimation] 刻意**不使用**：被覆盖页零位移（纯覆盖语义）。
   static Widget build(
     BuildContext context,
     Animation<double> animation,
@@ -63,36 +70,20 @@ class IosSlidePageTransitionsBuilder extends PageTransitionsBuilder {
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeInOutCubic,
     );
-    // 被覆盖（旧页）时后撤：secondaryAnimation 0→1。
-    final cover = CurvedAnimation(
-      parent: secondaryAnimation,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInOutCubic,
-    );
 
-    // 本页自身：前进时从右滑入；返回时原路滑出（animation 反向）。
-    final incoming = SlideTransition(
+    return SlideTransition(
       position: Tween<Offset>(
         begin: const Offset(1, 0),
         end: Offset.zero,
       ).animate(enter),
-      child: _SlideShadow(animation: animation, child: child),
-    );
-
-    // 本页被新页覆盖时：左移 1/3 幅（视差纵深）。
-    return SlideTransition(
-      position: Tween<Offset>(
-        begin: Offset.zero,
-        end: const Offset(-parallaxFraction, 0),
-      ).animate(cover),
-      child: incoming,
+      child: _CoverEdgeShadow(animation: animation, child: child),
     );
   }
 }
 
-/// 新页左缘投影（滑动中才可见；落位后 alpha 归零，不留静态描边）。
-class _SlideShadow extends StatelessWidget {
-  const _SlideShadow({required this.animation, required this.child});
+/// 新页左缘投影（只在滑入途中可见；落位后 alpha 归零，不留静态描边）。
+class _CoverEdgeShadow extends StatelessWidget {
+  const _CoverEdgeShadow({required this.animation, required this.child});
 
   final Animation<double> animation;
   final Widget child;

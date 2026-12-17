@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:himi_syncwatch/core/transitions/card_expand_transition.dart';
-import 'package:himi_syncwatch/core/transitions/ios_slide_transition.dart';
+import 'package:himi_syncwatch/core/transitions/cover_slide_transition.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 
 MediaItem _item({String? poster}) => MediaItem(
@@ -16,19 +16,18 @@ MediaItem _item({String? poster}) => MediaItem(
     );
 
 void main() {
-  group('803 常规页面转场：iOS 式滑动推入', () {
-    test('时长/视差参数', () {
-      expect(IosSlidePageTransitionsBuilder.enterDuration,
+  group('807 常规页面转场：纯覆盖滑入', () {
+    test('时长参数（807 纯覆盖滑入，无旧页视差）', () {
+      expect(CoverSlidePageTransitionsBuilder.enterDuration,
           const Duration(milliseconds: 340));
-      expect(IosSlidePageTransitionsBuilder.exitDuration,
+      expect(CoverSlidePageTransitionsBuilder.exitDuration,
           const Duration(milliseconds: 300));
-      expect(IosSlidePageTransitionsBuilder.reducedDuration,
+      expect(CoverSlidePageTransitionsBuilder.reducedDuration,
           const Duration(milliseconds: 120));
-      expect(IosSlidePageTransitionsBuilder.parallaxFraction, closeTo(1 / 3, 1e-9));
     });
 
     testWidgets('前进：新页从右滑入（位移归零）；减少动画退化为纯淡入', (tester) async {
-      final builder = const IosSlidePageTransitionsBuilder();
+      final builder = const CoverSlidePageTransitionsBuilder();
 
       Widget host({required bool reduce, required double t}) =>
           Directionality(
@@ -47,7 +46,7 @@ void main() {
             ),
           );
 
-      // 前进完成态：新页位移归零、旧页视差回正。
+      // 前进完成态：新页位移归零。
       await tester.pumpWidget(host(reduce: false, t: 1.0));
       await tester.pump();
       final slides = tester.widgetList<SlideTransition>(
@@ -57,6 +56,8 @@ void main() {
       for (final st in slides) {
         expect(st.position.value, Offset.zero);
       }
+      // 807：只包新页一层（没有旧页视差层）。
+      expect(slides.length, 1, reason: '纯覆盖：仅新页位移，无旧页视差层');
 
       // 中段：存在右移（滑入过程中）。
       await tester.pumpWidget(host(reduce: false, t: 0.5));

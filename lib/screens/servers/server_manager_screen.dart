@@ -652,7 +652,9 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
                 title: 'Emby',
                 subtitle: '功能丰富，可自部署的媒体服务器',
                 tvMode: tvMode,
-                autofocus: forQr,
+                // 807：TV 弹层始终把焦点落在第一项（旧实现只有扫码入口开，
+                // 普通入口打开后焦点仍留在弹层后面的按钮上，像「没接管」）。
+                autofocus: tvMode,
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   if (forQr) {
@@ -748,12 +750,17 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
       ),
     );
     // TV：遥控器无触屏——包一层可聚焦项（OK 键触发同一 onTap）。
+    //
+    // 807：**必须 ExcludeFocus 内层 InkWell**——InkWell 自带焦点节点，
+    // 与外层 TvFocusable 并存时方向键会在两个节点间乱跳，且 TvFocusable
+    // 的焦点环用 `node.hasFocus`（子孙聚焦也算）→ 同一屏出现两个高亮
+    //（真机截图：Emby 与飞牛两张卡同时「锁定」）。排除后每卡只剩一个节点。
     if (!tvMode) return card;
     return TvFocusable(
       onTap: onTap,
       autofocus: autofocus,
       radius: 16,
-      child: card,
+      child: ExcludeFocus(child: card),
     );
   }
 

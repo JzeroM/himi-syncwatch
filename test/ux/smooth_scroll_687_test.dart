@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:himi_syncwatch/core/himi_platform.dart';
-import 'package:himi_syncwatch/core/transitions/ios_slide_transition.dart';
+import 'package:himi_syncwatch/core/transitions/cover_slide_transition.dart';
 import 'package:himi_syncwatch/core/page_transitions.dart';
 import 'package:himi_syncwatch/core/scroll_behavior.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
@@ -160,20 +160,20 @@ void main() {
   // ═══════════════════════════════════════════════════════════════
 
   group('B 页面转场', () {
-    // 803：全平台统一 iOS 式滑动推入（762 帘幕退役）。
-    test('B1 手机（含鸿蒙）用 iOS 滑动推入', () {
+    // 807：全平台统一纯覆盖滑入（803 iOS 推入因旧页视差被弃用）。
+    test('B1 手机（含鸿蒙）用纯覆盖滑入', () {
       final transitions = buildHimiPageTransitions();
       expect(transitions.builders[TargetPlatform.android],
-          isA<IosSlidePageTransitionsBuilder>());
+          isA<CoverSlidePageTransitionsBuilder>());
       expect(transitions.builders[TargetPlatform.iOS],
-          isA<IosSlidePageTransitionsBuilder>());
+          isA<CoverSlidePageTransitionsBuilder>());
       expect(transitions.builders[TargetPlatform.values.firstWhere(
               (p) => p.name == 'ohos',
               orElse: () => TargetPlatform.android)],
-          isA<IosSlidePageTransitionsBuilder>());
+          isA<CoverSlidePageTransitionsBuilder>());
     });
 
-    test('B2 桌面同样 iOS 滑动推入（全平台统一）', () {
+    test('B2 桌面同样纯覆盖滑入（全平台统一）', () {
       final transitions = buildHimiPageTransitions();
       for (final platform in [
         TargetPlatform.windows,
@@ -181,8 +181,8 @@ void main() {
         TargetPlatform.macOS,
       ]) {
         expect(transitions.builders[platform],
-            isA<IosSlidePageTransitionsBuilder>(),
-            reason: '803：全平台统一 iOS 滑动推入，不再分触屏/桌面两档');
+            isA<CoverSlidePageTransitionsBuilder>(),
+            reason: '807：全平台统一纯覆盖滑入，不再分触屏/桌面两档');
       }
     });
 

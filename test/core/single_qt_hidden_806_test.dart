@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:himi_syncwatch/core/no_barrier_page.dart';
 import 'package:himi_syncwatch/core/page_transitions.dart';
-import 'package:himi_syncwatch/core/transitions/ios_slide_transition.dart';
+import 'package:himi_syncwatch/core/transitions/cover_slide_transition.dart';
 
 /// 806：单人 Qt 播放（隐身播放页）两个真机问题的回归锁：
 /// 1. 803 iOS 滑动推入的 1/3 视差把下方详情页推左（「变形，右边空一块」）
@@ -50,7 +50,7 @@ void main() {
             return const Scaffold(body: SizedBox.expand());
           }),
           transitionsBuilder: (c, a, s, child) =>
-              IosSlidePageTransitionsBuilder.build(c, a, s, child),
+              CoverSlidePageTransitionsBuilder.build(c, a, s, child),
         ),
       ));
       final detailRoute = ModalRoute.of(detailCtx)!;
@@ -78,7 +78,7 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('普通不透明页面 push 仍有视差（803 手感不回退）', (tester) async {
+    testWidgets('807 纯覆盖：普通页面 push 时被覆盖页也零位移', (tester) async {
       final navKey = GlobalKey<NavigatorState>();
       await tester.pumpWidget(MaterialApp(
         navigatorKey: navKey,
@@ -98,8 +98,8 @@ void main() {
           .widgetList<SlideTransition>(find.byType(SlideTransition))
           .map((st) => st.position.value)
           .toList();
-      expect(offsets.any((o) => o.dx < 0), isTrue,
-          reason: '不透明页面覆盖时旧页仍左移 1/3（iOS 视差保留）');
+      expect(offsets.any((o) => o.dx < 0), isFalse,
+          reason: '807 纯覆盖：被覆盖页零位移（不再有 1/3 视差）');
       await tester.pumpAndSettle();
     });
   });

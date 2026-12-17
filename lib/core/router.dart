@@ -7,7 +7,7 @@ import 'package:himi_syncwatch/core/no_barrier_page.dart';
 import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
 import 'package:himi_syncwatch/screens/home/home_screen.dart';
 import 'package:himi_syncwatch/core/transitions/card_expand_transition.dart';
-import 'package:himi_syncwatch/core/transitions/ios_slide_transition.dart';
+import 'package:himi_syncwatch/core/transitions/cover_slide_transition.dart';
 import 'package:himi_syncwatch/screens/detail/detail_screen.dart';
 import 'package:himi_syncwatch/screens/player/player_screen.dart';
 import 'package:himi_syncwatch/screens/room/room_screen.dart';
@@ -251,7 +251,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           );
           final expandDuration = origin != null
               ? CardExpandTransition.duration
-              : IosSlidePageTransitionsBuilder.enterDuration;
+              : CoverSlidePageTransitionsBuilder.enterDuration;
           return CustomTransitionPage<void>(
             key: state.pageKey,
             transitionDuration: expandDuration,
@@ -261,7 +261,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               final start = origin;
               if (start == null) {
                 // 无卡片起点（深链/非卡片入口）→ 主题同款 iOS 滑动推入。
-                return IosSlidePageTransitionsBuilder.build(
+                return CoverSlidePageTransitionsBuilder.build(
                   context,
                   animation,
                   secondary,

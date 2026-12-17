@@ -8,6 +8,7 @@ import 'package:himi_syncwatch/providers/emby_provider.dart';
 import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/qr_config_screen.dart';
 import 'package:himi_syncwatch/screens/servers/route_manager_sheet.dart';
+import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 
 import '../helpers/test_fakes.dart';
 
@@ -126,6 +127,47 @@ void main() {
 
     final updated = container.read(embyServerListProvider).single;
     expect(updated.activeRouteUrl, isNull);
+  });
+
+  testWidgets('807 TV：每条线路的测速是独立焦点项（不再被 ExcludeFocus 吞掉）',
+      (tester) async {
+    await _pumpSheet(
+      tester,
+      server: _server(routes: const [_route1, _route2]),
+      settings: const AppSettings(tvMode: true),
+    );
+
+    for (final i in [0, 1, 2]) {
+      final key = ValueKey('routeTileMeasureFocus_$i');
+      expect(find.byKey(key), findsOneWidget, reason: '第 $i 条的测速焦点项应存在');
+      // 测速焦点项必须在 ExcludeFocus **之外**（否则遥控器到不了）。
+      expect(
+        find.ancestor(of: find.byKey(key), matching: find.byType(ExcludeFocus)),
+        findsNothing,
+        reason: '测速钮不得在 ExcludeFocus 子树内',
+      );
+    }
+    // 主体与测速各是一个 TvFocusable（每块只有一个焦点节点）。
+    expect(find.byKey(const ValueKey('routeTileBodyFocus_0')), findsOneWidget);
+    expect(find.byType(TvFocusable), findsWidgets);
+  });
+
+  testWidgets('807 TV：线路列表全量构建（懒构建导致末条进不了焦点树）',
+      (tester) async {
+    final routes = [
+      for (var i = 0; i < 8; i++)
+        ServerRoute(id: 'r$i', name: '备用$i', url: 'http://r$i:8096'),
+    ];
+    await _pumpSheet(
+      tester,
+      server: _server(routes: routes),
+      settings: const AppSettings(tvMode: true),
+    );
+    // TV 走 Column 全量构建：即使最后一条也在树里（可聚焦）。
+    for (var i = 0; i < 8; i++) {
+      expect(find.byKey(ValueKey('routeTile_r$i')), findsOneWidget,
+          reason: '第 $i 条应已构建');
+    }
   });
 
   testWidgets('TV 点添加线路 → 打开扫码配置页（mode=route，v1.1.243）', (tester) async {
