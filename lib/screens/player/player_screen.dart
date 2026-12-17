@@ -10481,7 +10481,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     // 765：退出**强制回竖屏**（此前宽容三方向列表无强制力——Android 锁
     // 转屏/iOS 全停在横屏，「退出播放器不回竖屏」真因）。
-    restorePortraitAfterPlayer();
+    // 809：**只作用于手机形态**——TV 版退出被转竖（真机回归：TV 系统会
+    // 执行 portraitUp 请求）。tvMode 读取失败时回退旧行为（恢复竖屏）。
+    var restorePortrait = true;
+    try {
+      restorePortrait = PlayerPlatform.shouldRestorePortraitAfterPlayer(
+        tvMode: ref.read(settingsProvider.select((s) => s.tvMode)),
+      );
+    } catch (_) {}
+    if (restorePortrait) {
+      restorePortraitAfterPlayer();
+    }
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
     WidgetsBinding.instance.removeObserver(this);

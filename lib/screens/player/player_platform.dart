@@ -56,4 +56,14 @@ class PlayerPlatform {
 
   /// 长按视频区临时 2× 倍速（手机 Android/iOS/HarmonyOS；TV/桌面不做）。
   static bool get mediaLongPressSpeedBoost => isMobile;
+
+  /// 809：退出播放器后是否强制回竖屏——**只作用于手机形态**。
+  ///
+  /// 【809 真机回归】765 的 `restorePortraitAfterPlayer`（强制
+  /// `[portraitUp]`）在 dispose 无条件调用，当时以为「TV 系统固定横屏、
+  /// 请求被忽略无感」——实际 TV 版退出播放器**真的被转成竖屏**（盒子/TV
+  /// 系统执行了该请求）。故按形态门控：手机（含鸿蒙平板）保留 765 修复；
+  /// TV 模式与桌面一律不发竖屏请求。
+  static bool shouldRestorePortraitAfterPlayer({required bool tvMode}) =>
+      isMobile && !tvMode;
 }
