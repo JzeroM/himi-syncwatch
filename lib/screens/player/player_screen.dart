@@ -2426,11 +2426,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _startOrientationSensor();
 
     if (widget.roomCode != null) {
+      // 811：进房起点——各元素「用户可感知时刻」的 wall-clock 基准。
+      _roomEntryStart = DateTime.now();
       // 766 取证打点：push→首帧→转场→摆位时间线（残余「卡一会儿」定位）。
       LogService().log('Room', '[打点] 进房页面 initState（push→此处即路由构建耗时）');
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_disposed) {
           LogService().log('Room', '[打点] 进房首帧完成');
+          // 811：房间面板首帧可见（用户真正看到房间面板的时刻）。
+          if (!_roomPanelFrameMarked) {
+            _roomPanelFrameMarked = true;
+            _markRoomPerceived('房间面板首帧可见');
+          }
         }
       });
       // 【613 真机回归：空房间/初始未播放时房间头部三控件不显示】
@@ -3828,6 +3835,24 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 810：进房长帧看门狗（纯观测，仅房间、进房后 5 秒）。
   void Function(List<FrameTiming>)? _roomJankTimings;
   DateTime? _roomJankUntil;
+
+  /// 811：进房起点 + 「用户可感知时刻」打点。
+  ///
+  /// 810 日志实测 Flutter 侧全链路 <1s、RoomJank 零命中，说明残余「等几秒」
+  /// 不在 build/raster，也不在 RTM 各段（init 228 + login 411 + sub 171ms）。
+  /// 唯一几秒空洞 = subscribe 后固定 3s 的 whoNow 校准（55.960→58.962）。
+  /// 这些打点记录用户真正看到各元素的 wall-clock，下次日志直接与体感对表。
+  DateTime? _roomEntryStart;
+  bool _roomPanelFrameMarked = false;
+  bool _roomBroadcastMarked = false;
+  bool _roomOnlineCountMarked = false;
+
+  void _markRoomPerceived(String label) {
+    final start = _roomEntryStart;
+    if (start == null) return;
+    final ms = DateTime.now().difference(start).inMilliseconds;
+    LogService().log('Room', '[可感知] $label +${ms}ms');
+  }
 
   void _startRoomJankWatchdog() {
     _roomJankUntil = DateTime.now().add(const Duration(seconds: 5));
@@ -7279,12 +7304,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _onlineUserCount = _onlineUserIds.isEmpty ? 1 : _onlineUserIds.length;
     if (mounted) setState(() {});
 
-    // 延迟刷新在线人数（等待 RTM presence 同步）
-    Future.delayed(const Duration(seconds: 3), () {
-      if (mounted) {
-        _refreshOnlineCount(rtmService);
-      }
-    });
+    // 811：subscribe 成功后**立即**校准一次在线人数——消除固定 3 秒尾巴
+    // （810 日志实测 55.960 join → 58.962 人数才更新，正好 3 秒，即用户
+    // 「进房后等几秒才播报」的唯一实锤空洞）。presence 同步延迟由 1/2/3/5s
+    // 兜底序列覆盖，立即查不留空窗：whoNow 为空时保留事件驱动的集合。
+    _refreshOnlineCount(rtmService);
+    _countRetryScheduler.restart();
 
     // 主持人开始心跳
     if (_isHost) {
@@ -7360,6 +7385,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     LogService().log('Room',
         '在线人数更新: ${_onlineUserIds.length} (rtm=${ids.length}), channel: $_rtmChannel');
     _syncNativePanelData();
+    // 811：在线人数首次呈现（取消 3 秒尾巴后应紧跟 subscribe 完成）。
+    if (!_roomOnlineCountMarked) {
+      _roomOnlineCountMarked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _markRoomPerceived('在线人数首次呈现');
+      });
+    }
   }
 
   /// 成员变化（join/leave/presence）后的重查序列：
@@ -7962,8 +7994,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final now = DateTime.now();
     final time =
         '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    // 811：播报板首条呈现（用户看到「XX 加入了房间」的时刻）。
+    final firstBroadcast = _broadcastMessages.isEmpty;
     _broadcastMessages.add('[$time] $msg');
     _broadcastVersion.value++;
+    if (firstBroadcast && !_roomBroadcastMarked) {
+      _roomBroadcastMarked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _markRoomPerceived('播报板首条呈现');
+      });
+    }
     // 591：必须同步推原生——原生 UI 下 Flutter 播报板不可见，推送缺失时
     // 原生永远显示「播报 (0)」（真机回归「资源面板全空、播报 0」）。
     _syncNativePanelData();
