@@ -85,7 +85,7 @@ HIMI 是一款基于 **[Flutter](https://flutter.dev)** 的跨平台 **[Emby](ht
 补充说明：
 
 - Windows 7 不支持（Flutter 桌面运行时基线限制）。
-- HarmonyOS 包不随 GitHub Release 发布，走本地构建产物（`.hap` / `.app`）单独分发；DoVi 支持详见「HDR 与杜比视界」一节。
+- HarmonyOS 包不随 GitHub Release 发布，通过 AppGallery 邀测分发；DoVi 支持详见「HDR 与杜比视界」一节。
 - macOS / Linux 暂停支持（多人观影 RTM 无对应原生实现，已从发版产物移除）。
 
 ## 房间模式
@@ -136,7 +136,7 @@ Qt 播放窗（左）+ Flutter 资源面板窗（右）并排：
 - `windows-exe` — 免安装便携包
 - `windows-setup` — 安装包
 
-**HarmonyOS**：可前往 [AppGallery 邀测](https://appgallery.huawei.com/apptest/7aFOio5UcOP) 参与体验（需华为账号）；鸿蒙包不随 GitHub Release 发布，本地构建产物（`.hap` / `.app`）单独分发，AppGallery 正式上架以官方公告为准。
+**HarmonyOS**：可前往 [AppGallery 邀测](https://appgallery.huawei.com/apptest/7aFOio5UcOP) 参与体验（需华为账号）；鸿蒙包不随 GitHub Release 发布，AppGallery 正式上架以官方公告为准。
 
 > 注：早期版本（v1.5 及以前）安卓产物为 `himi-sync-<版本>-<abi>.apk` 命名（不分 phone/tv，含 x86_64）。
 
