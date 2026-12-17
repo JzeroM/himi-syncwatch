@@ -136,7 +136,7 @@ Qt 播放窗（左）+ Flutter 资源面板窗（右）并排：
 - `windows-exe` — 免安装便携包
 - `windows-setup` — 安装包
 
-**HarmonyOS**：不随 GitHub Release 发布——鸿蒙包走本地构建产物（`.hap` / `.app`）单独分发，AppGallery 上架以官方公告为准。
+**HarmonyOS**：可前往 [AppGallery 邀测](https://appgallery.huawei.com/apptest/7aFOio5UcOP) 参与体验（需华为账号）；鸿蒙包不随 GitHub Release 发布，本地构建产物（`.hap` / `.app`）单独分发，AppGallery 正式上架以官方公告为准。
 
 > 注：早期版本（v1.5 及以前）安卓产物为 `himi-sync-<版本>-<abi>.apk` 命名（不分 phone/tv，含 x86_64）。
 
