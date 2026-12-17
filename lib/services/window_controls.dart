@@ -49,9 +49,6 @@ class WindowControls {
   /// 窗口是否处于激活态（失焦玻璃/按钮减淡）。
   static final ValueNotifier<bool> isFocused = ValueNotifier<bool>(true);
 
-  /// 原生侧最近一次成功应用的无边框态（幂等判据；null = 尚未应用过）。
-  static bool? _nativeApplied;
-
   /// **是否启用自绘无边框标题栏**——默认 false（= 系统标题栏，房间安全）。
   ///
   /// 只有「Windows + 非房间」时才置 true：那时 runner 才接管
@@ -61,10 +58,6 @@ class WindowControls {
 
   /// 切换无边框（同步原生；房间态必须 false）。
   static Future<void> setFrameless(bool value) async {
-    // 808：幂等——状态一致时不再发原生调用（native 侧会发 SWP_FRAMECHANGED
-    // 触发非客户区重绘/帧重建；进房前预摆位与进房链路各调一次时，重复调用
-    // = 白付一次窗口帧重建）。
-    if (frameless.value == value && _nativeApplied == value) return;
     frameless.value = value;
     if (!isSupported) return;
     try {
@@ -72,7 +65,6 @@ class WindowControls {
         setFramelessMethod,
         <String, Object?>{'frameless': value},
       );
-      _nativeApplied = value;
     } on PlatformException catch (e) {
       debugPrint('[WindowControls] 无边框切换失败: ${e.message}');
     } on MissingPluginException {

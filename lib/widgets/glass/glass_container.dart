@@ -36,33 +36,6 @@ final lg.LiquidGlassSettings kLightGlassPackageSettings =
         .copyWith(glassColor: const Color(0x29FFFFFF))
         .applyTo(const lg.LiquidGlassSettings());
 
-/// 808：**强制原生磨砂作用域**（代码级定向，不是设置开关）。
-///
-/// 作用域内的 [GlassContainer] 跳过 `lg.GlassContainer` 折射管线、改走
-/// 714 W3 的 `BackdropFilter` 原生磨砂分支（σ=20 + 饱和 1.6，驱动原生、
-/// **零 FragmentProgram 编译**）。观感上保留磨砂模糊与着色/描边/投影，
-/// 只丢折射细节。
-///
-/// 【为什么只给房间面板】3~4 秒的「首次开房间卡」是 Windows FXC 现场
-/// 编译玻璃着色器的签名（只卡首次 = 编译结果被缓存；713 实测秒级到十
-/// 秒级）。房间面板首开才画、变体与启动预热画的不完全一致，现场编译
-/// 落在进房瞬间。定向降级后房间面板零编译；其他页面仍用折射（预热已
-/// 覆盖，无现场编译）。
-///
-/// 非 Windows 不消费本作用域（移动端/鸿蒙保持折射观感）。
-class NativeFrostedScope extends InheritedWidget {
-  const NativeFrostedScope({super.key, required super.child});
-
-  /// 作用域内为 true；无作用域返回 null。
-  static bool? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<NativeFrostedScope>() != null
-          ? true
-          : null;
-
-  @override
-  bool updateShouldNotify(NativeFrostedScope oldWidget) => false;
-}
-
 class GlassContainer extends ConsumerWidget {
   const GlassContainer({
     super.key,
@@ -147,12 +120,7 @@ class GlassContainer extends ConsumerWidget {
     // 703b：真折射 = 玻璃开 && 非滚动降级 && 非实底（内容层 solidSurface
     // 跳过包折射管线 = 零 shader，观感由本层渐变/白纱/描边/投影承担）。
     // 714（W3）：桌面端一律跳过折射管线——改用下方原生磨砂分支。
-    // 808：作用域内强制原生磨砂（房间面板定向降级，见 NativeFrostedScope）。
-    final forceNativeFrosted =
-        defaultTargetPlatform == TargetPlatform.windows &&
-            NativeFrostedScope.maybeOf(context) == true;
-    final useDesktopNative =
-        forceNativeFrosted || GlassContainer.useDesktopNativeGlass();
+    final useDesktopNative = GlassContainer.useDesktopNativeGlass();
     final useRefraction =
         glassEnabled && !solidSurface && !useDesktopNative;
     // 795：亮色系 —— 浅色玻璃膜 / 白底弹层 / 深色细描边；暗色系保持原值。
