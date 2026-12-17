@@ -31,21 +31,43 @@ jobs:
           WORKFLOW_REF: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          # 808 真因（tag run 连挂两次）：tag 触发时 ref_name 是 v1.7.27
+          # （不是分支名）→ 按分支查不到 → fallback 到 main → main 上最近
+          # 成功 run（11-14）的 artifact 已过期被清 → 下载 0 个 →
+          # build-android 报「缺少 full-arm64-v8a.jar」。
+          # 现在选 run 的标准 = **存在未过期的 android-libmpv-* 产物**，
+          # 查询链：当前 ref → main → 全库兜底。
           find_run() {
-            gh api \
-              "repos/${GITHUB_REPOSITORY}/actions/workflows/mpv-kernels.yml/runs?branch=$1&status=completed&per_page=20" \
-              --jq '[.workflow_runs[] | select(.conclusion == "success")][0].id // empty'
+            local branch="$1"
+            local q="repos/${GITHUB_REPOSITORY}/actions/workflows/mpv-kernels.yml/runs?status=completed&per_page=30"
+            if [ -n "$branch" ]; then q="$q&branch=$branch"; fi
+            local ids
+            ids=$(gh api "$q" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success") | .id] | .[]')
+            for id in $ids; do
+              local n
+              n=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$id/artifacts" \
+                --jq '[.artifacts[] | select((.name | startswith("android-libmpv-")) and (.expired | not))] | length')
+              if [ "$n" -gt 0 ]; then
+                echo "$id"
+                return 0
+              fi
+            done
+            return 1
           }
-          run_id=$(find_run "$WORKFLOW_REF")
+          run_id=$(find_run "$WORKFLOW_REF" || true)
           if [ -z "$run_id" ] && [ "$WORKFLOW_REF" != "main" ]; then
-            run_id=$(find_run main)
+            run_id=$(find_run main || true)
           fi
           if [ -z "$run_id" ]; then
-            echo "未找到成功的 MPV Kernels 运行；请先触发 MPV Kernels" >&2
+            run_id=$(find_run "" || true)
+          fi
+          if [ -z "$run_id" ]; then
+            echo "未找到带未过期 android-libmpv 产物的 MPV Kernels 运行；请先触发 MPV Kernels" >&2
             exit 1
           fi
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          echo "复用内核产物运行: $run_id（分支优先级: $WORKFLOW_REF → main）"
+          echo "复用内核产物运行: $run_id（候选 ref: $WORKFLOW_REF → main → 全库）"
 
   flutter-analyze:
     runs-on: ubuntu-latest
@@ -115,6 +137,15 @@ jobs:
           merge-multiple: true
           run-id: ${{ needs.kernels.outputs.run_id }}
           github-token: ${{ github.token }}
+      # 808：0 个 artifact 时 download-artifact 也报 success——直接校验
+      # jar 存在，宁可秒失败也不要跑 3 分钟再吐 Gradle 的模糊报错。
+      - name: 校验 libmpv 产物完整
+        run: |
+          ls -la "$RUNNER_TEMP/mpv-jars" || true
+          if [ ! -s "$RUNNER_TEMP/mpv-jars/full-arm64-v8a.jar" ]; then
+            echo "::error::libmpv 产物缺失或为空: full-arm64-v8a.jar（kernels run ${{ needs.kernels.outputs.run_id }} 的 artifact 过期或不完整）"
+            exit 1
+          fi
       - name: Point media_kit to self-built Android jars
         run: echo "MEDIA_KIT_ANDROID_LIBMPV_DIR=$RUNNER_TEMP/mpv-jars" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
