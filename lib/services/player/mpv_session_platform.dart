@@ -1,4 +1,5 @@
 import 'dart:async' show unawaited;
+import 'package:himi_syncwatch/services/log_service.dart';
 import 'dart:io' show File, Platform;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -199,6 +200,26 @@ class MpvSessionPlatform {
     adapter.onProcessExited = () {
       unawaited(closeQtPlayer());
     };
+  }
+
+  /// 810：房间入口**提前**显示 Qt 播放窗（只动 Qt 窗、不碰 Flutter 主窗）。
+  ///
+  /// 【为什么提前】Qt 首次 `showWindows` 全套（show + 任务栏条目 +
+  /// overlay，766 已知）很贵，原在进房后 `_wireRoomQtAdapter` 里发出——
+  /// 正好落在用户准备点面板的时刻，且**只首次贵**（与「首次开房卡几秒、
+  /// 之后正常」的签名吻合，玻璃假设已被 808 证伪）。挪到 push 之前与
+  /// Qt 预热同处，进房后那次保留（Qt 侧 setVisible 幂等）。
+  ///
+  /// 【为什么不碰主窗】808 教训：push 前缩 Flutter 主窗会跌破宽度断点 →
+  /// shell 换树杀掉调用方 context（开房失败/卡手机布局）。本方法只发
+  /// Qt 窗显示命令，零主窗操作。
+  static void showQtWindowForRoom() {
+    final adapter = activeQtAdapter;
+    if (adapter == null || !adapter.isAlive) return;
+    final sw = Stopwatch()..start();
+    adapter.setWindowVisible(true);
+    LogService().log('Room',
+        '[打点] Qt 提前进房显示已发出（${sw.elapsedMilliseconds}ms）');
   }
 
   /// 原生 UI 宿主平台名（'ohos' / 'android' / 'windows'）；不支持为 null。

@@ -294,6 +294,8 @@ class RoomMenuButton extends ConsumerWidget {
                       await MpvSessionPlatform.focusHostWindow();
                       return;
                     }
+                    // 810：Qt 首次显示提前（进房前完成，避开交互期）。
+                    MpvSessionPlatform.showQtWindowForRoom();
                     context.push(
                       '/player/_?roomCode=${Uri.encodeComponent(result)}&isHost=false&name=${Uri.encodeComponent(name)}',
                     );
@@ -340,6 +342,8 @@ class RoomMenuButton extends ConsumerWidget {
                   unawaited(MpvSessionPlatform.focusHostWindow());
                   return;
                 }
+                // 810：Qt 首次显示提前（进房前完成，避开交互期）。
+                MpvSessionPlatform.showQtWindowForRoom();
                 context.push(
                   '/player/_?roomCode=${Uri.encodeComponent(code)}&isHost=false&name=${Uri.encodeComponent(name)}',
                 );
@@ -402,6 +406,8 @@ class RoomMenuButton extends ConsumerWidget {
         await MpvSessionPlatform.focusHostWindow();
         return;
       }
+      // 810：Qt 首次显示提前（进房前完成，避开交互期）。
+      MpvSessionPlatform.showQtWindowForRoom();
       context.push(
         '/player/_?roomCode=${Uri.encodeComponent(roomCode)}&isHost=true',
       );

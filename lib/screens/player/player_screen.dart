@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:ui' show FrameTiming;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -2438,6 +2439,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // `RoomCode.decode` 是**纯同步解码**，提前到 initState 即可。
       _roomData = RoomCode.decode(widget.roomCode!);
       _setupRoomSync();
+      // 810：进房长帧看门狗（首次开房卡几秒的取证——卡在 build 还是
+      // raster 一眼可辨；玻璃假设已被 808 证伪，需要实测数据）。
+      _startRoomJankWatchdog();
       // 房间 UI 的渲染层跟随「引擎 + 输出路径设置」：原生内核开原生房
       // （不等 prepare() 有媒体才开），非原生内核走 Flutter 房。
       // 614：提前打开原生窗口**只在鸿蒙生效**——安卓的 surface 尺寸同步
@@ -3820,6 +3824,32 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   /// 677：是否已请求并排布局（收到 `splitLayout` 帧时才应用）。
   bool _roomSplitRequested = false;
+
+  /// 810：进房长帧看门狗（纯观测，仅房间、进房后 5 秒）。
+  void Function(List<FrameTiming>)? _roomJankTimings;
+  DateTime? _roomJankUntil;
+
+  void _startRoomJankWatchdog() {
+    _roomJankUntil = DateTime.now().add(const Duration(seconds: 5));
+    _roomJankTimings = (timings) {
+      final until = _roomJankUntil;
+      if (until == null || DateTime.now().isAfter(until)) return;
+      for (final t in timings) {
+        final build = t.buildDuration.inMilliseconds;
+        final raster = t.rasterDuration.inMilliseconds;
+        if (build > 80 || raster > 80) {
+          final view = WidgetsBinding.instance.platformDispatcher.views.first;
+          final px = view.physicalSize;
+          LogService().log(
+            'RoomJank',
+            '进房长帧 build=${build}ms raster=${raster}ms '
+            '${px.width.toInt()}x${px.height.toInt()}@${view.devicePixelRatio}',
+          );
+        }
+      }
+    };
+    WidgetsBinding.instance.addTimingsCallback(_roomJankTimings!);
+  }
 
   /// 679：退出房间确认框是否已打开（防重复弹窗）。
   bool _roomExitDialogOpen = false;
@@ -6974,10 +7004,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     if (_isHost) {
       rtmUserId = _myUserId!;
+      final rtmInitSw = Stopwatch()..start();
       await rtmService.initialize(
         appId: _rtmAppId!,
         userId: rtmUserId,
       );
+      LogService().log('Room',
+          '[打点] RTM initialize(host) ${rtmInitSw.elapsedMilliseconds}ms');
       final agoraConfig = ref.read(agoraConfigProvider)!;
       loginToken = RtmTokenBuilder.buildToken(
         appId: _rtmAppId!,
@@ -7005,13 +7038,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       //   → 集合里同时有两个「自己」→ 人数多 1。
       _myUserId = rtmUserId;
 
+      final rtmInitSw = Stopwatch()..start();
       await rtmService.initialize(
         appId: _rtmAppId!,
         userId: rtmUserId,
       );
+      LogService().log('Room',
+          '[打点] RTM initialize(audience) ${rtmInitSw.elapsedMilliseconds}ms');
     }
 
+    final rtmLoginSw = Stopwatch()..start();
     final loginOk = await rtmService.login(_rtmAppId!, token: loginToken);
+    LogService().log('Room',
+        '[打点] RTM login ${rtmLoginSw.elapsedMilliseconds}ms ok=$loginOk');
     if (!loginOk) {
       _roomSyncInitializing = false;
       if (!mounted) return;
@@ -7022,7 +7061,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
       return;
     }
+    final rtmSubSw = Stopwatch()..start();
     final subscribeOk = await rtmService.subscribe(_rtmChannel!);
+    LogService().log('Room',
+        '[打点] RTM subscribe ${rtmSubSw.elapsedMilliseconds}ms ok=$subscribeOk');
     if (!subscribeOk) {
       _roomSyncInitializing = false;
       if (!mounted) return;
@@ -10237,6 +10279,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   @override
   void dispose() {
+    final jank = _roomJankTimings;
+    if (jank != null) {
+      WidgetsBinding.instance.removeTimingsCallback(jank);
+      _roomJankTimings = null;
+      _roomJankUntil = null;
+    }
     // 695：注销全局键桥（只清自己注册的，防误清新页面的注册）。
     if (identical(PlayerHotkeyBridge.togglePlayPause, _handleHotkeyTogglePlayPause)) {
       PlayerHotkeyBridge.togglePlayPause = null;
