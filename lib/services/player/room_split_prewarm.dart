@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show Rect, Size;
 
-import 'package:flutter/foundation.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:himi_syncwatch/services/log_service.dart';
@@ -149,8 +148,7 @@ class RoomSplitPrewarm {
     LogService().log('Room', '[预摆位] 未进房，已恢复窗口');
   }
 
-  /// 测试/退房复位。
-  @visibleForTesting
+  /// 退房/测试复位（PlayerScreen 退房链路在 lib 内调用，非仅测试）。
   static void debugReset() {
     applied = false;
     restoreBounds = null;
