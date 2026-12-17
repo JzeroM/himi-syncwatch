@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:ui' show FrameTiming;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -18,6 +19,7 @@ import 'package:himi_syncwatch/services/player/player_hotkey_bridge.dart';
 import 'package:himi_syncwatch/services/player/mdk_player_adapter.dart';
 import 'package:himi_syncwatch/services/player/mpv_player_adapter.dart';
 import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
+import 'package:himi_syncwatch/services/player/room_split_prewarm.dart';
 import 'package:himi_syncwatch/services/player/room_panel_layout.dart';
 import 'package:himi_syncwatch/services/room/room_exit_request.dart';
 import 'package:himi_syncwatch/services/platform/windows_window_style.dart';
@@ -2438,6 +2440,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // `RoomCode.decode` 是**纯同步解码**，提前到 initState 即可。
       _roomData = RoomCode.decode(widget.roomCode!);
       _setupRoomSync();
+      // 808：进房长帧看门狗——5 秒内 build/raster > 80ms 的帧落 RoomJank
+      //（首开卡顿若残余，日志直接指向「构建慢」还是「光栅/着色器慢」）。
+      _startRoomJankWatchdog();
       // 房间 UI 的渲染层跟随「引擎 + 输出路径设置」：原生内核开原生房
       // （不等 prepare() 有媒体才开），非原生内核走 Flutter 房。
       // 614：提前打开原生窗口**只在鸿蒙生效**——安卓的 surface 尺寸同步
@@ -3821,6 +3826,32 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 677：是否已请求并排布局（收到 `splitLayout` 帧时才应用）。
   bool _roomSplitRequested = false;
 
+  /// 808：进房长帧看门狗（仅房间、进房后 5 秒）。
+  void Function(List<FrameTiming>)? _roomJankTimings;
+  DateTime? _roomJankUntil;
+
+  void _startRoomJankWatchdog() {
+    _roomJankUntil = DateTime.now().add(const Duration(seconds: 5));
+    _roomJankTimings = (timings) {
+      final until = _roomJankUntil;
+      if (until == null || DateTime.now().isAfter(until)) return;
+      for (final t in timings) {
+        final build = t.buildDuration.inMilliseconds;
+        final raster = t.rasterDuration.inMilliseconds;
+        if (build > 80 || raster > 80) {
+          final view = WidgetsBinding.instance.platformDispatcher.views.first;
+          final px = view.physicalSize;
+          LogService().log(
+            'RoomJank',
+            '进房长帧 build=${build}ms raster=${raster}ms '
+            '${px.width.toInt()}x${px.height.toInt()}@${view.devicePixelRatio}',
+          );
+        }
+      }
+    };
+    WidgetsBinding.instance.addTimingsCallback(_roomJankTimings!);
+  }
+
   /// 679：退出房间确认框是否已打开（防重复弹窗）。
   bool _roomExitDialogOpen = false;
 
@@ -4123,6 +4154,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final qt = MpvSessionPlatform.activeQtAdapter;
     if (qt == null || !qt.isAlive) return;
     _roomSplitRequested = true;
+    if (RoomSplitPrewarm.applied) {
+      // 808：进房前已预摆位——恢复点用**改窗口之前**的 bounds（此刻窗口
+      // 已是面板矩形，直接 getBounds 会把面板尺寸记成恢复点 → 退房恢复错）。
+      _roomRestoreBounds = RoomSplitPrewarm.restoreBounds;
+      final vw = RoomSplitPrewarm.videoWidth;
+      if (vw != null && vw > 0) _lastQtWidth = vw;
+      LogService().log('Room', '[打点] 预摆位已就绪，跳过进房后窗口操作');
+      return;
+    }
     // 原 bounds 在收到 splitLayout 时记（那时才拿到 Qt 算的恢复点）
     try {
       _roomRestoreBounds = await windowManager.getBounds();
@@ -4193,6 +4233,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Future<void> _applyRoomSplitLayout(Map<String, Object?> data) async {
     if (!mounted || _disposed) return;
     if (!_roomSplitRequested) return;  // 非房间/未请求
+    if (RoomSplitPrewarm.applied) {
+      // 808：几何/样式已由进房前预摆位完成——只补状态，不重复动窗口
+      //（setBounds/FRAMECHANGED 会重建 surface = 白付一次卡顿）。
+      final vw = RoomSplitPrewarm.videoWidth;
+      if (vw != null && vw > 0) _lastQtWidth = vw;
+      LogService().log('Room', '[打点] 几何已预摆位，跳过窗口操作');
+      return;
+    }
     final qt = MpvSessionPlatform.activeQtAdapter;
     if (qt == null || !qt.isAlive) return;
     // 766：**摆位延后到首帧+转场之后**——setBounds/FRAMECHANGED 会重建
@@ -4437,6 +4485,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Future<void> _exitRoomSplitLayout() async {
     _roomSplitRequested = false;
     _roomQtWired = false;
+    // 808：预摆位状态随退房复位（下次进房重新记恢复点）。
+    RoomSplitPrewarm.debugReset();
     // 796：退房 → 恢复自绘无边框标题栏（非房间）。
     unawaited(WindowControls.setFrameless(true));
     final qt = MpvSessionPlatform.activeQtAdapter;
@@ -6974,10 +7024,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     if (_isHost) {
       rtmUserId = _myUserId!;
+      final rtmInitSw = Stopwatch()..start();
       await rtmService.initialize(
         appId: _rtmAppId!,
         userId: rtmUserId,
       );
+      LogService().log('Room',
+          '[打点] RTM initialize(host) ${rtmInitSw.elapsedMilliseconds}ms');
       final agoraConfig = ref.read(agoraConfigProvider)!;
       loginToken = RtmTokenBuilder.buildToken(
         appId: _rtmAppId!,
@@ -7005,13 +7058,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       //   → 集合里同时有两个「自己」→ 人数多 1。
       _myUserId = rtmUserId;
 
+      final rtmInitSw = Stopwatch()..start();
       await rtmService.initialize(
         appId: _rtmAppId!,
         userId: rtmUserId,
       );
+      LogService().log('Room',
+          '[打点] RTM initialize(audience) ${rtmInitSw.elapsedMilliseconds}ms');
     }
 
+    final rtmLoginSw = Stopwatch()..start();
     final loginOk = await rtmService.login(_rtmAppId!, token: loginToken);
+    if (mounted) {
+      LogService().log('Room', '[打点] RTM login ${rtmLoginSw.elapsedMilliseconds}ms ok=$loginOk');
+    }
     if (!loginOk) {
       _roomSyncInitializing = false;
       if (!mounted) return;
@@ -7022,7 +7082,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
       return;
     }
+    final rtmSubSw = Stopwatch()..start();
     final subscribeOk = await rtmService.subscribe(_rtmChannel!);
+    LogService().log('Room',
+        '[打点] RTM subscribe ${rtmSubSw.elapsedMilliseconds}ms ok=$subscribeOk');
     if (!subscribeOk) {
       _roomSyncInitializing = false;
       if (!mounted) return;
@@ -10237,6 +10300,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   @override
   void dispose() {
+    final jank = _roomJankTimings;
+    if (jank != null) {
+      WidgetsBinding.instance.removeTimingsCallback(jank);
+      _roomJankTimings = null;
+      _roomJankUntil = null;
+    }
     // 695：注销全局键桥（只清自己注册的，防误清新页面的注册）。
     if (identical(PlayerHotkeyBridge.togglePlayPause, _handleHotkeyTogglePlayPause)) {
       PlayerHotkeyBridge.togglePlayPause = null;
@@ -10659,7 +10728,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   ///   - 不再 `Row(video, panel)` 分栏，面板独占全窗
   ///   - 实底玻璃背景（`opaque:false` 路由会让详情页透出，必须自带底）
   Widget _buildRoomPanelOnly() {
-    return TvBackConfirm(
+    // 808：房间面板玻璃**定向降级为原生磨砂**（非设置开关，仅本分支）——
+    // 首开房间 3~4 秒卡顿 = Windows FXC 现场编译玻璃着色器（只卡首次 =
+    // 编译结果被缓存的签名）。原生磨砂零 FragmentProgram 编译，观感保留
+    // 磨砂/描边/投影；其他页面仍走折射（预热已覆盖）。
+    return NativeFrostedScope(
+      child: TvBackConfirm(
       enabled: ref.watch(settingsProvider.select((s) => s.tvMode)),
       onBack: () => false,
       onConfirm: () async {
@@ -10694,6 +10768,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           ],
         ),
       ),
+    ),
     );
   }
 

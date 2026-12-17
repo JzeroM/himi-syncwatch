@@ -20,6 +20,7 @@ import 'package:himi_syncwatch/widgets/tv/tv_exclude_editable.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
+import 'package:himi_syncwatch/services/player/room_split_prewarm.dart';
 import 'package:himi_syncwatch/core/himi_colors.dart';
 
 /// 顶部「房间」入口按钮 + 房间卡片全套交互
@@ -294,6 +295,12 @@ class RoomMenuButton extends ConsumerWidget {
                       await MpvSessionPlatform.focusHostWindow();
                       return;
                     }
+                    // 808：进房前预摆位（同开房入口；失败静默回退）。
+                    await RoomSplitPrewarm.prepare();
+                    if (!context.mounted) {
+                      unawaited(RoomSplitPrewarm.abort());
+                      return;
+                    }
                     context.push(
                       '/player/_?roomCode=${Uri.encodeComponent(result)}&isHost=false&name=${Uri.encodeComponent(name)}',
                     );
@@ -400,6 +407,13 @@ class RoomMenuButton extends ConsumerWidget {
       // 649：原生播放器已开着 → 只聚焦窗口，不重复 push。
       if (ref.read(nativePlayerActiveProvider)) {
         await MpvSessionPlatform.focusHostWindow();
+        return;
+      }
+      // 808：**进房前预摆位**——窗口几何/样式在 push 之前完成，房间页
+      // 首帧即最终几何（失败静默，进房后走原有摆位链路）。
+      await RoomSplitPrewarm.prepare();
+      if (!context.mounted) {
+        unawaited(RoomSplitPrewarm.abort());
         return;
       }
       context.push(
