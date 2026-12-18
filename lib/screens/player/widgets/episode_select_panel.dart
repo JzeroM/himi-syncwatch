@@ -43,28 +43,118 @@ class EpisodeSelectPanel extends StatefulWidget {
 }
 
 class _EpisodeSelectPanelState extends State<EpisodeSelectPanel> {
-  /// 卡片行高估算（缩略图 16:9 + 标题 + 间距），用于打开时定位当前集。
-  static const double _cardStride = 196;
+  /// 卡片行高**兜底估算**（仅在首帧一屏内一集都没布局出来时使用）。
+  ///
+  /// 816：旧实现把它当唯一定位依据（`currentIndex * 196`），而真实行高
+  /// 随面板宽度变化（缩略图 `AspectRatio(16/9)` 自适应宽）：
+  ///
+  /// | 面板宽 | 实际步进 | 第 26 集偏差 |
+  /// |---|---|---|
+  /// | 260 | ≈173px | -581px（卡被推到视口上方外）|
+  /// | 280 | ≈184px | -300px |
+  /// | 300 | ≈195px | ≈0（碰巧准）|
+  /// | 320 | ≈206px | +262px（卡被推到视口下方外）|
+  ///
+  /// iPhone 横屏屏宽 667–844 → 面板 280–320 → 偏差最大，表现为「打开
+  /// 选集面板看不到当前集」。现改为**实测首卡行高** + `ensureVisible`
+  /// 兜底，任意宽度/字体缩放下都准。
+  static const double _fallbackCardStride = 196;
+
+  /// 目标卡对齐视口顶部的内边距补偿（`ensureVisible alignment`）。
+  static const double _viewportPadding = 8;
+
+  /// 目标集对齐视口顶部时的留白比例（0 = 贴顶，1 = 贴底）。
+  static const double _targetAlignment = 0.12;
 
   final ScrollController _scrollController = ScrollController();
+
+  /// 当前集卡片 key（已构建时用于 `ensureVisible` 精确校正）。
+  final GlobalKey _targetCardKey = GlobalKey();
+
+  /// 首集卡片 key（实测行高：`首卡高 + 卡间距`）。
+  final GlobalKey _firstCardKey = GlobalKey();
+
+  /// 待执行的定位：一帧后（列表已布局）再定位。
+  bool _locateScheduled = false;
 
   @override
   void initState() {
     super.initState();
-    // 打开时把当前集滚进视口（集数多时不用手翻）
-    if (widget.currentIndex > 0) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_scrollController.hasClients) return;
-        final target = (widget.currentIndex * _cardStride) -
-            _viewportPadding;
-        final max = _scrollController.position.maxScrollExtent;
-        _scrollController.jumpTo(target.clamp(0.0, max));
-      });
+    _scheduleLocate();
+  }
+
+  @override
+  void didUpdateWidget(covariant EpisodeSelectPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 816：面板复用（父层不重建子树）时切集也要跟随重新居中——
+    // 旧实现只在 initState 定位一次，切集后停在旧位置。
+    if (oldWidget.currentIndex != widget.currentIndex) {
+      _scheduleLocate();
     }
   }
 
-  /// 列表顶部内边距补偿（jump 目标对齐卡片顶边）。
-  static const double _viewportPadding = 8;
+  /// 延迟到「下一帧」定位。
+  ///
+  /// 打开面板时外层 `PlayerControlCurtain` 正在播滑入动画，首帧
+  /// `maxScrollExtent` / 卡片布局尚未稳定；等一帧后再量再跳。
+  void _scheduleLocate() {
+    if (_locateScheduled) return;
+    _locateScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _locateScheduled = false;
+      if (!mounted) return;
+      _locateCurrent();
+    });
+  }
+
+  /// 把当前集滚进视口。
+  ///
+  /// 1. 实测行高（首卡 + 间距）→ `jumpTo(target * stride)`：一次性落到
+  ///    附近，避免惰性列表里目标卡离视口太远而从未构建；
+  /// 2. 目标卡已构建 → `ensureVisible` 精确校正（对齐视口顶部留白）；
+  /// 3. 目标卡还没构建（估算偏差过大 / 字体缩放）→ 再等一帧重试。
+  void _locateCurrent({int attempt = 0}) {
+    final index = widget.currentIndex;
+    if (index <= 0) return;
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+
+    final targetCtx = _targetCardKey.currentContext;
+    if (targetCtx == null || !targetCtx.mounted) {
+      final stride = _measureCardStride();
+      final target = (index * stride) - _viewportPadding;
+      final max = position.maxScrollExtent;
+      if (max <= 0) return;
+      final next = target.clamp(0.0, max);
+      if ((next - position.pixels).abs() > 0.5) {
+        _scrollController.jumpTo(next);
+      }
+      // 跳转后目标卡可能刚构建出来：下一帧再精确校正一次。
+      if (attempt < 3) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _locateCurrent(attempt: attempt + 1);
+        });
+      }
+      return;
+    }
+
+    // 精确校正（动画结束也不需要：ensureVisible 自带动画克制）。
+    Scrollable.ensureVisible(
+      targetCtx,
+      alignment: _targetAlignment,
+      duration: Duration.zero,
+    );
+  }
+
+  /// 实测单卡步进（卡高 + 10px 间距）；量不到时用兜底估算。
+  double _measureCardStride() {
+    final firstCtx = _firstCardKey.currentContext;
+    if (firstCtx == null || !firstCtx.mounted) return _fallbackCardStride;
+    final box = firstCtx.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return _fallbackCardStride;
+    // `_firstCardKey` 挂在卡片 Padding 内部 → 高度不含 10px 间距。
+    return box.size.height + 10;
+  }
 
   @override
   void dispose() {
@@ -85,10 +175,17 @@ class _EpisodeSelectPanelState extends State<EpisodeSelectPanel> {
       itemBuilder: (context, index) {
         final ep = widget.episodes[index];
         final selected = index == widget.currentIndex;
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: TvFocusable(
-            key: Key('playerEpisodeCard_$index'),
+        // 816：实测行高/精确校正锚点——GlobalKey 挂在卡片外层
+        // （TvFocusable 的 `playerEpisodeCard_N` Key 保持不变，测试与
+        // 落焦查找都依赖它）。
+        final KeyedSubtree card = KeyedSubtree(
+          key: index == widget.currentIndex
+              ? _targetCardKey
+              : (index == 0 ? _firstCardKey : null),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: TvFocusable(
+              key: Key('playerEpisodeCard_$index'),
             focusNode: index == widget.currentIndex ||
                     (widget.currentIndex < 0 && index == 0)
                 ? widget.focusNode
@@ -154,7 +251,9 @@ class _EpisodeSelectPanelState extends State<EpisodeSelectPanel> {
               ],
             ),
           ),
+        ),
         );
+        return card;
       },
     );
   }

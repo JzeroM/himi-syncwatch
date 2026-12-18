@@ -28,7 +28,11 @@ EUI.ECard {
     property int columns: 1   // 674：默认一列（列数控件可调 1~8）
     property int currentIndex: -1
     readonly property int cardWidth: 280
-    readonly property int cardStride: 196
+    /// 816：卡片行跨距 = 卡片实际高度（delegate 内 `anchors.margins: 4`
+    /// 上下各 4 + 海报 150 + 标题间距 6 + 标题行 ≈ 16），**不再用 196
+    /// 估算**——估算大于实际会留出空白行间隙（与 Flutter 侧 816 修复同源：
+    /// 定位必须基于实测尺寸，而非猜一个数）。
+    readonly property int cardStride: 4 + 4 + 150 + 6 + Theme.captionSize + 6
     readonly property int maxColumns: Math.max(1, Math.min(8,
         Math.floor(((parent ? parent.width : 1280) - root.padding * 2)
                    / cardWidth)))
