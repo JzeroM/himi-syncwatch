@@ -13,7 +13,6 @@ class OhosRtmBackend implements RtmBackend {
   bool _ready = false;
   // 查询失败时保留上次成功值，避免一次失败把正确人数清成 0
   int _lastOnlineCount = 0;
-  List<String> _lastOnlineIds = const [];
 
   final StreamController<Map<String, dynamic>> _messageController =
       StreamController.broadcast();
@@ -152,17 +151,16 @@ class OhosRtmBackend implements RtmBackend {
   }
 
   @override
-  Future<List<String>> getOnlineIds(String channel) async {
-    if (!_ready) return _lastOnlineIds;
+  Future<List<String>?> getOnlineIds(String channel) async {
+    if (!_ready) return null;
     final result = await HimiOhosRtmClient.getOnlineUsers(channel);
     if (result['ok'] != true) {
       LogService().log('RTM', '查询在线用户失败: ${result['reason']}');
-      return _lastOnlineIds;
+      return null;
     }
     final value = result['value'];
     final raw = value is Map ? value['userIds'] : null;
     final ids = raw is List ? raw.map((e) => '$e').toList() : const <String>[];
-    _lastOnlineIds = ids;
     return ids;
   }
 

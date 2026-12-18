@@ -175,7 +175,8 @@ void main() {
     });
 
     test('初始化时把自己加入集合', () {
-      expect(screen, contains('_onlineUserIds.add(me)'));
+      // 812：初值提前到 initState 同步段（首帧即呈现「1 人在线」）。
+      expect(screen, contains('_onlineUserIds.add(me0)'));
     });
   });
 

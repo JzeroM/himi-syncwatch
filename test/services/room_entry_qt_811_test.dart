@@ -97,7 +97,9 @@ void main() {
     });
   });
 
-  test('版本 1.7.31+811', () {
-    expect(pubspec, contains('version: 1.7.31+811'));
+  test('版本构建号单调递增（≥811）', () {
+    final m = RegExp(r'version: 1\.7\.(\d+)\+(\d+)').firstMatch(pubspec);
+    expect(m, isNotNull);
+    expect(int.parse(m!.group(2)!), greaterThanOrEqualTo(811));
   });
 }

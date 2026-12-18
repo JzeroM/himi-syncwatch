@@ -122,7 +122,9 @@ void main() {
     test('_refreshOnlineCount 推原生', () {
       final idx = playerScreen.indexOf('void _refreshOnlineCount(RtmService rtmService)');
       expect(idx, greaterThan(0));
-      final body = playerScreen.substring(idx, idx + 800);
+      // 812：查询失败 null 分支提前 return（不推假日志），成功路径照旧
+      // 推原生——窗口放宽到 1200 覆盖新增的失败分支注释。
+      final body = playerScreen.substring(idx, idx + 1200);
       expect(body, contains('_syncNativePanelData()'));
     });
 

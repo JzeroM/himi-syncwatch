@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' show FrameTiming;
+import 'package:flutter/scheduler.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -2433,10 +2434,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_disposed) {
           LogService().log('Room', '[打点] 进房首帧完成');
-          // 811：房间面板首帧可见（用户真正看到房间面板的时刻）。
+          // 811/812：房间面板首帧可见（用户真正看到房间面板的时刻）。
           if (!_roomPanelFrameMarked) {
             _roomPanelFrameMarked = true;
-            _markRoomPerceived('房间面板首帧可见');
+            _schedulePerceivedMark('房间面板首帧可见');
           }
         }
       });
@@ -2445,10 +2446,24 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // 头部条件依赖它 → 初始为 null → 三控件不显示。
       // `RoomCode.decode` 是**纯同步解码**，提前到 initState 即可。
       _roomData = RoomCode.decode(widget.roomCode!);
+      // 812：进房初值即正确——「xx 加入了房间」与「1 人在线」不等 RTM：
+      // 这两项本机就能确定（812 日志实锤：数据 00.7s 就绪但 UI 8.9s 才画，
+      // 首帧直接呈现才是用户体感的「即时播报」）。
+      final me0 = _myUserId;
+      if (me0 != null && me0.isNotEmpty) _onlineUserIds.add(me0);
+      _onlineUserCount = _onlineUserIds.isEmpty ? 1 : _onlineUserIds.length;
+      _addBroadcastMessage('${_audienceName} 加入了房间');
+      if (!_roomOnlineCountMarked) {
+        _roomOnlineCountMarked = true;
+        _schedulePerceivedMark('在线人数首次呈现');
+      }
+      _armRoomFrameGuard('进房初值');
       _setupRoomSync();
       // 810：进房长帧看门狗（首次开房卡几秒的取证——卡在 build 还是
       // raster 一眼可辨；玻璃假设已被 808 证伪，需要实测数据）。
       _startRoomJankWatchdog();
+      // 812：房间帧心跳（帧饿死机制取证 + 自愈）。
+      _startRoomFrameHeartbeat();
       // 房间 UI 的渲染层跟随「引擎 + 输出路径设置」：原生内核开原生房
       // （不等 prepare() 有媒体才开），非原生内核走 Flutter 房。
       // 614：提前打开原生窗口**只在鸿蒙生效**——安卓的 surface 尺寸同步
@@ -3852,11 +3867,127 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (start == null) return;
     final ms = DateTime.now().difference(start).inMilliseconds;
     LogService().log('Room', '[可感知] $label +${ms}ms');
+    _lastRoomFrameAt = DateTime.now();
+  }
+
+  /// 812：房间帧心跳的最近出帧时刻（timings 回调持续刷新）。
+  DateTime? _lastRoomFrameAt;
+
+  /// 812：帧守卫是否已布防（同一时间只挂一个 500ms 探针）。
+  bool _roomFrameGuardArmed = false;
+
+  /// 812：房间帧心跳定时器（进房 12 秒，每秒一拍）。
+  Timer? _roomFrameHeartbeat;
+
+  /// 812：呈现打点 + 帧守卫合一——postFrame 记录「用户看到」时刻；
+  /// 500ms 仍未出帧即判「帧被饿死」（812 日志实锤：数据 setState 后
+  /// 8.2 秒零帧产出，机制无关兜底），主动敲窗唤醒后再补记。
+  void _schedulePerceivedMark(String label) {
+    var fired = false;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (fired) return;
+      fired = true;
+      if (mounted && !_disposed) _markRoomPerceived(label);
+    });
+    Future<void>.delayed(const Duration(milliseconds: 500), () {
+      if (fired || !mounted || _disposed) return;
+      fired = true;
+      LogService().log(
+          'Room', '[帧饿死] $label 超时 500ms 未出帧——主动唤醒');
+      unawaited(_pokeMainWindow(label));
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_disposed) _markRoomPerceived('$label（唤醒后）');
+      });
+    });
+  }
+
+  /// 812：数据更新后的帧守卫——500ms 内出帧即解除；未出帧 = 引擎饿死
+  /// （`hasScheduledFrame` 仍为 true 却画不出来），主动敲醒。
+  void _armRoomFrameGuard(String reason) {
+    if (_roomFrameGuardArmed) return;
+    _roomFrameGuardArmed = true;
+    var gotFrame = false;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      gotFrame = true;
+      _roomFrameGuardArmed = false;
+    });
+    Future<void>.delayed(const Duration(milliseconds: 500), () {
+      if (gotFrame || !mounted || _disposed) {
+        _roomFrameGuardArmed = false;
+        return;
+      }
+      _roomFrameGuardArmed = false;
+      LogService().log(
+          'Room', '[帧饿死] $reason 数据更新后 500ms 未出帧——主动唤醒');
+      unawaited(_pokeMainWindow(reason));
+    });
+  }
+
+  /// 812：帧唤醒——「Dart 已请求出帧但引擎不出帧」时主动敲醒。
+  ///
+  /// 双管：`scheduleForcedFrame` 无视 framesEnabled/lifecycle 限制直接
+  /// 向引擎要帧；Windows 再补同值 setSize（触发 WM_SIZE 逼引擎恢复
+  /// 出帧，不改变外观）。机制待 812 帧心跳取证定死，这里先自愈。
+  Future<void> _pokeMainWindow(String reason) async {
+    try {
+      SchedulerBinding.instance.scheduleForcedFrame();
+    } catch (e) {
+      LogService().log('Room', '[帧唤醒] scheduleForcedFrame 失败: $e');
+    }
+    if (defaultTargetPlatform != TargetPlatform.windows) return;
+    try {
+      final size = await windowManager.getSize();
+      await windowManager.setSize(size);
+      LogService().log(
+          'Room',
+          '[帧唤醒] 已敲窗: $reason'
+          '（${size.width.toInt()}x${size.height.toInt()}）');
+    } catch (e) {
+      LogService().log('Room', '[帧唤醒] 敲窗失败: $e');
+    }
+  }
+
+  /// 812：房间帧心跳——进房 12 秒每秒打点「距上帧 / 是否已请求出帧 /
+  /// framesEnabled / 窗口可见性 / 面板态」，下轮日志一眼定死帧饿死机制。
+  ///
+  /// 精确判据：`hasScheduledFrame == true`（Dart 要了帧）但 1s+ 没画
+  /// 出来 = 引擎饿死 → 顺手强制唤醒（自愈）。
+  void _startRoomFrameHeartbeat() {
+    _lastRoomFrameAt = DateTime.now();
+    var ticks = 0;
+    _roomFrameHeartbeat = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || _disposed) {
+        _roomFrameHeartbeat?.cancel();
+        _roomFrameHeartbeat = null;
+        return;
+      }
+      ticks++;
+      if (ticks > 12) {
+        _roomFrameHeartbeat?.cancel();
+        _roomFrameHeartbeat = null;
+        return;
+      }
+      final last = _lastRoomFrameAt;
+      final gap =
+          last == null ? -1 : DateTime.now().difference(last).inMilliseconds;
+      final scheduled = SchedulerBinding.instance.hasScheduledFrame;
+      final framesOn = SchedulerBinding.instance.framesEnabled;
+      LogService().log(
+          'Room',
+          '[帧心跳#$ticks] 距上帧=${gap}ms 请求出帧=$scheduled '
+          'framesEnabled=$framesOn 面板态=$_roomPanelMode');
+      if (scheduled && gap > 1000) {
+        LogService().log('Room',
+            '[帧饿死] 心跳检出（距上帧 ${gap}ms 已请求出帧）——强制唤醒');
+        unawaited(_pokeMainWindow('心跳#$ticks'));
+      }
+    });
   }
 
   void _startRoomJankWatchdog() {
     _roomJankUntil = DateTime.now().add(const Duration(seconds: 5));
     _roomJankTimings = (timings) {
+      _lastRoomFrameAt = DateTime.now();
       final until = _roomJankUntil;
       if (until == null || DateTime.now().isAfter(until)) return;
       for (final t in timings) {
@@ -7291,18 +7422,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     });
 
     // 3. 发送 join 命令（通知已在频道的人）
-    _addBroadcastMessage('${_audienceName} 加入了房间');
+    // 812：本地播报与人数初值已提前到 initState 首帧呈现（进房即时，
+    // 不再依赖 RTM 时序），这里只发 RTM join 广播。
     rtmService.sendJoinLeave(
       action: 'join',
       userName: _audienceName!,
     );
-
-    // 初始化在线人数（自己）
-    // 639：初始化成员集合（自己），人数以集合长度为准。
-    final me = _myUserId;
-    if (me != null && me.isNotEmpty) _onlineUserIds.add(me);
-    _onlineUserCount = _onlineUserIds.isEmpty ? 1 : _onlineUserIds.length;
-    if (mounted) setState(() {});
 
     // 811：subscribe 成功后**立即**校准一次在线人数——消除固定 3 秒尾巴
     // （810 日志实测 55.960 join → 58.962 人数才更新，正好 3 秒，即用户
@@ -7341,6 +7466,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       ..addAll(next);
     setState(() => _onlineUserCount = _onlineUserIds.length);
     _syncNativePanelData();
+    _armRoomFrameGuard('在线人数更新');
   }
 
   /// 639：成员加入（join 消息 / 心跳 / presence-join）。
@@ -7378,6 +7504,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // - 空/失败 → **保留**事件驱动的集合（不清空）。
     final ids = await rtmService.getOnlineUserIds(_rtmChannel!);
     if (!mounted) return;
+    if (ids == null) {
+      // 812：whoNow 查询失败（后台已各有一条失败日志）——保留事件驱动
+      // 集合，不再刷「在线人数更新」假日志。
+      _logSyncEvent('在线人数校准跳过（whoNow 查询失败，保留事件驱动集合）');
+      return;
+    }
     if (ids.isNotEmpty) {
       _applyOnlineUsers(ids);
     }
@@ -7385,13 +7517,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     LogService().log('Room',
         '在线人数更新: ${_onlineUserIds.length} (rtm=${ids.length}), channel: $_rtmChannel');
     _syncNativePanelData();
-    // 811：在线人数首次呈现（取消 3 秒尾巴后应紧跟 subscribe 完成）。
-    if (!_roomOnlineCountMarked) {
-      _roomOnlineCountMarked = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _markRoomPerceived('在线人数首次呈现');
-      });
-    }
   }
 
   /// 成员变化（join/leave/presence）后的重查序列：
@@ -8000,10 +8125,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _broadcastVersion.value++;
     if (firstBroadcast && !_roomBroadcastMarked) {
       _roomBroadcastMarked = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _markRoomPerceived('播报板首条呈现');
-      });
+      _schedulePerceivedMark('播报板首条呈现');
     }
+    // 812：数据更新后布防帧守卫（500ms 未出帧主动敲醒）。
+    _armRoomFrameGuard('播报更新');
     // 591：必须同步推原生——原生 UI 下 Flutter 播报板不可见，推送缺失时
     // 原生永远显示「播报 (0)」（真机回归「资源面板全空、播报 0」）。
     _syncNativePanelData();
@@ -10319,6 +10444,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   @override
   void dispose() {
+    _roomFrameHeartbeat?.cancel();
+    _roomFrameHeartbeat = null;
     final jank = _roomJankTimings;
     if (jank != null) {
       WidgetsBinding.instance.removeTimingsCallback(jank);

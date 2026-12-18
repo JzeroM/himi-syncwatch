@@ -18,7 +18,6 @@ class WindowsRtmBackend implements RtmBackend {
   bool _ready = false;
   // 查询失败时保留上次成功值，避免一次失败把正确人数清成 0
   int _lastOnlineCount = 0;
-  List<String> _lastOnlineIds = const [];
 
   final StreamController<Map<String, dynamic>> _messageController =
       StreamController.broadcast();
@@ -151,17 +150,15 @@ class WindowsRtmBackend implements RtmBackend {
   }
 
   @override
-  Future<List<String>> getOnlineIds(String channel) async {
-    if (!_ready || AppCloseGate.isSealed) return _lastOnlineIds;
+  Future<List<String>?> getOnlineIds(String channel) async {
+    if (!_ready || AppCloseGate.isSealed) return null;
     final result = await WindowsRtmClient.invokeForResult(
         'getOnlineUsers', {'channel': channel});
     if (result['ok'] != true) {
       LogService().log('RTM', '查询在线用户失败: ${result['reason']}');
-      return _lastOnlineIds;
+      return null;
     }
-    final ids = (result['userIds'] as List?)?.cast<String>() ?? const <String>[];
-    _lastOnlineIds = ids;
-    return ids;
+    return (result['userIds'] as List?)?.cast<String>() ?? const <String>[];
   }
 
   @override

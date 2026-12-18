@@ -149,7 +149,9 @@ class RtmService {
     return _backend.getOnlineCount(channelName);
   }
 
-  Future<List<String>> getOnlineUserIds(String channelName) async {
+  /// 返回在线用户 ID；**null = 查询失败**（812：调用方据此跳过校准，
+  /// 与「成功但空列表」严格区分，不再刷假日志）。
+  Future<List<String>?> getOnlineUserIds(String channelName) async {
     return _backend.getOnlineIds(channelName);
   }
 

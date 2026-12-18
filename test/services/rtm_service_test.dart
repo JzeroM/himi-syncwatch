@@ -76,7 +76,7 @@ class FakeRtmBackend implements RtmBackend {
   Future<int> getOnlineCount(String channel) async => onlineCount;
 
   @override
-  Future<List<String>> getOnlineIds(String channel) async => onlineIds;
+  Future<List<String>?> getOnlineIds(String channel) async => onlineIds;
 
   @override
   Future<String> setChannelMetadata({

@@ -30,7 +30,9 @@ abstract class RtmBackend {
   Future<int> getOnlineCount(String channel);
 
   /// 在线用户 ID；失败返回空列表。
-  Future<List<String>> getOnlineIds(String channel);
+  /// 返回在线用户 ID 列表；**null = 查询失败**（调用方据此跳过校准、
+  /// 不刷假日志——812：与「成功但空列表」严格区分）。
+  Future<List<String>?> getOnlineIds(String channel);
 
   Future<String> setChannelMetadata({
     required String channelName,

@@ -47,7 +47,7 @@ class UnsupportedRtmBackend implements RtmBackend {
   Future<int> getOnlineCount(String channel) async => 0;
 
   @override
-  Future<List<String>> getOnlineIds(String channel) async => const [];
+  Future<List<String>?> getOnlineIds(String channel) async => null;
 
   @override
   Future<String> setChannelMetadata({

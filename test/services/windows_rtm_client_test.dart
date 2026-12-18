@@ -234,7 +234,8 @@ void main() {
       });
       expect(await idsOk, ['a', 'b']);
 
-      // 再失败：同样保留上次成功值
+      // 再失败：返回 null（812：与「成功但空列表」严格区分，
+      // 调用方据此跳过校准，不再刷「在线人数更新」假日志）
       final ids = backend.getOnlineIds('ch');
       await pumpEvents();
       eventSink!.success({
@@ -244,7 +245,7 @@ void main() {
         'ok': false,
         'reason': '错误码 SomeFailure',
       });
-      expect(await ids, ['a', 'b']);
+      expect(await ids, isNull);
 
       await backend.dispose();
     });

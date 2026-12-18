@@ -84,7 +84,9 @@ void main() {
 
     test('initState 里房间模式按判定调 reopenNativeUi', () {
       final idx = screen.indexOf('_roomData = RoomCode.decode(widget.roomCode!);');
-      final body = screen.substring(idx, idx + 800);
+      // 812：decode 与 reopenNativeUi 之间插入了「进房初值即正确」段，
+      // 窗口放宽到 1800 覆盖。
+      final body = screen.substring(idx, idx + 1800);
       expect(body, contains('prefersNativeRoomUi'));
       expect(body, contains('reopenNativeUi()'));
     });

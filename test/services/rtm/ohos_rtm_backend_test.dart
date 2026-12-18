@@ -293,9 +293,11 @@ void main() {
       expect(backend, contains('订阅失败'));
     });
 
-    test('查询失败保留上次值（不清零）', () {
+    test('查询失败：count 保留上次值（不清零）、ids 返回 null（812）', () {
+      // count 失败保留缓存（人数不闪 0）；ids 失败返回 null——与
+      // 「成功但空列表」严格区分，调用方据此跳过校准不刷假日志（812）。
       expect(backend, contains('_lastOnlineCount'));
-      expect(backend, contains('_lastOnlineIds'));
+      expect(backend, contains('Future<List<String>?> getOnlineIds'));
     });
 
     test('dispose 释放事件订阅与流', () {

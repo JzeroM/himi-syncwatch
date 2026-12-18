@@ -176,21 +176,21 @@ class AgoraRtmBackend implements RtmBackend {
   }
 
   @override
-  Future<List<String>> getOnlineIds(String channel) async {
-    if (_presence == null) return [];
+  Future<List<String>?> getOnlineIds(String channel) async {
+    if (_presence == null) return null;
     try {
       final (status, result) = await _presence!.getOnlineUsers(
         channel,
         RtmChannelType.message,
       );
-      if (status.error == true || result == null) return [];
+      if (status.error == true || result == null) return null;
       return result.userStateList
           .map((u) => u.userId ?? '')
           .where((id) => id.isNotEmpty)
           .toList();
     } catch (e) {
       LogService().log('RTM', '获取在线用户ID异常: $e');
-      return [];
+      return null;
     }
   }
 
