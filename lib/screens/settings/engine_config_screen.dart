@@ -7,6 +7,7 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/screens/settings/settings_common.dart';
 import 'package:himi_syncwatch/services/player/player_adapter.dart';
 import 'package:himi_syncwatch/services/player/anime4k/anime4k_catalog.dart';
+import 'package:himi_syncwatch/services/player/anime4k/erika_upscaler_mapping.dart';
 import 'package:himi_syncwatch/services/player/player_engine.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
@@ -684,6 +685,31 @@ List<Widget> _erikaChildren(
             '真 HDR10 另需 Vulkan + HDR 显示，无 HDR 显示时自动回退 SDR。',
             style: TextStyle(fontSize: 12, color: HimiText.t54(context)),
           ),
+        ),
+        SettingsRow(
+          icon: Icons.headphones_outlined,
+          title: '后台播放',
+          subtitle: '切后台/锁屏后继续播放音频，可在控制中心遥控',
+          detail: 'iOS 切后台或锁屏后继续播放音频，并显示片名/封面于锁屏与'
+              '控制中心（可播放/暂停/跳进度/切集）。关闭则切后台即暂停。',
+          trailing: GlassSwitch(
+            value: settings.erikaBackgroundPlayback,
+            onChanged: (v) =>
+                notifier.update(erikaBackgroundPlayback: v),
+          ),
+        ),
+        settingOptionTile(
+          context: context,
+          tvMode: settings.tvMode,
+          icon: Icons.auto_awesome_outlined,
+          title: '超分档',
+          subtitle: '跟随画质增强 / MetalFX 空间超分 / 视频超分（VSR）/ FSR 1.0；'
+              '条件不满足时引擎自动回落并标注原因',
+          labels: {
+            for (final c in ErikaUpscalerChoice.values) c.id: c.label,
+          },
+          value: settings.erikaUpscalerChoice,
+          onSelected: (v) => notifier.update(erikaUpscalerChoice: v),
         ),
       ],
     ),

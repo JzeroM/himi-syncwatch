@@ -209,6 +209,7 @@ class NipaMdkAdapter extends AbstractPlayer
         ColorSpacePlayer,
         AudioBackendsPlayer,
         RenderVideoPlayer,
+        DetailedMediaInfoPlayer,
         PlayerAsyncSetMedia {
   final ValueNotifier<bool> _buffering = ValueNotifier<bool>(false);
   final _stateCtrl = StreamController<

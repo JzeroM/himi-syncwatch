@@ -69,18 +69,24 @@ void main() {
     });
 
     test('根因注释留档（609 / liberika）', () {
+      // 609 时代脚本内带改名注释；0.3.9 上游已原生修复地址（注释随之退役）。
+      // 改名知识与重同步流程现留档在根 pubspec（dependency_overrides 注释），
+      // 由 erika_download_url_test ③ 钉住；此处只验脚本形态未回退。
       final src = File(appleScript).readAsStringSync();
-      expect(src, contains('609'));
       expect(src, contains('liberika'));
+      final rootPubspec = File('pubspec.yaml').readAsStringSync();
+      expect(rootPubspec, contains('AimesSoft/liberika'),
+          reason: '改名知识留档丢失——Erika→liberika 历史需可追溯');
     });
   });
 
-  group('③ 版本清单未变（SHA 与 liberika v0.2.1 一致）', () {
-    test('ERIKA_NATIVE_VERSION 仍为 0.2.1', () {
+  group('③ 版本清单（766：0.2.1 → 0.3.9 升级，SHA 同步换新）', () {
+    test('ERIKA_NATIVE_VERSION 仍为 0.3.9', () {
       final props = File(
         'third_party/erika_flutter/native_artifacts.properties',
       ).readAsStringSync();
-      expect(props, contains('ERIKA_NATIVE_VERSION=0.2.1'));
+      expect(props, contains('ERIKA_NATIVE_VERSION=0.3.9'),
+          reason: '低于 0.3.9 = 字幕延迟/Ended 事件/超分新档缺失');
     });
 
     test('五个 Apple 平台的 SHA256 均已声明', () {

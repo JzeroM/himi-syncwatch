@@ -23,7 +23,9 @@ class PlayerCoreBridge
         himi.PlayerQuiesceable,
         himi.ErikaPlayerProvider,
         himi.MediaLoadWaitPlayer,
-        himi.ErikaDanmakuPlayer {
+        himi.ErikaDanmakuPlayer,
+        himi.ErikaSystemMediaPlayer,
+        himi.ErikaUpscalerPlayer {
   PlayerCoreBridge(this.core) {
     // 699：默认 User-Agent（媒体中转网关 UA 白名单拦截，见 kEmbyUserAgent）。
     // mdk（avformat/avio.user_agent，sticky）与 Erika（请求头）各自实现。
@@ -294,6 +296,51 @@ class PlayerCoreBridge
     if (core is ErikaDanmakuCapable) {
       await (core as ErikaDanmakuCapable).loadDanmakuJsonString(json);
     }
+  }
+
+  @override
+  Future<void> setNowPlaying({
+    required String title,
+    String? artist,
+    String? album,
+    Uint8List? artwork,
+  }) async {
+    if (core is ErikaSystemMediaCapable) {
+      await (core as ErikaSystemMediaCapable).setNowPlaying(
+        title: title,
+        artist: artist,
+        album: album,
+        artwork: artwork,
+      );
+    }
+  }
+
+  @override
+  Future<void> setSystemMediaNavigation({
+    required bool previousEnabled,
+    required bool nextEnabled,
+  }) async {
+    if (core is ErikaSystemMediaCapable) {
+      await (core as ErikaSystemMediaCapable).setSystemMediaNavigation(
+        previousEnabled: previousEnabled,
+        nextEnabled: nextEnabled,
+      );
+    }
+  }
+
+  @override
+  Future<void> setUpscaler(PlayerUpscalerMode mode) async {
+    if (core is UpscalerCapable) {
+      await (core as UpscalerCapable).setUpscaler(mode);
+    }
+  }
+
+  @override
+  Future<PlayerUpscalerStatus> getUpscalerStatus() {
+    if (core is UpscalerCapable) {
+      return (core as UpscalerCapable).getUpscalerStatus();
+    }
+    return Future.value(const PlayerUpscalerStatus.off());
   }
 
   @override

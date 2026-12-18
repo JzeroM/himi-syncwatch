@@ -22,9 +22,10 @@ class DisplayAdjustPanel extends StatelessWidget {
     required this.onSubtitleDelayChanged,
     required this.onSubtitleReset,
     this.subtitleDelayEnabled = true,
-    // 位图字幕（PGS/VobSub/DVB）无法重设样式：置真时字幕段替换为提示。
+    // 位图字幕（PGS/VobSub/DVB）无法重设样式：置真时隐藏大小/位置两行
+    // （766：延迟行保留——引擎级 setSubtitleDelay 对位图同样生效）。
     this.subtitleStyleDisabled = false,
-    this.subtitleStyleDisabledHint = '位图字幕（PGS 等）不支持样式调节',
+    this.subtitleStyleDisabledHint = '位图字幕（PGS 等）不支持大小/位置调节，延迟可用',
     // 弹幕段
     required this.danmakuSpeed,
     required this.danmakuFontSize,
@@ -71,7 +72,7 @@ class DisplayAdjustPanel extends StatelessWidget {
         panelSectionHeader('字幕'),
         if (subtitleStyleDisabled)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(
               subtitleStyleDisabledHint,
               style: const TextStyle(
@@ -79,21 +80,22 @@ class DisplayAdjustPanel extends StatelessWidget {
                   fontSize: GlassConfig.playerPanelCaptionSize,
                   fontWeight: FontWeight.w500),
             ),
-          )
-        else
-          SubtitleStylePanel(
-            scale: subtitleScale,
-            marginY: subtitleMarginY,
-            delayMs: subtitleDelayMs,
-            delayEnabled: subtitleDelayEnabled,
-            glassEnabled: glassEnabled,
-            focusNode: focusNode,
-            scrollable: false,
-            onScaleChanged: onSubtitleScaleChanged,
-            onMarginYChanged: onSubtitleMarginChanged,
-            onDelayChanged: onSubtitleDelayChanged,
-            onReset: onSubtitleReset,
           ),
+        SubtitleStylePanel(
+          scale: subtitleScale,
+          marginY: subtitleMarginY,
+          delayMs: subtitleDelayMs,
+          delayEnabled: subtitleDelayEnabled,
+          // 766：位图档只禁大小/位置，延迟行保留。
+          styleEnabled: !subtitleStyleDisabled,
+          glassEnabled: glassEnabled,
+          focusNode: focusNode,
+          scrollable: false,
+          onScaleChanged: onSubtitleScaleChanged,
+          onMarginYChanged: onSubtitleMarginChanged,
+          onDelayChanged: onSubtitleDelayChanged,
+          onReset: onSubtitleReset,
+        ),
         const Divider(color: GlassConfig.playerPanelDivider, height: 1),
         panelSectionHeader('弹幕'),
         DanmakuStylePanel(

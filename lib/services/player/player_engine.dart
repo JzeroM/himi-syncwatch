@@ -35,6 +35,9 @@ class PlayerEngineFactory {
   static PlayerAdapter create(
     PlayerEngine engine, {
     ErikaOutputMode erikaOutputMode = ErikaOutputMode.sdr,
+    // 766：ERIKA 后台播放（iOS 锁屏继续播）；不进 debug override 签名，
+    // 避免改动多个测试里的假适配器工厂。
+    bool erikaBackgroundPlayback = false,
   }) {
     final override = debugCreateOverride;
     if (override != null) {
@@ -46,6 +49,7 @@ class PlayerEngineFactory {
       case PlayerEngine.erika:
         return PlayerCoreBridge(NipaErikaAdapter(
           androidOutputMode: PlayerErikaAndroidOutputMode.sdr,
+          allowBackgroundPlayback: erikaBackgroundPlayback,
         ));
       case PlayerEngine.mpv:
         return MpvPlayerAdapter();

@@ -83,9 +83,12 @@ void main() {
     });
 
     test('1.4 空白/未知保守判不支持', () {
-      for (final v in ['', '  ', ',', ',,', 'metal', 'software', 'null']) {
+      // 766：`metal` 不再是未知上下文（Erika Metal 管线支持 DV 元数据），
+      // 从保守名单移除；其余未知串维持「宁可信其无」。
+      for (final v in ['', '  ', ',', ',,', 'software', 'null']) {
         expect(backendSupportsDv(v), isFalse, reason: '不应把 "$v" 判成支持');
       }
+      expect(backendSupportsDv('metal'), isTrue, reason: '766：Metal 具名后端支持 DV');
       expect(backendSupportsDv(null), isFalse);
     });
 

@@ -21,6 +21,9 @@ class SubtitleStylePanel extends StatelessWidget {
     required this.onDelayChanged,
     required this.onReset,
     this.delayEnabled = true,
+    // 766：大小/位置仅文本字幕可调（Erika 位图档置 false），延迟行保留——
+    // 0.3.9 引擎级 setSubtitleDelay 对位图同样生效。
+    this.styleEnabled = true,
     this.glassEnabled = true,
     this.focusNode,
     this.scrollable = true,
@@ -53,6 +56,9 @@ class SubtitleStylePanel extends StatelessWidget {
 
   /// 无任何激活字幕轨时延迟不可调（滑杆禁用）。
   final bool delayEnabled;
+
+  /// false = 隐藏大小/位置两行（位图字幕样式无效），延迟行保留（766）。
+  final bool styleEnabled;
 
   /// 液态玻璃开关（设置页）；false 时滑杆回退纯色观。
   final bool glassEnabled;
@@ -100,40 +106,42 @@ class SubtitleStylePanel extends StatelessWidget {
       glassEnabled: glassEnabled,
     );
     final children = <Widget>[
-      _row(
-        label: '大小',
-        valueText: formatScale(scale),
-        valueKey: 'subtitleStyleScaleValue',
-        slider: SliderTheme(
-          data: theme,
-          child: Slider(
-            key: const ValueKey('subtitleStyleScaleSlider'),
-            min: minScale,
-            max: maxScale,
-            divisions: ((maxScale - minScale) / scaleStep).round(),
-            value: scale.clamp(minScale, maxScale),
-            focusNode: focusNode,
-            onChanged: (v) =>
-                onScaleChanged(double.parse(v.toStringAsFixed(2))),
+      if (styleEnabled)
+        _row(
+          label: '大小',
+          valueText: formatScale(scale),
+          valueKey: 'subtitleStyleScaleValue',
+          slider: SliderTheme(
+            data: theme,
+            child: Slider(
+              key: const ValueKey('subtitleStyleScaleSlider'),
+              min: minScale,
+              max: maxScale,
+              divisions: ((maxScale - minScale) / scaleStep).round(),
+              value: scale.clamp(minScale, maxScale),
+              focusNode: focusNode,
+              onChanged: (v) =>
+                  onScaleChanged(double.parse(v.toStringAsFixed(2))),
+            ),
           ),
         ),
-      ),
-      _row(
-        label: '位置',
-        valueText: formatMarginY(marginY),
-        valueKey: 'subtitleStyleMarginValue',
-        slider: SliderTheme(
-          data: theme,
-          child: Slider(
-            key: const ValueKey('subtitleStyleMarginSlider'),
-            min: minMarginY.toDouble(),
-            max: maxMarginY.toDouble(),
-            divisions: (maxMarginY - minMarginY) ~/ marginStep,
-            value: marginY.clamp(minMarginY, maxMarginY).toDouble(),
-            onChanged: (v) => onMarginYChanged(v.round()),
+      if (styleEnabled)
+        _row(
+          label: '位置',
+          valueText: formatMarginY(marginY),
+          valueKey: 'subtitleStyleMarginValue',
+          slider: SliderTheme(
+            data: theme,
+            child: Slider(
+              key: const ValueKey('subtitleStyleMarginSlider'),
+              min: minMarginY.toDouble(),
+              max: maxMarginY.toDouble(),
+              divisions: (maxMarginY - minMarginY) ~/ marginStep,
+              value: marginY.clamp(minMarginY, maxMarginY).toDouble(),
+              onChanged: (v) => onMarginYChanged(v.round()),
+            ),
           ),
         ),
-      ),
       _row(
         label: '延迟',
         valueText: formatDelay(delayMs),
@@ -146,6 +154,8 @@ class SubtitleStylePanel extends StatelessWidget {
             max: maxDelayMs.toDouble(),
             divisions: (maxDelayMs - minDelayMs) ~/ delayStepMs,
             value: delayMs.clamp(minDelayMs, maxDelayMs).toDouble(),
+            // 大小/位置被隐藏时焦点落延迟行（TV 仅 MDK/MPV，正常不触发）。
+            focusNode: styleEnabled ? null : focusNode,
             onChanged: delayEnabled ? (v) => onDelayChanged(v.round()) : null,
           ),
         ),

@@ -246,6 +246,7 @@ class ErikaFlutterPlugin :
                 "setMediaMetadata" -> setMediaMetadata(arguments(call), result)
                 "setSystemMediaNavigation" -> setSystemMediaNavigation(arguments(call), result)
                 "registerSubtitleMemoryFont" -> registerSubtitleMemoryFont(arguments(call), result)
+                "loadUpscalerModel" -> loadUpscalerModel(arguments(call), result)
                 in NATIVE_METHODS -> invokePlayer(call.method, arguments(call), result)
                 else -> result.notImplemented()
             }
@@ -722,7 +723,8 @@ class ErikaFlutterPlugin :
             )
             return
         }
-        val posted = host.captureFrameAsync(width, height) { captured ->
+        val includeDanmaku = arguments["includeDanmaku"] as? Boolean == true
+        val posted = host.captureFrameAsync(width, height, includeDanmaku) { captured ->
             postMainSafely(
                 source = "screenshot completion",
                 onFailure = { error ->
@@ -840,6 +842,43 @@ class ErikaFlutterPlugin :
         }
     }
 
+    private fun loadUpscalerModel(
+        arguments: Map<String, Any?>,
+        result: MethodChannel.Result,
+    ) {
+        val host = player(arguments)
+        val data = arguments["data"] as? ByteArray
+            ?: throw IllegalArgumentException("Missing byte array argument 'data'")
+        val name = arguments["name"] as? String ?: "custom"
+        val posted = host.loadUpscalerModelAsync(name, data) { response ->
+            postMainSafely(
+                source = "upscaler model completion",
+                onFailure = { error ->
+                    runCatching {
+                        result.error(
+                            "ERIKA_ERROR",
+                            error.message,
+                            mapOf("stage" to "load_upscaler_model"),
+                        )
+                    }
+                },
+            ) {
+                val nativeResponse = response.getOrThrow()
+                if (nativeResponse.ok) {
+                    host.requestRender()
+                }
+                complete(result, nativeResponse)
+            }
+        }
+        if (!posted) {
+            result.error(
+                "ERIKA_ERROR",
+                "Android presenter thread is unavailable",
+                mapOf("stage" to "load_upscaler_model"),
+            )
+        }
+    }
+
     private fun invokePreparedPlayer(
         host: AndroidPlayerHost,
         method: String,
@@ -854,6 +893,10 @@ class ErikaFlutterPlugin :
             prepared.detachedFd?.let(::closeDetachedFileDescriptor)
             throw error
         }
+        if (method == "stop" || method == "close") host.httpOpens.interrupt()
+        val httpOpenGeneration = if (method == "open" && prepared.detachedFd == null) {
+            host.httpOpens.generationFor(prepared.arguments["uri"])
+        } else null
         val completionAttempted = AtomicBoolean(false)
         val posted = presenterThread.post {
             playbackIntentGeneration?.let(host::markPlaybackIntentExecuted)
@@ -869,6 +912,7 @@ class ErikaFlutterPlugin :
                         method,
                         argumentsJson,
                         prepared.detachedFd ?: NO_OWNED_FD,
+                        httpOpenGeneration,
                     )
                 } catch (error: Throwable) {
                     // Disposal or symbol resolution can fail before Rust owns the fd.
@@ -908,18 +952,15 @@ class ErikaFlutterPlugin :
                     processPolledEvents(events)
                 }
                 val nativeResponse = response.getOrElse { error ->
-                    closeFailedNativeOpen(
-                        host,
-                        method,
-                        contentGeneration,
-                        "native_exception",
-                    )
+                    if (!host.httpOpens.wasInterrupted(httpOpenGeneration)) {
+                        closeFailedNativeOpen(host, method, contentGeneration, "native_exception")
+                    }
                     throw IllegalStateException(
                         error.message ?: "Erika Android method $method failed",
                         error,
                     )
                 }
-                if (!nativeResponse.ok) {
+                if (!nativeResponse.ok && !host.httpOpens.wasInterrupted(httpOpenGeneration)) {
                     closeFailedNativeOpen(
                         host,
                         method,
@@ -1331,6 +1372,7 @@ class ErikaFlutterPlugin :
         method: String,
         arguments: Map<String, Any?> = emptyMap(),
     ) {
+        if (method == "stop" || method == "close") host.httpOpens.interrupt()
         val playbackIntentGeneration = method
             .takeIf { it == "play" || it in PLAYBACK_INTENT_CANCEL_METHODS }
             ?.let { host.currentPlaybackIntentGeneration }
@@ -3051,6 +3093,7 @@ class ErikaFlutterPlugin :
             "close",
             "seek",
             "setUpscaler",
+            "clearUpscalerModel",
             "setSubtitleScale",
             "setSubtitleStyle",
             "selectSubtitleMemoryFonts",
@@ -3083,6 +3126,7 @@ class ErikaFlutterPlugin :
             "setPlaybackRate",
             "setVolume",
             "setUpscaler",
+            "clearUpscalerModel",
             "setSubtitleScale",
             "setSubtitleStyle",
             "selectSubtitleMemoryFonts",
@@ -3110,6 +3154,10 @@ class ErikaFlutterPlugin :
             "selectAudioTrack",
             "selectSubtitleTrack",
             "tracks",
+            // Served by the shared Rust pass-through table.
+            "getDiagnosticsSnapshot",
+            "getLogs",
+            "invokeJson",
         )
     }
 }

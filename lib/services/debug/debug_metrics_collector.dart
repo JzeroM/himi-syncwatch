@@ -1,6 +1,6 @@
 import 'package:himi_syncwatch/services/debug/debug_metrics.dart';
+import 'package:himi_syncwatch/services/debug/debug_metrics_source.dart';
 import 'package:himi_syncwatch/services/debug/render_backend.dart';
-import 'package:himi_syncwatch/services/player/mpv_player_adapter.dart';
 
 /// 697：播放调试面板的指标采集器。
 ///
@@ -26,9 +26,11 @@ import 'package:himi_syncwatch/services/player/mpv_player_adapter.dart';
 /// - 输入 pq、决策 HDR、输出 pq，但画面发灰 → **tone-mapping 算法不对**
 /// - 输入 DV P5、决策 HDR（非 DV）→ **DV 未识别，P5 会偏色**
 class DebugMetricsCollector {
-  DebugMetricsCollector({required MpvPlayerAdapter adapter}) : _adapter = adapter;
+  DebugMetricsCollector({required DebugMetricsSource adapter})
+      : _adapter = adapter;
 
-  final MpvPlayerAdapter _adapter;
+  /// 引擎数据源（766 起为接口：MPV=MpvPlayerAdapter，Erika=ErikaDebugSource）。
+  final DebugMetricsSource _adapter;
 
   /// mpv 实时属性清单（只读这些，避免无谓 IPC）。
   ///

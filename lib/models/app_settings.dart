@@ -156,6 +156,14 @@ class AppSettings {
   /// 播放倍速（0.5~3.0，跨会话持久化；房间联播时由房主节奏接管）。
   final double playbackSpeed;
   final bool stereoDownmix;
+
+  /// 766：Erika（iOS）后台播放——切后台/锁屏继续播音频（控制中心可遥控）。
+  /// 需 Info.plist UIBackgroundModes: audio（已就位）。
+  final bool erikaBackgroundPlayback;
+
+  /// 766 阶段 4：Erika（iOS）超分档（follow/MetalFX/VSR/FSR1）。
+  /// 默认 follow = 复用现有 Anime4K 画质增强设置映射。
+  final String erikaUpscalerChoice;
   final String audioRenderer; // 'auto', 'aaudio', 'opensl', 'audiotrack'
   /// 用户是否手动设置过音频后端（用于把旧版落盘默认值 'AudioTrack'
   /// 迁移为新默认 'auto'，同时保护用户主动选择的 AudioTrack）。
@@ -545,6 +553,8 @@ class AppSettings {
     this.topBarClockFormat = TopBarClockFormat.off,
     this.playbackSpeed = 1.0,
     this.stereoDownmix = false,
+    this.erikaBackgroundPlayback = true,
+    this.erikaUpscalerChoice = 'follow',
     this.audioRenderer = 'auto',
     this.audioRendererUserSet = false,
     this.deepDiagnostics = false,
@@ -693,6 +703,8 @@ class AppSettings {
     TopBarClockFormat? topBarClockFormat,
     double? playbackSpeed,
     bool? stereoDownmix,
+    bool? erikaBackgroundPlayback,
+    String? erikaUpscalerChoice,
     String? audioRenderer,
     bool? audioRendererUserSet,
     bool? deepDiagnostics,
@@ -789,6 +801,9 @@ class AppSettings {
       topBarClockFormat: topBarClockFormat ?? this.topBarClockFormat,
       playbackSpeed: playbackSpeed ?? this.playbackSpeed,
       stereoDownmix: stereoDownmix ?? this.stereoDownmix,
+      erikaBackgroundPlayback:
+          erikaBackgroundPlayback ?? this.erikaBackgroundPlayback,
+      erikaUpscalerChoice: erikaUpscalerChoice ?? this.erikaUpscalerChoice,
       audioRenderer: audioRenderer ?? this.audioRenderer,
       audioRendererUserSet: audioRendererUserSet ?? this.audioRendererUserSet,
       deepDiagnostics: deepDiagnostics ?? this.deepDiagnostics,
@@ -910,6 +925,8 @@ class AppSettings {
         'topBarClockFormat': topBarClockFormat.storageValue,
         'playbackSpeed': playbackSpeed,
         'stereoDownmix': stereoDownmix,
+        'erikaBackgroundPlayback': erikaBackgroundPlayback,
+        'erikaUpscalerChoice': erikaUpscalerChoice,
         'audioRenderer': audioRenderer,
         'audioRendererUserSet': audioRendererUserSet,
         'deepDiagnostics': deepDiagnostics,
@@ -1129,6 +1146,10 @@ class AppSettings {
           TopBarClockFormat.fromStorage(json['topBarClockFormat']),
       playbackSpeed: (json['playbackSpeed'] as num?)?.toDouble() ?? 1.0,
       stereoDownmix: json['stereoDownmix'] as bool? ?? false,
+      erikaBackgroundPlayback:
+          json['erikaBackgroundPlayback'] as bool? ?? true,
+      erikaUpscalerChoice:
+          json['erikaUpscalerChoice'] as String? ?? 'follow',
       audioRenderer: renderer,
       audioRendererUserSet: rendererUserSet,
       deepDiagnostics: json['deepDiagnostics'] as bool? ?? false,

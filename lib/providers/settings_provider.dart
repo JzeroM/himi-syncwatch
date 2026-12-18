@@ -82,6 +82,8 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     TopBarClockFormat? topBarClockFormat,
     double? playbackSpeed,
     bool? stereoDownmix,
+    bool? erikaBackgroundPlayback,
+    String? erikaUpscalerChoice,
     String? audioRenderer,
     bool? deepDiagnostics,
     bool? glassUi,
@@ -172,6 +174,8 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
       topBarClockFormat: topBarClockFormat,
       playbackSpeed: playbackSpeed,
       stereoDownmix: stereoDownmix,
+      erikaBackgroundPlayback: erikaBackgroundPlayback,
+      erikaUpscalerChoice: erikaUpscalerChoice,
       audioRenderer: audioRenderer,
       // 手动改动音频后端即标记「用户已设置」，旧默认值迁移不再覆盖
       audioRendererUserSet: audioRenderer != null ? true : null,

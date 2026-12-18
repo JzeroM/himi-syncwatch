@@ -253,4 +253,74 @@ void main() {
       );
     });
   });
+
+  group('766：styleEnabled 粒度（位图字幕档只禁大小/位置）', () {
+    testWidgets('styleEnabled=false 隐藏大小/位置，延迟行保留', (tester) async {
+      await tester.pumpWidget(_host(
+        SubtitleStylePanel(
+          scale: 1.0,
+          marginY: 22,
+          delayMs: 800,
+          styleEnabled: false,
+          onScaleChanged: (_) {},
+          onMarginYChanged: (_) {},
+          onDelayChanged: (_) {},
+          onReset: () {},
+        ),
+      ));
+      await tester.pump();
+
+      expect(find.text('大小'), findsNothing);
+      expect(find.text('位置'), findsNothing);
+      expect(find.text('延迟'), findsOneWidget,
+          reason: '766：引擎级 setSubtitleDelay 对位图生效，延迟必须可调');
+      expect(find.text('+0.8s'), findsOneWidget);
+      expect(find.byKey(const ValueKey('subtitleStyleDelaySlider')),
+          findsOneWidget);
+      expect(find.text('恢复默认'), findsOneWidget);
+    });
+
+    testWidgets('styleEnabled=false 延迟滑杆仍可拖', (tester) async {
+      final changes = <int>[];
+      await tester.pumpWidget(_host(
+        SubtitleStylePanel(
+          scale: 1.0,
+          marginY: 22,
+          delayMs: 0,
+          styleEnabled: false,
+          onScaleChanged: (_) {},
+          onMarginYChanged: (_) {},
+          onDelayChanged: changes.add,
+          onReset: () {},
+        ),
+      ));
+      await tester.pump();
+
+      final slider = tester.widget<Slider>(
+        find.byKey(const ValueKey('subtitleStyleDelaySlider')),
+      );
+      expect(slider.onChanged, isNotNull);
+      slider.onChanged!(900);
+      expect(changes, [900]);
+    });
+
+    testWidgets('styleEnabled=true 三行齐全（默认回归）', (tester) async {
+      await tester.pumpWidget(_host(
+        SubtitleStylePanel(
+          scale: 1.0,
+          marginY: 22,
+          delayMs: 0,
+          onScaleChanged: (_) {},
+          onMarginYChanged: (_) {},
+          onDelayChanged: (_) {},
+          onReset: () {},
+        ),
+      ));
+      await tester.pump();
+
+      expect(find.text('大小'), findsOneWidget);
+      expect(find.text('位置'), findsOneWidget);
+      expect(find.text('延迟'), findsOneWidget);
+    });
+  });
 }

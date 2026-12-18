@@ -1,11 +1,11 @@
 name: erika_flutter
-description: Cross-platform Flutter media player powered by Erika, with hardware decoding, HDR video, ASS subtitles, danmaku, and system media controls.
-version: 0.2.1
+description: Cross-platform Flutter media player powered by liberika, with hardware decoding, HDR video, ASS subtitles, danmaku, and system media controls.
+version: 0.3.9
 
-homepage: https://github.com/AimesSoft/Erika
-repository: https://github.com/AimesSoft/Erika
-issue_tracker: https://github.com/AimesSoft/Erika/issues
-documentation: https://github.com/AimesSoft/Erika/tree/main/docs
+homepage: https://github.com/AimesSoft/liberika
+repository: https://github.com/AimesSoft/liberika
+issue_tracker: https://github.com/AimesSoft/liberika/issues
+documentation: https://github.com/AimesSoft/liberika/tree/main/docs
 
 topics:
   - video-player
@@ -42,3 +42,11 @@ flutter:
         pluginClass: ErikaFlutterPlugin
       windows:
         pluginClass: ErikaFlutterPluginCApi
+      # [PATCH himi] vendored 副本移除 linux / ohos 平台声明（重同步上游时必须重打）：
+      # - linux：上游 linux 插件要求 ERIKA_LIBRARY_DIR（需源码构建 FFmpeg8+补丁
+      #   libass），且 694 引擎收敛后 Linux 不启用 Erika，目录 linux/ 一并删除。
+      # - ohos：鸿蒙 700 拍板只用 MPV（himi_mpv_ohos），Erika ohos 模块不再注册，
+      #   避免 flutter_ohos 构建无用 HAR；ohos/ 目录保留（himi 侧无需消费）。
+      # 另：android/erika-native.gradle 有 [HIMI PATCH]（不打包 libc++_shared.so，
+      # fvp(mdk) 已提供唯一副本，防 mergeReleaseNativeLibs 重复冲突），同样需重打。
+      # 上游 0.3.x 已自带 AimesSoft/liberika 新下载地址，URL 补丁不再需要。

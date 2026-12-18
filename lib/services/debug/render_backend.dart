@@ -38,6 +38,11 @@ enum RenderBackend {
   /// Direct3D 11（Windows，同样有 compute → 支持 DV）
   d3d11,
 
+  /// Metal（iOS/tvOS/macOS 的 Erika 兄弟层，766）：DV RPU 映射走引擎
+  /// 自带 Metal 管线（RPU reshape → PQ 线性化 → L1 BT.2390 tone map），
+  /// 等价于 libplacebo compute 的元数据处理能力。
+  metal,
+
   /// OpenGL / OpenGL ES（没有可靠的 compute + SSBO 组合，DV 会降级）
   opengl,
 
@@ -64,6 +69,9 @@ RenderBackend renderBackendOf(String? context) {
     return RenderBackend.vulkan;
   }
   if (first.contains('d3d11')) return RenderBackend.d3d11;
+  // 766：Erika/iOS 的 Metal 后端（ErikaDebugSource 合成的 `metal`）。
+  // 必须在 gl 判定之前——别让 'metal' 落进下面的模糊匹配。
+  if (first.contains('metal')) return RenderBackend.metal;
   if (first.contains('android') ||
       first.contains('egl') ||
       first.contains('glx') ||
@@ -75,20 +83,24 @@ RenderBackend renderBackendOf(String? context) {
   return RenderBackend.unknown;
 }
 
-/// 后端能否做 DV 元数据处理（libplacebo compute）。
+/// 后端能否做 DV 元数据处理（libplacebo compute / 引擎等价管线）。
 ///
-/// 安卓 / 鸿蒙走 Vulkan、Windows 走 D3D11 都可以；OpenGL 路径下
-/// `hdr-compute-peak` 会被 mpv 自动关掉（`video/out/gpu/video.c` 里
-/// 三处写回 `-1`），逐场景峰值拿不到，DV 观感会打折。
+/// 安卓 / 鸿蒙走 Vulkan、Windows 走 D3D11、iOS 的 Erika 走 Metal 管线
+/// 都可以；OpenGL 路径下 `hdr-compute-peak` 会被 mpv 自动关掉
+///（`video/out/gpu/video.c` 里三处写回 `-1`），逐场景峰值拿不到，
+/// DV 观感会打折。
 bool backendSupportsDv(String? context) {
   final backend = renderBackendOf(context);
-  return backend == RenderBackend.vulkan || backend == RenderBackend.d3d11;
+  return backend == RenderBackend.vulkan ||
+      backend == RenderBackend.d3d11 ||
+      backend == RenderBackend.metal;
 }
 
 /// 后端族的展示名。
 String renderBackendLabel(RenderBackend backend) => switch (backend) {
       RenderBackend.vulkan => 'Vulkan',
       RenderBackend.d3d11 => 'D3D11',
+      RenderBackend.metal => 'Metal',
       RenderBackend.opengl => 'OpenGL',
       RenderBackend.unknown => '未知',
     };

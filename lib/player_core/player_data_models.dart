@@ -4,11 +4,37 @@ import 'dart:typed_data';
 
 enum PlayerErikaAndroidOutputMode { sdr, extendedLinearHdr }
 
+/// 引擎无关超分档位（与 erika_flutter 0.3.9 的 `ErikaUpscalerMode` 1:1）。
+///
+/// 命名沿用 0.2.1 时代的 `erikaXxx` 前缀：`PlayerUpscalerStatus.toMap()` 的
+/// `requestedMode` 会进诊断快照与日志（`nipa_erika_adapter` 的状态 map），
+/// 改名会让跨版本日志/快照对比错位。
 enum PlayerUpscalerMode {
   off,
+  // ArtCNN（画质/降噪/去隔行变体）
   erikaArtCnnC4F16,
   erikaArtCnnC4F32,
   erikaArtCnnC4F16Ds,
+  erikaArtCnnC4F16Dn,
+  erikaArtCnnC4F32Ds,
+  erikaArtCnnC4F32Dn,
+  erikaArtCnnR8F64,
+  // Anime4K CNN（S/M/L/VL/UL 五档，Denoise 变体同）
+  erikaAnime4kS,
+  erikaAnime4kM,
+  erikaAnime4kL,
+  erikaAnime4kVl,
+  erikaAnime4kUl,
+  erikaAnime4kDenoiseS,
+  erikaAnime4kDenoiseM,
+  erikaAnime4kDenoiseL,
+  erikaAnime4kDenoiseVl,
+  erikaAnime4kDenoiseUl,
+  // 其他算法/平台路径
+  erikaFsr1,
+  erikaPlatformVideo, // VideoToolbox VSR（iOS 26+）/ RTX VSR（Windows）
+  erikaMetalFxSpatial,
+  erikaCustom, // loadUpscalerModel 载入的 .esr / FSRCNNX / Anime4K mpv hook
 }
 
 enum PlayerUpscalerBackendStatus {
@@ -17,6 +43,12 @@ enum PlayerUpscalerBackendStatus {
   building,
   scalar,
   simdgroupMatrix,
+  cooperativeMatrix,
+  linalgMatrix,
+  videoProcessor,
+  videoToolbox,
+  metalFx,
+  tensorOps,
   unknown,
 }
 

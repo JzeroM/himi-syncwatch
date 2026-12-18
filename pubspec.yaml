@@ -1,7 +1,7 @@
 name: himi_syncwatch
 description: "HIMI - 私密多人异地同步观影客户端"
 publish_to: 'none'
-version: 1.7.33+813
+version: 1.7.34+814
 
 environment:
   sdk: ^3.6.0
@@ -38,7 +38,9 @@ dependencies:
     path: third_party/nipaplay/media-kit-upstream/libs/windows/media_kit_libs_windows_video
   # 播放器第三引擎（Erika，Rust 内核；原生位图字幕/PGS + HDR/EDR）
   # 仅非 TV 平台注册；Android TV 不加。
-  erika_flutter: ^0.2.1
+  # 2026-12 同步 vendored 0.3.9（上游 AimesSoft/liberika）：字幕延迟/Ended 事件/
+  # DV profile/超分扩充（Anime4K CNN、MetalFX、VideoToolbox VSR）等新 API 已可用。
+  erika_flutter: ^0.3.9
   # FFI（Windows/macOS/iOS 网卡计数读取）
   ffi: ^2.1.0
   win32: ^5.10.1
@@ -133,9 +135,13 @@ dependencies:
 dependency_overrides:
   # path_provider_foundation 2.6.0 拉入 objective_c，其 build hook 在非 Apple 平台报 arm64e 错误
   path_provider_foundation: 2.5.1
-  # erika_flutter 上游 linux 插件要求 ERIKA_LIBRARY_DIR（需源码构建 FFmpeg8+补丁 libass），
-  # 首版 Linux 不启用 Erika：vendored 副本已移除 linux 平台（见 third_party/erika_flutter）。
-  # 升级需按此重新同步并去掉 linux/。
+  # erika_flutter 走 vendored 副本（third_party/erika_flutter，现 0.3.9），带本地补丁：
+  # - pubspec 移除 linux / ohos 平台声明 + 删除 linux/ 目录（Linux 不启用 Erika；
+  #   鸿蒙 700 拍板只用 MPV，Erika ohos 模块不注册）；
+  # - android/erika-native.gradle 不打包 libc++_shared.so（fvp(mdk) 已提供唯一副本）。
+  # 上游 0.3.x 起下载地址已是 AimesSoft/liberika（旧地址补丁不再需要）。
+  # 【重同步流程】pub.dev 拉新版 → 覆盖 → 按 pubspec.yaml 内 [PATCH himi] 注释重打
+  # 上述两处 → 核对 native_artifacts.properties 版本/SHA → flutter test 全绿。
   erika_flutter:
     path: third_party/erika_flutter
   # NipaPlay media-kit fork 固定为 vendored 提交，强制传递依赖解析到本地。

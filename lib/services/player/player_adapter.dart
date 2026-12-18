@@ -1,6 +1,10 @@
 import 'package:erika_flutter/erika_flutter.dart' show ErikaPlayer;
 import 'package:flutter/foundation.dart';
+import 'dart:typed_data' show Uint8List;
 import 'dart:ui' show Size;
+
+import 'package:himi_syncwatch/player_core/player_data_models.dart'
+    show PlayerUpscalerMode, PlayerUpscalerStatus;
 
 /// 播放器引擎标识。
 ///
@@ -188,6 +192,30 @@ abstract interface class ErikaDanmakuPlayer {
     bool? blockScroll,
     List<String>? blockWords,
   });
+}
+
+/// 可选能力：Erika 系统媒体集成（锁屏/控制中心 Now Playing + 遥控上/下集）。
+///
+/// 播放/暂停/进度由引擎的 Remote Command Center 直达；上一集/下一集按钮
+/// 事件经 [PlayerAdapter.onEvent] 的 `erika.systemMediaNavigation` 类别回传。
+abstract interface class ErikaSystemMediaPlayer {
+  Future<void> setNowPlaying({
+    required String title,
+    String? artist,
+    String? album,
+    Uint8List? artwork,
+  });
+
+  Future<void> setSystemMediaNavigation({
+    required bool previousEnabled,
+    required bool nextEnabled,
+  });
+}
+
+/// 可选能力：Erika 超分（766 阶段 4，画质增强在 iOS 的落点）。
+abstract interface class ErikaUpscalerPlayer {
+  Future<void> setUpscaler(PlayerUpscalerMode mode);
+  Future<PlayerUpscalerStatus> getUpscalerStatus();
 }
 
 abstract class PlayerAdapter {

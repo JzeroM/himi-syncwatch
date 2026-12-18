@@ -140,8 +140,12 @@ void main() {
     });
 
     test('面板提示文案存在（Erika 位图时使用）', () {
-      expect(panel, contains('位图字幕（PGS 等）不支持样式调节'));
+      // 766：面板粒度拆分——只禁大小/位置，延迟行保留
+      //（Erika 0.3.9 引擎级 setSubtitleDelay 对位图同样生效）。
+      expect(panel, contains('位图字幕（PGS 等）不支持大小/位置调节，延迟可用'));
       expect(panel, contains('subtitleStyleDisabled'));
+      expect(panel, contains('styleEnabled: !subtitleStyleDisabled'),
+          reason: '766：位图档必须只隐藏大小/位置，不得整段替换面板');
     });
 
     test('调用点保持方法调用形式', () {

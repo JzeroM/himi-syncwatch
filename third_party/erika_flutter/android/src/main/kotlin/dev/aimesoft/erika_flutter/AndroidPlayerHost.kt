@@ -12,6 +12,7 @@ internal class AndroidPlayerHost(
     val requiresExtendedLinearSurface: Boolean
         get() = requestedOutputMode == 2
     var attachedView: ErikaAndroidVideoView? = null
+    val httpOpens = AndroidHttpOpenCancellation(handle)
     private val playbackTracker = AndroidPlaybackTracker()
     private val contentGenerationTracker = AndroidContentGenerationTracker()
     private val contentPreparations = AndroidContentPreparationRegistry()
@@ -184,12 +185,17 @@ internal class AndroidPlayerHost(
         method: String,
         argumentsJson: String,
         ownedFd: Int = NO_OWNED_FD,
+        httpOpenGeneration: Long? = null,
     ): String {
         if (destroyed) {
             throw AndroidPlayerDestroyedException(handle)
         }
         return presenterThread.call {
-            ErikaNative.nativeInvoke(handle, method, argumentsJson, ownedFd)
+            if (httpOpenGeneration != null) {
+                httpOpens.open(argumentsJson, httpOpenGeneration)
+            } else {
+                ErikaNative.nativeInvoke(handle, method, argumentsJson, ownedFd)
+            }
         }
     }
 
@@ -404,19 +410,32 @@ internal class AndroidPlayerHost(
         }
     }
 
-    fun captureFrame(width: Int, height: Int): ByteArray? {
+    fun captureFrame(
+        width: Int,
+        height: Int,
+        includeDanmaku: Boolean = false,
+    ): ByteArray? {
         check(!destroyed) { "Erika player $handle has been destroyed" }
         return presenterThread.call {
-            ErikaNative.nativeCaptureFrame(handle, width, height)
+            if (includeDanmaku) {
+                try {
+                    ErikaNative.nativeCaptureFrameWithDanmaku(handle, width, height)
+                } catch (_: UnsatisfiedLinkError) {
+                    ErikaNative.nativeCaptureFrame(handle, width, height)
+                }
+            } else {
+                ErikaNative.nativeCaptureFrame(handle, width, height)
+            }
         }
     }
 
     fun captureFrameAsync(
         width: Int,
         height: Int,
+        includeDanmaku: Boolean = false,
         onComplete: (Result<ByteArray?>) -> Unit,
     ): Boolean = presenterThread.post {
-        onComplete(runCatching { captureFrame(width, height) })
+        onComplete(runCatching { captureFrame(width, height, includeDanmaku) })
     }
 
     fun registerSubtitleMemoryFont(data: ByteArray): NativeResponse {
@@ -435,6 +454,23 @@ internal class AndroidPlayerHost(
         onComplete(runCatching { registerSubtitleMemoryFont(data) })
     }
 
+    fun loadUpscalerModel(name: String, data: ByteArray): NativeResponse {
+        check(!destroyed) { "Erika player $handle has been destroyed" }
+        return presenterThread.call {
+            NativeJson.decodeResponse(
+                ErikaNative.nativeLoadUpscalerModel(handle, name, data),
+            )
+        }
+    }
+
+    fun loadUpscalerModelAsync(
+        name: String,
+        data: ByteArray,
+        onComplete: (Result<NativeResponse>) -> Unit,
+    ): Boolean = presenterThread.post {
+        onComplete(runCatching { loadUpscalerModel(name, data) })
+    }
+
     fun destroyAsync(onComplete: (Result<Unit>) -> Unit = {}): Boolean {
         if (destroyed) {
             onComplete(Result.success(Unit))
@@ -442,6 +478,7 @@ internal class AndroidPlayerHost(
         }
         // Publish logical destruction before the queued native boundary so a render drain
         // requeued behind nativeDestroy cannot race the already-freed presenter handle.
+        httpOpens.interrupt()
         destroyed = true
         nativeDestroyPending = true
         val posted = presenterThread.post {

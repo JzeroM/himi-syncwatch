@@ -85,9 +85,12 @@ void main() {
     });
 
     test('1.4 未知 context 保守判为不支持', () {
-      // 宁可信其无：判错成「支持」会让人误以为 P5 没问题
-      expect(backendSupportsDv('metal'), isFalse);
+      // 宁可信其无：判错成「支持」会让人误以为 P5 没问题。
+      // 766：`metal` 从「未知」升级为具名后端（Erika Metal 管线做 RPU 映射，
+      // 等价 libplacebo compute）→ 移出本组，见 erika_debug_source_test ④。
       expect(backendSupportsDv('software'), isFalse);
+      expect(backendSupportsDv('null'), isFalse);
+      expect(backendSupportsDv('metal'), isTrue, reason: '766：Erika Metal 管线支持 DV');
     });
   });
 

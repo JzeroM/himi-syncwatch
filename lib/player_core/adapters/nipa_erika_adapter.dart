@@ -2,15 +2,19 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show Uint8List;
 
 import 'package:erika_flutter/erika_flutter.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/widgets.dart';
 
 import '../abstract_player.dart';
 import '../player_data_models.dart';
 import '../player_enums.dart';
 import '../track_selection_queue.dart';
+import 'erika_subtitle_mapping.dart';
+import 'erika_upscaler_mapping.dart';
 
 class _ErikaDanmakuConfigPatch {
   _ErikaDanmakuConfigPatch({
@@ -178,12 +182,17 @@ class NipaErikaAdapter extends AbstractPlayer
         RenderVideoPlayer,
         ErikaViewPlayer,
         ErikaDanmakuCapable,
+        DetailedMediaInfoPlayer,
+        ErikaSystemMediaCapable,
+        UpscalerCapable,
         PlayerAsyncSetMedia {
   NipaErikaAdapter({
     PlayerErikaAndroidOutputMode androidOutputMode =
         PlayerErikaAndroidOutputMode.sdr,
+    this.allowBackgroundPlayback = false,
   }) : _player = ErikaPlayer(
           outputMode: _resolveNativeOutputMode(androidOutputMode),
+          allowBackgroundPlayback: allowBackgroundPlayback,
         ) {
     if (_isSupported) {
       _eventSubscription = _player.events.listen(
@@ -196,6 +205,9 @@ class NipaErikaAdapter extends AbstractPlayer
   }
 
   final ErikaPlayer _player;
+
+  /// 766：后台播放（iOS 锁屏/切后台继续播），由设置页控制。
+  final bool allowBackgroundPlayback;
 
   @override
   Object get erikaPlayer => _player;
@@ -717,23 +729,37 @@ class NipaErikaAdapter extends AbstractPlayer
       return;
     }
     await _player.ensureCreated();
+    // 766：字幕回退字体注册（与 MDK 对齐，同 assets/subfont.ttf）。
+    unawaited(_ensureFallbackSubtitleFont());
     final headers = <String, String>{
       ..._httpHeaders,
       if (_userAgent.isNotEmpty) 'User-Agent': _userAgent,
     };
     _ended = false;
     _errored = false;
-    await _player.open(
+    // 766 阶段 4：0.3.1+ `open(startPosition:)`——首帧即目标位，不再
+    // 「先解片头再 seek」（续播零等待、省一次解码链重建）。返回 false 表示
+    // 旧运行时不接受（本项目钉 0.3.9，正常不发生），回退到 open 后 seek。
+    final startDuration =
+        startMs > 0 ? Duration(milliseconds: startMs) : null;
+    final startTaken = await _player.open(
       _media,
       httpHeaders: headers.isEmpty ? null : headers,
+      startPosition: startDuration,
     );
-    _subtitleTrace('prepare open complete media=$_media');
+    _subtitleTrace('prepare open complete media=$_media startTaken=$startTaken');
     _playRequested = false;
     _emitState(PlayerPlaybackState.paused);
     if (startMs > 0) {
-      await _player.seek(Duration(milliseconds: startMs));
-      _lastPositionMs = startMs;
-      _lastPositionUpdate = DateTime.now();
+      if (startTaken) {
+        // 引擎已在打开时落位——只同步本地锚点，别再 seek（双跳）。
+        _lastPositionMs = startMs;
+        _lastPositionUpdate = DateTime.now();
+      } else {
+        await _player.seek(Duration(milliseconds: startMs));
+        _lastPositionMs = startMs;
+        _lastPositionUpdate = DateTime.now();
+      }
     }
   }
 
@@ -846,6 +872,42 @@ class NipaErikaAdapter extends AbstractPlayer
   }
 
   @override
+  Future<void> setNowPlaying({
+    required String title,
+    String? artist,
+    String? album,
+    Uint8List? artwork,
+  }) async {
+    if (!_isSupported || _disposed) return;
+    try {
+      await _player.setMediaMetadata(ErikaMediaMetadata(
+        title: title,
+        artist: artist,
+        album: album,
+        artwork: artwork,
+      ));
+    } catch (error) {
+      debugPrint('Erika: set now playing metadata failed: $error');
+    }
+  }
+
+  @override
+  Future<void> setSystemMediaNavigation({
+    required bool previousEnabled,
+    required bool nextEnabled,
+  }) async {
+    if (!_isSupported || _disposed) return;
+    try {
+      await _player.setSystemMediaNavigation(
+        previousEnabled: previousEnabled,
+        nextEnabled: nextEnabled,
+      );
+    } catch (error) {
+      debugPrint('Erika: set system media navigation failed: $error');
+    }
+  }
+
+  @override
   void setDecoders(PlayerMediaType type, List<String> decoders) {
     _decoders[type] = List<String>.from(decoders);
   }
@@ -863,17 +925,67 @@ class NipaErikaAdapter extends AbstractPlayer
     if (!_isSupported || _disposed) {
       return;
     }
-    switch (key) {
-      case 'sub-scale':
-        final scale = double.tryParse(value);
-        if (scale != null && scale.isFinite) {
-          unawaited(
-            _player.setSubtitleScale(scale).catchError((Object error) {
-              debugPrint('Erika: set subtitle scale failed: $error');
-            }),
-          );
-        }
+    // 766：字幕三件套（缩放/位置/延迟）经纯映射分发（erika_subtitle_mapping）。
+    // 延迟走 0.3.9 引擎级 `setSubtitleDelay`（位图字幕同效），替代重写文件。
+    final patch = erikaSubtitlePatchFor(key, value);
+    if (patch == null) {
+      return;
     }
+    final scale = patch.scale;
+    if (scale != null) {
+      _fireSubtitleOp(() => _player.setSubtitleScale(scale));
+    }
+    final marginY = patch.marginY;
+    if (marginY != null) {
+      _fireSubtitleOp(() => _player.setSubtitleStyle(
+            marginVertical: marginY,
+            overrideMask: kErikaSubtitleOverrideMargins,
+          ));
+    }
+    final delayMs = patch.delayMs;
+    if (delayMs != null) {
+      _fireSubtitleOp(() async {
+        // 返回 false = 旧运行时不支持（本项目钉 0.3.9 原生产物，正常不发生）。
+        final ok = await _player.setSubtitleDelay(
+          Duration(milliseconds: delayMs),
+        );
+        if (!ok) {
+          debugPrint('Erika: setSubtitleDelay 不被原生运行时接受（$key=$value）');
+        }
+      });
+    }
+  }
+
+  /// 字幕属性异步下发（拖拽滑杆高频写入）：失败只打日志不打断 UI。
+  void _fireSubtitleOp(Future<void> Function() op) {
+    unawaited(op().catchError((Object error) {
+      debugPrint('Erika: subtitle property apply failed: $error');
+    }));
+  }
+
+  /// 字幕回退字体（766）：与 MDK 对齐，同 `assets/subfont.ttf`
+  /// （Droid Sans Fallback）。MDK 走文件（subtitle.fonts.dir/file），
+  /// Erika 走内存字体 API（register + select，libass 字形表）。
+  /// 幂等：每个播放器实例只注册一次；失败不重试（引擎内置回退字体兜底）。
+  Future<void>? _fallbackFontFuture;
+
+  Future<void> _ensureFallbackSubtitleFont() {
+    return _fallbackFontFuture ??= () async {
+      try {
+        final data = await rootBundle.load('assets/subfont.ttf');
+        final bytes = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        if (_disposed || !_isSupported) return;
+        final fontId = await _player.registerSubtitleMemoryFont(bytes);
+        if (_disposed) return;
+        await _player.selectSubtitleMemoryFonts(<int>[fontId]);
+        debugPrint('Erika: 字幕回退字体已注册（fontId=$fontId）');
+      } catch (error) {
+        debugPrint('Erika: 字幕回退字体注册失败（引擎内置回退兜底）: $error');
+      }
+    }();
   }
 
   @override
@@ -1051,7 +1163,7 @@ class NipaErikaAdapter extends AbstractPlayer
     );
     if (!_isSupported) return;
     try {
-      await _player.setUpscaler(_toNativeUpscalerMode(mode));
+      await _player.setUpscaler(toNativeUpscalerMode(mode));
       _lastUpscalerStatus = await getUpscalerStatus();
     } catch (error) {
       debugPrint('Erika: set upscaler failed: $error');
@@ -1284,6 +1396,9 @@ class NipaErikaAdapter extends AbstractPlayer
         'audio': _audioTrackInfos.map(_erikaTrackToDebugMap).toList(),
         'subtitle': _subtitleTrackInfos.map(_erikaTrackToDebugMap).toList(),
       },
+      // 766 阶段 4：MKV 内嵌章节 + 当前台词（诊断/房间同步用）。
+      'chapters': _lastChapters,
+      'subtitleText': _lastSubtitleText,
       'videoWidth': _mediaInfo.video?.isNotEmpty == true
           ? _mediaInfo.video!.first.codec.width
           : null,
@@ -1296,8 +1411,34 @@ class NipaErikaAdapter extends AbstractPlayer
   Future<Map<String, dynamic>> getDetailedMediaInfoAsync() async {
     await getUpscalerStatus();
     await _refreshPresenterStats();
+    // 766 阶段 4：0.3.x 新增的章节（MKV 内嵌）与当前台词（应用字幕偏移后）
+    // 一并进诊断快照——与「剧集选集」语义分离，仅供排障/房间同步取用。
+    if (_isSupported && !_disposed) {
+      try {
+        final chapters = await _player.chapters();
+        _lastChapters = chapters
+            .map((c) => <String, dynamic>{
+                  'index': c.index,
+                  'title': c.title,
+                  'startMs': c.start.inMilliseconds,
+                  'endMs': c.end?.inMilliseconds,
+                })
+            .toList(growable: false);
+      } catch (_) {
+        // 旧运行时/无章节：保持空列表。
+      }
+      try {
+        _lastSubtitleText = await _player.subtitleText();
+      } catch (_) {
+        _lastSubtitleText = null;
+      }
+    }
     return getDetailedMediaInfo();
   }
+
+  /// 最近一次采集的容器章节 / 当前台词（诊断快照与房间同步用）。
+  List<Map<String, dynamic>> _lastChapters = const [];
+  String? _lastSubtitleText;
 
   Future<void> _refreshPresenterStats() async {
     if (!_isSupported) {
@@ -1335,53 +1476,10 @@ class NipaErikaAdapter extends AbstractPlayer
     };
   }
 
-  ErikaUpscalerMode _toNativeUpscalerMode(PlayerUpscalerMode mode) {
-    switch (mode) {
-      case PlayerUpscalerMode.erikaArtCnnC4F16:
-        return ErikaUpscalerMode.artCnnC4F16;
-      case PlayerUpscalerMode.erikaArtCnnC4F32:
-        return ErikaUpscalerMode.artCnnC4F32;
-      case PlayerUpscalerMode.erikaArtCnnC4F16Ds:
-        return ErikaUpscalerMode.artCnnC4F16Ds;
-      case PlayerUpscalerMode.off:
-        return ErikaUpscalerMode.off;
-    }
-  }
-
-  PlayerUpscalerMode _fromNativeUpscalerMode(ErikaUpscalerMode mode) {
-    switch (mode) {
-      case ErikaUpscalerMode.artCnnC4F16:
-        return PlayerUpscalerMode.erikaArtCnnC4F16;
-      case ErikaUpscalerMode.artCnnC4F32:
-        return PlayerUpscalerMode.erikaArtCnnC4F32;
-      case ErikaUpscalerMode.artCnnC4F16Ds:
-        return PlayerUpscalerMode.erikaArtCnnC4F16Ds;
-      case ErikaUpscalerMode.off:
-        return PlayerUpscalerMode.off;
-    }
-  }
-
-  PlayerUpscalerBackendStatus _fromNativeUpscalerBackend(
-    ErikaUpscalerBackendStatus status,
-  ) {
-    switch (status) {
-      case ErikaUpscalerBackendStatus.off:
-        return PlayerUpscalerBackendStatus.off;
-      case ErikaUpscalerBackendStatus.inactive:
-        return PlayerUpscalerBackendStatus.inactive;
-      case ErikaUpscalerBackendStatus.building:
-        return PlayerUpscalerBackendStatus.building;
-      case ErikaUpscalerBackendStatus.scalar:
-        return PlayerUpscalerBackendStatus.scalar;
-      case ErikaUpscalerBackendStatus.simdgroupMatrix:
-        return PlayerUpscalerBackendStatus.simdgroupMatrix;
-    }
-  }
-
   PlayerUpscalerStatus _convertUpscalerStatus(ErikaUpscalerStatus status) {
     return PlayerUpscalerStatus(
-      requestedMode: _fromNativeUpscalerMode(status.requestedMode),
-      activeBackend: _fromNativeUpscalerBackend(status.activeBackend),
+      requestedMode: fromNativeUpscalerMode(status.requestedMode),
+      activeBackend: fromNativeUpscalerBackend(status.activeBackend),
       fallbackCount: status.fallbackCount,
       upscaledFrames: status.upscaledFrames,
       lastEncodeDuration: status.lastEncodeDuration,
@@ -1463,6 +1561,28 @@ class NipaErikaAdapter extends AbstractPlayer
         'failures=${audio.recoveryFailures} '
         'sequence=${audio.transitionSequence}',
       );
+    }
+
+    if (event.kind == ErikaEventKind.systemMediaNavigationRequested) {
+      // 766：锁屏/控制中心上一集/下一集按钮 → 经 himi 事件通道回传播放页。
+      final command = event.systemMediaCommand?.name ?? '';
+      if (command.isNotEmpty) {
+        _eventCtrl.add(PlayerMediaEvent(
+          0,
+          'erika.systemMediaNavigation',
+          command,
+        ));
+      }
+    }
+
+    if (event.kind == ErikaEventKind.ended) {
+      // 766（erika_flutter 0.3.1+）：明确的**自然播完**信号（主动停止不发，
+      // 在 Stopped 状态之后到达）。置 end 位并补发状态沿——替代/补强
+      // 上方 stateChanged 的「stopped + atEnd」猜测（猜测在位置估算漂移时
+      // 会漏，且误把「拖到结尾后停住」当播完，由上层 seek 守卫兜）。
+      _ended = true;
+      _errored = false;
+      _notifyStatus(force: true);
     }
 
     if (event.kind == ErikaEventKind.stateChanged ||

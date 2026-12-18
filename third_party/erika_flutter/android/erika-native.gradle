@@ -270,7 +270,7 @@ def hostTag = {
 
 tasks.register("buildErikaAndroidRuntime") {
     group = "build"
-    description = "Stage a prebuilt or source-built Erika runtime for the selected Android ABIs"
+    description = "Stage a prebuilt or source-built liberika runtime for the selected Android ABIs"
     outputs.dir(generatedJniLibs)
     // Cargo and xtask own their incremental caches. Always enter the native
     // build so Rust/source or ABI changes cannot leave stale packaged .so files.
@@ -296,9 +296,6 @@ tasks.register("buildErikaAndroidRuntime") {
                         prebuiltCacheDirectory,
                         "${prebuiltName}.zip",
                     )
-                    // 【上游仓库改名 609】AimesSoft/Erika 已改名为
-                    // AimesSoft/liberika——旧地址 404。本地有缓存时跳过下载
-                    // （掩盖问题），CI 全新环境必然失败。同步上游时不要回退。
                     def prebuiltUrl =
                         "https://github.com/AimesSoft/liberika/releases/download/" +
                         "$prebuiltTag/${prebuiltName}.zip"

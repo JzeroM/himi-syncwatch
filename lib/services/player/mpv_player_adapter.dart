@@ -15,6 +15,7 @@ import 'native/native_player_gating.dart';
 import 'native/native_player_state.dart';
 import 'package:himi_syncwatch/services/decode_mode_service.dart';
 import 'package:himi_syncwatch/services/debug/debug_metrics.dart';
+import 'package:himi_syncwatch/services/debug/debug_metrics_source.dart';
 import 'package:himi_syncwatch/services/log_service.dart';
 import 'package:himi_syncwatch/services/tls_ca_service.dart';
 import 'package:image/image.dart' as img;
@@ -52,7 +53,8 @@ String resolveWindowsHwdec(String mode, {required bool windows}) {
 ///   （原生把 mpv_node 序列化后派发），需 `jsonDecode`；
 /// - 播完判定靠 `eof-reached` 属性 + `MPV_EVENT_END_FILE` 双保险
 ///   （mpv 不像 mdk 那样自动把 end 位放进 mediaStatus）。
-class MpvPlayerAdapter implements PlayerAdapter, AsyncDisposablePlayer {
+class MpvPlayerAdapter
+    implements PlayerAdapter, AsyncDisposablePlayer, DebugMetricsSource {
   MpvPlayerAdapter({int startMs = 0, String hwdecMode = 'performance'})
       : _startMs = startMs,
         _hwdecRenderMode = hwdecMode {

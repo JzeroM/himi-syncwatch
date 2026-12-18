@@ -5309,3 +5309,38 @@ bash scripts/build_ohos_local.sh
 4. Phase 1 是否必须同时包含调试面板（建议至少包含 Surface/vo/HDR 关键行）。
 
 以上开放项不阻塞 Phase 0；开工时确认即可。
+
+---
+
+### Phase 766：iOS / Erika 全量补齐（erika_flutter 0.2.1 → 0.3.9）
+
+**目标**：iOS 保持 Erika 单引擎（已拍板不换 MPV），把「引擎有能力但 HIMI 未接」的缺口全量补齐。
+
+**阶段 0 升级**：vendored `third_party/erika_flutter` 同步 0.3.9（上游 AimesSoft/liberika）。
+重打两处本地补丁（pubspec 裁 linux/ohos、android gradle 不打包 libc++_shared）；上游已原生修复
+AimesSoft/Erika→liberika 下载地址，URL 补丁退役。`native_artifacts.properties` 换 0.3.9 SHA。
+守卫测试：`test/services/erika_vendor_patch_guard_test.dart`。
+
+**阶段 1 字幕三件套**：`NipaErikaAdapter.setProperty` 接 `subtitle.scale`/`subtitle.margin.y`/
+`subtitle.delay`（纯映射 `erika_subtitle_mapping.dart`）；延迟改走 0.3.9 引擎级
+`setSubtitleDelay`，并修掉 `_maybeApplySubtitleDelay` 在 MPV/MDK 遗留的「原生属性 + 重写轨」
+双重偏移（`PlayerScreen.subtitleDelayViaFileRewrite` 收口）；位图字幕档只禁大小/位置、保留延迟行
+（`SubtitleStylePanel.styleEnabled`）；`registerSubtitleMemoryFont` 接 `assets/subfont.ttf`。
+测试：`test/player_core/erika_subtitle_*_test.dart`、`test/screens/subtitle_style_panel_test.dart`。
+
+**阶段 2 状态与兜底**：`ErikaEventKind.ended` 事件驱动自动切集（关闭位置猜测兜底）；抽出
+`DebugMetricsSource` 接口（`debug_metrics_source.dart`）解耦 `DebugMetricsCollector`，新增
+`ErikaDebugSource` 让 iOS 首次出调试面板（Metal/EDR/PQ 输出实况）；`render_backend.dart` 加
+Metal 后端（DV 支持）；解码胶囊确认恒 MPV-only。测试：`test/services/erika_debug_source_test.dart`。
+
+**阶段 3 系统媒体集成**：`setMediaMetadata` + `setSystemMediaNavigation`（`ErikaSystemMediaCapable`
++ `himi.ErikaSystemMediaPlayer`），锁屏/控制中心显示片名/剧名/季集/封面、上/下集按钮经
+`erika.systemMediaNavigation` 事件闭环；`allowBackgroundPlayback` 设置项（默认 true，
+`erikaBackgroundPlayback`）。测试：`test/services/erika_system_media_test.dart`。
+
+**阶段 4 iOS 体验优化**：画质增强 → Erika 原生超分（`resolveErikaUpscaler`：Anime4K CNN /
+ArtCNN / MetalFX / VSR / FSR1，R8F64 桌面专用已规避）；续播 `open(startPosition:)`（false
+回退 seek）；章节（`chapters()`）+ 当前台词（`subtitleText()`）进诊断快照（与「剧集选集」
+语义分离）。测试：`test/services/erika_upscaler_test.dart`。
+
+**注意**：Erika 仅 iOS（694 起 Android TV 已移除），本阶段改动只作用于 iOS 播放栈。

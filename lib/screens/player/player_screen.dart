@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data' show Uint8List;
 import 'dart:ui' show FrameTiming;
 import 'package:flutter/scheduler.dart';
 
@@ -12,7 +13,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fvp/mdk.dart' as mdk;
 import 'package:himi_syncwatch/player_core/player_core_bridge.dart';
+import 'package:himi_syncwatch/player_core/abstract_player.dart'
+    show DetailedMediaInfoPlayer;
 import 'package:himi_syncwatch/services/emby_user_agent.dart';
+import 'package:himi_syncwatch/services/cache/himi_image_cache_manager.dart';
 import 'package:himi_syncwatch/services/player/playback_recovery.dart';
 import 'package:himi_syncwatch/services/player/player_adapter.dart';
 import 'package:himi_syncwatch/services/player/player_engine.dart';
@@ -86,6 +90,7 @@ import 'package:himi_syncwatch/screens/player/danmaku_control_sheet.dart';
 import 'package:himi_syncwatch/screens/settings/danmaku_config_screen.dart';
 import 'package:himi_syncwatch/services/danmaku/danmaku_match_memory.dart';
 import 'package:himi_syncwatch/services/player/anime4k/anime4k_catalog.dart';
+import 'package:himi_syncwatch/services/player/anime4k/erika_upscaler_mapping.dart';
 import 'package:himi_syncwatch/services/player/anime4k/anime4k_manager.dart';
 import 'package:himi_syncwatch/services/player/brightness_curve.dart';
 import 'package:himi_syncwatch/services/player/dynamic_brightness/dynamic_brightness_manager.dart';
@@ -119,6 +124,8 @@ import 'package:himi_syncwatch/screens/player/widgets/subtitle_menu_panel.dart';
 import 'package:himi_syncwatch/screens/player/widgets/audio_track_menu_panel.dart';
 import 'package:himi_syncwatch/screens/player/widgets/version_menu_panel.dart';
 import 'package:himi_syncwatch/services/debug/debug_metrics_collector.dart';
+import 'package:himi_syncwatch/services/debug/debug_metrics_source.dart';
+import 'package:himi_syncwatch/services/debug/erika_debug_source.dart';
 import 'package:himi_syncwatch/widgets/debug/playback_debug_panel.dart';
 import 'package:himi_syncwatch/screens/player/widgets/fvp_surface_view.dart';
 import 'package:himi_syncwatch/screens/player/widgets/player_kernel_panel.dart';
@@ -303,10 +310,6 @@ class PlayerScreen extends ConsumerStatefulWidget {
   }) =>
       mounted && !switchingEngine;
 
-  /// 字幕样式属性写入序列（纯逻辑，可单测）。
-  ///
-  /// MDK 的 `subtitle.margin.y` 在字幕垂直居中时无效；PGS 等位图字幕
-  /// 部分资源会被按居中处理，导致只能缩放不能移动。位图且走 MDK 时先
   /// 700：选集面板只显示**当前集所在季**（飞牛/Emby 通用·拍板）——
   /// 返回面板显示用的全量下标列表（切换语义不变；未开播 → 全量）。
   @visibleForTesting
@@ -322,6 +325,10 @@ class PlayerScreen extends ConsumerStatefulWidget {
     ];
   }
 
+  /// 字幕样式属性写入序列（纯逻辑，可单测）。
+  ///
+  /// MDK 的 `subtitle.margin.y` 在字幕垂直居中时无效；PGS 等位图字幕
+  /// 部分资源会被按居中处理，导致只能缩放不能移动。位图且走 MDK 时先
   /// 强制底部对齐，再写位置/缩放，使位置滑杆生效。
   @visibleForTesting
   static List<({String name, String value})> subtitleStyleWrites({
@@ -334,6 +341,25 @@ class PlayerScreen extends ConsumerStatefulWidget {
         (name: 'subtitle.scale', value: scale.toStringAsFixed(2)),
         (name: 'subtitle.margin.y', value: '$marginY'),
       ];
+
+  /// 字幕延迟是否走「重写文件」慢路径（纯逻辑，可单测）。
+  ///
+  /// 766：引擎级延迟已全覆盖——MPV `sub-delay`（620）/ MDK
+  /// `subtitle.delay`（694）/ Erika `setSubtitleDelay`（0.3.9），
+  /// 三者皆「立即生效、位图字幕有效、零网络、不动 ASS 相对时序」。
+  /// 重写文件（SubtitleShifter + sub-add）仅作**未来无等价属性引擎**的兜底；
+  /// 返回 false 时 [_maybeApplySubtitleDelay] / [_restoreActiveSubtitleSource]
+  /// 直接短路。
+  ///
+  /// 【766 顺带修复】该判据之前缺失：`_maybeApplySubtitleDelay` 在
+  /// `_autoSelectDefaultTracks` / `_restoreSubtitleStyleForContent` /
+  /// `_loadLocalSubtitle` 三个调用点没做引擎分流，MPV/MDK 存延迟 ≠0
+  /// 进内容/切轨时会「原生属性 + 重写轨」**双重偏移**（延迟翻倍）。
+  @visibleForTesting
+  static bool subtitleDelayViaFileRewrite(PlayerEngine engine) =>
+      engine != PlayerEngine.mpv &&
+      engine != PlayerEngine.mdk &&
+      engine != PlayerEngine.erika;
 
   /// 轮询等待 [ready] 为 true（超时返回 false）。
   @visibleForTesting
@@ -662,13 +688,33 @@ class PlayerScreen extends ConsumerStatefulWidget {
 
   /// 播完自动下一集的位置兜底判定（纯函数，供测试）。
   ///
-  /// 仅服务「引擎不上报 end 位」的档位（Erika）：mdk 有
-  /// `MediaStatus.end`，走兜底会把「拖进度条到结尾窗口」误判为播完
-  /// 直接切集（v1.1.238 回归）。
-  /// - [engineEmitsEnd]：引擎自身会上报 end（mdk）→ 兜底恒不触发；
+  /// 766：三引擎现均自会上报 end 位（mdk `MediaStatus.end` / mpv
+  /// `eof-reached` / Erika 0.3.1+ `ended` 事件）→ 兜底默认恒不触发，
+  /// 仅作**未来不上报 end 的引擎**的后备；走兜底会把「拖进度条到结尾
+  /// 窗口」误判为播完直接切集（v1.1.238 回归）。
+  /// - [engineEmitsEnd]：引擎自身会上报 end → 兜底恒不触发；
   /// - [seekCooldownActive]：seek 完成后冷却期内不触发；
   /// - 正在播放且位置进入结尾窗口（距时长 ≤500ms）才触发。
   @visibleForTesting
+  static bool shouldAutoNextEpisode({
+    required int positionMs,
+    required int durationMs,
+    required bool playing,
+    bool engineEmitsEnd = false,
+    bool seekCooldownActive = false,
+  }) {
+    if (engineEmitsEnd || seekCooldownActive) return false;
+    if (!playing || durationMs <= 0) return false;
+    // 698 N62 三重防误判（「播到中途自动跳下一集」根治）：
+    // ① duration 合理（>5s——元数据 0/1s 异常不触发）
+    if (durationMs < 5000) return false;
+    // ② 尾部窗口判定（≥ duration-500）
+    if (positionMs < durationMs - 500) return false;
+    // ③ 位置突变过滤：从 <80% 直接跳 ≥99% 视为 seek/异常不触发
+    //（由调用方传 prevPositionMs 时校验——见 _autoNextTick）。
+    return true;
+  }
+
   /// 710：eof 判「自然播完可跳集」的硬判据（纯函数，供测试）。
   ///
   /// 背景（真机 12:04:23 现场）：暂停在片尾附近 + 长时间断流，mpv
@@ -690,25 +736,6 @@ class PlayerScreen extends ConsumerStatefulWidget {
     if (!playing) return false;
     if (durationMs <= 0) return true;
     return positionMs >= durationMs - 2000;
-  }
-
-  static bool shouldAutoNextEpisode({
-    required int positionMs,
-    required int durationMs,
-    required bool playing,
-    bool engineEmitsEnd = false,
-    bool seekCooldownActive = false,
-  }) {
-    if (engineEmitsEnd || seekCooldownActive) return false;
-    if (!playing || durationMs <= 0) return false;
-    // 698 N62 三重防误判（「播到中途自动跳下一集」根治）：
-    // ① duration 合理（>5s——元数据 0/1s 异常不触发）
-    if (durationMs < 5000) return false;
-    // ② 尾部窗口判定（≥ duration-500）
-    if (positionMs < durationMs - 500) return false;
-    // ③ 位置突变过滤：从 <80% 直接跳 ≥99% 视为 seek/异常不触发
-    //（由调用方传 prevPositionMs 时校验——见 _autoNextTick）。
-    return true;
   }
 
   /// 698 N62：位置突变检测（<80% → ≥99% 突跳 = seek/异常，不跳集）。
@@ -1484,18 +1511,38 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 【为什么按需创建】引擎切换时 `_player` 会换成新实例，采集器持有
   /// 旧实例会导致指标永远停在切换前。这里每次 `_player` 变化时重建。
   DebugMetricsCollector? _debugCollector;
-  MpvPlayerAdapter? _debugCollectorOwner;
+  Object? _debugCollectorOwner;
 
   /// 取（或按当前引擎重建）调试采集器。
   ///
-  /// 只有 MPV 引擎支持（其余引擎的 `readDebugProperties` 不可用）；
-  /// 非 MPV 时返回 null，面板显示「非 MPV 引擎」。
+  /// 766：MPV 与 Erika 都出面板——Erika（iOS）经 [ErikaDebugSource] 把
+  /// `getDetailedMediaInfoAsync()` 合成属性面（Metal/EDR/PQ 输出实况）；
+  /// 其余引擎（MDK）无对应数据源，返回 null（面板隐藏）。
   DebugMetricsCollector? get _debugMetricsCollector {
     final p = _player;
-    if (p is! MpvPlayerAdapter) return null;
     if (identical(_debugCollectorOwner, p)) return _debugCollector;
+    final DebugMetricsSource source;
+    if (p is MpvPlayerAdapter) {
+      source = p;
+    } else {
+      final DetailedMediaInfoPlayer? info;
+      if (p is PlayerCoreBridge && p.core is DetailedMediaInfoPlayer) {
+        info = p.core as DetailedMediaInfoPlayer;
+      } else if (p is DetailedMediaInfoPlayer) {
+        info = p as DetailedMediaInfoPlayer;
+      } else {
+        info = null;
+      }
+      if (info == null) return null;
+      source = ErikaDebugSource(
+        debugInfo: info.getDetailedMediaInfoAsync,
+        isDvContent: () => _isDvContent,
+        embyDoviProfile: () => _embyDoviProfileFrom(_embyVideoStream),
+        danmakuTotal: () => _danmakuComments.length,
+      );
+    }
     _debugCollectorOwner = p;
-    _debugCollector = DebugMetricsCollector(adapter: p);
+    _debugCollector = DebugMetricsCollector(adapter: source);
     return _debugCollector;
   }
 
@@ -2288,6 +2335,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _player = PlayerEngineFactory.create(
       _currentEngine,
       erikaOutputMode: ErikaOutputMode.auto,
+      erikaBackgroundPlayback: initSettings.erikaBackgroundPlayback,
     );
     _attachNativeUiBridge(_player);
     // 强制输出 SDR（BT709）：仅 Android + hdrGlWorkaround 开关（默认开启）。
@@ -5817,7 +5865,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     LogService().log('Player', '[rebuild] 6/8 创建新引擎', sync: true);
     // 原子赋值：_currentEngine 与 _player 紧邻同步更新（中间无 await），避免帧内错配。
     _currentEngine = engine;
-    _player = PlayerEngineFactory.create(engine, erikaOutputMode: outputMode);
+    _player = PlayerEngineFactory.create(
+      engine,
+      erikaOutputMode: outputMode,
+      erikaBackgroundPlayback:
+          ref.read(settingsProvider).erikaBackgroundPlayback,
+    );
     _attachNativeUiBridge(_player);
     _switchingEngine = false;
     LogService().log('Player', '[rebuild] 7/8 初始化属性', sync: true);
@@ -5846,7 +5899,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
     _applyAudioFilterPolicy(codec: _currentAudioCodec());
     _setupPlayerListeners();
-    if (engine == PlayerEngine.erika) _applyErikaDanmaku();
+    if (engine == PlayerEngine.erika) {
+      _applyErikaDanmaku();
+      // 766：Erika 档推 Now Playing（锁屏/控制中心元数据 + 上/下集按钮）。
+      unawaited(_pushNowPlayingInfo());
+    }
   }
 
   /// 加载流并返回 texture 是否就绪
@@ -6669,6 +6726,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             LogService().log('Diag',
                 '${event.category} 错误: ${event.detail} (${event.error})');
           }
+        case 'erika.systemMediaNavigation':
+          // 766：锁屏/控制中心上一集/下一集按钮（detail = previous/next）。
+          _onSystemMediaNavigation(event.detail);
       }
     });
 
@@ -6749,9 +6809,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           MpvSessionPlatform.activeQtAdapter != null) {
         _pushQtDanmakuTick();
       }
-      // 播完自动下一集兜底：仅服务不上报 end 位的引擎（Erika）；
-      // mdk 有 MediaStatus.end，走兜底会把拖进度条到结尾误判为播完切集。
-      // seek 冷却期内同样忽略。
+      // 播完自动下一集兜底：仅服务不上报 end 位的引擎。
+      // 766：Erika 0.3.1+ 明确上报 `ended`（自然播完信号）→ 与 mdk/mpv
+      // 同款收口，位置猜测兜底不再启用（防拖进度条到结尾误判切集）。
+      // mdk 有 MediaStatus.end；mpv 有 eof-reached 链（_onEngineEofEdge）。
       final seekAt = _lastSeekCompletedAt;
       // 698 N62：位置突变过滤（<80% → ≥99% 突跳 = seek/异常，不跳集）。
       final jumpSuspect = PlayerScreen.isPositionJumpSuspect(
@@ -6766,7 +6827,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         // 689：读真实引擎（Windows Qt 接管时 `_player` 恒 stopped）。
         playing: _reportEngine.state == AdapterPlaybackState.playing,
         engineEmitsEnd: _currentEngine == PlayerEngine.mdk ||
-            _currentEngine == PlayerEngine.mpv,
+            _currentEngine == PlayerEngine.mpv ||
+            _currentEngine == PlayerEngine.erika,
         seekCooldownActive: jumpSuspect ||
             (seekAt != null &&
                 DateTime.now().difference(seekAt) <
@@ -7881,6 +7943,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 591：无论是否有剧集列表，资源/房间数据变化后都要推原生——原生 UI
     // 下 Flutter 面板不可见，推送缺失会让原生面板永远空白。
     _syncNativePanelData();
+    // 766：剧集列表（可能晚于引擎初始化到达）变化后刷新系统 Now Playing。
+    unawaited(_pushNowPlayingInfo());
   }
 
   /// 应用 roomInfo 中的流信息（每次调用都生效，流变化时重新选轨）。
@@ -10171,6 +10235,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     });
     // 604：添加后立即推原生（否则原生资源列表要等下一次播放才刷新）。
     _syncNativePanelData();
+    // 766：资源变化刷新系统 Now Playing 上/下集可用性。
+    unawaited(_pushNowPlayingInfo());
   }
 
   /// 原生「聚合搜索加资源」入口（590）。
@@ -12018,7 +12084,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       networkSpeedText: showNetworkSpeed && _networkSpeedBps != null
           ? NetworkSpeedMeter.formatMBs(_networkSpeedBps!)
           : null,
-      // 解码模式胶囊：全平台所有引擎显示（MPV: SW/HW/HW+；Erika/MDK: SW/HW）。
+      // 解码模式胶囊：仅 MPV（showDecodeButton 判据；694：MDK 硬编码硬解
+      // 无档位、Erika 无直写档——iOS 恒 Erika，胶囊不出现）。
       showDecodeButton: PlayerScreen.showDecodeButton(
           tvMode: tvMode, engine: _currentEngine),
       decodeModeLabel: _decodeModeLabel,
@@ -12363,15 +12430,70 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   ///
   /// 位图字幕由 Erika 以原生尺寸/位置合成，libass 样式/缩放对其无效。
   ///
-  /// 621：**只限 Erika**（回退「扩展到 MPV」的尝试）。原因：
-  /// `subtitleStyleDisabled` 会**整段**替换字幕面板（大小/位置/延迟三行
-  /// 全没了），但 mpv 的 `sub-delay` 对位图字幕**是有效的**（手册只说
-  /// 样式/位置 *cannot be changed for fundamental reasons*，时间轴不受限）。
-  /// 扩展到 MPV 会把「延迟可调」一并禁掉 = 功能倒退。
+  /// 621：**只限 Erika**（回退「扩展到 MPV」的尝试）。
+  /// 766 起 `subtitleStyleDisabled` 只隐藏大小/位置两行（面板拆分粒度），
+  /// **延迟行保留**——Erika 0.3.9 引擎级 `setSubtitleDelay` 对位图同样生效，
+  /// 与 mpv `sub-delay`（手册只说样式/位置 *cannot be changed for
+  /// fundamental reasons*，时间轴不受限）语义一致。
   ///
   /// MPV + 位图：保持面板可操作（大小/位置对位图无效但无害，延迟有效）。
   bool _erikaActiveSubtitleIsBitmap() =>
       _currentEngine == PlayerEngine.erika && _activeSubtitleIsBitmap;
+
+  /// 766：锁屏/控制中心上一集/下一集按钮 → 复用播放页既有切集逻辑
+  ///（与 TV 底栏 skip_previous/skip_next 完全同语义：边界处 no-op）。
+  void _onSystemMediaNavigation(String command) {
+    if (!mounted || !_canControlPlayback || !_hasEpisodeList) return;
+    final index = switch (command) {
+      'previous' => _currentEpisodeIndex - 1,
+      'next' => _currentEpisodeIndex + 1,
+      _ => -1,
+    };
+    if (index < 0 || index >= _episodes.length) return;
+    unawaited(_switchToEpisode(index));
+  }
+
+  /// 766：把当前片名/剧名/季集/封面推到系统 Now Playing（锁屏/控制中心）。
+  ///
+  /// 引擎自带播放/暂停/进度遥控，这里只补元数据 + 上/下集按钮可用性。
+  /// 封面取缓存（不阻塞播放；无缓存则仅推文字元数据）。
+  Future<void> _pushNowPlayingInfo() async {
+    final player = _player;
+    if (player is! ErikaSystemMediaPlayer) return;
+    // PlayerAdapter 与能力接口无继承关系（Dart 不提升）→ 显式转型。
+    final systemPlayer = player as ErikaSystemMediaPlayer;
+    final episode = _hasEpisodeList &&
+            _currentEpisodeIndex >= 0 &&
+            _currentEpisodeIndex < _episodes.length
+        ? _episodes[_currentEpisodeIndex]
+        : null;
+    final title = _currentEpisodeTitle;
+    if (title.isEmpty) return;
+    final album = episode != null && episode.season > 0
+        ? '第 ${episode.season} 季 · 第 ${episode.number} 集'
+        : null;
+    Uint8List? artwork;
+    final poster = episode?.poster ?? '';
+    if (poster.isNotEmpty) {
+      try {
+        final cached = await HimiImageCacheManager.instance.getFileFromCache(poster);
+        if (cached != null) artwork = await cached.file.readAsBytes();
+      } catch (_) {
+        // 封面不可得不阻塞元数据。
+      }
+    }
+    if (!mounted) return;
+    await systemPlayer.setNowPlaying(
+      title: title,
+      artist: episode?.seriesName.isNotEmpty == true ? episode!.seriesName : null,
+      album: album,
+      artwork: artwork,
+    );
+    await systemPlayer.setSystemMediaNavigation(
+      previousEnabled: _currentEpisodeIndex > 0,
+      nextEnabled: _currentEpisodeIndex + 1 < _episodes.length,
+    );
+  }
 
   // ── Erika 原生弹幕（引擎内 GPU 合成）──────────────────────
 
@@ -12670,8 +12792,45 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   /// 694 S2：应用 Anime4K（守卫 → 解包 → glsl-shaders；签名不变则跳过）。
   /// 调用时机：初始化 / 尺寸就绪 / 500ms 节拍签名检查 / 设置变更。
+  /// 766 阶段 4：iOS/Erika 画质增强 → 引擎原生超分（不走 glsl-shaders）。
+  ///
+  /// 复用现有 Anime4K 设置（follow 档）或 iOS 独立档（MetalFX/VSR/FSR1），
+  /// 发到引擎并回读状态——`inactive` 原因透出到面板（条件不满足别静默）。
+  Future<void> _applyErikaUpscaler({bool force = false}) async {
+    final settings = ref.read(settingsProvider);
+    final mode = resolveErikaUpscaler(
+      enabled: settings.anime4kEnabled,
+      choice: ErikaUpscalerChoice.fromId(settings.erikaUpscalerChoice),
+      mode: Anime4KMode.fromId(settings.anime4kMode),
+      quality: Anime4KQuality.fromId(settings.anime4kQuality),
+    );
+    final sig = '${mode.name}|${settings.anime4kEnabled}|'
+        '${settings.erikaUpscalerChoice}';
+    if (!force && sig == _erikaUpscalerSig) return;
+    _erikaUpscalerSig = sig;
+
+    final player = _player;
+    if (player is! ErikaUpscalerPlayer) return;
+    final upscaler = player as ErikaUpscalerPlayer;
+    await upscaler.setUpscaler(mode);
+    final status = await upscaler.getUpscalerStatus();
+    final label = erikaUpscalerStatusLabel(mode: mode, status: status);
+    if (_anime4kStatus != label) {
+      _anime4kStatus = label;
+      if (mounted && !_disposed) _syncNativePanelData();
+    }
+    LogService().log('Anime4K', 'Erika $label');
+  }
+
+  String _erikaUpscalerSig = '';
+
   Future<void> _applyAnime4K({bool force = false}) async {
     final settings = ref.read(settingsProvider);
+    // 766 阶段 4：iOS/Erika 不走 mpv glsl-shaders——画质增强统一映射到
+    // Erika 原生超分（Anime4K CNN / ArtCNN / MetalFX / VSR / FSR1）。
+    if (_currentEngine == PlayerEngine.erika) {
+      return _applyErikaUpscaler(force: force);
+    }
     // 698 单选互斥：选了动态亮度增强 → glsl-shaders 由 [_applySdrToHdr]
     // 接管，Anime4K 不挂（同槽冲突）；状态行标注。
     if (settings.dynamicBrightness) {
@@ -15212,7 +15371,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final forceBitmapBottom =
         _currentEngine == PlayerEngine.mdk && _activeSubtitleIsBitmap;
     // 694：mdk 0.40.0 新增 `subtitle.delay`（秒）——切轨/样式补写时一并落。
-    if (_currentEngine == PlayerEngine.mdk) {
+    // 766：Erika 0.3.9 引擎级 setSubtitleDelay 同键同单位（秒），切轨重建后
+    // 随样式一次落全（NipaErikaAdapter 映射）。
+    if (_currentEngine == PlayerEngine.mdk ||
+        _currentEngine == PlayerEngine.erika) {
       _player.setProperty(
         'subtitle.delay',
         (_subtitleDelayMs / 1000.0).toStringAsFixed(3),
@@ -15299,7 +15461,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
       return;
     }
-    // 其他引擎（Erika 无等价属性）保留重写文件方案。
+    // 766：Erika 0.3.9 起有引擎级 `setSubtitleDelay`（±10min，内嵌/外挂/
+    // 位图同效）——与 MDK 共用 `subtitle.delay` 键（秒），由
+    // NipaErikaAdapter 映射到 setSubtitleDelay。同样弃用重写文件方案。
+    if (_currentEngine == PlayerEngine.erika) {
+      if (!_trackSwitchInFlight) {
+        final seconds = (v / 1000.0).toStringAsFixed(3);
+        _player.setProperty('subtitle.delay', seconds);
+        LogService().log('Player', 'Erika subtitle.delay=$seconds（${v}ms）');
+      }
+      return;
+    }
+    // 其余引擎（当前无；未来引擎若无等价属性）保留重写文件方案。
     if (v == 0) {
       // 归零：立即恢复原素材轨
       _restoreActiveSubtitleSource();
@@ -15336,9 +15509,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _scheduleSubtitleStyleSave();
     _subtitleDelayReloadTimer?.cancel();
     // 620：MPV 归零只需把 `sub-delay` 写成 0（无需重新下载原轨）。
+    // 766：MDK/Erika 同理——`_applySubtitleStyle` 已把 subtitle.delay 写 0；
+    // 只有「重写文件」引擎才需要恢复原素材轨（重写轨替换了激活轨）。
     if (_currentEngine == PlayerEngine.mpv) {
       _applyMpvSubtitleDelay(0);
-    } else if (hadDelay) {
+    } else if (hadDelay &&
+        PlayerScreen.subtitleDelayViaFileRewrite(_currentEngine)) {
       _restoreActiveSubtitleSource();
     }
   }
@@ -15363,6 +15539,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   ///（轨刚定型时立即，滑杆拖动时 300ms 去抖）。
   void _maybeApplySubtitleDelay({bool immediate = false}) {
     _subtitleDelayReloadTimer?.cancel();
+    // 766：引擎级延迟全覆盖（MPV/MDK/Erika）→ 重写文件只作未来引擎兜底。
+    // 短路还顺带修掉 620/694 遗留隐患：本方法在 _autoSelectDefaultTracks /
+    // _restoreSubtitleStyleForContent / _loadLocalSubtitle 三个调用点没有
+    // 引擎分流，MPV/MDK 存延迟 ≠0 时会「原生属性 + 重写轨」双重偏移（翻倍）。
+    if (!PlayerScreen.subtitleDelayViaFileRewrite(_currentEngine)) return;
     if (_activeSubtitleIndex == null || _subtitleDelayMs == 0) return;
     // 618：切轨窗口内不重载——`_reloadSubtitleForDelay` 会重新下载整份
     // 字幕 + 写临时文件 + `sub-add` 新轨，在 mpv 重建窗口内叠加 = 卡顿。
