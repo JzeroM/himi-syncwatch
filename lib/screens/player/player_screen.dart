@@ -3793,6 +3793,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Future<void> _handleRoomExitRequest() async {
     if (_roomExitDialogOpen) return;  // 防重复弹窗
     _roomExitDialogOpen = true;
+    // 813：点击即醒（帧饿死时确认框也立刻弹出）。
+    _wakeOnTap('退出确认');
     try {
       final shouldExit = await _confirmLeaveRoom();
       if (!mounted || _disposed) return;
@@ -3981,6 +3983,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             '[帧饿死] 心跳检出（距上帧 ${gap}ms 已请求出帧）——强制唤醒');
         unawaited(_pokeMainWindow('心跳#$ticks'));
       }
+    });
+  }
+
+  /// 813：点击即醒——弹窗/路由 push 前强制出帧。
+  ///
+  /// 812 实锤引擎可能数秒不出帧（帧饿死）；点击后新界面也要等出帧才画。
+  /// 用户刚点过窗口（必然可见），只需 `scheduleForcedFrame` 强制要一帧，
+  /// 不敲窗（同值 setSize 与弹窗布局同时进行会抖）。
+  void _wakeOnTap(String reason) {
+    try {
+      SchedulerBinding.instance.scheduleForcedFrame();
+    } catch (e) {
+      LogService().log('Room', '[帧唤醒] 点击唤醒失败: $e');
+    }
+  }
+
+  /// 813：「点击→界面出现」打点——量化搜索/分享响应（下轮日志直接对表）。
+  void _logClickToShow(String what) {
+    final t0 = DateTime.now();
+    LogService().log('Room', '[可感知] 点击$what');
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      final ms = DateTime.now().difference(t0).inMilliseconds;
+      LogService().log('Room', '[可感知] ${what}界面首帧 +${ms}ms');
     });
   }
 
@@ -10164,7 +10189,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       await mpv.suspendNativeUi();
     }
     if (!mounted) return;
+    // 813：Qt 让位（与面板入口同款——678 漏网补全）+ 点击即醒。
+    _wakeOnTap('搜索');
+    _logClickToShow('搜索');
+    final qtSuspendedFuture = _suspendQtForDialog();
     final resourceData = await pushRoomResourceSearch(context, roomCode: code);
+    await _resumeQtAfterDialog(await qtSuspendedFuture);
     if (!mounted) return;
     if (resourceData != null) {
       _addResourceLocally(resourceData);
@@ -10302,6 +10332,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final roomCode = widget.roomCode;
     if (_shareDialogOpen || roomCode == null) return;
     _shareDialogOpen = true;
+    // 813：点击即醒 +「点击→弹窗首帧」打点（803 已并行让位，这里补
+    // 帧饿死场景：弹窗也要等出帧才画）。
+    _wakeOnTap('分享');
+    _logClickToShow('分享');
     // 604：先隐藏原生窗口，否则分享面板被它完全盖住。
     // 678：Qt 房间模式下「原生窗口」是独立的 Qt 播放窗——把它暂时
     // 置底/失焦，否则 Flutter 弹窗会被它盖住（真机：点分享没反应）。
@@ -14478,12 +14512,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     _roomEngine.state != AdapterPlaybackState.playing) ...[
                   TvFocusable(
                     onTap: () async {
+                      // 813：点击即醒（帧饿死时点击也立刻弹出）。
+                      _wakeOnTap('搜索');
+                      _logClickToShow('搜索');
+                      // 813：Qt 让位——678 原定语义「分享/搜索/确认框全被
+                      // 顶层 Qt 窗盖住」，当时只给分享/确认框接了让位，
+                      // 搜索漏了（真机「点搜索等几秒才出来」= 页面被盖住）。
+                      // 与分享同款：让位命令 fire-and-forget，与 push 并行。
+                      final qtSuspendedFuture = _suspendQtForDialog();
                       // 房间模式聚合搜索（竖屏窗口见 pushRoomResourceSearch）：
                       // 选片进 roomMode 详情挑资源，数据经搜索页带回。
                       final resourceData = await pushRoomResourceSearch(
                         context,
                         roomCode: widget.roomCode!,
                       );
+                      // 搜索页关闭后恢复 Qt 播放窗（678 让位的后半段）。
+                      await _resumeQtAfterDialog(await qtSuspendedFuture);
                       // 同步播放页横屏状态（方向已在函数内恢复，幂等重申）
                       _switchToLandscape(_OrientationMode.landscapeLeft);
                       if (resourceData != null && mounted) {
