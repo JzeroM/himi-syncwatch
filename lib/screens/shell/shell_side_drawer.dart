@@ -285,11 +285,11 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
   /// （关闭后降级为半透明纯色 + 白描边，不会变成不透明色块）。
   Widget _buildGlassShell(double width, double curve) {
     return GlassContainer(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(UiTokens.radiusLg),
       tint: const Color(0x12FFFFFF),
       showShadow: true,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(UiTokens.radiusLg),
         child: _buildDock(curve),
       ),
     );
@@ -664,7 +664,7 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
               decoration: capsule
                   ? BoxDecoration(
                       color: const Color(0x1AFFFFFF),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                       border: Border.all(
                           color: const Color(0x26FFFFFF), width: 0.8),
                     )
@@ -675,7 +675,7 @@ class _ShellDesktopLayoutState extends State<ShellDesktopLayout>
                         end: Alignment.bottomCenter,
                         colors: [Color(0x59FFFFFF), Color(0x26FFFFFF)],
                       ),
-                      borderRadius: BorderRadius.circular(3),
+                      borderRadius: BorderRadius.circular(UiTokens.radiusXs),
                     ),
               alignment: Alignment.center,
               child: capsule

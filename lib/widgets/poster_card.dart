@@ -117,9 +117,29 @@ class PosterCard extends StatelessWidget {
           // 687：Hero 共享元素（仅传了 heroTag 的主列表卡片启用）。
           // 773（A）：飞行体统一见 [PosterHero]（卡片展开全入口共享）。
           _maybeHero(
-            ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: SizedBox(
+            // 819 Apple 风卡片质感：hairline 细描边 + 克制大扩散阴影。
+            //
+            // 【关键】描边必须**不占布局**：早期实现用 `Container(border:)`
+            // 包一层，会把卡片撑大 2px（1px×2），导致所有按 2:3 断言海报
+            // 尺寸的测试与真实排版偏移。这里用 `DecoratedBox(position:
+            // foreground)` 把描边画在内容之上，尺寸与旧版完全一致。
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(UiTokens.radiusMd),
+                boxShadow: UiShadow.of(context, Elevation.card),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(UiTokens.radiusMd),
+                child: DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(UiTokens.radiusMd),
+                    border: Border.all(
+                      color: UiShadow.hairlineColor(context),
+                      width: UiTokens.hairline,
+                    ),
+                  ),
+                  child: SizedBox(
               height: width * 1.5,
               child: Stack(
                 fit: StackFit.expand,
@@ -225,6 +245,8 @@ class PosterCard extends StatelessWidget {
                 ],
               ),
             ),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 6),

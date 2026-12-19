@@ -1499,7 +1499,7 @@ child: SweepHighlight(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                           child: SizedBox(
                             height: _posterHeight,
                             child: Builder(builder: (context) {

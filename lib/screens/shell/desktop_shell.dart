@@ -19,6 +19,7 @@ import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/window_title_bar.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:himi_syncwatch/core/himi_colors.dart';
+import '../../core/ui_tokens.dart';
 
 /// 782（v8 桌面沉浸式壳，784 定稿 v5）：左侧无侧边栏、无连体标题栏。
 ///
@@ -271,7 +272,7 @@ class _DesktopRoomCapsuleState extends ConsumerState<_DesktopRoomCapsule> {
           },
           radius: 22,
           child: GlassContainer(
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(UiTokens.radiusLg),
             padding: EdgeInsets.zero,
             showShadow: true,
             child: SizedBox(
@@ -410,7 +411,7 @@ class DesktopCapsuleDock extends ConsumerWidget {
     }
 
     return GlassContainer(
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(UiTokens.radiusLg),
       padding: const EdgeInsets.all(4),
       showShadow: true,
       child: SizedBox(
@@ -517,7 +518,7 @@ class _DropIndicator extends StatelessWidget {
         decoration: BoxDecoration(
           color: hc.navIndicator,
           // 792：指示器 32×48 → 圆角 16（半宽）。
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(UiTokens.radiusMd),
         ),
       );
     }
@@ -777,7 +778,7 @@ class _CapsulePill extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlassContainer(
       // 792：胶囊高 44 → 圆角 22（半高，严格药丸形）。
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(UiTokens.radiusLg),
       padding: const EdgeInsets.symmetric(
           horizontal: 14, vertical: verticalPadding),
       // 799：亮/暗同为 14% 磨砂态 / 8% 常态（与 hc.glassTint 同级）。

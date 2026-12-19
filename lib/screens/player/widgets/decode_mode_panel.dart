@@ -40,6 +40,7 @@ class DecodeModePanel extends ConsumerWidget {
         width: 180,
         child: GlassContainer(
           popup: true,
+        tier: GlassTier.far,
           padding: EdgeInsets.zero,
           borderRadius: const BorderRadius.all(Radius.circular(8)),
           child: Column(

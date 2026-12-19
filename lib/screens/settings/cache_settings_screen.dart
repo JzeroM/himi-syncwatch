@@ -18,6 +18,7 @@ import 'package:himi_syncwatch/widgets/tv/tv_confirm_dialog.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/core/himi_colors.dart';
 import 'package:himi_syncwatch/widgets/skeleton.dart';
+import '../../core/ui_tokens.dart';
 
 class CacheSettingsScreen extends ConsumerStatefulWidget {
   const CacheSettingsScreen({
@@ -529,7 +530,7 @@ class _CacheSummaryCard extends StatelessWidget {
                             .primary
                             .withValues(alpha: 0.16)
                         : HimiColors.of(context).inputFill,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                   ),
                   child: clearing
                       ? const SizedBox(
@@ -584,7 +585,7 @@ class _CacheBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final active = stats.where((entry) => entry.value.bytes > 0).toList();
     return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(UiTokens.radiusPill),
       child: SizedBox(
         height: 10,
         child: active.isEmpty

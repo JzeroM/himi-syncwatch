@@ -12,6 +12,8 @@ import 'package:himi_syncwatch/widgets/dots_ellipsis_text.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/ratings_badge_row.dart';
 import 'package:himi_syncwatch/core/himi_colors.dart';
+import '../core/ui_tokens.dart';
+import 'package:himi_syncwatch/theme/app_type.dart';
 
 typedef HomeHeroImageBuilder = Widget Function(
   String url, {
@@ -738,6 +740,8 @@ class _HeroSlide extends StatelessWidget {
                           color: Colors.white,
                           fontSize: 24,
                           fontWeight: FontWeight.bold,
+                          // 819：大字号光学字距收紧（Apple 风，视觉更「贵」）。
+                          letterSpacing: AppType.trackingDisplay,
                           shadows: HomeHeroCarousel.lightTextShadows,
                         ),
                       ),
@@ -753,6 +757,8 @@ class _HeroSlide extends StatelessWidget {
                       color: Colors.white,
                       fontSize: 24,
                       fontWeight: FontWeight.bold,
+                      // 819：大字号光学字距收紧。
+                      letterSpacing: AppType.trackingDisplay,
                       shadows: HomeHeroCarousel.lightTextShadows,
                     ),
                   ),
@@ -914,7 +920,7 @@ class _Dots extends StatelessWidget {
             height: 6,
             decoration: BoxDecoration(
               color: i == index ? Colors.white : Colors.white38,
-              borderRadius: BorderRadius.circular(3),
+              borderRadius: BorderRadius.circular(UiTokens.radiusXs),
               // 压暗罩底边归零后圆点落在较亮背景上，轻微投影兜底对比度。
               boxShadow: const [
                 BoxShadow(color: Color(0x59000000), blurRadius: 3),

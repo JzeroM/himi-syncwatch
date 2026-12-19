@@ -20,6 +20,7 @@ import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_exclude_editable.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/core/himi_colors.dart';
+import '../../core/ui_tokens.dart';
 
 /// 全局聚合搜索页：左栏服务器筛选 + 右栏资源卡片。
 ///
@@ -317,21 +318,21 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 10),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                               borderSide: HimiColors.of(context).isDark
                                   ? BorderSide.none
                                   : BorderSide(
                                       color: HimiColors.of(context).border),
                             ),
                             enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                               borderSide: HimiColors.of(context).isDark
                                   ? BorderSide.none
                                   : BorderSide(
                                       color: HimiColors.of(context).border),
                             ),
                             focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                               borderSide: BorderSide(
                                 color: Theme.of(context).colorScheme.primary,
                                 width: 1.5,
@@ -371,7 +372,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
       key: ValueKey('searchHistory_$term'),
       decoration: BoxDecoration(
         color: HimiColors.of(context).inputFill,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(UiTokens.radiusMd),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -625,7 +626,7 @@ class _ServerChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
           decoration: BoxDecoration(
             color: selected ? accent : hc.inputFill,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(UiTokens.radiusMd),
             border: Border.all(
               color: selected ? accent : hc.border,
             ),

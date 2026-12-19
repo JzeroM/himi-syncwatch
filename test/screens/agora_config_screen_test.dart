@@ -10,6 +10,7 @@ import 'package:himi_syncwatch/screens/shell/shell_nav_visibility.dart';
 import 'package:himi_syncwatch/widgets/agora/agora_book_palette.dart';
 
 import '../helpers/test_fakes.dart';
+import 'package:himi_syncwatch/core/ui_tokens.dart';
 
 Future<ProviderContainer> _pumpScreen(
   WidgetTester tester, {
@@ -268,9 +269,9 @@ void main() {
       find.byKey(const ValueKey('agoraBookCoverSurface')),
     );
     final box = container.decoration! as BoxDecoration;
-    // N69 塑料磨砂书皮：圆角 18 + 亮描边（无皮革渐变）。
+    // N69 塑料磨砂书皮：亮描边（无皮革渐变）；819 圆角收敛到 radiusLg。
     expect(box.gradient, isNull, reason: '皮革渐变删除（塑料磨砂）');
-    expect(box.borderRadius, BorderRadius.circular(18));
+    expect(box.borderRadius, BorderRadius.circular(UiTokens.radiusLg));
   });
 
   testWidgets('指南书可通过箭头翻页，第五页为配置页', (tester) async {

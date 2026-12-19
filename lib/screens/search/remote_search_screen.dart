@@ -10,6 +10,7 @@ import 'package:himi_syncwatch/screens/search/global_search_screen.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../../core/ui_tokens.dart';
 
 /// 扫码远程搜索页（TV）：展示二维码，手机扫码后在手机上搜索，
 /// 点选卡片电视自动打开对应详情。
@@ -122,7 +123,7 @@ class _RemoteSearchScreenState extends ConsumerState<RemoteSearchScreen> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: HimiText.primary(context),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(UiTokens.radiusMd),
           ),
           child: QrImageView(
             data: state.url!,
@@ -174,7 +175,7 @@ class _RemoteSearchScreenState extends ConsumerState<RemoteSearchScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
         decoration: BoxDecoration(
           color: const Color(0xFF6366F1),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(UiTokens.radiusSm),
         ),
         child: Text(
           '电视本机搜索',
@@ -202,7 +203,7 @@ class _RemoteSearchScreenState extends ConsumerState<RemoteSearchScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
             decoration: BoxDecoration(
               color: const Color(0xFF6366F1),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(UiTokens.radiusSm),
             ),
             child: Text(
               '重试',
@@ -229,7 +230,7 @@ class _SelectedCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(UiTokens.radiusSm),
         border: Border.all(color: color.withValues(alpha: 0.5)),
       ),
       child: Row(

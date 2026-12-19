@@ -5,6 +5,7 @@ import 'package:himi_syncwatch/widgets/tintable_icon.dart';
 import '../../services/danmaku/dandanplay_client.dart';
 import '../../services/danmaku/danmaku_matcher.dart';
 import '../../services/danmaku/danmaku_search_controller.dart';
+import '../../core/ui_tokens.dart';
 
 /// 弹幕弹窗（694 M3a，Flutter 壳）。
 ///
@@ -230,7 +231,7 @@ class _DanmakuControlSheetState extends State<DanmakuControlSheet> {
                   filled: true,
                   fillColor: Colors.white10,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                     borderSide: BorderSide.none,
                   ),
                   isDense: true,
@@ -370,7 +371,7 @@ class _DanmakuSwitch extends StatelessWidget {
                   )
                 : null,
             color: on ? null : const Color(0xFF4A4F57),
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(UiTokens.radiusLg),
             boxShadow: on
                 ? [
                     BoxShadow(

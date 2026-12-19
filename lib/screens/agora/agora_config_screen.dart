@@ -313,7 +313,7 @@ class _AgoraHeader extends StatelessWidget {
             color: light
                 ? hc.panelBg
                 : Colors.white.withValues(alpha: 0.10),
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(UiTokens.radiusPill),
             border: light ? Border.all(color: hc.border) : null,
           ),
           child: Row(

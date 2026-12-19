@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 
+import 'package:himi_syncwatch/core/himi_colors.dart';
 import 'package:himi_syncwatch/utils/motion.dart';
 
 /// 703e M5：动效 token——时长/曲线/按压统一常量（全 app 引用此处，
@@ -160,20 +161,29 @@ class UiTokens {
       themeColorValue != null ? Color(themeColorValue) : navFallbackAccent;
 
   // ═══════════════════════════════════════════════════════════════
-  // 圆角
+  // 圆角（819 Apple 风六档：收敛全站 13 种散值）
   // ═══════════════════════════════════════════════════════════════
 
+  /// 超小圆角（细徽章/图标底）。
+  static const double radiusXs = 6;
+
   /// 小圆角（徽章/小块）。
-  static const double radiusSm = 8;
+  static const double radiusSm = 10;
 
   /// 中圆角（卡片/面板）。
-  static const double radiusMd = 12;
+  static const double radiusMd = 14;
 
   /// 大圆角（浮层菜单/弹层）。
-  static const double radiusLg = 18;
+  static const double radiusLg = 20;
+
+  /// 特大圆角（模态/大图容器/抽屉）。
+  static const double radiusXl = 28;
 
   /// 胶囊圆角（任何高度自动收成半圆端）。
   static const double radiusPill = 999;
+
+  /// 819：极细描边宽度（Apple 风「hairline」——卡片/面板 1 逻辑像素分隔）。
+  static const double hairline = 1;
 
   // ═══════════════════════════════════════════════════════════════
   // 字号 / 字重（层次：正文 < 标题，辅助 < 正文）
@@ -243,4 +253,83 @@ class UiLoop {
   /// 循环动效是否允许运行（「减少动画」无障碍恒优先于一切）。
   static bool allowed(BuildContext context) =>
       !Motion.reduced(context) && (debugEnableLoops || !inWidgetTest);
+}
+
+/// 819：阴影阶梯（Apple 风——克制、大扩散、低不透明）。
+///
+/// 【为什么需要】此前全站 `BoxShadow` 各自写死 alpha/blur/offset，卡片层次
+/// 不统一：暗色下显灰、亮色下显脏。收敛为四档，按「静置 / 悬停 / 浮层 /
+/// 模态」语义取值，亮暗各自一套：
+///
+/// - 暗色：纯黑低 alpha（叠加在白 6% 描边上，靠描边定界而非黑影）；
+/// - 亮色：中性灰低 alpha（避免纯黑显脏，Apple 亮色也用偏冷灰）。
+///
+/// 用法：`boxShadow: UiShadow.of(context, Elevation.card)`。
+enum Elevation {
+  /// 静置卡片（海报/列表卡）。
+  card,
+
+  /// 悬停/按压后的卡片（上浮态）。
+  cardHover,
+
+  /// 浮层（菜单/浮窗/气泡）。
+  overlay,
+
+  /// 模态（全屏弹层/抽屉/对话框）。
+  modal,
+}
+
+abstract final class UiShadow {
+  const UiShadow._();
+
+  // ── 暗色（纯黑，低 alpha + 大扩散） ──
+  static const List<BoxShadow> _darkCard = [
+    BoxShadow(color: Color(0x1A000000), blurRadius: 8, offset: Offset(0, 2)),
+  ];
+  static const List<BoxShadow> _darkCardHover = [
+    BoxShadow(color: Color(0x2E000000), blurRadius: 20, offset: Offset(0, 8)),
+  ];
+  static const List<BoxShadow> _darkOverlay = [
+    BoxShadow(color: Color(0x3D000000), blurRadius: 32, offset: Offset(0, 12)),
+  ];
+  static const List<BoxShadow> _darkModal = [
+    BoxShadow(color: Color(0x52000000), blurRadius: 48, offset: Offset(0, 20)),
+  ];
+
+  // ── 亮色（中性冷灰，避免纯黑） ──
+  static const List<BoxShadow> _lightCard = [
+    BoxShadow(color: Color(0x120C1420), blurRadius: 8, offset: Offset(0, 2)),
+  ];
+  static const List<BoxShadow> _lightCardHover = [
+    BoxShadow(color: Color(0x1F0C1420), blurRadius: 20, offset: Offset(0, 8)),
+  ];
+  static const List<BoxShadow> _lightOverlay = [
+    BoxShadow(color: Color(0x290C1420), blurRadius: 32, offset: Offset(0, 12)),
+  ];
+  static const List<BoxShadow> _lightModal = [
+    BoxShadow(color: Color(0x380C1420), blurRadius: 48, offset: Offset(0, 20)),
+  ];
+
+  /// 取当前主题下的阴影列表（空列表 = 不投影）。
+  static List<BoxShadow> of(BuildContext context, Elevation e) {
+    final dark = HimiColors.of(context).isDark;
+    return switch (e) {
+      Elevation.card => dark ? _darkCard : _lightCard,
+      Elevation.cardHover => dark ? _darkCardHover : _lightCardHover,
+      Elevation.overlay => dark ? _darkOverlay : _lightOverlay,
+      Elevation.modal => dark ? _darkModal : _lightModal,
+    };
+  }
+
+  /// 819：卡片统一描边色（Apple 风 hairline：暗色白 6% / 亮色黑 5%）。
+  static Color hairlineColor(BuildContext context) =>
+      HimiColors.of(context).isDark
+          ? const Color(0x0FFFFFFF)
+          : const Color(0x0D000000);
+
+  /// 819：卡片悬停态描边提亮（暗色白 10% / 亮色黑 8%）。
+  static Color hairlineColorHover(BuildContext context) =>
+      HimiColors.of(context).isDark
+          ? const Color(0x1AFFFFFF)
+          : const Color(0x14000000);
 }

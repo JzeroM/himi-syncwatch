@@ -159,7 +159,8 @@ void main() {
 
     test('C6 687：整条侧边栏包在大圆角玻璃里', () {
       expect(sideDrawer, contains('GlassContainer('));
-      expect(sideDrawer, contains('BorderRadius.circular(20)'));
+      // 819：圆角收敛到 token（20 → radiusLg）
+      expect(sideDrawer, contains('BorderRadius.circular(UiTokens.radiusLg)'));
     });
 
     test('C7 687：收起态品牌为单字母 H', () {

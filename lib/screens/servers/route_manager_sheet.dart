@@ -14,6 +14,7 @@ import 'package:himi_syncwatch/widgets/sheet_bottom_safe_area.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:himi_syncwatch/core/himi_colors.dart';
+import '../../core/ui_tokens.dart';
 
 /// 打开线路管理底部弹层（703e M2：液态玻璃弹层 + peek/half/full 档位吸附；
 /// [anchorRect] 传触发钮矩形即可液态变形弹出）。
@@ -162,7 +163,7 @@ class _RouteManagerSheetState extends ConsumerState<RouteManagerSheet> {
                   height: 4,
                   decoration: BoxDecoration(
                     color: HimiText.t38(context),
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(UiTokens.radiusXs),
                   ),
                 ),
               ),
@@ -206,7 +207,7 @@ class _RouteManagerSheetState extends ConsumerState<RouteManagerSheet> {
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 decoration: BoxDecoration(
                   color: HimiColors.of(context).inputFill,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                 ),
                 child: Row(
                   children: [
@@ -387,7 +388,7 @@ class _RouteTile extends StatelessWidget {
         color: selected
             ? HimiColors.of(context).navIndicator
             : HimiColors.of(context).inputFill,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(UiTokens.radiusMd),
         border: selected
             ? Border.all(color: Colors.greenAccent.withValues(alpha: 0.4))
             : null,
@@ -479,7 +480,7 @@ class _RouteTile extends StatelessWidget {
                   child: Material(
                     type: MaterialType.transparency,
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                       onTap: onTap,
                       child: _body(context),
                     ),
@@ -496,7 +497,7 @@ class _RouteTile extends StatelessWidget {
                 child: Material(
                   type: MaterialType.transparency,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                     onTap: measuring ? null : onMeasure,
                     child: Padding(
                       padding: const EdgeInsets.all(6),
@@ -540,7 +541,7 @@ class _RouteTile extends StatelessWidget {
     final content = Material(
       type: MaterialType.transparency,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(UiTokens.radiusMd),
         onTap: onTap,
         child: tile,
       ),
@@ -606,7 +607,7 @@ class _ActionButton extends StatelessWidget {
       child: ExcludeFocus(
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(UiTokens.radiusSm),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             child: Row(
@@ -760,7 +761,7 @@ class _AddRouteSheetState extends ConsumerState<AddRouteSheet> {
                     height: 4,
                     decoration: BoxDecoration(
                       color: HimiText.t38(context),
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(UiTokens.radiusXs),
                     ),
                   ),
                 ),
@@ -877,7 +878,7 @@ class _AddRouteSheetState extends ConsumerState<AddRouteSheet> {
               filled: true,
               fillColor: HimiColors.of(context).inputFill,
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                 borderSide: BorderSide.none,
               ),
               contentPadding:

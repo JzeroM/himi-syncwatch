@@ -13,6 +13,7 @@ import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 import 'package:himi_syncwatch/providers/native_player_provider.dart';
 import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
+import '../../core/ui_tokens.dart';
 
 class RoomScreen extends ConsumerStatefulWidget {
   final String roomCode;
@@ -181,7 +182,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> {
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                       ),
                       child: QrImageView(
                         data: widget.roomCode,
@@ -255,7 +256,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> {
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                     ),
                     child: SelectableText(
                       widget.roomCode,

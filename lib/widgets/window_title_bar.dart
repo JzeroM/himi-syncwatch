@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/core/himi_colors.dart';
+import '../core/ui_tokens.dart';
 
 /// 767：Windows 无边框自绘玻璃标题条（透明交互层）。
 ///
@@ -277,7 +278,7 @@ class _CaptionButtonState extends State<_CaptionButton> {
               height: widget.height,
               decoration: BoxDecoration(
                 color: bg,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(UiTokens.radiusSm),
               ),
               alignment: Alignment.center,
               child: IconTheme(

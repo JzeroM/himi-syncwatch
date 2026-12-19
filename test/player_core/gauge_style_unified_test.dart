@@ -181,7 +181,8 @@ void main() {
     });
 
     test('圆角 18', () {
-      expect(flutter, contains('BorderRadius.circular(18)'));
+      // 819：圆角收敛到 token（18 → radiusLg=20）
+      expect(flutter, contains('BorderRadius.circular(UiTokens.radiusLg)'));
       expect(gaugeConst, contains('GAUGE_RADIUS = 18'));
       final idx = ohos.indexOf('if (this.verticalBarPercent >= 0) {');
       expect(ohos.substring(idx, idx + 4000), contains('.borderRadius(18)'));

@@ -16,6 +16,7 @@ import 'package:himi_syncwatch/widgets/server_card.dart';
 import 'package:himi_syncwatch/widgets/sheet_bottom_safe_area.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:himi_syncwatch/core/himi_colors.dart';
+import '../core/ui_tokens.dart';
 
 /// 打开「服务设置」底部面板（重新登录 / 修改密码 / 上传头像 / STRM 直链播放）。
 /// 703e M2：液态玻璃弹层 + 档位吸附（[anchorRect] 传触发钮矩形可液态变形弹出）。
@@ -370,7 +371,7 @@ class _ServiceSettingsSheetState extends ConsumerState<_ServiceSettingsSheet> {
             ),
             const SizedBox(height: 16),
             GlassContainer(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(UiTokens.radiusMd),
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               // 700：玻璃面白纱（卡片浮起）在 ListTile 之下——ListTile 需
               // 自带透明 Material（水花画在它自己的层上，不被白纱盖住）。
@@ -427,7 +428,7 @@ class _ActionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Expanded(
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(UiTokens.radiusMd),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -438,7 +439,7 @@ class _ActionTile extends StatelessWidget {
                 height: 48,
                 decoration: BoxDecoration(
                   color: HimiColors.of(context).inputFill,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                 ),
                 child: Icon(icon, color: HimiText.secondary(context), size: 22),
               ),

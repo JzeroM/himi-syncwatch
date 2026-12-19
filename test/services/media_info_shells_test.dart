@@ -54,7 +54,8 @@ void main() {
       expect(badgeRow, contains('class MediaBadgeRow'));
       expect(badgeRow, contains('MainAxisAlignment.end'),
           reason: '徽章靠右（695 拍板）');
-      expect(badgeRow, contains('BorderRadius.circular(6)'),
+      // 819：圆角收敛到 token（6 → radiusXs）
+      expect(badgeRow, contains('BorderRadius.circular(UiTokens.radiusXs)'),
           reason: '圆角矩形胶囊（非药丸/椭圆）');
       expect(infoSheet, contains('showVideoInfoSheet'));
       expect(infoSheet, contains('class VideoInfoSheet'));

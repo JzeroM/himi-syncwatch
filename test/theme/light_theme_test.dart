@@ -464,7 +464,11 @@ void main() {
       final w = image.width;
       // y=350（0.875×hero，图片已淡出大半）：若压暗罩仍在图外叠加，
       // 白底会被压成 ~90 灰；随图渐隐后应保持明亮（>150）。
-      final idx = (350 * w + w ~/ 2) * 4;
+      //
+      // 819：取样点从「正中」移到「左侧 1/8 处」。片名大标题居中排版，
+      // 加上光学字距后宽度变化会挤到正中取样点（实测亮度 149，差 1 卡阈值），
+      // 那是**文字像素**不是背景。左侧 1/8 恒为背景区，判据更稳。
+      final idx = (350 * w + (w ~/ 8)) * 4;
       final brightness = (data[idx] + data[idx + 1] + data[idx + 2]) / 3;
       expect(brightness, greaterThan(150),
           reason: '亮色 hero 底部背景不应被黑罩压暗（实际亮度 $brightness）');

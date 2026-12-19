@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import '../../core/ui_tokens.dart';
 
 /// 767：⌐ 形连体玻璃——侧边栏玻璃柱（全高）与自绘标题条横臂合为
 /// **一块玻璃**（用户诉求「自绘玻璃标题条要和侧边栏连接」）。
@@ -22,7 +23,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 ///
 /// 768 美化（用户「两之间夹角不要直角，侧边栏两状态都不要直角」）：
 /// - **内凹拐角圆角**：臂与柱的内凹直角改 1/4 圆弧过渡（[radius]，
-///   与侧边栏 `BorderRadius.circular(20)` 同语言）——收起/展开/动画
+///   与侧边栏 `BorderRadius.circular(UiTokens.radiusLg)` 同语言）——收起/展开/动画
 ///   中间态都无直角（clipper/painter 随 [railWidth] 重算）；
 /// - **A1 顶光渐变**：横臂自上而下 + 柱左缘向内的极淡提亮（光源方向
 ///   全站统一），被 L 形裁剪天然贴形；
@@ -98,7 +99,7 @@ class LShapedGlass extends StatelessWidget {
   }
 }
 
-/// 内凹拐角默认半径（与侧边栏玻璃 `BorderRadius.circular(20)` 同语言）。
+/// 内凹拐角默认半径（与侧边栏玻璃 `BorderRadius.circular(UiTokens.radiusLg)` 同语言）。
 ///
 /// 769：维持 20（用户拍板「拐角不用加大」）——「圆角看不出来」的真因
 /// 不是半径小，而是**内容层把拐角玻璃盖掉了**（内容盒从 x=railWidth

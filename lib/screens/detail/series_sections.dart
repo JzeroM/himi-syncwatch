@@ -7,6 +7,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/hover_scroll_row.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_option_dialog.dart';
+import '../../core/ui_tokens.dart';
 
 /// 剧集详情页分季区块集合：选季下拉 + 该季剧集横卡 + 播出季季卡横排。
 ///
@@ -198,7 +199,7 @@ class _SeasonSelector extends StatelessWidget {
     // 触发按钮：玻璃胶囊（当前季名 + 下拉箭头）。点开玻璃面板选季。
     final trigger = GlassContainer(
       key: const Key('seriesSeasonSelector'),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(UiTokens.radiusMd),
       padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -330,7 +331,7 @@ class _SeasonSelector extends StatelessWidget {
           padding: EdgeInsets.zero,
           child: Builder(
             builder: (menuCtx) => GlassContainer(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(UiTokens.radiusMd),
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -461,14 +462,14 @@ class _SeasonEpisodeRow extends StatelessWidget {
               Container(
                 key: Key('episodeCardImage_${ep.id}'),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                   border: Border.all(
                     color: selected ? primary : Colors.transparent,
                     width: 2,
                   ),
                 ),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                   child: AspectRatio(
                     aspectRatio: 16 / 9,
                     child: Stack(
@@ -644,14 +645,14 @@ class _SeasonCardRow extends StatelessWidget {
           final poster = Container(
             key: Key('seasonCardImage_${season.id}'),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(UiTokens.radiusSm),
               border: Border.all(
                 color: selected ? primary : Colors.transparent,
                 width: 2,
               ),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(UiTokens.radiusSm),
               child: SizedBox(
                 height: _posterWidth * 1.5,
                 child: season.posterUrl != null
@@ -696,7 +697,7 @@ class _SeasonCardRow extends StatelessWidget {
                               horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.7),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                           ),
                           child: Text(
                             '${season.childCount}集',

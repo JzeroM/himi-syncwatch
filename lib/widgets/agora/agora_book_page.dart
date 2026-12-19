@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:himi_syncwatch/utils/asset_image.dart';
 import 'package:himi_syncwatch/widgets/agora/agora_book_palette.dart';
+import '../../core/ui_tokens.dart';
 
 class AgoraGuideStep {
   const AgoraGuideStep({
@@ -225,7 +226,7 @@ class AgoraBookGuidePage extends StatelessWidget {
                     Colors.white,
                     0.55,
                   ),
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(UiTokens.radiusXs),
                   border: Border.all(
                     color: palette.paperEdge.withValues(alpha: 0.75),
                   ),
@@ -238,7 +239,7 @@ class AgoraBookGuidePage extends StatelessWidget {
                   ],
                 ),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(UiTokens.radiusXs),
                   child: SizedBox.expand(
                     // 681：按**显示宽度**解码（原图分辨率同步解码会阻塞
                     // 首帧 → 切声网标签明显掉帧）。

@@ -4,6 +4,7 @@ import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/sheet_bottom_safe_area.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import '../../core/ui_tokens.dart';
 
 /// 打开数字网格选集器（底部玻璃 sheet）。
 ///
@@ -68,7 +69,7 @@ Future<void> showEpisodeNumberPicker(
                       height: 4,
                       decoration: BoxDecoration(
                         color: HimiText.t38(context),
-                        borderRadius: BorderRadius.circular(2),
+                        borderRadius: BorderRadius.circular(UiTokens.radiusXs),
                       ),
                     ),
                   ),
@@ -127,7 +128,7 @@ Future<void> showEpisodeNumberPicker(
                           key: Key('episodeNumber_${ep.id}'),
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.35),
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                             border: Border.all(
                               color: highlighted ? primary : Colors.transparent,
                               width: 2,

@@ -4,6 +4,7 @@ import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tmdb_image.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import '../core/ui_tokens.dart';
 
 /// TMDB 海报卡：2:3 海报 + 标题/年份 + 可选服务器角标。
 class TmdbPosterCard extends StatelessWidget {
@@ -65,7 +66,7 @@ class TmdbPosterCard extends StatelessWidget {
                   const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.62),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(UiTokens.radiusSm),
               ),
               child: Text(
                 serverBadge!,
@@ -88,7 +89,7 @@ class TmdbPosterCard extends StatelessWidget {
                   const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.62),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(UiTokens.radiusSm),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -124,7 +125,7 @@ class TmdbPosterCard extends StatelessWidget {
             PosterHero(
               tag: heroTag!,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                 child: SizedBox(
                   height: width * 1.5,
                   child: _cover(),
@@ -133,7 +134,7 @@ class TmdbPosterCard extends StatelessWidget {
             )
           else
             ClipRRect(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(UiTokens.radiusMd),
               child: SizedBox(
                 height: width * 1.5,
                 child: _cover(),

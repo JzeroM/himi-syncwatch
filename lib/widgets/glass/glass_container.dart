@@ -47,6 +47,7 @@ class GlassContainer extends ConsumerWidget {
     this.fallbackColor = GlassConfig.fallbackColor,
     this.showShadow = true,
     this.popup = false,
+    this.tier = GlassTier.mid,
     this.degradeWhileScrolling = false,
     this.solidSurface = false,
   });
@@ -89,6 +90,12 @@ class GlassContainer extends ConsumerWidget {
   /// 白字由调用方配套。旧实现（浅色分支）在关闭玻璃时也强制浅底、
   /// 且不参与折射管线，反而与全局降级不一致且完全盖死磨砂。
   final bool popup;
+
+  /// 819：玻璃层级（默认 [GlassTier.mid] = 升级前观感）。
+  ///
+  /// 小控件传 [GlassTier.near]（前景更清晰），全屏弹层/抽屉传
+  /// [GlassTier.far]（前景明确浮起）。详见 [GlassConfig.sigmaOf]。
+  final GlassTier tier;
 
   /// 687：滚动中降级为纯色（停止 120ms 后恢复真折射）。
   ///
@@ -230,7 +237,7 @@ class GlassContainer extends ConsumerWidget {
       // [BackdropFilter] 模糊 + 饱和度矩阵由驱动原生完成（零 FragmentProgram
       // 编译），启动即就绪；观感 = Cocoa 风格毛玻璃（σ=20 / 饱和 1.6）。
       content = BackdropFilter(
-        filter: GlassConfig.filter(),
+        filter: GlassConfig.filter(sigma: GlassConfig.sigmaOf(tier)),
         child: content,
       );
     }

@@ -14,6 +14,30 @@ class GlassConfig {
   /// 背景模糊半径（逻辑像素）。
   static const double blurSigma = 20;
 
+  // ═══════════════════════════════════════════════════════════════
+  // 819：玻璃分级（近景 / 中景 / 远景）
+  // ═══════════════════════════════════════════════════════════════
+  //
+  // 此前全站只有一档 blurSigma=20，顶栏胶囊与全屏弹层「一样糊」，空间层次
+  // 出不来。按 Apple 风「近处轻、远处重」分三档：
+  // - [GlassTier.near] 小控件（胶囊按钮/徽章/悬浮操作条）：模糊轻，前景清晰；
+  // - [GlassTier.mid]  常规面板/浮层（现状 20，零回归）；
+  // - [GlassTier.far]  全屏弹层/抽屉/模态遮罩：模糊重，前景明确「浮在上面」。
+  //
+  // 【注意】`GlassContainer` 未显式传 tier 时默认 [GlassTier.mid]（与旧观感
+  // 完全一致），只有刻意分级的调用点会变——升级零视觉回归。
+
+  /// 按档位取模糊 sigma。
+  static double sigmaOf(GlassTier tier) => switch (tier) {
+        GlassTier.near => 12,
+        GlassTier.mid => blurSigma,
+        GlassTier.far => 32,
+      };
+
+  /// 按档位取模糊 + 饱和合成滤镜。
+  static ImageFilter filterOf(GlassTier tier, {double sat = saturation}) =>
+      filter(sigma: sigmaOf(tier), sat: sat);
+
   /// 模糊后叠加的饱和度增强系数。
   static const double saturation = 1.6;
 
@@ -217,4 +241,18 @@ class GlassConfig {
   static double bottomReserveOf(BuildContext context) {
     return shellBottomReserve + MediaQuery.viewPaddingOf(context).bottom;
   }
+}
+
+/// 819：玻璃层级（近景 / 中景 / 远景）。
+///
+/// 语义见 [GlassConfig.sigmaOf]。默认 [mid]，与升级前观感一致。
+enum GlassTier {
+  /// 小控件（胶囊按钮 / 徽章 / 悬浮操作条）：模糊轻，前景清晰。
+  near,
+
+  /// 常规面板 / 浮层（默认，等于旧行为）。
+  mid,
+
+  /// 全屏弹层 / 抽屉 / 模态：模糊重，层次明确。
+  far,
 }

@@ -357,7 +357,7 @@ class _ThemeColorSectionState extends ConsumerState<_ThemeColorSection> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(UiTokens.radiusMd),
             child: SizedBox(
               height: 44,
               width: double.infinity,
@@ -423,14 +423,14 @@ class _ThemeColorSectionState extends ConsumerState<_ThemeColorSection> {
   }) {
     return InkWell(
       key: key,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(UiTokens.radiusMd),
       onTap: onTap,
       child: Container(
         width: 40,
         height: 40,
         decoration: BoxDecoration(
           color: color ?? HimiColors.of(context).inputFill,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(UiTokens.radiusMd),
           border: Border.all(
             color: selected ? HimiText.primary(context) : HimiText.t24(context),
             width: selected ? 2.5 : 1,
@@ -579,14 +579,14 @@ class _AppIconTile extends StatelessWidget {
                   width: _size,
                   height: _size,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                     border: Border.all(
                       color: selected ? accent : HimiText.t24(context),
                       width: selected ? 2 : 1,
                     ),
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(15),
+                    borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                     // 681：按显示尺寸（_size=64）解码
                     child: assetImage(
                       context,

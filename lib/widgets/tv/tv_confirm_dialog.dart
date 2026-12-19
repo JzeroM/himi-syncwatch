@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import '../../core/ui_tokens.dart';
 
 Future<bool> showTvConfirmDialog({
   required BuildContext context,
@@ -108,7 +109,7 @@ class _TvDialogAction extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           decoration: BoxDecoration(
             color: background,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(UiTokens.radiusSm),
             border: Border.all(color: border),
           ),
           child: Text(

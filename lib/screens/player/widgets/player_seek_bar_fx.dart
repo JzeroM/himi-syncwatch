@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'package:himi_syncwatch/screens/player/widgets/seek_time_labels.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
+import '../../../core/ui_tokens.dart';
 
 /// 进度条轨道几何：与 Flutter `BaseSliderTrackShape.getPreferredRect` 同式
 /// （按 thumb/overlay 直径内缩），保证流光带与拖动气泡的尖与 thumb 严格同轴。
@@ -331,7 +332,7 @@ class _SeekDragBubbleState extends State<SeekDragBubble>
       decoration: BoxDecoration(
         // 深色磨砂胶囊（弹层 token，勿刺眼白）
         color: GlassConfig.playerPanelBase,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(UiTokens.radiusSm),
         border: Border.all(color: GlassConfig.playerPanelRim),
         boxShadow: GlassConfig.playerPanelShadow,
       ),

@@ -12,6 +12,7 @@ import 'package:himi_syncwatch/widgets/pressable_scale.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_option_dialog.dart';
+import '../../core/ui_tokens.dart';
 
 /// 设置页公共件：说明文案、选项下拉行、TV 描边包装、分类子页脚手架。
 /// 各分类子页（外观/播放器/通用/实验性）共用，避免重复实现。
@@ -250,7 +251,7 @@ class SettingsRow extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(UiTokens.radiusMd),
         onTap: enabled ? onTap : null,
         child: body,
       ),
@@ -310,7 +311,7 @@ class _SettingsSubtitleState extends State<_SettingsSubtitle> {
               Tooltip(
                 message: infoText,
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: BorderRadius.circular(UiTokens.radiusPill),
                   onTap: () => setState(() => _expanded = !_expanded),
                   child: Padding(
                     padding: const EdgeInsets.all(2),
@@ -713,7 +714,7 @@ class SettingsGroupCard extends StatelessWidget {
             ),
           FocusTraversalGroup(
             child: GlassContainer(solidSurface: true,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(UiTokens.radiusMd),
               showShadow: false,
               padding: const EdgeInsets.symmetric(vertical: 2),
               // 697：设置子页长列表内的玻璃卡片——滚动中降级为纯色。
@@ -780,7 +781,7 @@ class SettingsCategoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
     final card = GlassContainer(solidSurface: true,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(UiTokens.radiusLg),
       showShadow: false,
       padding: const EdgeInsets.all(16),
       // 697：设置主页网格内的玻璃卡片——滚动中降级为纯色。

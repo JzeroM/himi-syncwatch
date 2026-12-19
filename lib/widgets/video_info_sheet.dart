@@ -6,6 +6,7 @@ import '../services/player/media_info_summary.dart';
 import '../screens/player/widgets/selector_side_panel.dart';
 import 'package:himi_syncwatch/core/himi_colors.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
+import '../core/ui_tokens.dart';
 
 /// 695：「视频详细信息」面板——点按底栏信息按钮弹出。
 ///
@@ -69,14 +70,14 @@ class _GroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(UiTokens.radiusSm),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
           decoration: BoxDecoration(
             color: HimiColors.of(context).inputFill,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(UiTokens.radiusSm),
             border: Border.all(color: HimiColors.of(context).border),
           ),
           child: Column(

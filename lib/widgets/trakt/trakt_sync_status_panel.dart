@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/services/trakt/trakt_sync_models.dart';
 import 'package:himi_syncwatch/core/himi_colors.dart';
+import '../../core/ui_tokens.dart';
 
 class TraktSyncStatusPanel extends StatelessWidget {
   final TraktSyncState syncState;
@@ -33,7 +34,7 @@ class TraktSyncStatusPanel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
         color: HimiColors.of(context).inputFill,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(UiTokens.radiusLg),
         border: Border.all(color: HimiColors.of(context).border),
       ),
       child: Column(
@@ -52,7 +53,7 @@ class TraktSyncStatusPanel extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: BorderRadius.circular(UiTokens.radiusPill),
                 ),
                 child: Text(
                   statusText,
@@ -85,7 +86,7 @@ class TraktSyncStatusPanel extends StatelessWidget {
           if (active) ...[
             const SizedBox(height: 14),
             ClipRRect(
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(UiTokens.radiusPill),
               child: LinearProgressIndicator(
                 minHeight: 4,
                 value: _progressValue(),
@@ -164,7 +165,7 @@ class _Metric extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
           color: HimiColors.of(context).inputFill,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(UiTokens.radiusMd),
         ),
         child: Column(
           children: [

@@ -5,6 +5,7 @@ import 'package:himi_syncwatch/providers/lan_config_provider.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../../core/ui_tokens.dart';
 
 /// 局域网扫码配置页：展示二维码与地址，手机浏览器打开后提交即落到本机。
 ///
@@ -134,7 +135,7 @@ class _QrConfigScreenState extends ConsumerState<QrConfigScreen> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: HimiText.primary(context),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(UiTokens.radiusMd),
           ),
           child: QrImageView(
             data: url,
@@ -191,7 +192,7 @@ class _QrConfigScreenState extends ConsumerState<QrConfigScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
             decoration: BoxDecoration(
               color: const Color(0xFF6366F1),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(UiTokens.radiusSm),
             ),
             child: Text(
               '重试',
@@ -218,7 +219,7 @@ class _ResultCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(UiTokens.radiusSm),
         border: Border.all(color: color.withValues(alpha: 0.5)),
       ),
       child: Row(

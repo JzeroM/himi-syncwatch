@@ -52,6 +52,7 @@ import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_option_dialog.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/skeleton.dart';
+import '../../core/ui_tokens.dart';
 
 class DetailScreen extends ConsumerStatefulWidget {
   final String itemId;
@@ -3003,7 +3004,7 @@ class _MetaBadge extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border.all(
             color: onMedia ? Colors.white70 : HimiText.t38(context)),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(UiTokens.radiusXs),
       ),
       child: Text(
         text,

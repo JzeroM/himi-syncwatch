@@ -12,6 +12,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/sheet_bottom_safe_area.dart';
 import 'package:himi_syncwatch/widgets/swipe_reveal_action.dart';
+import '../core/ui_tokens.dart';
 
 /// 打开「TV 设备」发现/配对底部面板。
 Future<void> showTvDeviceSheet(BuildContext context) {
@@ -182,7 +183,7 @@ class _TvDeviceSheetState extends ConsumerState<TvDeviceSheet> {
                     final device = devices[index];
                     final isPaired = paired?.deviceId == device.deviceId;
                     final row = GlassContainer(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                       tint: GlassConfig.panelTintOf(),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(

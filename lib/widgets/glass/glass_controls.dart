@@ -27,6 +27,7 @@ import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/core/himi_colors.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_option_dialog.dart';
+import '../../core/ui_tokens.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // GlassSelect
@@ -143,7 +144,7 @@ class GlassSelect<T> extends StatelessWidget {
       // 玻璃观感：深色玻璃面板 + 高光描边 + 圆角（与设置页玻璃语言一致）。
       color: GlassConfig.popupTint,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(UiTokens.radiusMd),
         side: BorderSide(color: GlassConfig.playerPanelRim),
       ),
       constraints: const BoxConstraints(minWidth: 120, maxWidth: 280),
@@ -185,7 +186,7 @@ class GlassSelect<T> extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(UiTokens.radiusPill),
           onTap: enabled ? () => _open(context) : null,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -194,7 +195,7 @@ class GlassSelect<T> extends StatelessWidget {
               color: enabled
                   ? hc.panelBg
                   : hc.inputFill,
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(UiTokens.radiusPill),
               border: Border.all(
                 color: enabled ? hc.border : hc.divider,
               ),

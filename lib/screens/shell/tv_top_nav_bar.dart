@@ -128,7 +128,7 @@ class _TvTopNavItem extends StatelessWidget {
               color: selected
                   ? HimiColors.of(context).navIndicator
                   : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(UiTokens.radiusMd),
             ),
             alignment: Alignment.center,
             child: icon,

@@ -6,6 +6,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/tmdb_availability_image.dart';
 import 'package:himi_syncwatch/widgets/tmdb_image.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import '../core/ui_tokens.dart';
 
 class TmdbPlatformCard extends StatelessWidget {
   const TmdbPlatformCard({
@@ -39,7 +40,7 @@ class TmdbPlatformCard extends StatelessWidget {
         radius: 18,
         onTap: onTap,
         child: GlassContainer(solidSurface: true,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(UiTokens.radiusLg),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           showShadow: false,
           // 697：TMDB 首页列表内的玻璃项——滚动中降级为纯色。
@@ -192,7 +193,7 @@ class _PosterTile extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(UiTokens.radiusXs),
         border: Border.all(color: Colors.black.withValues(alpha: 0.35)),
         boxShadow: [
           BoxShadow(
@@ -203,7 +204,7 @@ class _PosterTile extends StatelessWidget {
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(UiTokens.radiusXs),
         child: value == null
             ? const ColoredBox(
                 color: Color(0xFF2A2D33),

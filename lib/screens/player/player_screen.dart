@@ -176,6 +176,7 @@ import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:himi_syncwatch/widgets/media_badge_row.dart';
 import 'package:himi_syncwatch/widgets/video_info_sheet.dart';
 import 'package:himi_syncwatch/services/player/media_info_summary.dart';
+import '../../core/ui_tokens.dart';
 
 /// 兼容 re-export：既有测试/调用方从 player_screen 导入 [EpisodeInfo]。
 export 'package:himi_syncwatch/models/episode_info.dart' show EpisodeInfo;
@@ -13802,7 +13803,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 长按临时倍速指示（画面中央玻璃小胶囊）。
   Widget _buildSpeedBoostChip() {
     return GlassContainer(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(UiTokens.radiusMd),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -13833,7 +13834,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
           color: Colors.black54,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(UiTokens.radiusMd),
         ),
         child: Text(
           _gestureHintText,
@@ -13950,7 +13951,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       width: 36,
       decoration: BoxDecoration(
         color: Colors.black54,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(UiTokens.radiusLg),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -14350,7 +14351,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                           color: _showKernelMenu
                               ? Colors.white.withValues(alpha: 0.30)
                               : Colors.white.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                         ),
                         child: Text(
                           _currentEngine.shortLabel,
@@ -14689,7 +14690,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           // ── 面板头部（玻璃卡）──
           GlassContainer(
             popup: true,
-            borderRadius: BorderRadius.circular(14),
+        tier: GlassTier.far,
+            borderRadius: BorderRadius.circular(UiTokens.radiusMd),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
               children: [
@@ -14749,7 +14751,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
                       color: Colors.white12,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -14771,7 +14773,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
                       color: _isHost ? const Color(0xFF6366F1) : Colors.red,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                     ),
                     child: Text(
                       _isHost ? '房主' : (_audienceName ?? '观众'),
@@ -14799,7 +14801,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           Expanded(
             child: GlassContainer(
               popup: true,
-              borderRadius: BorderRadius.circular(14),
+        tier: GlassTier.far,
+              borderRadius: BorderRadius.circular(UiTokens.radiusMd),
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: _resourceGroups.isEmpty
                   ? const Center(
@@ -14838,9 +14841,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         // 组标题（玻璃卡）
         GlassContainer(
           popup: true,
-          borderRadius: BorderRadius.circular(12),
+        tier: GlassTier.far,
+          borderRadius: BorderRadius.circular(UiTokens.radiusMd),
           child: InkWell(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(UiTokens.radiusMd),
             onTap: () => setState(() => group.collapsed = !group.collapsed),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -14934,9 +14938,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           padding: const EdgeInsets.only(left: 8, right: 4, top: 2),
           child: GlassContainer(
             popup: true,
-            borderRadius: BorderRadius.circular(10),
+        tier: GlassTier.far,
+            borderRadius: BorderRadius.circular(UiTokens.radiusSm),
             child: InkWell(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(UiTokens.radiusSm),
               onTap: () =>
                   setState(() => season.collapsed = !season.collapsed),
               child: Padding(
@@ -15035,12 +15040,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       padding: const EdgeInsets.only(bottom: 4),
       child: GlassContainer(
         popup: true,
-        borderRadius: BorderRadius.circular(10),
+        tier: GlassTier.far,
+        borderRadius: BorderRadius.circular(UiTokens.radiusSm),
         tint: isPlaying
             ? const Color(0xFF6366F1).withValues(alpha: 0.22)
             : GlassConfig.panelTint,
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(UiTokens.radiusSm),
           onTap: () {
             if (!_isHost) return;
             if (isPlaying) {
@@ -15052,7 +15058,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(UiTokens.radiusSm),
               border: Border.all(
                 color: isPlaying
                     ? const Color(0xFF6366F1)
@@ -15091,7 +15097,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
             // 缩略图
             ClipRRect(
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(UiTokens.radiusXs),
               child: SizedBox(
                 width: 56,
                 height: 36,
@@ -15163,7 +15169,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 679：玻璃卡（播报板）
     return GlassContainer(
       popup: true,
-      borderRadius: BorderRadius.circular(12),
+        tier: GlassTier.far,
+      borderRadius: BorderRadius.circular(UiTokens.radiusMd),
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: SizedBox(
         height: 112,

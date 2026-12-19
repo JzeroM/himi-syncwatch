@@ -5,6 +5,7 @@ import 'package:himi_syncwatch/providers/settings_provider.dart';
 import 'package:himi_syncwatch/widgets/sheet_bottom_safe_area.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/core/himi_colors.dart';
+import '../../core/ui_tokens.dart';
 
 /// 打开「视频版本偏好」设置面板（底部弹层，长按拖动 + 上移调整优先级）。
 Future<void> showVersionPreferenceSheet(BuildContext context, WidgetRef ref) {
@@ -76,7 +77,7 @@ class _VersionPreferenceSheetState
               height: 4,
               decoration: BoxDecoration(
                 color: HimiColors.of(context).divider,
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(UiTokens.radiusXs),
               ),
             ),
             Padding(

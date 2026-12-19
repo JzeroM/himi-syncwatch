@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import '../../core/ui_tokens.dart';
 
 /// 708 桌面详情页：**就地展开的紧凑下拉框**（替代居中弹层）。
 ///
@@ -30,7 +31,7 @@ class DesktopSelectBox extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(UiTokens.radiusMd),
         onTap: () {
           // 取**本框**的全局矩形（DesktopSelectBox 的 build context →
           // 自身 RenderBox），菜单从这个框下方展开。

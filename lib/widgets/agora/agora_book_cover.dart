@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/widgets/agora/agora_book_palette.dart';
+import '../../core/ui_tokens.dart';
 
 class AgoraBookCover extends StatelessWidget {
   const AgoraBookCover({
@@ -34,7 +35,7 @@ class AgoraBookCover extends StatelessWidget {
               bottom: 1,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.42),
@@ -95,7 +96,7 @@ class AgoraBookShell extends StatelessWidget {
           bottom: 1,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(UiTokens.radiusLg),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.46),
@@ -114,7 +115,7 @@ class AgoraBookShell extends StatelessWidget {
           bottom: 1,
           child: Container(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(21),
+              borderRadius: BorderRadius.circular(UiTokens.radiusLg),
               gradient: palette.coverGradient,
               border: Border.all(
                 color: palette.leatherDark,
@@ -138,7 +139,7 @@ class AgoraBookShell extends StatelessWidget {
           right: 10,
           bottom: 9,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(UiTokens.radiusXs),
             child: child,
           ),
         ),
@@ -164,7 +165,7 @@ class _CoverBoard extends StatelessWidget {
     return Container(
       key: const ValueKey('agoraBookCoverSurface'),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(UiTokens.radiusLg),
         border:
             Border.all(color: Colors.white.withValues(alpha: 0.16), width: 1.5),
         boxShadow: [
@@ -176,7 +177,7 @@ class _CoverBoard extends StatelessWidget {
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: BorderRadius.circular(UiTokens.radiusLg),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -292,7 +293,7 @@ class _CoverContent extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(99),
+                    borderRadius: BorderRadius.circular(UiTokens.radiusPill),
                     border: Border.all(
                       color: secondaryCoverText.withValues(alpha: 0.45),
                     ),
@@ -396,7 +397,7 @@ class _ClosedPageBlock extends StatelessWidget {
     return Container(
       key: const ValueKey('agoraBookClosedPageBlock'),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(UiTokens.radiusMd),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -416,7 +417,7 @@ class _ClosedPageBlock extends StatelessWidget {
       ),
       child: ClipRRect(
         key: const ValueKey('agoraBookClosedPageClip'),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(UiTokens.radiusMd),
         child: CustomPaint(
           painter: _PageBlockPainter(palette, closed: true),
         ),
@@ -435,7 +436,7 @@ class _OpenPageBlock extends StatelessWidget {
     return Container(
       key: const ValueKey('agoraBookOpenPageBlock'),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(UiTokens.radiusXs),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -444,7 +445,7 @@ class _OpenPageBlock extends StatelessWidget {
       ),
       child: ClipRRect(
         key: const ValueKey('agoraBookOpenPageClip'),
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(UiTokens.radiusXs),
         child: CustomPaint(
           painter: _PageBlockPainter(palette, closed: false),
         ),
@@ -505,7 +506,7 @@ class AgoraBookCoverBack extends StatelessWidget {
       key: const ValueKey('agoraBookCoverBack'),
       decoration: BoxDecoration(
         gradient: palette.coverGradient,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(UiTokens.radiusLg),
         border: Border.all(color: palette.leatherDark, width: 1.2),
       ),
       child: Padding(
@@ -513,7 +514,7 @@ class AgoraBookCoverBack extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: palette.paperDark,
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(UiTokens.radiusXs),
             border: Border.all(
               color: palette.paperEdge.withValues(alpha: 0.8),
             ),

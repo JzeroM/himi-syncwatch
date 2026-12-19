@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/widgets/agora/agora_book_page.dart';
 import 'package:himi_syncwatch/widgets/agora/agora_book_palette.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_exclude_editable.dart';
+import '../../core/ui_tokens.dart';
 
 class AgoraBookConfigPage extends StatelessWidget {
   const AgoraBookConfigPage({
@@ -150,7 +151,7 @@ class AgoraBookConfigPage extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
           color: palette.paperLight.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(5),
+          borderRadius: BorderRadius.circular(UiTokens.radiusXs),
           border: Border.all(
             color: palette.paperEdge.withValues(alpha: 0.7),
           ),
@@ -214,7 +215,7 @@ class AgoraBookConfigPage extends StatelessWidget {
     required IconData icon,
   }) {
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(UiTokens.radiusXs),
       borderSide: BorderSide(color: palette.paperEdge.withValues(alpha: 0.8)),
     );
     return InputDecoration(
@@ -232,7 +233,7 @@ class AgoraBookConfigPage extends StatelessWidget {
       border: border,
       enabledBorder: border,
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(UiTokens.radiusXs),
         borderSide: BorderSide(color: palette.foil, width: 1.2),
       ),
     );
@@ -290,7 +291,7 @@ class _StatusBanner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(UiTokens.radiusXs),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(

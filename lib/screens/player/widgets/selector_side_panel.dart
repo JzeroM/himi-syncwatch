@@ -43,6 +43,7 @@ class SelectorSidePanel extends StatelessWidget {
       onTap: () {},
       child: GlassContainer(
         popup: true,
+        tier: GlassTier.far,
         borderRadius: borderRadius,
         padding: const EdgeInsets.only(top: 10, bottom: 4),
         child: Column(

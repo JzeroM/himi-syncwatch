@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'package:himi_syncwatch/services/debug/debug_metrics.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
+import '../../core/ui_tokens.dart';
 
 /// 697：播放调试面板（完全重写，替代旧 `SyncDebugPanel`）。
 ///
@@ -138,7 +139,7 @@ class _PlaybackDebugPanelState extends State<PlaybackDebugPanel> {
         decoration: BoxDecoration(
           // 697：0.72 而非旧的 0.92——半透明，能看穿到画面
           color: Colors.black.withValues(alpha: 0.72),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(UiTokens.radiusSm),
           border: Border.all(
             color: Colors.greenAccent.withValues(alpha: 0.45),
           ),

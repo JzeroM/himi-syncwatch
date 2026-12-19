@@ -16,6 +16,7 @@ import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/core/himi_colors.dart';
+import '../core/ui_tokens.dart';
 
 /// 服务器头像渐变调色板（按 serverId hash 取色，同服务器恒定色）。
 const List<List<Color>> _avatarGradients = [
@@ -559,7 +560,7 @@ class _ServerActionPanelState extends State<_ServerActionPanel>
     final panel = SizedBox(
       width: _panelWidth,
       child: GlassContainer(solidSurface: true,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(UiTokens.radiusMd),
         tint: GlassConfig.popupTint,
         fallbackColor: GlassConfig.popupFallback,
         showShadow: false,
@@ -800,13 +801,13 @@ class ServerListCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: GlassContainer(solidSurface: true,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(UiTokens.radiusLg),
         // 激活态不着色（v1.1.246）：仅靠绿勾 + 加粗标识，玻璃保持中性
         tint: GlassConfig.panelTintOf(),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(UiTokens.radiusLg),
             canRequestFocus: !tvMode,
             onTap: onTap,
             child: Padding(
@@ -824,7 +825,7 @@ class ServerListCard extends StatelessWidget {
                       if (onSyncToTv != null)
                         InkWell(
                           key: const ValueKey('syncToTvButton'),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                           onTap: onSyncToTv,
                           child: SizedBox(
                             width: 40,
@@ -916,7 +917,7 @@ class ServerGridCard extends StatelessWidget {
   Widget _gradient(context, Color start, Color end) => Positioned.fill(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(UiTokens.radiusLg),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -931,7 +932,7 @@ class ServerGridCard extends StatelessWidget {
 
   Widget _syncIcon(BuildContext context) => InkWell(
         key: const ValueKey('syncToTvButton'),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(UiTokens.radiusSm),
         onTap: onSyncToTv,
         child: SizedBox(
           width: 40,
@@ -1022,13 +1023,13 @@ class ServerGridCard extends StatelessWidget {
     // （v1.2.16：手机端 ··· 由第 1 行移到此位；TV 下 ··· 为独立焦点项）。
     // 手机端「同步到 TV」图标固定在右下角、与 ··· 同一列（v1.2.18）。
     return GlassContainer(solidSurface: true,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(UiTokens.radiusLg),
       // 激活态不着色（v1.1.246）：仅靠绿勾 + 加粗标识，玻璃保持中性
       tint: GlassConfig.panelTintOf(),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(UiTokens.radiusLg),
           canRequestFocus: !tvMode,
           onTap: onTap,
           child: Stack(

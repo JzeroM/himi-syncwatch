@@ -7,6 +7,7 @@ import 'package:himi_syncwatch/models/library_counts.dart';
 import 'package:himi_syncwatch/providers/library_counts_provider.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/sheet_bottom_safe_area.dart';
+import '../core/ui_tokens.dart';
 
 /// 资源统计底部面板：服务器名 + 主线路标签，电影/剧集/集 × 不含多版本/包含多版本。
 /// 打开即懒加载，无手动刷新按钮。
@@ -79,7 +80,7 @@ class _ResourceStatsSheetState extends ConsumerState<_ResourceStatsSheet> {
                         horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
                       color: HimiColors.of(context).inputFill,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                     ),
                     child: Text(
                       '主线路',
@@ -131,7 +132,7 @@ class _CountsTable extends StatelessWidget {
     final without = counts.withoutVersions;
     final withV = counts.withVersions;
     return GlassContainer(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(UiTokens.radiusMd),
       padding: const EdgeInsets.all(12),
       child: Column(
         children: [

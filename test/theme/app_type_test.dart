@@ -37,13 +37,13 @@ void main() {
     // pubspec 正则解析（不引 yaml 传递依赖）。
     final pubspecText = File('pubspec.yaml').readAsStringSync();
 
-    test('pubspec 声明 MiSans 四字重（400/500/600/700）', () {
+    test('pubspec 声明 MiSans 五字重（400/500/600/700/900）', () {
       expect(pubspecText, contains('family: MiSans'));
       final weights = RegExp(
         r'MiSans-\w+\.ttf\s*\n\s*weight:\s*(\d+)',
       ).allMatches(pubspecText).map((m) => m.group(1)).toList();
       // 第一档（Regular）无显式 weight = 400。
-      expect(weights, ['500', '600', '700']);
+      expect(weights, ['500', '600', '700', '900']);
       expect(
         RegExp(r'MiSans-Regular\.ttf').hasMatch(pubspecText),
         isTrue,
@@ -56,7 +56,7 @@ void main() {
           .allMatches(pubspecText)
           .map((m) => m.group(1)!)
           .toList();
-      expect(assets, hasLength(4), reason: '四字重四个子集文件');
+      expect(assets, hasLength(5), reason: '五字重五个子集文件（819 补 Heavy 900）');
       for (final path in assets) {
         final file = File(path);
         expect(file.existsSync(), isTrue, reason: '$path 缺失');

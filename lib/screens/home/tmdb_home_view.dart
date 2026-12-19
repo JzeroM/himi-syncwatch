@@ -25,6 +25,7 @@ import 'package:himi_syncwatch/widgets/tmdb_poster_card.dart';
 import 'package:himi_syncwatch/widgets/tmdb_resume_bar.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/widgets/skeleton.dart';
+import '../../core/ui_tokens.dart';
 
 /// TMDB 聚合首页：跨服务器续播 + 流媒体平台 + 趋势/热门栏目。
 class TmdbHomeView extends ConsumerWidget {
@@ -440,7 +441,7 @@ class _Hero extends StatelessWidget {
                   onTap: onTap,
                   child: GlassContainer(
                     degradeWhileScrolling: true,
-                    borderRadius: BorderRadius.circular(22),
+                    borderRadius: BorderRadius.circular(UiTokens.radiusLg),
                     padding:
                         const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
                     child: const Row(

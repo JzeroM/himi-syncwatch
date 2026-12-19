@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/models/tmdb_item.dart';
 import 'package:himi_syncwatch/providers/tmdb_provider.dart';
 import 'package:himi_syncwatch/widgets/tmdb_availability_image.dart';
+import '../core/ui_tokens.dart';
 
 List<TmdbAvailability> pickTmdbDiscItems(
   List<TmdbAvailability> items,
@@ -397,7 +398,7 @@ class _DiscSectionPanel extends StatelessWidget {
         height: height,
         padding: const EdgeInsets.fromLTRB(10, 9, 10, 8),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(UiTokens.radiusLg),
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -580,7 +581,7 @@ class _DiscPosterTile extends StatelessWidget {
           width: width,
           height: height,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(UiTokens.radiusSm),
             border: Border.all(
               color: Colors.white.withValues(alpha: active ? 0.32 : 0.16),
             ),
@@ -593,7 +594,7 @@ class _DiscPosterTile extends StatelessWidget {
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(UiTokens.radiusSm),
             child: TmdbAvailabilityImage(
               entry: entry,
               imageBase: imageBase,
@@ -636,7 +637,7 @@ class _PosterFanSkeleton extends StatelessWidget {
                     width: posterWidth,
                     height: posterHeight,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                       color:
                           Colors.white.withValues(alpha: active ? 0.10 : 0.06),
                       border: Border.all(
@@ -751,7 +752,7 @@ class _DiscSkeleton extends StatelessWidget {
               height: panelHeight,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(UiTokens.radiusLg),
                 color: Colors.white.withValues(alpha: 0.04),
                 border: Border.all(
                   color: Colors.white.withValues(alpha: 0.08),

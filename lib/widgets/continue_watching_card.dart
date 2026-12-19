@@ -6,6 +6,7 @@ import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
+import '../core/ui_tokens.dart';
 
 /// 首页「继续观看」横卡：16:9 剧照 + 底部观看进度条 + 标题/副标题。
 /// 电影：标题=片名、副标题=年份；集：标题=剧名、副标题=`S1:E10 - 集名`。
@@ -91,7 +92,7 @@ class ContinueWatchingCard extends StatelessWidget {
           PosterHero(
             tag: posterHeroTag(item.seriesId ?? item.id),
             child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(UiTokens.radiusMd),
             child: SizedBox(
               height: width * 9 / 16,
               child: Stack(
@@ -125,7 +126,7 @@ class ContinueWatchingCard extends StatelessWidget {
                             horizontal: 7, vertical: 3),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.62),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                         ),
                         child: Text(
                           serverBadge!,
@@ -152,7 +153,7 @@ class ContinueWatchingCard extends StatelessWidget {
                       child: SizedBox(
                         height: 4,
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(2),
+                          borderRadius: BorderRadius.circular(UiTokens.radiusXs),
                           child: Stack(
                             fit: StackFit.expand,
                             children: [

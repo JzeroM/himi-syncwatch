@@ -4,6 +4,7 @@ import 'package:himi_syncwatch/models/episode_info.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import '../../../core/ui_tokens.dart';
 
 /// 选集面板（放进 [SelectorSidePanel] 右侧浮层，滚动由本组件提供）。
 ///
@@ -199,14 +200,14 @@ class _EpisodeSelectPanelState extends State<EpisodeSelectPanel> {
                 // 缩略图：选中集主色描边（与详情页选中集高亮语言一致）
                 Container(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                     border: Border.all(
                       color: selected ? primary : Colors.transparent,
                       width: 2,
                     ),
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(UiTokens.radiusSm),
                     child: AspectRatio(
                       aspectRatio: 16 / 9,
                       child: Stack(

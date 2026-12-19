@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+
 /// 全局文字规格（698 N10-B）：字号档 + 字重档 + 行距规范，全 App 一处取值。
 ///
 /// - 碎值已归一（9.5→10、10.5→11、11.5→12、12.5→13…四舍五入取整）——
@@ -31,4 +33,46 @@ abstract final class AppType {
 
   /// 多行正文行距（简介/描述类）：统一 1.5。
   static const double bodyLineHeight = 1.5;
+
+  // ═══════════════════════════════════════════════════════════════
+  // 819：字重阶梯 + 大标题光学字距（Apple 风）
+  // ═══════════════════════════════════════════════════════════════
+  //
+  // 大字号必须**收紧**字距才显「贵」：Apple SF / 微软 Segoe 都在 display
+  // 档做负 tracking。此前全站大标题字距为 0，视觉松散。小字号保持 0。
+
+  /// 常规正文。
+  static const FontWeight weightRegular = FontWeight.w400;
+
+  /// 中等（按钮/强调正文）。
+  static const FontWeight weightMedium = FontWeight.w500;
+
+  /// 半粗（卡片标题/分区标题）。
+  static const FontWeight weightSemibold = FontWeight.w600;
+
+  /// 粗（页面主标题）。
+  static const FontWeight weightBold = FontWeight.w700;
+
+  /// 特粗（819 新增 MiSans Heavy，仅用于首屏/详情/播放器的片名级大标题）。
+  static const FontWeight weightHeavy = FontWeight.w900;
+
+  /// 强调正文光学字距（微收）。
+  static const double trackingEmphasis = -0.2;
+
+  /// 分区标题光学字距。
+  static const double trackingTitle = -0.6;
+
+  /// 大标题（片名级）光学字距。
+  static const double trackingDisplay = -1.0;
+
+  /// 819：按字号自动取光学字距（大字号收紧，小字号不动）。
+  ///
+  /// 供不想逐处挑 tracking 常量的调用点使用：
+  /// ≥24px → display，≥18px → title，≥15px → emphasis，其余 0。
+  static double opticalTracking(double fontSize) {
+    if (fontSize >= 24) return trackingDisplay;
+    if (fontSize >= 18) return trackingTitle;
+    if (fontSize >= 15) return trackingEmphasis;
+    return 0;
+  }
 }

@@ -1,7 +1,7 @@
 name: himi_syncwatch
 description: "HIMI - 私密多人异地同步观影客户端"
 publish_to: 'none'
-version: 1.7.35+818
+version: 1.7.36+819
 
 environment:
   sdk: ^3.6.0
@@ -191,6 +191,10 @@ flutter:
           weight: 600
         - asset: third_party/misans/fonts/MiSans-Bold.ttf
           weight: 700
+        # 819：900 字重大标题（Apple 风大字号需要更重的字重压住版面）。
+        # 子集化规则与上面四个字重完全一致（字符集/布局特性逐字对齐校验）。
+        - asset: third_party/misans/fonts/MiSans-Heavy.ttf
+          weight: 900
 
 flutter_launcher_icons:
   image_path: "assets/icon/default.png"

@@ -167,7 +167,7 @@ class RoomMenuButton extends ConsumerWidget {
     return Opacity(
       opacity: enabled ? 1 : 0.38,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(UiTokens.radiusMd),
         onTap: enabled
             ? () {
                 Navigator.pop(dialogContext);

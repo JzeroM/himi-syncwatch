@@ -9,6 +9,7 @@ import 'package:himi_syncwatch/screens/settings/settings_common.dart';
 import 'package:himi_syncwatch/widgets/app_toast.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/ui_tokens.dart';
 
 class TraktQrLoginScreen extends ConsumerStatefulWidget {
   const TraktQrLoginScreen({super.key});
@@ -168,7 +169,7 @@ class _TraktQrLoginScreenState extends ConsumerState<TraktQrLoginScreen> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: HimiText.primary(context),
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(UiTokens.radiusMd),
               ),
               child: QrImageView(
                 data: code.verificationUrl,

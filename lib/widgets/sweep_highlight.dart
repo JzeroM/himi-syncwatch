@@ -6,6 +6,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import '../core/ui_tokens.dart';
 
 /// 扫过信号总线（全局一次性触发）。
 class CoverSweep {
@@ -78,7 +79,7 @@ class _SweepHighlightState extends State<SweepHighlight>
               Positioned.fill(
                 child: IgnorePointer(
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                     child: CustomPaint(painter: _SweepPainter(t)),
                   ),
                 ),

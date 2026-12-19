@@ -4,6 +4,7 @@ import 'package:himi_syncwatch/utils/emby_image_url.dart';
 import 'package:himi_syncwatch/widgets/emby_image.dart';
 import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import '../core/ui_tokens.dart';
 
 /// 收藏页「集」分区横版卡：16:9 剧照 + 标题（+ 剧名/N 集）在下方。
 class FavoriteEpisodeCard extends StatelessWidget {
@@ -58,7 +59,7 @@ class FavoriteEpisodeCard extends StatelessWidget {
           PosterHero(
             tag: posterHeroTag(item.seriesId ?? item.id),
             child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(UiTokens.radiusMd),
             child: SizedBox(
               height: width * 9 / 16,
               child: Builder(builder: (context) {

@@ -712,10 +712,10 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
         color: HimiColors.of(context).inputFill,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(UiTokens.radiusMd),
         child: InkWell(
           key: key,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(UiTokens.radiusMd),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -1144,7 +1144,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
           child: IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(UiTokens.radiusLg),
                 border: Border.all(color: Colors.amber, width: 3),
               ),
             ),
@@ -1158,7 +1158,7 @@ class _ServerManagerScreenState extends ConsumerState<ServerManagerScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
                 color: Colors.amber,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(UiTokens.radiusSm),
               ),
               child: const Text(
                 '移动中',
@@ -1534,7 +1534,7 @@ class _TvCardFocusState extends State<_TvCardFocus> {
               curve: Curves.easeOut,
               foregroundDecoration: (focused && widget.showFocusRing)
                   ? BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(UiTokens.radiusLg),
                       border: Border.all(color: highlightColor, width: 3),
                       boxShadow: [
                         BoxShadow(
@@ -1852,7 +1852,7 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
     return Padding(
       padding: const EdgeInsets.all(16),
       child: GlassContainer(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(UiTokens.radiusLg),
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2038,7 +2038,7 @@ class _AddServerFormState extends ConsumerState<_AddServerForm> {
               filled: true,
               fillColor: HimiColors.of(context).inputFill,
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(UiTokens.radiusMd),
                 borderSide: BorderSide.none,
               ),
               contentPadding:
@@ -2138,7 +2138,7 @@ class _ServerTypeTabs extends StatelessWidget {
                             color: it.type == selected
                                 ? accent
                                 : Colors.transparent,
-                            borderRadius: BorderRadius.circular(2),
+                            borderRadius: BorderRadius.circular(UiTokens.radiusXs),
                           ),
                         ),
                       ],

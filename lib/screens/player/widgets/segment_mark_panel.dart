@@ -5,6 +5,7 @@ import 'package:himi_syncwatch/utils/segment_mark_rules.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
+import '../../../core/ui_tokens.dart';
 
 /// TV 端长按进度条弹出的片头/片尾标记面板。
 ///
@@ -56,6 +57,7 @@ class SegmentMarkPanel extends StatelessWidget {
     );
     return GlassContainer(
       popup: true,
+        tier: GlassTier.far,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
       borderRadius: const BorderRadius.all(Radius.circular(18)),
       child: SizedBox(
@@ -145,7 +147,7 @@ class _SegmentMarkRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(UiTokens.radiusMd),
           border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
         ),
         child: Row(
