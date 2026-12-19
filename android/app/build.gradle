@@ -5,6 +5,30 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+// 817：按 flavor 裁剪无用原生库（"每个包只留自己那部分"）。
+//
+// 【实现】`android { packaging { jniLibs { excludes } } }`（app 级，AGP 官方
+// 支持路径），排除列表按 **变体名** 决定（phoneRelease / tvRelease）。
+//
+// 【坑·必读】`androidComponents.onVariants{ it.packaging.jniLibs.excludes }`
+// 在 release 变体上会被 Flutter Gradle 插件后置的 packaging 覆盖——run
+// 50460299029 实测 phone 包仍带 libfvp.so（被 CI 瘦身断言抓到）。app 级
+// packaging 由本文件在插件之后求值，最终生效的是这里。
+def himiExcludedNativeLibs = { variantName ->
+    def n = (variantName ?: '').toLowerCase()
+    if (n.contains('phone')) {
+        // 手机只用 MPV → TV 引擎 fvp/mdk 无用（FvpPlugin.static 的
+        // loadLibrary 有 try-catch，phone 从不创建 MDK）。
+        return ['**/libfvp.so', '**/libmdk.so']
+    }
+    if (n.contains('tv')) {
+        // TV 点不到扫码入口（"加入房间"弹窗被 ExcludeFocus 屏蔽 D-pad）→
+        // MLKit 条码库无用。
+        return ['**/libbarhopper_v3.so']
+    }
+    return []
+}
+
 android {
     namespace = "com.himi.syncwatch"
     compileSdk = 36
@@ -67,6 +91,25 @@ android {
         }
     }
 
+    // 817：按 flavor 排除无用原生库（见文件头说明）。
+    // 变体名取自构建请求：`flutter build apk --flavor phone` 会以
+    // `phoneRelease` 任务执行；每次构建前由 Gradle 重新求值，故按任务名判定。
+    packaging {
+        jniLibs {
+            def requested = (gradle.startParameter.taskNames.join(' ') +
+                             ' ' + (project.findProperty('flavor') ?: '')).toLowerCase()
+            // Flutter 的构建任务名固定为 assemble<Flavor><BuildType>
+            // （gradle.dart `_taskFor`：'assemble' + flavor + 'Release'）。
+            def variantName = requested.contains('phone') ? 'phoneRelease'
+                            : requested.contains('tv') ? 'tvRelease' : ''
+            if (variantName) {
+                logger.lifecycle("817 瘦身：$variantName 排除原生库 " +
+                    "${himiExcludedNativeLibs(variantName)}")
+            }
+            excludes += himiExcludedNativeLibs(variantName)
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
@@ -75,23 +118,6 @@ android {
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.debug
         }
-    }
-}
-
-// 817：按 flavor 裁剪无用原生库（"每个包只留自己那部分"）。
-// - phone：只用 MPV → 排除 TV 引擎 fvp/mdk（FvpPlugin 的 static loadLibrary
-//   有 try-catch，phone 从不创建 MDK，安全无害）。
-// - tv：无摄像头扫码入口（"加入房间"弹窗被 ExcludeFocus 屏蔽 D-pad，TV
-//   点不到"扫码加入"）→ 排除 MLKit 条码库 libbarhopper_v3.so。
-// 注：erika 的 liberika_capi.so（约 37MB）由 vendored erika_flutter 裁掉
-// android 平台后整体消失，无需在此排除。
-androidComponents {
-    onVariants(selector().withFlavor("edition", "phone")) { variant ->
-        variant.packaging.jniLibs.excludes.add("**/libfvp.so")
-        variant.packaging.jniLibs.excludes.add("**/libmdk.so")
-    }
-    onVariants(selector().withFlavor("edition", "tv")) { variant ->
-        variant.packaging.jniLibs.excludes.add("**/libbarhopper_v3.so")
     }
 }
 

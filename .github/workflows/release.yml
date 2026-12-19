@@ -269,6 +269,13 @@ jobs:
             exit 1
           fi
           echo "✅ 双 flavor 构建完成（phone=arm64 / tv=arm+arm64）"
+          # 817：确认 Gradle 侧裁剪生效（build.gradle 的 packaging 配置被
+          # 求值时会打印「817 瘦身：…」；缺失说明配置被插件覆盖或判定失效）。
+          for f in phone tv; do
+            if ! grep -q "817 瘦身" "/tmp/android-app-build-$f.log"; then
+              echo "::warning::817 瘦身未在 $f 构建日志中出现（Gradle packaging 配置可能未生效）"
+            fi
+          done
 
       - name: 验证 APK 签名
         run: |
