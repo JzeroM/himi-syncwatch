@@ -31,18 +31,17 @@ dev_dependencies:
 flutter:
   plugin:
     platforms:
-      android:
-        package: dev.aimesoft.erika_flutter
-        pluginClass: ErikaFlutterPlugin
       ios:
         pluginClass: ErikaFlutterPlugin
       tvos:
         pluginClass: ErikaFlutterPlugin
       macos:
         pluginClass: ErikaFlutterPlugin
-      windows:
-        pluginClass: ErikaFlutterPluginCApi
-      # [PATCH himi] vendored 副本移除 linux / ohos 平台声明（重同步上游时必须重打）：
+      # [PATCH himi] vendored 副本移除 android / windows / linux / ohos 平台声明
+      # （重同步上游时必须重打）：
+      # - android：安卓引擎收敛只 MPV/MDK，从不创建 Erika → 不打 liberika_capi.so
+      #   （约 37MB/包）、不注册 android 插件（817 瘦身）。
+      # - windows：Windows 统一 MPV（646.1），从不创建 Erika → 不打 erika_capi.dll。
       # - linux：上游 linux 插件要求 ERIKA_LIBRARY_DIR（需源码构建 FFmpeg8+补丁
       #   libass），且 694 引擎收敛后 Linux 不启用 Erika，目录 linux/ 一并删除。
       # - ohos：鸿蒙 700 拍板只用 MPV（himi_mpv_ohos），Erika ohos 模块不再注册，

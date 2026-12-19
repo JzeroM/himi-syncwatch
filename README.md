@@ -158,7 +158,8 @@ Qt 播放窗（左）+ Flutter 资源面板窗（右）并排：
 
 **测试包**：新批次改动先出测试包（不发 Release）。到 [Actions](https://github.com/JzeroM/himi-syncwatch/actions) 打开 `Build & Release` 的最新运行记录，在 **Artifacts** 区下载（需登录 GitHub 账号）：
 
-- `android-apk` — 手机 + TV 全架构 APK 集
+- `android-phone` — 安卓手机包（仅 arm64，瘦身后）
+- `android-tv` — 安卓 TV 包（arm64 + armeabi-v7a 各一份）
 - `ios-build` — 内含未签名 ipa
 - `windows-exe` — 免安装便携包
 - `windows-setup` — 安装包

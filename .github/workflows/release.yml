@@ -380,12 +380,30 @@ jobs:
             || { echo "❌ TV 32 位包缺 lib/armeabi-v7a/libmpv.so（32 位依赖链断裂）"; exit 1; }
           unzip -l "build/app/outputs/flutter-apk/himi-sync-${VERSION}-phone-arm64-v8a.apk" | grep -q "lib/armeabi-v7a/" \
             && { echo "❌ 手机版不应含 armeabi-v7a"; exit 1; }
-          echo "✅ 三产物矩阵 + ABI 校验通过"
+          # 817：瘦身校验——phone 不得含 erika/fvp/mdk，tv 不得含 erika/barhopper。
+          check_absent() { # <apk> <lib 子串>
+            if unzip -l "$1" | grep -q "$2"; then
+              echo "❌ $(basename "$1") 不应含 $2（瘦身失效）"; exit 1
+            fi
+          }
+          PHONE_APK="build/app/outputs/flutter-apk/himi-sync-${VERSION}-phone-arm64-v8a.apk"
+          TV_APK="build/app/outputs/flutter-apk/himi-sync-${VERSION}-tv-arm64-v8a.apk"
+          check_absent "$PHONE_APK" "liberika_capi.so"
+          check_absent "$PHONE_APK" "libfvp.so"
+          check_absent "$PHONE_APK" "libmdk.so"
+          check_absent "$TV_APK" "liberika_capi.so"
+          check_absent "$TV_APK" "libbarhopper"
+          echo "✅ 三产物矩阵 + ABI + 瘦身校验通过"
 
+      # 817：产物按端拆分（原为一个 227MB 的 android-apk 合集）。
       - uses: actions/upload-artifact@v4
         with:
-          name: android-apk
-          path: build/app/outputs/flutter-apk/himi-sync-*.apk
+          name: android-phone
+          path: build/app/outputs/flutter-apk/himi-sync-*-phone-*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-tv
+          path: build/app/outputs/flutter-apk/himi-sync-*-tv-*.apk
 
   build-ios:
     needs: [flutter-analyze]
@@ -940,7 +958,7 @@ jobs:
           VERSION=$(grep '^version:' pubspec.yaml | sed -n 's/^version: \([0-9.]*\).*/\1/p')
           echo "版本号: $VERSION"
           mkdir -p release
-          cp android-apk/*.apk release/ 2>/dev/null || true
+          cp android-phone/*.apk android-tv/*.apk release/ 2>/dev/null || true
           cp windows-setup/*.exe release/ 2>/dev/null || true
           if [ -d windows-exe ]; then
             cd windows-exe

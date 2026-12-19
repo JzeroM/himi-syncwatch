@@ -352,6 +352,10 @@ Future<void> _bootstrap() async {
   }
   if (_isOhos) {
     LogService().log('Diag', 'HarmonyOS: 仅 MPV 内核，跳过 fvp/mdk 初始化');
+  } else if (Platform.isIOS) {
+    // 817：iOS 单用 Erika（vendored fvp 的 ios 平台已裁掉）——不能再调
+    // fvp.registerWith（插件未注册会抛），也无需 mdk / MediaKit 初始化。
+    LogService().log('Diag', 'iOS: Erika 单引擎，跳过 fvp/mdk 初始化');
   } else {
     final fvpOptions = buildFvpOptions(
       xa2Persistent: Platform.isWindows,

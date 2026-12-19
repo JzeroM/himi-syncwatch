@@ -78,6 +78,23 @@ android {
     }
 }
 
+// 817：按 flavor 裁剪无用原生库（"每个包只留自己那部分"）。
+// - phone：只用 MPV → 排除 TV 引擎 fvp/mdk（FvpPlugin 的 static loadLibrary
+//   有 try-catch，phone 从不创建 MDK，安全无害）。
+// - tv：无摄像头扫码入口（"加入房间"弹窗被 ExcludeFocus 屏蔽 D-pad，TV
+//   点不到"扫码加入"）→ 排除 MLKit 条码库 libbarhopper_v3.so。
+// 注：erika 的 liberika_capi.so（约 37MB）由 vendored erika_flutter 裁掉
+// android 平台后整体消失，无需在此排除。
+androidComponents {
+    onVariants(selector().withFlavor("edition", "phone")) { variant ->
+        variant.packaging.jniLibs.excludes.add("**/libfvp.so")
+        variant.packaging.jniLibs.excludes.add("**/libmdk.so")
+    }
+    onVariants(selector().withFlavor("edition", "tv")) { variant ->
+        variant.packaging.jniLibs.excludes.add("**/libbarhopper_v3.so")
+    }
+}
+
 flutter {
     source = "../.."
 }

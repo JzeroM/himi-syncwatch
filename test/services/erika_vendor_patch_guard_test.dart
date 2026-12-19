@@ -10,14 +10,20 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   final vendorDir = Directory('third_party/erika_flutter');
 
-  test('pubspec 保持 [PATCH himi] 平台裁剪（linux/ohos 不注册）', () {
+  test('pubspec 保持 [PATCH himi] 平台裁剪（android/windows/linux/ohos 不注册）', () {
     final pubspec = File('${vendorDir.path}/pubspec.yaml');
     expect(pubspec.existsSync(), isTrue, reason: 'vendored 副本缺失？');
     final src = pubspec.readAsStringSync();
     expect(src, contains('[PATCH himi]'),
         reason: '平台裁剪补丁注释丢失——重同步后需按 pubspec 注释重打');
-    // plugin.platforms 声明里不得出现 linux / ohos（目录/注册两层都关）。
+    // plugin.platforms 声明里不得出现 android / windows / linux / ohos。
     final pluginSection = src.split('flutter:').last;
+    expect(pluginSection, isNot(contains('android:')),
+        reason: 'android 平台被恢复：安卓引擎收敛只 MPV/MDK，从不用 Erika；'
+            '恢复会把 37MB liberika_capi.so 打回每个安卓包（817 瘦身）');
+    expect(pluginSection, isNot(contains('windows:')),
+        reason: 'windows 平台被恢复：Windows 统一 MPV（646.1），从不用 Erika；'
+            '恢复会把 erika_capi.dll 打回 Windows 包（817 瘦身）');
     expect(pluginSection, isNot(contains('linux:')),
         reason: 'linux 平台被恢复：上游 linux 插件要求 ERIKA_LIBRARY_DIR，本项目不启用');
     expect(pluginSection, isNot(contains('ohos:')),
@@ -25,6 +31,21 @@ void main() {
     // linux/ 目录不得回来（当初一并删除）。
     expect(Directory('${vendorDir.path}/linux').existsSync(), isFalse,
         reason: 'linux/ 目录被恢复——vendored 约定是删除');
+  });
+
+  test('817：fvp pubspec 裁掉 ios 平台（iOS 单用 Erika，不打 mdk-sdk）', () {
+    final fvpPubspec = File('third_party/fvp/pubspec.yaml');
+    expect(fvpPubspec.existsSync(), isTrue);
+    final src = fvpPubspec.readAsStringSync();
+    final pluginSection = src.split('plugin:').last.split('# To add assets').first;
+    expect(src, contains('[PATCH himi]'),
+        reason: 'fvp 平台裁剪补丁丢失——升级 fvp 后需重打（移除 ios）');
+    // android 必须保留（TV 双引擎需要 MDK）。
+    expect(pluginSection, contains('android:'),
+        reason: 'fvp android 被误删：TV 双引擎 MDK 需要它');
+    // ios 不得出现（iOS 只用 Erika）。
+    expect(pluginSection, isNot(contains('ios:')),
+        reason: 'fvp ios 被恢复：iOS 单用 Erika，恢复会把 mdk-sdk 打回 ipa（817 瘦身）');
   });
 
   test('android/erika-native.gradle 保持 [HIMI PATCH]（不打包 libc++_shared）', () {

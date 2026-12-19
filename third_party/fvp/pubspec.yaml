@@ -55,9 +55,8 @@ flutter:
       android:
         package: com.mediadevkit.fvp
         pluginClass: FvpPlugin
-      ios:
-        pluginClass: FvpPlugin
-        sharedDarwinSource: true
+      # [PATCH himi] 移除 ios 平台：iOS 单用 Erika，从不创建 MDK → ipa 不打
+      # mdk-sdk（升级 fvp 需按此重新同步）。android 保留（TV 双引擎）。
       linux:
         dartPluginClass: VideoPlayerRegistrant # auto registered in .dart_tool/flutter_build/dart_plugin_registrant.dart
         pluginClass: FvpPlugin

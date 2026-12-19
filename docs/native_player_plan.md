@@ -5380,3 +5380,22 @@ ArtCNN / MetalFX / VSR / FSR1，R8F64 桌面专用已规避）；续播 `open(st
 5. 真机验证：iPhone 分别 1.25x / 1.5x / 2x 听电流声是否消失
 
 **跟踪**：盯 https://github.com/AimesSoft/liberika/releases（现最新 v0.3.9，等 v0.3.10）。
+
+### Phase 817：安装包瘦身（每端只装自己的引擎）
+
+**动机**：安卓/TV APK 过大。根因是 pubspec 全局依赖 ⇒ 每个平台都打包了「别的引擎」的原生库。
+
+**实测（旧 arm64 包）**：`liberika_capi.so` 37MB（Erika，**安卓从不用**）、`libmdk+libfvp` ~3.3MB（TV 引擎）、`libbarhopper_v3` 4.9MB（MLKit 扫码）；其余为 MPV/ffmpeg、flutter、agora 等必需项。
+
+**做法**：
+- `third_party/erika_flutter/pubspec.yaml` plugin.platforms 移除 **android / windows**（安卓、Windows 都不创建 Erika）→ 安卓不再打 `liberika_capi.so`（37MB/包），Windows 不再打 `erika_capi.dll`。
+- `third_party/fvp/pubspec.yaml` plugin.platforms 移除 **ios**（iOS 只用 Erika）→ ipa 不再打 mdk-sdk；**android 保留**（TV 双引擎）。
+- `lib/main.dart`：新增 `Platform.isIOS` 分支跳过 fvp/mdk 初始化（裁 fvp ios 后不能再 `fvp.registerWith`）。
+- `android/app/build.gradle`：`androidComponents.onVariants` 按 flavor 排除 jniLibs——phone 排除 `libfvp.so`/`libmdk.so`；tv 排除 `libbarhopper_v3.so`（TV「加入房间」弹窗被 `ExcludeFocus` 屏蔽 D-pad，点不到扫码，安全）。
+- `release.yml`：artifact 由一个大 `android-apk`（227MB）拆成 `android-phone` / `android-tv`；产物矩阵校验新增「瘦身断言」（phone 不得含 erika/fvp/mdk，tv 不得含 erika/barhopper），瘦身失效直接 CI 红。
+
+**守卫**：`test/services/erika_vendor_patch_guard_test.dart` 增加 android/windows 裁剪断言 + fvp ios 裁剪断言。
+
+**未做（留待验证 Windows 真机后）**：Windows 仍打包 fvp/mdk（Windows 只用 MPV，但 `fvp.registerWith` 目前仍在 Windows 调用，未验证运行时前不动）；如需再瘦，gate 后可移除 fvp windows 平台。
+
+**验证**：出测试包，安卓手机 + TV 真机确认启动/播放/房间/扫码正常。
