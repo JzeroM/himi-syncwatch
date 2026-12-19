@@ -106,6 +106,36 @@ void main() {
     });
   });
 
+  group('②d 817 定位：媒体客户端（多服务器）+ 画质增强超分', () {
+    test('标题不再是「Emby 客户端」，而是「媒体客户端」', () {
+      expect(readme, contains('跨平台媒体客户端'));
+      expect(readme, isNot(contains('跨平台 Emby 客户端')),
+          reason: '已支持飞牛影视，不能再自称 Emby 客户端');
+    });
+
+    test('列出飞牛影视（与代码 ServerTypes.fnos 一致）', () {
+      final cfg =
+          File('lib/models/emby_server_config.dart').readAsStringSync();
+      expect(cfg, contains("static const String fnos = 'fnos'"),
+          reason: '代码中的飞牛服务器类型');
+      expect(readme, contains('飞牛影视'));
+      expect(readme, contains('多服务器'));
+    });
+
+    test('画质增强写明超分档位与模式链（不只写一句 Anime4K）', () {
+      for (final kw in ['ArtCNN', 'A/A+/B/B+/C/C+', '动态亮度增强']) {
+        expect(readme, contains(kw), reason: '缺少画质增强要素 $kw');
+      }
+      expect(readme, contains('## 画质增强（实时超分）'));
+    });
+
+    test('iOS 原生超分档位已写明', () {
+      for (final kw in ['MetalFX', 'VSR', 'FSR 1.0', '跟随画质增强']) {
+        expect(readme, contains(kw), reason: '缺少 Erika 超分档位 $kw');
+      }
+    });
+  });
+
   group('③ 过时描述已清除', () {
     test('不再写「自编译 libmpv 内核」', () {
       expect(
