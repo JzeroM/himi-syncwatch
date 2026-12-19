@@ -6230,6 +6230,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
       // 起播渐入恢复用户音量（未渐出/已在目标音量时内部直接跳过）
       await _fadeInForSwitch();
+      // 818：打开失败兜底——某些服务器（如强制校验 MediaSourceId 的公益服）
+      // 会让 mpv 报 `HTTP error 400 / Failed to open`，Dart 侧 prepare 仍会
+      // 返回成功，表现为「一直转圈后退出播放器」。这里用「一段时间内既没
+      // 时长也没画面尺寸」作为打开失败判据，明确提示并退出，避免无限转圈。
+      _scheduleStreamOpenWatchdog(localPlayUrl);
       // Emby 播放会话开始上报（单人/房主）
       unawaited(_reportStart());
       Future.delayed(const Duration(seconds: 2), () async {
@@ -6525,6 +6530,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (mounted) {
       setState(() {});
     }
+  }
+
+  /// 818：流打开失败看门狗（见调用点说明）。
+  ///
+  /// 判据：起播后 [deadline] 内**既无时长也无画面尺寸**（`_hasStartedPlayback`
+  /// 仍 false 且 `_videoNativeSize == null`）→ 判定该 URL 打不开。
+  /// 提示后回详情页（与用户手动返回一致），不做无限转圈。
+  void _scheduleStreamOpenWatchdog(String url) {
+    final expectedUrl = url;
+    Future<void>.delayed(const Duration(seconds: 15), () async {
+      if (!mounted || _disposed) return;
+      // 已切到别的源/集：本次看门狗作废。
+      if (_currentPlayUrl != expectedUrl && _currentPlayUrl.isNotEmpty) return;
+      if (_hasStartedPlayback || _videoNativeSize != null) return;
+      LogService().log(
+        'Player',
+        '打开失败兜底：15s 内无画面/时长，判定该源打不开 url=$expectedUrl',
+        sync: true,
+      );
+      showAppToast(context, '该服务器未返回可播放的媒体流（请检查媒体源/线路）',
+          duration: const Duration(seconds: 4));
+      await _safePopPlayerPage();
+    });
   }
 
   void _syncDurationFromPlayer() {

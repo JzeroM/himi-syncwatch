@@ -11,6 +11,7 @@ import 'package:himi_syncwatch/models/library_counts.dart';
 import 'package:himi_syncwatch/models/media_counts.dart';
 import 'package:himi_syncwatch/models/media_item.dart';
 import 'package:himi_syncwatch/services/media_server_service.dart';
+import 'package:himi_syncwatch/services/log_service.dart';
 
 /// Emby 只读请求的可辨识失败（非 401 的网络/超时/服务端错误）。
 ///
@@ -1260,38 +1261,82 @@ class EmbyService implements MediaServerService {
           mediaSourceId: mediaSourceId,
           positionMs: positionMs);
 
+  /// 拼取流 URL。
+  ///
+  /// 【818】`MediaSourceId` 必须尽量带上：部分第三方/公益服（实测
+  /// 予初 yuchu.tv）把 `/Videos/{id}/stream` 改成**强制校验**该参数——
+  /// 缺失直接返回 `400 {"error":"MediaSourceId is required"}`，mpv 拉流
+  /// 失败 → 一直转圈后退出播放器。标准 Emby 允许省略，但带上无害。
+  /// 调用方传 null 时走 [resolvePlayTarget] 的媒体源解析兜底；这里仅
+  /// 做纯字符串拼接（保持同步语义，供测试与既有调用点使用）。
   String getStreamUrl(String itemId,
       {String? mediaSourceId, int? subtitleStreamIndex}) {
     final base = '${mediaUrl ?? _serverUrl}';
+    final msParam =
+        (mediaSourceId == null || mediaSourceId.isEmpty)
+            ? null
+            : 'MediaSourceId=$mediaSourceId';
     if (subtitleStreamIndex != null) {
-      final streamBase = '$base/Videos/$itemId/stream';
       final params = <String>[
         'SubtitleStreamIndex=$subtitleStreamIndex',
         'SubtitleMethod=HlsEmbed',
+        if (msParam != null) msParam,
       ];
-      if (mediaSourceId != null) {
-        params.add('MediaSourceId=$mediaSourceId');
-      }
-      return '$streamBase?${params.join('&')}';
+      return '$base/Videos/$itemId/stream?${params.join('&')}';
     }
-    final streamBase = '$base/Videos/$itemId/stream?static=true';
-    if (mediaSourceId != null) {
-      return '$streamBase&MediaSourceId=$mediaSourceId';
-    }
-    return streamBase;
+    final query = <String>['static=true', if (msParam != null) msParam];
+    return '$base/Videos/$itemId/stream?${query.join('&')}';
   }
 
+  /// 818：解析该 item 的首个媒体源 id（媒体源强制校验的服务器兜底用）。
+  ///
+  /// 先查详情缓存（详情页/列表已加载过则零请求），否则发
+  /// `GET /Users/{uid}/Items/{id}` 取 `MediaSources`。失败返回 null
+  /// （保持与历史一致：宁可发不带该参数的 URL，也不阻断播放）。
+  Future<String?> resolveFirstMediaSourceId(String itemId) async {
+    final cached = _mediaSourceIdCache[itemId];
+    if (cached != null && cached.isNotEmpty) return cached;
+    final uid = _userId;
+    if (uid == null || uid.isEmpty || _accessToken == null) return null;
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '/Users/$uid/Items/$itemId',
+        queryParameters: {'Fields': 'MediaSources'},
+      );
+      final sources = (res.data?['MediaSources'] as List?) ?? const [];
+      if (sources.isEmpty) return null;
+      final id = (sources.first as Map)['Id'] as String?;
+      if (id != null && id.isNotEmpty) {
+        _mediaSourceIdCache[itemId] = id;
+        return id;
+      }
+    } catch (e) {
+      LogService().log('Emby', '解析媒体源失败 item=$itemId: $e');
+    }
+    return null;
+  }
+
+  /// 媒体源 id 查询缓存（818：避免每次起播多一次请求）。
+  final Map<String, String> _mediaSourceIdCache = <String, String>{};
+
   /// 700：适配层取流解析（Emby 同步拼 URL + 令牌头；媒体源 id 原样回填）。
+  ///
+  /// 818：`mediaSourceId` 为空时先解析该 item 的首个媒体源 id 再拼——部分
+  /// 服务器（予初等）缺该参数会 400 拒绝，导致转圈后退出播放器。
   @override
   Future<MediaServerPlayTarget> resolvePlayTarget(String itemId,
       {String? mediaSourceId, int? subtitleStreamIndex,
       bool forceRefresh = false}) async {
+    var resolvedId = mediaSourceId;
+    if (resolvedId == null || resolvedId.isEmpty) {
+      resolvedId = await resolveFirstMediaSourceId(itemId);
+    }
     return MediaServerPlayTarget(
       url: getStreamUrl(itemId,
-          mediaSourceId: mediaSourceId,
+          mediaSourceId: resolvedId,
           subtitleStreamIndex: subtitleStreamIndex),
       headers: streamHeaders,
-      mediaSourceId: mediaSourceId,
+      mediaSourceId: resolvedId,
     );
   }
 

@@ -382,7 +382,18 @@ class FakeEmbyService extends EmbyService {
   Future<List<MediaItem>> searchItems(String query) async => searchResults;
 
   @override
-  Future<MediaItem?> getItemDetails(String id, {bool light = false}) async => item;
+  /// 818：详情加载延迟（模拟慢网下页面已 pop 时返回）——用于验证
+  /// `_loadDetails` 的 mounted 守卫（否则 setState 于已销毁 State 抛
+  /// `Null check operator used on a null value`）。
+  Duration itemDetailsDelay = Duration.zero;
+
+  @override
+  Future<MediaItem?> getItemDetails(String id, {bool light = false}) async {
+    if (itemDetailsDelay > Duration.zero) {
+      await Future<void>.delayed(itemDetailsDelay);
+    }
+    return item;
+  }
 
   /// getItemSources 返回结果（剧集多版本 UI 测试用；默认空 = 无版本）。
   List<MediaSource> itemSources = const [];

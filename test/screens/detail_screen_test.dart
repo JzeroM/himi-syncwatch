@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -3943,6 +3944,34 @@ void main() {
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
+    });
+  });
+  group('818 卸载守卫：加载中页面销毁不抛 FATAL', () {
+    test('_loadDetails 关键 await 之后均有 mounted 守卫（源码契约）', () {
+      final src = File('lib/screens/detail/detail_screen.dart').readAsStringSync();
+      final body = src.substring(
+        src.indexOf('Future<void> _loadDetails('),
+        src.indexOf('/// 详情页操作成功后写入跨页乐观覆盖'),
+      );
+      String windowAfter(String anchor, int len) {
+        final i = body.indexOf(anchor);
+        expect(i, greaterThan(-1), reason: '未找到锚点: $anchor');
+        return body.substring(i, (i + len).clamp(0, body.length));
+      }
+
+      // await 详情请求后
+      expect(windowAfter('getItemDetails(widget.itemId);', 300),
+          contains('if (!mounted) return;'),
+          reason: '详情请求返回后未检查 mounted → 页面已 pop 时 setState 抛 '
+              'Null check operator used on a null value（真机日志 FATAL）');
+      // Future.wait（集/季/相似）之后
+      expect(windowAfter('await Future.wait(futures);', 200),
+          contains('if (!mounted) return;'),
+          reason: 'Future.wait 之后未检查 mounted');
+      // catch 分支内 setState 前也必须有守卫
+      final catchBlock = windowAfter('} catch (e) {', 400);
+      expect(catchBlock, contains('if (!mounted) return;'),
+          reason: 'catch 内 setState 前缺 mounted 守卫 → 二次崩溃');
     });
   });
 }

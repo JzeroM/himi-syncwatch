@@ -294,9 +294,13 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     try {
       final embyService = ref.read(mediaServerForProvider(widget.serverId));
       final item = await embyService.getItemDetails(widget.itemId);
+      // 818：await 期间页面可能已被 pop（用户快速返回）——此时 setState 会抛
+      // `Null check operator used on a null value`（日志 FATAL 的根因）。
+      if (!mounted) return;
 
       if (item != null) {
         _playbackSettings = await _resolvePlaybackSettings(item);
+        if (!mounted) return;
         final futures = <Future>[];
 
         if (item.isSeries) {
@@ -327,6 +331,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
         );
 
         await Future.wait(futures);
+        // 818：episodes/similar 回填后页面可能已销毁，后续 setState 前必须确认。
+        if (!mounted) return;
       }
 
       MediaItem? autoLockTarget;
@@ -375,6 +381,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
       }
     } catch (e) {
       if (silent) return; // 静默刷新失败：保留原内容，不弹错误页
+      // 818：异常可能发生在页面销毁之后（或 setState 本身抛），再 setState 会
+      // 二次崩成 FATAL——先查 mounted。
+      if (!mounted) return;
       setState(() {
         _error = serverErrorText(e);
         _isLoading = false;
