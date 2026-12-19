@@ -269,13 +269,46 @@ jobs:
             exit 1
           fi
           echo "✅ 双 flavor 构建完成（phone=arm64 / tv=arm+arm64）"
-          # 817：确认 Gradle 侧裁剪生效（build.gradle 的 packaging 配置被
-          # 求值时会打印「817 瘦身：…」；缺失说明配置被插件覆盖或判定失效）。
-          for f in phone tv; do
-            if ! grep -q "817 瘦身" "/tmp/android-app-build-$f.log"; then
-              echo "::warning::817 瘦身未在 $f 构建日志中出现（Gradle packaging 配置可能未生效）"
-            fi
+
+      # 817：按 flavor 瘦身——从 APK 中删除该端用不到的原生库，然后重签。
+      #
+      # 【为什么在 CI 后处理，而不是 Gradle DSL】两种 Gradle 写法都被
+      # Flutter Gradle 插件覆盖（run 50460299029 的
+      # androidComponents.onVariants.variant.packaging，run 50462308483 的
+      # app 级 android.packaging），phone 包始终带 libfvp.so。APK 内 .so 是
+      # 独立 zip 条目，`zip -d` 删除后重写中央目录，重新签名即可，与构建
+      # 系统无关、结果确定。
+      - name: 瘦身（删除该端用不到的原生库并重签）
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" \
+            -name apksigner -type f 2>/dev/null | sort -V | tail -1)
+          [ -n "$APKSIGNER" ] || { echo "❌ 找不到 apksigner"; exit 1; }
+          trim() { # <apk glob> <要删的条目正则>
+            local apk="$1" pattern="$2"
+            [ -f "$apk" ] || return 0
+            local before; before=$(stat -c%s "$apk")
+            zip -d "$apk" "$pattern" >/dev/null 2>&1 || true
+            "$APKSIGNER" sign --ks android/app/himi-release.jks \
+              --ks-pass "pass:$ANDROID_KEYSTORE_PASSWORD" \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --key-pass "pass:$ANDROID_KEY_PASSWORD" "$apk"
+            local after; after=$(stat -c%s "$apk")
+            echo "$(basename "$apk"): $((before/1048576))MB → $((after/1048576))MB"
+          }
+          for apk in build/app/outputs/flutter-apk/*-phone-*.apk; do
+            trim "$apk" 'lib/*/libfvp.so'
+            trim "$apk" 'lib/*/libmdk.so'
           done
+          for apk in build/app/outputs/flutter-apk/*-tv-*.apk; do
+            trim "$apk" 'lib/*/libbarhopper_v3.so'
+          done
+          echo "=== 瘦身后各包体积 ==="
+          ls -lh build/app/outputs/flutter-apk/*-release.apk
 
       - name: 验证 APK 签名
         run: |
