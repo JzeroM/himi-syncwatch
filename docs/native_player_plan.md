@@ -5402,3 +5402,14 @@ ArtCNN / MetalFX / VSR / FSR1，R8F64 桌面专用已规避）；续播 `open(st
 **未做（留待验证 Windows 真机后）**：Windows 仍打包 fvp/mdk（Windows 只用 MPV，但 `fvp.registerWith` 目前仍在 Windows 调用，未验证运行时前不动）；如需再瘦，gate 后可移除 fvp windows 平台。
 
 **验证**：出测试包，安卓手机 + TV 真机确认启动/播放/房间/扫码正常。
+
+**817b 白屏事故与止血（重要）**：首版瘦身把手机包的 `libfvp.so`/`libmdk.so` 也删了，
+安卓手机**启动白屏**——`lib/main.dart` 顶层（**不在 try 内**）会调
+`fvp.registerWith` + `mdk.setLogHandler`，库被删后抛 `UnsatisfiedLinkError`
+→ `main()` 中断 → `runApp` 未执行。`FvpPlugin` 静态块的 `catch
+(UnsatisfiedLinkError)` 只能保护 C 侧 loadLibrary，护不住 Dart 直接调原生 API。
+止血（方案 B）：CI 瘦身步**手机包不再删 fvp/mdk**（保留 erika 37MB 瘦身，安全），
+仅 TV 包删扫码库。手机包体积 +约 3MB。
+后续（方案 A，待评估）：`main.dart` 用 `kPhoneEdition` 门控手机跳过
+`fvp.registerWith`/`mdk.setLogHandler`（仅留 `MediaKit.ensureInitialized`），
+再恢复手机删 fvp/mdk。

@@ -300,10 +300,12 @@ jobs:
             local after; after=$(stat -c%s "$apk")
             echo "$(basename "$apk"): $((before/1048576))MB → $((after/1048576))MB"
           }
-          for apk in build/app/outputs/flutter-apk/*-phone-*.apk; do
-            trim "$apk" 'lib/*/libfvp.so'
-            trim "$apk" 'lib/*/libmdk.so'
-          done
+          # 817b（白屏止血）：手机包**不再删 fvp/mdk**。main.dart 启动时会调
+          # fvp.registerWith / mdk.setLogHandler（不在 try 内），删了原生库会抛
+          # UnsatisfiedLinkError → main 中断 → 白屏。手机的 erika 37MB 瘦身由
+          # pubspec 裁平台实现（安卓从不实例化 Erika，安全），不依赖此步。
+          # 后续方案 A 会用 main.dart 门控手机跳过 fvp 初始化，再恢复此删除。
+          # 仅 TV 包删 MLKit 扫码库（TV 点不到扫码入口，且不加载该库）。
           for apk in build/app/outputs/flutter-apk/*-tv-*.apk; do
             trim "$apk" 'lib/*/libbarhopper_v3.so'
           done
@@ -429,8 +431,6 @@ jobs:
           PHONE_APK="build/app/outputs/flutter-apk/himi-sync-${VERSION}-phone-arm64-v8a.apk"
           TV_APK="build/app/outputs/flutter-apk/himi-sync-${VERSION}-tv-arm64-v8a.apk"
           check_absent "$PHONE_APK" "liberika_capi.so"
-          check_absent "$PHONE_APK" "libfvp.so"
-          check_absent "$PHONE_APK" "libmdk.so"
           check_absent "$TV_APK" "liberika_capi.so"
           check_absent "$TV_APK" "libbarhopper"
           echo "✅ 三产物矩阵 + ABI + 瘦身校验通过"
