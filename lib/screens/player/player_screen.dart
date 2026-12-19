@@ -6534,12 +6534,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   /// 818：流打开失败看门狗（见调用点说明）。
   ///
-  /// 判据：起播后 [deadline] 内**既无时长也无画面尺寸**（`_hasStartedPlayback`
+  /// 判据：起播后 15s 内**既无时长也无画面尺寸**（`_hasStartedPlayback`
   /// 仍 false 且 `_videoNativeSize == null`）→ 判定该 URL 打不开。
   /// 提示后回详情页（与用户手动返回一致），不做无限转圈。
+  ///
+  /// 【为什么用 Timer 而非 Future.delayed】测试里页面销毁后未取消的延时
+  /// 会让 `AutomatedTestWidgetsFlutterBinding` 报「A Timer is still pending」；
+  /// Timer 可在 dispose 里 cancel，且能避免销毁后回调。
+  Timer? _streamOpenWatchdogTimer;
+
   void _scheduleStreamOpenWatchdog(String url) {
+    _streamOpenWatchdogTimer?.cancel();
     final expectedUrl = url;
-    Future<void>.delayed(const Duration(seconds: 15), () async {
+    _streamOpenWatchdogTimer = Timer(const Duration(seconds: 15), () async {
+      _streamOpenWatchdogTimer = null;
       if (!mounted || _disposed) return;
       // 已切到别的源/集：本次看门狗作废。
       if (_currentPlayUrl != expectedUrl && _currentPlayUrl.isNotEmpty) return;
@@ -10572,6 +10580,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   @override
   void dispose() {
+    // 818：流打开失败看门狗（页面销毁后不得再弹提示/回退路由）。
+    _streamOpenWatchdogTimer?.cancel();
+    _streamOpenWatchdogTimer = null;
     _roomFrameHeartbeat?.cancel();
     _roomFrameHeartbeat = null;
     final jank = _roomJankTimings;

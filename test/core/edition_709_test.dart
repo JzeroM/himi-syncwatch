@@ -101,7 +101,9 @@ void main() {
       // 双 flavor 全构建成功（phone 377s / tv 87s）整步仍红。
       // 原单次版靠 `exit 0` 短路，循环版必须显式 build_failed 分支。
       final idx = ci.indexOf('- name: Run flutter build apk');
-      final end = ci.indexOf('- name: 验证 APK 签名');
+      // 818：构建步之后紧跟「瘦身」步（其中自带 exit 1 用于 apksigner 缺失），
+      // 断言窗口收紧到构建步自身结束处，避免把瘦身步误判为构建步内的裸 exit。
+      final end = ci.indexOf('- name: 瘦身（删除该端用不到的原生库并重签）');
       final block = ci.substring(idx, end);
       expect(block, contains('build_failed=0'));
       expect(block, contains(r'if [ "$build_failed" = "1" ]; then'),
