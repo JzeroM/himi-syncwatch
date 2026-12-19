@@ -5385,7 +5385,10 @@ ArtCNN / MetalFX / VSR / FSR1，R8F64 桌面专用已规避）；续播 `open(st
 
 **动机**：安卓/TV APK 过大。根因是 pubspec 全局依赖 ⇒ 每个平台都打包了「别的引擎」的原生库。
 
-**实测（旧 arm64 包）**：`liberika_capi.so` 37MB（Erika，**安卓从不用**）、`libmdk+libfvp` ~3.3MB（TV 引擎）、`libbarhopper_v3` 4.9MB（MLKit 扫码）；其余为 MPV/ffmpeg、flutter、agora 等必需项。
+**实测**：
+
+- 旧安卓 arm64 包：`liberika_capi.so` 37MB（Erika，**安卓从不用**）、`libmdk+libfvp` ~3.3MB（TV 引擎）、`libbarhopper_v3` 4.9MB（MLKit 扫码）；其余为 MPV/ffmpeg、flutter、agora 等必需项。
+- 旧 iOS ipa（未压缩解出 124MB）：`mdk.framework` 7.8MB + `fvp.framework` 220KB **完全无用**（iOS 只有 Erika），`erika_flutter.framework` 36MB 必需 → 裁 fvp ios 可省 ~8MB。
 
 **做法**：
 - `third_party/erika_flutter/pubspec.yaml` plugin.platforms 移除 **android / windows**（安卓、Windows 都不创建 Erika）→ 安卓不再打 `liberika_capi.so`（37MB/包），Windows 不再打 `erika_capi.dll`。
