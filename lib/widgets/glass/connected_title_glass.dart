@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
-import '../../core/ui_tokens.dart';
 
 /// 767：⌐ 形连体玻璃——侧边栏玻璃柱（全高）与自绘标题条横臂合为
 /// **一块玻璃**（用户诉求「自绘玻璃标题条要和侧边栏连接」）。
