@@ -190,6 +190,8 @@ class NipaErikaAdapter extends AbstractPlayer
     PlayerErikaAndroidOutputMode androidOutputMode =
         PlayerErikaAndroidOutputMode.sdr,
     this.allowBackgroundPlayback = false,
+    this.readAheadMb = 32,
+    this.backBufferMb = 64,
   }) : _player = ErikaPlayer(
           outputMode: _resolveNativeOutputMode(androidOutputMode),
           allowBackgroundPlayback: allowBackgroundPlayback,
@@ -208,6 +210,17 @@ class NipaErikaAdapter extends AbstractPlayer
 
   /// 766：后台播放（iOS 锁屏/切后台继续播），由设置页控制。
   final bool allowBackgroundPlayback;
+
+  /// 823：HTTP 预读窗口（MB）→ Erika `httpReadAheadBytes`。
+  ///
+  /// 【为什么必须显式传】Erika 原生默认只有 **2 MiB**。40 Mbps 片源
+  /// （≈5 MB/s）2 MiB 只够 0.4 秒，点「继续播放」时引擎立刻要从远端拉数据，
+  /// 网络一抖（云盘直链 302、CDN 边缘切换）就读不到 → 弹「播放失败，重试」。
+  /// MPV 侧（安卓/Windows/鸿蒙）一直有 `demuxer-max-bytes` 兜着，只有 iOS 缺。
+  final int readAheadMb;
+
+  /// 823：回退缓存（MB）→ Erika `httpBackBufferBytes`（往回拖进度免重新下载）。
+  final int backBufferMb;
 
   @override
   Object get erikaPlayer => _player;
@@ -742,11 +755,34 @@ class NipaErikaAdapter extends AbstractPlayer
     // 旧运行时不接受（本项目钉 0.3.9，正常不发生），回退到 open 后 seek。
     final startDuration =
         startMs > 0 ? Duration(milliseconds: startMs) : null;
-    final startTaken = await _player.open(
-      _media,
-      httpHeaders: headers.isEmpty ? null : headers,
-      startPosition: startDuration,
-    );
+    // 823：显式给 HTTP 预读/回退窗口（原生默认只有 2 MiB，见字段注释）。
+    final readAheadBytes = (readAheadMb.clamp(0, 4096)) * 1024 * 1024;
+    final backBufferBytes = (backBufferMb.clamp(0, 8192)) * 1024 * 1024;
+    bool startTaken;
+    try {
+      startTaken = await _player.open(
+        _media,
+        httpHeaders: headers.isEmpty ? null : headers,
+        httpReadAheadBytes: readAheadBytes,
+        httpBackBufferBytes: backBufferBytes,
+        startPosition: startDuration,
+      );
+    } catch (error) {
+      // 823：续播（带 startPosition）打不开时，退一步「从头打开再 seek」。
+      // 云盘直链/部分 CDN 对「带偏移的首次请求」不接受，从头 open 成功率
+      // 明显更高；否则真机表现为「点继续播放偶尔播放失败」。
+      if (startDuration == null) rethrow;
+      debugPrint(
+        '[Erika] 续播 open 失败（startMs=$startMs, host=${_mediaHost()}）：'
+        '$error → 回退为从头打开后 seek',
+      );
+      startTaken = await _player.open(
+        _media,
+        httpHeaders: headers.isEmpty ? null : headers,
+        httpReadAheadBytes: readAheadBytes,
+        httpBackBufferBytes: backBufferBytes,
+      );
+    }
     _subtitleTrace('prepare open complete media=$_media startTaken=$startTaken');
     _playRequested = false;
     _emitState(PlayerPlaybackState.paused);
@@ -1787,6 +1823,13 @@ class NipaErikaAdapter extends AbstractPlayer
     } else if (_mediaReady) {
       _notifyStatus();
     }
+  }
+
+  /// 823：取当前媒体 URL 的主机名（错误日志用，避免把整条带签名的 URL
+  /// 写进日志——云盘直链含 token）。
+  String _mediaHost() {
+    final uri = Uri.tryParse(_media);
+    return uri?.host ?? '-';
   }
 
   static String _formatPlaybackError(ErikaPlayerEvent event) {

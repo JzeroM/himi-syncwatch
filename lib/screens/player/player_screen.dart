@@ -2337,6 +2337,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _currentEngine,
       erikaOutputMode: ErikaOutputMode.auto,
       erikaBackgroundPlayback: initSettings.erikaBackgroundPlayback,
+      // 823：iOS 网络缓冲（默认 32/64 MB；原生默认仅 2 MiB 会「续播失败」）。
+      erikaReadAheadMb: initSettings.erikaReadAheadMb,
+      erikaBackBufferMb: initSettings.erikaBackBufferMb,
     );
     _attachNativeUiBridge(_player);
     // 强制输出 SDR（BT709）：仅 Android + hdrGlWorkaround 开关（默认开启）。
@@ -5871,6 +5874,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       erikaOutputMode: outputMode,
       erikaBackgroundPlayback:
           ref.read(settingsProvider).erikaBackgroundPlayback,
+      erikaReadAheadMb: ref.read(settingsProvider).erikaReadAheadMb,
+      erikaBackBufferMb: ref.read(settingsProvider).erikaBackBufferMb,
     );
     _attachNativeUiBridge(_player);
     _switchingEngine = false;

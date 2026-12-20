@@ -671,6 +671,47 @@ List<Widget> _erikaChildren(
   return [
     // 启动设备能力评估结果（HDR/GL/Vulkan/硬解/DV）+ 路由策略预览
     const DeviceCapabilityCard(),
+    // 823：网络缓冲（与 MPV 侧「缓冲」组对齐）。
+    //
+    // 【为什么必须有】Erika 原生 HTTP 预读默认只有 **2 MiB**——40 Mbps 片源
+    // 只够 0.4 秒，点「继续播放」时网络一抖就报「播放失败，重试」。MPV 侧
+    // 一直有 demuxer-max-bytes 兜着，只有 iOS 缺，故把这两项暴露出来。
+    SettingsGroupCard(
+      icon: Icons.sd_storage_outlined,
+      title: '缓冲',
+      children: [
+        settingsTvSliderRow(
+          context: context,
+          tvMode: settings.tvMode,
+          icon: Icons.download_outlined,
+          title: '预读大小',
+          subtitle: '提前缓冲的数据量（越大越抗网络抖动，也越费内存），默认 32 MB',
+          sliderKey: 'erikaReadAheadMb',
+          value: settings.erikaReadAheadMb.toDouble(),
+          min: 16,
+          max: 128,
+          divisions: 7,
+          label: '${settings.erikaReadAheadMb} MB',
+          step: 16,
+          onChanged: (v) => notifier.update(erikaReadAheadMb: v.round()),
+        ),
+        settingsTvSliderRow(
+          context: context,
+          tvMode: settings.tvMode,
+          icon: Icons.timer_outlined,
+          title: '回退缓存',
+          subtitle: '往回拖进度时免重新下载的范围，默认 64 MB',
+          sliderKey: 'erikaBackBufferMb',
+          value: settings.erikaBackBufferMb.toDouble(),
+          min: 16,
+          max: 256,
+          divisions: 15,
+          label: '${settings.erikaBackBufferMb} MB',
+          step: 16,
+          onChanged: (v) => notifier.update(erikaBackBufferMb: v.round()),
+        ),
+      ],
+    ),
     SettingsGroupCard(
       icon: Icons.info_outlined,
       title: '内核',

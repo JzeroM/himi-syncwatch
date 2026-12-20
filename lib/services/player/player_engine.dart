@@ -38,6 +38,9 @@ class PlayerEngineFactory {
     // 766：ERIKA 后台播放（iOS 锁屏继续播）；不进 debug override 签名，
     // 避免改动多个测试里的假适配器工厂。
     bool erikaBackgroundPlayback = false,
+    // 823：Erika 网络预读/回退窗口（MB）；不进 debug override 签名，理由同上。
+    int erikaReadAheadMb = 32,
+    int erikaBackBufferMb = 64,
   }) {
     final override = debugCreateOverride;
     if (override != null) {
@@ -50,6 +53,8 @@ class PlayerEngineFactory {
         return PlayerCoreBridge(NipaErikaAdapter(
           androidOutputMode: PlayerErikaAndroidOutputMode.sdr,
           allowBackgroundPlayback: erikaBackgroundPlayback,
+          readAheadMb: erikaReadAheadMb,
+          backBufferMb: erikaBackBufferMb,
         ));
       case PlayerEngine.mpv:
         return MpvPlayerAdapter();

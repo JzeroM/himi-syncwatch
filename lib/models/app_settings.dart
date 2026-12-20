@@ -164,6 +164,16 @@ class AppSettings {
   /// 766 阶段 4：Erika（iOS）超分档（follow/MetalFX/VSR/FSR1）。
   /// 默认 follow = 复用现有 Anime4K 画质增强设置映射。
   final String erikaUpscalerChoice;
+
+  /// 823：iOS/Erika 网络预读窗口（MB）→ `httpReadAheadBytes`。
+  ///
+  /// Erika 原生默认仅 2 MiB：40 Mbps 片源只够 0.4 秒，点「继续播放」时
+  /// 网络一抖就报「播放失败」。默认提到 32 MB（≈6.5 秒 @40 Mbps），
+  /// 与 MPV 侧的 `demuxer-max-bytes` 对齐。
+  final int erikaReadAheadMb;
+
+  /// 823：iOS/Erika 回退缓存（MB）→ `httpBackBufferBytes`（往回拖免重下）。
+  final int erikaBackBufferMb;
   final String audioRenderer; // 'auto', 'aaudio', 'opensl', 'audiotrack'
   /// 用户是否手动设置过音频后端（用于把旧版落盘默认值 'AudioTrack'
   /// 迁移为新默认 'auto'，同时保护用户主动选择的 AudioTrack）。
@@ -555,6 +565,8 @@ class AppSettings {
     this.stereoDownmix = false,
     this.erikaBackgroundPlayback = true,
     this.erikaUpscalerChoice = 'follow',
+    this.erikaReadAheadMb = 32,
+    this.erikaBackBufferMb = 64,
     this.audioRenderer = 'auto',
     this.audioRendererUserSet = false,
     this.deepDiagnostics = false,
@@ -705,6 +717,8 @@ class AppSettings {
     bool? stereoDownmix,
     bool? erikaBackgroundPlayback,
     String? erikaUpscalerChoice,
+    int? erikaReadAheadMb,
+    int? erikaBackBufferMb,
     String? audioRenderer,
     bool? audioRendererUserSet,
     bool? deepDiagnostics,
@@ -804,6 +818,8 @@ class AppSettings {
       erikaBackgroundPlayback:
           erikaBackgroundPlayback ?? this.erikaBackgroundPlayback,
       erikaUpscalerChoice: erikaUpscalerChoice ?? this.erikaUpscalerChoice,
+      erikaReadAheadMb: erikaReadAheadMb ?? this.erikaReadAheadMb,
+      erikaBackBufferMb: erikaBackBufferMb ?? this.erikaBackBufferMb,
       audioRenderer: audioRenderer ?? this.audioRenderer,
       audioRendererUserSet: audioRendererUserSet ?? this.audioRendererUserSet,
       deepDiagnostics: deepDiagnostics ?? this.deepDiagnostics,
@@ -927,6 +943,8 @@ class AppSettings {
         'stereoDownmix': stereoDownmix,
         'erikaBackgroundPlayback': erikaBackgroundPlayback,
         'erikaUpscalerChoice': erikaUpscalerChoice,
+        'erikaReadAheadMb': erikaReadAheadMb,
+        'erikaBackBufferMb': erikaBackBufferMb,
         'audioRenderer': audioRenderer,
         'audioRendererUserSet': audioRendererUserSet,
         'deepDiagnostics': deepDiagnostics,
@@ -1150,6 +1168,9 @@ class AppSettings {
           json['erikaBackgroundPlayback'] as bool? ?? true,
       erikaUpscalerChoice:
           json['erikaUpscalerChoice'] as String? ?? 'follow',
+      // 823：旧存档无这两项 → 回落到与默认一致（32/64 MB）。
+      erikaReadAheadMb: (json['erikaReadAheadMb'] as num?)?.toInt() ?? 32,
+      erikaBackBufferMb: (json['erikaBackBufferMb'] as num?)?.toInt() ?? 64,
       audioRenderer: renderer,
       audioRendererUserSet: rendererUserSet,
       deepDiagnostics: json['deepDiagnostics'] as bool? ?? false,
