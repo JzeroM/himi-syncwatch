@@ -31,6 +31,7 @@ import 'package:http/http.dart' as http;
 
 import 'package:himi_syncwatch/services/emby_user_agent.dart';
 import 'package:himi_syncwatch/services/media_auth_headers.dart';
+import 'package:himi_syncwatch/services/player/multi_connection_stream.dart';
 
 /// 云盘直链续签器：`mediaGuid → 新鲜直链`（null = 本地文件/失败）。
 typedef FnRenewDirectLink = Future<String?> Function(String mediaGuid);
@@ -57,6 +58,12 @@ class LocalMediaProxy {
   /// `/go` 单飞锁：mediaGuid → 在飞 future（防并发重复换链触发服务端扫描，
   /// 官方 fnproxy 同款）。
   final Map<String, Future<String?>> _renewInflight = {};
+
+  /// 824：多线程加速代理（仅对开启开关的服务器生效）。
+  final MultiConnectionStreamProxy _mcProxy = MultiConnectionStreamProxy();
+
+  /// 824：多线程代理状态（调试面板显示）。
+  String get multiConnStatus => _mcProxy.statusSummary();
 
   /// 代理根地址（`http://127.0.0.1:<port>`）；未启动返回 null。
   String? get baseUrl {
@@ -144,6 +151,8 @@ class LocalMediaProxy {
         await _proxyResource(req);
       } else if (path == '/go') {
         await _renewAndRedirect(req);
+      } else if (path == '/stream') {
+        await _proxyStream(req);
       } else {
         req.response.statusCode = HttpStatus.notFound;
         await req.response.close();
@@ -154,6 +163,121 @@ class LocalMediaProxy {
         await req.response.close();
       } catch (_) {}
     }
+  }
+
+  /// 824：多线程加速代理——把播放器的 Range 请求拆成 16MB 切片并发拉取，
+  /// 逐步回填给播放器（起播只等第一片）。
+  ///
+  /// 【请求形态】`/stream?u=<encoded URL>&t=<token>&blockMb=<int>`
+  /// - `u`：原始媒体地址（可能 302 到云盘直链，代理内部跟随）；
+  /// - `t`：鉴权 token（代理注入 `X-Emby-Token` 头）；
+  /// - `blockMb`：块大小（128 或 256，来自服务器设置）。
+  ///
+  /// 【响应】
+  /// - 带 `Range` 头（含 `bytes=0-` 开放式）→ `206 Partial Content`；
+  /// - 无 `Range` → `200 OK` 全量流式。
+  ///
+  /// 【403 降级】上游返回 403 时立即关闭该流（`degradedByRatelimit`），
+  /// 播放器下次请求会拿到 502 → 回调方回退直连。
+  Future<void> _proxyStream(HttpRequest req) async {
+    final target = req.uri.queryParameters['u'] ?? '';
+    final uri = Uri.tryParse(target);
+    if (target.isEmpty || uri == null || !uri.hasScheme) {
+      req.response.statusCode = HttpStatus.notFound;
+      await req.response.close();
+      return;
+    }
+    final token = req.uri.queryParameters['t'] ?? tokenFor(uri) ?? '';
+    final blockMb =
+        int.tryParse(req.uri.queryParameters['blockMb'] ?? '') ?? 256;
+
+    // 解析播放器的 Range 请求。
+    final rangeHeader = req.headers.value(HttpHeaders.rangeHeader);
+    int start = 0;
+    int? length;
+    if (rangeHeader != null) {
+      final m = RegExp(r'bytes=(\d+)-(\d*)').firstMatch(rangeHeader);
+      if (m != null) {
+        start = int.tryParse(m.group(1) ?? '0') ?? 0;
+        final endStr = m.group(2);
+        if (endStr != null && endStr.isNotEmpty) {
+          final end = int.tryParse(endStr);
+          if (end != null && end >= start) length = end - start + 1;
+        }
+      }
+    }
+
+    // 取（或创建）该 URL 的多线程流（key 含 URL + 起始块，切集自动隔离）。
+    final key = '$target|${start ~/ (blockMb * 1024 * 1024)}';
+    final stream = _mcProxy.streamFor(
+      key,
+      url: target,
+      headers: {
+        if (token.isNotEmpty) 'X-Emby-Token': token,
+        'User-Agent': resolveEmbyUserAgent(null),
+      },
+      blockMb: blockMb,
+    );
+
+    // 播放器关闭连接时释放（避免泄漏）。
+    final subscription = req.response.done.whenComplete(() {
+      // 只在整段播放结束后释放；切片仍在 _ready 里，下次 seek 可复用。
+      // 这里不立即 dispose——由播放结束/切集路径调用 _mcProxy.release(key)。
+    });
+
+    try {
+      final total = await stream.probeTotalBytes();
+      if (stream.degradedByRatelimit) {
+        // 403 风控：立即降级，回 502 让播放器知道连接被拒。
+        req.response.statusCode = HttpStatus.badGateway;
+        await req.response.close();
+        return;
+      }
+
+      if (total != null && start >= total) {
+        req.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+        req.response.headers
+            .set(HttpHeaders.contentRangeHeader, 'bytes */$total');
+        await req.response.close();
+        return;
+      }
+
+      // 计算本次响应的字节数。
+      final respLength = length ??
+          (total != null ? total - start : -1); // -1 = 未知长度（chunked）
+
+      req.response.statusCode =
+          rangeHeader != null ? HttpStatus.partialContent : HttpStatus.ok;
+      if (total != null) {
+        req.response.headers.set(
+          HttpHeaders.contentRangeHeader,
+          'bytes $start-${start + (respLength > 0 ? respLength - 1 : 0)}/$total',
+        );
+        if (respLength > 0) req.response.contentLength = respLength;
+      }
+      req.response.headers.contentType =
+          ContentType.parse('video/x-matroska');
+      req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+
+      // 流式吐出（16MB 切片逐片就绪即写，起播约 3~4 秒）。
+      final readLen = respLength > 0 ? respLength : 1 << 62; // 62 位上界
+      await for (final chunk in stream.streamRange(start, readLen)) {
+        if (req.response.connectionInfo == null) break; // 客户端已断
+        req.response.add(chunk);
+        await req.response.flush();
+      }
+    } catch (_) {
+      // 连接中断/上游异常：尽量优雅关闭。
+      try {
+        req.response.statusCode = HttpStatus.badGateway;
+        await req.response.close();
+      } catch (_) {}
+      return;
+    }
+    try {
+      await req.response.close();
+    } catch (_) {}
+    await subscription;
   }
 
   /// 图片/字幕：注入鉴权头转发；只回 200 字节或 404（绝不回 JSON 200）。

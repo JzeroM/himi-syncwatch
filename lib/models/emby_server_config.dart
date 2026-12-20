@@ -43,6 +43,17 @@ class EmbyServerConfig {
   /// .strm 内容 URL）作为播放地址，服务器不兼容时回退代理取流。
   final bool strmDirectPlay;
 
+  /// 824：多线程加速（本地多段代理）——**仅对该服务器生效，默认关**。
+  ///
+  /// 针对限速的网盘服（天翼/青海 CDN 等）：播放器仍读同一个 URL，但由本机
+  /// 代理在后台开 2 条 256MB 长 Range + 1 条备用热连接，避开单连接限速。
+  /// 关闭时**完全走原直连路径**（零影响、零额外连接）。
+  final bool multiConnEnabled;
+
+  /// 824：块大小（MB）——256 为默认（大 Range 有利于 CDN 逐步爬速），
+  /// 128 更保守（风控风险更低）。
+  final int multiConnBlockMb;
+
   /// 699：自定义 User-Agent（可选；空 = 默认 kEmbyUserAgent）。
   ///
   /// 媒体中转/CDN 网关可能按 UA 关键词白名单拦截热链（各家中转规则
@@ -63,6 +74,8 @@ class EmbyServerConfig {
     this.activeRouteUrl,
     this.autoFailover = true,
     this.strmDirectPlay = false,
+    this.multiConnEnabled = false,
+    this.multiConnBlockMb = 256,
     this.userAgent,
   });
 
@@ -81,6 +94,8 @@ class EmbyServerConfig {
     bool clearActiveRoute = false,
     bool? autoFailover,
     bool? strmDirectPlay,
+    bool? multiConnEnabled,
+    int? multiConnBlockMb,
     String? userAgent,
     bool clearUserAgent = false,
   }) {
@@ -99,6 +114,8 @@ class EmbyServerConfig {
           clearActiveRoute ? null : (activeRouteUrl ?? this.activeRouteUrl),
       autoFailover: autoFailover ?? this.autoFailover,
       strmDirectPlay: strmDirectPlay ?? this.strmDirectPlay,
+      multiConnEnabled: multiConnEnabled ?? this.multiConnEnabled,
+      multiConnBlockMb: multiConnBlockMb ?? this.multiConnBlockMb,
       userAgent: clearUserAgent ? null : (userAgent ?? this.userAgent),
     );
   }
@@ -117,6 +134,8 @@ class EmbyServerConfig {
         'activeRouteUrl': activeRouteUrl,
         'autoFailover': autoFailover,
         'strmDirectPlay': strmDirectPlay,
+        'multiConnEnabled': multiConnEnabled,
+        'multiConnBlockMb': multiConnBlockMb,
         'userAgent': userAgent,
       };
 
@@ -141,6 +160,9 @@ class EmbyServerConfig {
       activeRouteUrl: json['activeRouteUrl'] as String?,
       autoFailover: json['autoFailover'] as bool? ?? true,
       strmDirectPlay: json['strmDirectPlay'] as bool? ?? false,
+      // 824：旧存档无这两项 → 默认关闭（零影响）。
+      multiConnEnabled: json['multiConnEnabled'] as bool? ?? false,
+      multiConnBlockMb: (json['multiConnBlockMb'] as num?)?.toInt() ?? 256,
       userAgent: json['userAgent'] as String?,
     );
   }

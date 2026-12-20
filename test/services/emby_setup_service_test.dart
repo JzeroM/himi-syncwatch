@@ -23,6 +23,8 @@ class _RecordingAuthService extends FakeEmbyAuthService {
     String? activeRouteUrl,
     bool autoFailover = true,
     bool strmDirectPlay = false,
+    bool multiConnEnabled = false,
+    int multiConnBlockMb = 256,
     String? userAgent,
     String serverType = ServerTypes.emby,
     String? password,

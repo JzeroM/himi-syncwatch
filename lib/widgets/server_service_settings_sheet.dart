@@ -51,6 +51,10 @@ class _ServiceSettingsSheet extends ConsumerStatefulWidget {
 class _ServiceSettingsSheetState extends ConsumerState<_ServiceSettingsSheet> {
   late bool _strmDirectPlay = widget.server.strmDirectPlay;
 
+  /// 824：多线程加速（本地多段代理），默认关。
+  late bool _multiConnEnabled = widget.server.multiConnEnabled;
+  late int _multiConnBlockMb = widget.server.multiConnBlockMb;
+
   /// 始终取列表中的最新配置（重新登录/修改密码后会更新），保证头像与用户名刷新。
   EmbyServerConfig get _server {
     final list = ref.read(embyServerListProvider);
@@ -200,6 +204,56 @@ class _ServiceSettingsSheetState extends ConsumerState<_ServiceSettingsSheet> {
     }
   }
 
+  /// 824：多线程加速开关（关 = 完全走原直连路径，零额外连接）。
+  Future<void> _toggleMultiConn(bool value) async {
+    setState(() => _multiConnEnabled = value);
+    try {
+      await ref
+          .read(serverRouteServiceProvider)
+          .setMultiConnection(_server, enabled: value);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _multiConnEnabled = !value);
+      showAppToast(context, '设置失败：$e');
+    }
+  }
+
+  /// 824：块大小（128 保守 / 256 提速优先）。
+  Future<void> _pickBlockSize() async {
+    final options = <int>[128, 256];
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final mb in options)
+              ListTile(
+                title: Text('$mb MB'),
+                subtitle: Text(mb == 256
+                    ? '大块更容易让 CDN 逐步爬速（默认）'
+                    : '块更小，请求更分散，风控风险更低'),
+                trailing: mb == _multiConnBlockMb
+                    ? const Icon(Icons.check)
+                    : null,
+                onTap: () => Navigator.pop(ctx, mb),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _multiConnBlockMb = picked);
+    try {
+      await ref
+          .read(serverRouteServiceProvider)
+          .setMultiConnection(_server, blockMb: picked);
+    } catch (e) {
+      if (!mounted) return;
+      showAppToast(context, '设置失败：$e');
+    }
+  }
+
   Future<_ReloginInput?> _promptRelogin() async {
     final userCtrl = TextEditingController(text: _server.username);
     final pwCtrl = TextEditingController();
@@ -295,10 +349,12 @@ class _ServiceSettingsSheetState extends ConsumerState<_ServiceSettingsSheet> {
     return SheetBottomSafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+        // 824：内容增加后 Column 溢出（多线程加速组），改可滚动。
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
             Row(
               children: [
                 ServerAvatar(
@@ -393,7 +449,54 @@ class _ServiceSettingsSheetState extends ConsumerState<_ServiceSettingsSheet> {
               ),
             ),
             const SizedBox(height: 8),
-          ],
+            // 824：多线程加速（仅对限速网盘服有效；默认关 = 完全走直连）。
+            GlassContainer(
+              borderRadius: BorderRadius.circular(UiTokens.radiusMd),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      key: const ValueKey('serviceMultiConn'),
+                      value: _multiConnEnabled,
+                      onChanged: _toggleMultiConn,
+                      title: Text(
+                        '多线程加速',
+                        style: TextStyle(
+                            color: HimiText.primary(context), fontSize: 15),
+                      ),
+                      subtitle: Text(
+                        '针对限速的网盘服：后台用多条长连接分段拉流以避开单连接限速。'
+                        '会占用更多连接，可能触发服务器风控；关闭则完全走直连。',
+                        style: TextStyle(
+                            color: HimiText.t54(context), fontSize: 12),
+                      ),
+                    ),
+                    if (_multiConnEnabled)
+                      ListTile(
+                        key: const ValueKey('serviceMultiConnBlock'),
+                        leading: const Icon(Icons.layers_outlined),
+                        title: Text(
+                          '分块大小',
+                          style: TextStyle(
+                              color: HimiText.primary(context), fontSize: 15),
+                        ),
+                        subtitle: Text(
+                          '$_multiConnBlockMb MB',
+                          style: TextStyle(
+                              color: HimiText.t54(context), fontSize: 12),
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: _pickBlockSize,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ],
+          ),
         ),
       ),
     );

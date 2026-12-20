@@ -174,6 +174,25 @@ class ServerRouteService {
     await persist(config.copyWith(strmDirectPlay: enabled));
   }
 
+  /// 824：切换该服务器的「多线程加速」（本地多段代理）。
+  ///
+  /// [blockMb] 仅在需要同时改块大小时传（128 / 256）。关闭时播放链路
+  /// 完全回到原直连路径，不产生额外连接。
+  Future<void> setMultiConnection(
+    EmbyServerConfig config, {
+    bool? enabled,
+    int? blockMb,
+  }) async {
+    if ((enabled == null || config.multiConnEnabled == enabled) &&
+        (blockMb == null || config.multiConnBlockMb == blockMb)) {
+      return;
+    }
+    await persist(config.copyWith(
+      multiConnEnabled: enabled,
+      multiConnBlockMb: blockMb,
+    ));
+  }
+
   /// 自动故障转移：测速全部线路，当前线路（激活 URL）不可达时切到
   /// 延迟最低的可达线路。返回切换后的 config（未切换返回 null）。
   ///

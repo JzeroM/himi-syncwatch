@@ -1,0 +1,248 @@
+# 多线程加速方案（824）：理论与实施
+
+> 状态：**实施中**（核心代理已就绪，TV 同步 / 403 回退 / 调试面板待补）
+> 最后更新：2026-12-21
+
+---
+
+## 一、问题：网盘服单连接限速
+
+### 现象
+
+部分网盘服（天翼云盘 / 青海 CDN 等）对**单条 TCP 连接**限速。表现为：
+
+- 同一片源，单连接实测 **3.7~4.4 MB/s**
+- 40 Mbps 片源（≈4.9 MB/s）长期在「刚要追上又掉队」的边缘
+- 结果：周期性缓冲、点「继续播放」偶尔失败
+
+### 实测数据（2026-12-19，天翼云盘 / 移动云 EOS 直链）
+
+| 连接数 | 合计速率 | 相对单连接 |
+|---|---|---|
+| 1 | 3.75~4.36 MB/s | — |
+| 2 | 4.89 MB/s | +12% |
+| 4 | 6.2 MB/s | +65% |
+| 8 | 6.03 MB/s | 不再增长 |
+
+**结论**：该服是**单用户总带宽封顶**（约 6 MB/s），不是单连接限速。多连接能提升到总带宽上限，但连接数超过 4 后不再增长。
+
+### 对播放的影响
+
+- 40 Mbps 片源需要 **4.9 MB/s**
+- 单连接 3.7~4.4 MB/s < 4.9 MB/s → 周期性缓冲
+- 多连接 4.9~6 MB/s ≥ 4.9 MB/s → **刚好够用**，消除缓冲
+
+---
+
+## 二、方案设计
+
+### 2.1 连接编排：固定 2 + 1（全部热连接）
+
+```
+长连接 A ──▶ 块（当前播放位置起，连续读）
+长连接 B ──▶ 块（下一块预取）
+备用 C   ──▶ 热连接保活，接：seek 新块 / 起播预取 / 小请求 / 切集
+```
+
+**为什么 2+1 而不是更多**：
+
+1. 实测 4 连接与 8 连接速率基本持平（总带宽封顶），2+1 已足够
+2. 连接数恒定 = 不产生连接建立/关闭的波动 → 不触发风控
+3. 2 条长连接负责主流量，1 条备用处理瞬态请求
+
+**为什么备用 C 必须保热**：
+
+青海 CDN 对**短命连接**敏感——大量快速建立又关闭的 Range 会触发风控（403）。保持一条长期存活的热连接、让所有一次性请求复用它，连接数恒定不波动。
+
+### 2.2 块大小：256MB
+
+**为什么大块**：
+
+该 CDN 的多线程特征是**越下越快**（连接稳定后逐步爬升）。小块意味着：
+- 频繁重新协商、频繁起停
+- 拿不到爬升段的速度
+- 更容易被判定为异常流量
+
+### 2.3 切片：16MB
+
+**为什么又必须切片**：
+
+块全部下完才给播放器 → 起播要等几十秒。因此在块内部按 16MB 切片、**按序就绪即可消费**：
+
+- 起播只等第一片（约 3~4 秒 @5MB/s）
+- 同时保留大 Range 的爬速优势
+- 播放器的 Range 请求（`bytes=X-Y`）被代理拆成切片并行拉取
+
+### 2.4 存储模型：纯内存
+
+就绪切片放在 `Map<int, Uint8List>`（每片 16MB），播放推进后淘汰旧片：
+
+- **保留**：当前位置前 2 片 + 后 4 片（约 96MB 峰值）
+- **淘汰**：远离当前位置的旧片（seek 回去时重新拉取）
+- **不写磁盘**（后续如需可加 LRU 磁盘层）
+
+### 2.5 风控防护
+
+| 措施 | 说明 |
+|---|---|
+| 恒定连接数 | 2+1，不超发、不波动 |
+| keep-alive 复用 | `HttpClient` 不主动断开，归还连接池 |
+| 403 降级 | 遇到 403 立即整体降级，播放器下次请求拿到 502 → 回退直连 |
+| 统一 UA/鉴权头 | 所有请求复用同一套，模拟单一播放器会话 |
+| 块去重 | 同一块绝不重复请求 |
+
+---
+
+## 三、实施
+
+### 3.1 文件结构
+
+| 文件 | 职责 | 状态 |
+|---|---|---|
+| `lib/services/player/multi_connection_stream.dart` | 多段拉流核心（`MultiConnectionStream` + `MultiConnectionStreamProxy`） | ✅ 已完成 |
+| `lib/services/local_media_proxy.dart` | `/stream` 路由（播放器 Range 请求 → 多段拉取） | ✅ 已完成 |
+| `lib/screens/player/player_screen.dart` | `localPlayUrl` 按开关改写为本地代理 URL | ✅ 已完成 |
+| `lib/models/emby_server_config.dart` | `multiConnEnabled` / `multiConnBlockMb` 配置字段 | ✅ 已完成 |
+| `lib/services/server_route_service.dart` | `setMultiConnection()` 设置落盘 | ✅ 已完成 |
+| `lib/widgets/server_service_settings_sheet.dart` | 服务设置面板（开关 + 块大小选择） | ✅ 已完成 |
+| `lib/services/tv_sync/tv_config_syncer.dart` | TV 配置同步两个新字段 | ⏸ 待补 |
+| `lib/screens/player/player_screen.dart` | 403 自动回退直连 | ⏸ 待补 |
+| 调试面板（四端） | 显示多线程加速状态 | ⏸ 待补 |
+| 测试 | 分段计算 / 顺序回填 / Range 换算 / 403 降级 | ⏸ 待补 |
+
+### 3.2 关键类
+
+#### `MultiConnectionStream`
+
+一次播放会话的多段拉流状态。生命周期：构造 → `readRange()` / `streamRange()` → `dispose()`。
+
+```dart
+class MultiConnectionStream {
+  // 配置
+  final String url;            // 原始媒体地址（可能 302 到云盘直链）
+  final Map<String, String> headers; // 鉴权 + UA（全部子请求复用）
+  final int blockBytes;        // 块大小（默认 256MB）
+  final int segmentBytes;      // 切片大小（默认 16MB）
+
+  // 状态
+  final Map<int, Uint8List> _ready;      // 已就绪切片
+  final Map<int, Future<Uint8List?>> _inflight; // 正在拉取的切片
+  final Set<HttpClient> _clients;       // 进行中的连接（keep-alive）
+
+  // 核心方法
+  Future<Uint8List?> readRange(int start, int length);  // 精确区间
+  Stream<Uint8List> streamRange(int start, int length); // 流式（逐片吐出）
+  Future<int?> probeTotalBytes();                        // 探测总长
+  void dispose();                                        // 释放全部
+
+  // 风控
+  int forbiddenCount;          // 403 次数
+  bool get degradedByRatelimit; // 是否已降级
+}
+```
+
+#### `MultiConnectionStreamProxy`
+
+按 key 管理多个 `MultiConnectionStream`（每个播放会话一个）。
+
+```dart
+class MultiConnectionStreamProxy {
+  MultiConnectionStream streamFor(String key, {required String url, ...});
+  void release(String key);   // 切集/播放结束
+  void releaseAll();          // 服务器关闭开关/应用退出
+  String statusSummary();     // 调试面板状态
+}
+```
+
+### 3.3 数据流
+
+```
+播放器 ──GET /stream?u=<URL>&t=<token>&blockMb=256──▶ LocalMediaProxy
+                                                        │
+                    ┌───────────────────────────────────┼───────────────────────────┐
+                    │                                   │                           │
+              Range A (256MB)                     Range B (256MB)            备用 C (热连接)
+              长连接，不主动断                     长连接，不主动断            保活，按需接任务
+                    │                                   │                           │
+                    └───────────▶ Map<int, Uint8List> ◀──┘                           │
+                                 （16MB 切片，按序）                                  │
+                                        │                                            │
+                                   播放器读到的连续字节流 ◀─────────────────────────────┘
+```
+
+### 3.4 开关关闭时的行为
+
+**完全走原直连路径**：
+
+- 不创建 `MultiConnectionStream`
+- 不产生任何额外连接
+- 不经过本地代理
+- 与当前行为完全一致
+
+---
+
+## 四、对现有功能的影响
+
+| 功能 | 影响 | 处理 |
+|---|---|---|
+| **房间广播** | ⚠️ 若房主本地改成 `127.0.0.1` 代理地址，观众拿到后无法访问 | 广播**始终用真实 URL**（`_currentPlayUrl`），只在本地播放时改写 |
+| **进度上报** | ✅ 不受影响（走 `/Sessions/Playing/*`） | 无需改动 |
+| **字幕** | ✅ 独立 URL（`/Subtitles/{i}/Stream.srt`） | 无需改动 |
+| **弹幕** | ✅ 走弹弹 Play API | 无需改动 |
+| **投屏/AirPlay** | ✅ 项目无 AirPlay 实现 | 无需改动 |
+| **播放自愈/换链** | ⚠️ 飞牛直链过期自愈需代理同步释放 | `proxy.release(key)` 由换链路径调用 |
+| **起播超时看门狗** | ⚠️ 比对 `_currentPlayUrl`（真实 URL） | 代理 URL 与真实 URL 分开保存，看门狗用真实 URL |
+| **iOS ATS** | ✅ `NSAllowsArbitraryLoads = true` 已全局允许 | 无需改动 |
+| **网速显示** | ✅ `DarwinRxCounter` 已排除 `lo` 接口 | 无需改动 |
+| **TV 配置同步** | ⚠️ 两个新字段需同步 | 待补 |
+| **内存** | ⚠️ 峰值约 96MB（6 片 × 16MB） | 可接受（iOS 播放常驻 300-500MB） |
+
+---
+
+## 五、调试面板
+
+在播放器调试面板新增一行：
+
+```
+多线程加速   开 · 2+1 · 256MB · 已请求数 42
+```
+
+或
+
+```
+多线程加速   关
+```
+
+或（触发风控时）
+
+```
+多线程加速   降级（403 风控）
+```
+
+数据来自 `LocalMediaProxy.instance.multiConnStatus`。
+
+---
+
+## 六、测试计划
+
+| 测试 | 覆盖 |
+|---|---|
+| 分段计算 | `readRange(0, 16MB)` → 1 片；`readRange(8MB, 16MB)` → 2 片 |
+| 顺序回填 | 切片乱序到达 → 输出字节序仍正确 |
+| Range 换算 | `bytes=12345-67890` → start=12345, length=55546 |
+| 尾部不足一片 | 文件 10MB，segmentBytes=16MB → 1 片 |
+| 403 降级 | 上游 403 → `degradedByRatelimit=true`，后续请求返回 null |
+| 内存淘汰 | 超过 6 片时淘汰远离当前位置的旧片 |
+| 开关关闭 | 不创建 `MultiConnectionStream`，零额外连接 |
+| 房间广播 | `_currentPlayUrl` 始终为真实 URL |
+
+---
+
+## 七、后续方向
+
+| 方向 | 说明 |
+|---|---|
+| 磁盘 LRU 层 | seek 回已播区域时若内存切片已淘汰，从磁盘读取（不重新下载） |
+| 自适应段数 | 根据实测速率动态调整连接数（1~4） |
+| 跨服务器聚合 | 同一片源在多台服务器都有副本时，跨服务器并行拉取 |
+| 播放器内置多连接 | 引擎侧支持（Erika/mpv 都不支持，需上游改） |

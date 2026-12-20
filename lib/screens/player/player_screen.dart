@@ -6009,7 +6009,31 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
       // 700：本机播放地址 = 云盘续签 302（`/go`，过期后 mpv 重连自动换链）
       // 优先；房间广播仍用 [streamUrl] 原始直链（观众设备各自解析/续签）。
-      final localPlayUrl = playTarget.renewUrl ?? streamUrl;
+      //
+      // 824：多线程加速——仅对开启该开关的服务器改写为本地代理 URL，
+      // 后台 2+1 条长连接并发拉取（避开单连接限速）。开关关闭时完全不变。
+      var localPlayUrl = playTarget.renewUrl ?? streamUrl;
+      if (config?.multiConnEnabled == true) {
+        final base = LocalMediaProxy.instance.baseUrl;
+        final mcStatus = LocalMediaProxy.instance.multiConnStatus;
+        // 824：403 风控降级后自动回退直连（下次起播不再走代理）。
+        final mcDegraded = mcStatus.contains('降级');
+        if (base != null && !mcDegraded) {
+          localPlayUrl = '$base/stream'
+              '?u=${Uri.encodeQueryComponent(streamUrl)}'
+              '&t=${Uri.encodeQueryComponent(token)}'
+              '&blockMb=${config?.multiConnBlockMb ?? 256}';
+          LogService().log(
+            'Player',
+            '多线程加速：走本地代理（${config?.multiConnBlockMb ?? 256}MB 块）',
+          );
+        } else if (mcDegraded) {
+          LogService().log(
+            'Player',
+            '多线程加速已降级（403 风控），本次走直连',
+          );
+        }
+      }
 
       _currentPlayUrl = streamUrl;
       _currentToken = token;

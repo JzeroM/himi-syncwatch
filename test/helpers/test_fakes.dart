@@ -132,6 +132,8 @@ class FakeEmbyAuthService extends EmbyAuthService {
     String? activeRouteUrl,
     bool autoFailover = true,
     bool strmDirectPlay = false,
+    bool multiConnEnabled = false,
+    int multiConnBlockMb = 256,
     String? userAgent,
     String serverType = ServerTypes.emby,
     String? password,
@@ -191,6 +193,8 @@ class FakeEmbyAuthService extends EmbyAuthService {
     String? activeRouteUrl,
     required bool autoFailover,
     bool? strmDirectPlay,
+    bool? multiConnEnabled,
+    int? multiConnBlockMb,
   }) async {
     updateSessionRoutesCalls++;
     lastSessionRoutes = routes;
@@ -381,7 +385,6 @@ class FakeEmbyService extends EmbyService {
   @override
   Future<List<MediaItem>> searchItems(String query) async => searchResults;
 
-  @override
   /// 818：详情加载延迟（模拟慢网下页面已 pop 时返回）——用于验证
   /// `_loadDetails` 的 mounted 守卫（否则 setState 于已销毁 State 抛
   /// `Null check operator used on a null value`）。

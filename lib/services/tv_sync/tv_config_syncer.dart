@@ -69,6 +69,8 @@ class TvConfigSyncer {
           activeRouteUrl: cfg.activeRouteUrl,
           autoFailover: cfg.autoFailover,
           strmDirectPlay: cfg.strmDirectPlay,
+          multiConnEnabled: cfg.multiConnEnabled,
+          multiConnBlockMb: cfg.multiConnBlockMb,
           userAgent: cfg.userAgent,
         );
         merged[idx] = synced;
@@ -89,6 +91,8 @@ class TvConfigSyncer {
           activeRouteUrl: cfg.activeRouteUrl,
           autoFailover: cfg.autoFailover,
           strmDirectPlay: cfg.strmDirectPlay,
+          multiConnEnabled: cfg.multiConnEnabled,
+          multiConnBlockMb: cfg.multiConnBlockMb,
           userAgent: cfg.userAgent,
         );
         merged.add(synced);
@@ -106,6 +110,8 @@ class TvConfigSyncer {
         activeRouteUrl: synced.activeRouteUrl,
         autoFailover: synced.autoFailover,
         strmDirectPlay: synced.strmDirectPlay,
+        multiConnEnabled: synced.multiConnEnabled,
+        multiConnBlockMb: synced.multiConnBlockMb,
         userAgent: synced.userAgent,
       );
     }
