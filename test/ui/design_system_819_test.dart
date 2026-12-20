@@ -126,11 +126,10 @@ void main() {
   });
 
   group('820 细节质感', () {
-    test('统一海报网格组件存在且内置错峰 + 边缘视差', () {
+    test('统一海报网格组件存在且内置错峰（视差已下沉到 PosterCard）', () {
       final src = File('lib/widgets/poster_grid.dart').readAsStringSync();
       expect(src, contains('class PosterGridSliver'));
       expect(src, contains('StaggerReveal'));
-      expect(src, contains('ScrollEdgeParallax'));
       expect(src, contains('mainAxisExtent'));
     });
 
@@ -181,6 +180,14 @@ void main() {
           contains('abstract final class HimiNumeric'));
       expect(File('lib/widgets/poster_card.dart').readAsStringSync(),
           contains('HimiNumeric'));
+    });
+
+    test('821：边缘视差内置在 PosterCard（覆盖所有海报入口）', () {
+      final card = File('lib/widgets/poster_card.dart').readAsStringSync();
+      expect(card, contains('ScrollEdgeParallax'));
+      // 幅度必须真机可感知（0.97 用户反馈「不够明显」）。
+      expect(card, contains('edgeScale: 0.92'));
+      expect(card, contains('fadeZone: 140'));
     });
   });
 }

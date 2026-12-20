@@ -7,7 +7,9 @@ import 'package:himi_syncwatch/utils/motion.dart';
 /// ## 效果
 ///
 /// 卡片完整处于视口内时 scale = 1.0；接近上/下边缘时线性缩到
-/// [edgeScale]（默认 0.97），形成「画面中央浮起、边缘沉入」的纵深，
+/// [edgeScale]（默认 0.92——0.97 在真机上几乎看不出来，用户反馈
+/// 「不够明显」，这里加大到 8% 退缩，配 140px 影响带），形成
+/// 「画面中央浮起、边缘沉入」的纵深，
 /// 与 Apple TV / tvOS 的滚动观感一致。
 ///
 /// ## 为什么不用 Transform.scale 包整卡
@@ -23,9 +25,9 @@ class ScrollEdgeParallax extends StatefulWidget {
   const ScrollEdgeParallax({
     super.key,
     required this.child,
-    this.edgeScale = 0.97,
+    this.edgeScale = 0.92,
     this.enabled = true,
-    this.fadeZone = 96,
+    this.fadeZone = 140,
   });
 
   final Widget child;
@@ -87,6 +89,14 @@ class _ScrollEdgeParallaxState extends State<ScrollEdgeParallax> {
     final scale = widget.edgeScale + (1.0 - widget.edgeScale) * t;
     if ((scale - 1.0).abs() < 0.001) return widget.child;
 
-    return Transform.scale(scale: scale, child: widget.child);
+    // 缩放 + 边缘轻微淡出：只缩不放暗，肉眼几乎察觉不到；叠加透明度
+    // 消退后「贴边的卡退到后面」才有明确层次（真机反馈 0.97 太轻）。
+    final opacity = 0.55 + 0.45 * t;
+    return Transform.scale(
+      scale: scale,
+      child: opacity >= 0.999
+          ? widget.child
+          : Opacity(opacity: opacity, child: widget.child),
+    );
   }
 }

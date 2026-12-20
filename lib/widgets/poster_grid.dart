@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:himi_syncwatch/core/ui_tokens.dart';
 import 'package:himi_syncwatch/widgets/poster_card.dart';
 import 'package:himi_syncwatch/widgets/stagger_reveal.dart';
-import 'package:himi_syncwatch/widgets/scroll_edge_parallax.dart';
 
 /// 820：全站海报网格统一组件（Apple 风节奏 + 错峰入场）。
 ///
@@ -53,7 +52,7 @@ class PosterGridSliver<T> extends StatelessWidget {
   /// 横竖间距（默认 8）。
   final double spacing;
 
-  /// 820：滚动边缘视差（贴边卡片轻微退后）。默认开；密集小图列表可关。
+  /// 821：边缘视差已下沉到 PosterCard 自身；本字段保留兼容但不再使用。
   final bool edgeParallax;
 
   /// 按可用宽度与期望列宽算列数（下限 2，避免窄屏单列）。
@@ -96,11 +95,9 @@ class PosterGridSliver<T> extends StatelessWidget {
                 child: StaggerReveal(
                   index: index,
                   itemKey: itemKey(items[index]),
-                  // 820：滚动边缘轻微退后（Apple TV 纵深）。
-                  child: ScrollEdgeParallax(
-                    enabled: edgeParallax,
-                    child: itemBuilder(context, items[index], index),
-                  ),
+                  // 821：边缘视差已内置在 PosterCard 自身（覆盖所有海报入口），
+                  // 此处不再包一层，避免双重缩放。
+                  child: itemBuilder(context, items[index], index),
                 ),
               ),
               childCount: items.length,
