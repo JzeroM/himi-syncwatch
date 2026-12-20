@@ -120,16 +120,9 @@ class EmbyImage extends ConsumerWidget {
     // 701 的 blur-up 只是对同一张大图做模糊渐变，首帧仍要等大图下载完；
     // 弱网/慢服（如公益服云盘直链）会空白好几秒。这里前置一级缩略图。
     final sourceUrl = url!;
-    final mpv = RegExp(r'[?&](maxWidth|maxwidth)=(\d+)').firstMatch(sourceUrl);
-    final canProgressive = progressive && mpv != null;
-    if (canProgressive) {
+    final thumbUrl = progressiveThumbUrl(sourceUrl, enabled: progressive);
+    if (thumbUrl != null) {
       final fullUrl = sourceUrl;
-      final origW = int.tryParse(mpv.group(2) ?? '') ?? 0;
-      final thumbW = (origW / 5).round().clamp(40, 120);
-      final thumbUrl = sourceUrl.replaceFirst(
-        RegExp('[?&](maxWidth|maxwidth)=\d+'),
-        'maxWidth=$thumbW',
-      );
       return Stack(
         fit: StackFit.passthrough,
         children: [
@@ -407,4 +400,31 @@ class _ProgressiveOverlay extends StatelessWidget {
       errorBuilder: (_, __, ___) => const SizedBox.shrink(),
     );
   }
+}
+
+
+/// 820：把带 `maxWidth` 的图床 URL 换成**极小缩略图**版本（渐进加载前置级）。
+///
+/// 返回 null = 不适合渐进（调用方回退到原单图 + blur-up 流程）：
+/// - [enabled] 为 false；
+/// - URL 不带 `maxWidth` / `maxwidth`（非 Emby/飞牛图床，缩不了就别多打一次请求）。
+///
+/// 宽度取原值的 1/5 并夹在 40~120：实测 60px 海报约 22KB，几乎立即出图；
+/// 过小会糊到看不出轮廓，过大则失去「秒出」的意义。
+///
+/// 【踩坑记录】此处正则**必须是 raw string**（`r'...'`）——
+/// 普通字符串里的 `\d` 会变成字面 `d`，匹配不到 `maxWidth=280`，等于没做；
+/// 另外要保留原分隔符（`?` / `&`），否则会拼出
+/// `.../PrimarymaxWidth=56` 这种坏 URL。两条都有单测兜住。
+String? progressiveThumbUrl(String url, {bool enabled = true}) {
+  if (!enabled) return null;
+  final m = RegExp(r'[?&](maxWidth|maxwidth)=(\d+)').firstMatch(url);
+  if (m == null) return null;
+  final origW = int.tryParse(m.group(2) ?? '') ?? 0;
+  if (origW <= 0) return null;
+  final thumbW = (origW / 5).round().clamp(40, 120);
+  return url.replaceFirstMapped(
+    RegExp(r'([?&])(?:maxWidth|maxwidth)=\d+'),
+    (mm) => '${mm.group(1)}maxWidth=$thumbW',
+  );
 }
