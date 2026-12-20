@@ -46,11 +46,19 @@ class ServerSourcesService {
 
   /// 查找 [item] 在各服务器的副本；当前服务器（[currentServerId]，缺省
   /// [activeServerId]）排首条，其余激活服务器优先。
+  ///
+  /// 【820 流式出现】`onFound` 每查到一条立即回调（含**当前服务器那条**
+  /// ——它无需网络，同步就推）。此前实现用 `Future.wait`，必须等**最慢的
+  /// 那台服务器**返回才整块显示，慢服会拖住整个「资源渠道」区块，表现为
+  /// 「进详情页要等一会儿才出现」。
+  ///
+  /// 返回的完整列表语义不变（排序一致、过滤 null），调用方可按需二选一。
   Future<List<ServerSourceEntry>> findSources(
     MediaItem item,
     List<EmbyServerConfig> servers, {
     String? activeServerId,
     String? currentServerId,
+    void Function(ServerSourceEntry entry)? onFound,
   }) async {
     final authenticated =
         servers.where((s) => s.isAuthenticated).toList(growable: false);
@@ -64,12 +72,21 @@ class ServerSourcesService {
     final key = matchKey(item);
     final futures = ordered.map((server) async {
       if (server.id == currentId) {
-        return ServerSourceEntry(server: server, item: item);
+        // 当前服务器无需网络：同步推第一条，详情页首帧即见到渠道。
+        final entry = ServerSourceEntry(server: server, item: item);
+        onFound?.call(entry);
+        return entry;
       }
       final ck = '${server.id}|$key';
-      if (_cache.containsKey(ck)) return _cache[ck];
-      final hit = await _lookup(server, item);
-      _cache[ck] = hit;
+      final ServerSourceEntry? hit;
+      if (_cache.containsKey(ck)) {
+        hit = _cache[ck];
+      } else {
+        hit = await _lookup(server, item);
+        _cache[ck] = hit;
+      }
+      // 每台查完立即推送（谁快谁先出），不等其它慢服务器。
+      if (hit != null) onFound?.call(hit);
       return hit;
     });
     final results = await Future.wait(futures);

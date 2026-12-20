@@ -58,7 +58,15 @@ class EmbyImage extends ConsumerWidget {
     this.userAgent,
     this.fadeInDuration = const Duration(milliseconds: 250),
     this.filterQuality = FilterQuality.low,
+    this.progressive = true,
   });
+
+  /// 820：真渐进加载——先出缩略图、再淡入替换为清晰大图。
+  ///
+  /// 仅对**带 `maxWidth` 参数的 URL**（Emby/飞牛图床）生效，其它 URL
+  /// 自动退回原行为（不能凭空缩略）。默认开启；列表里数量极多的场景
+  /// 可关掉以减少并发请求。
+  final bool progressive;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -108,6 +116,49 @@ class EmbyImage extends ConsumerWidget {
     // 走 ImageProvider + 自有揭示层（[EmbyImageBlurUp]）：能拿到「首帧
     // 是否缓存直出」的信号——缓存命中零过渡不拖手感，网络异步加载才播
     // blur-up；占位/失败兜底与旧实现一致。
+    // 【820】真渐进加载：先用**小图**秒出可视内容，再等大图就绪淡入替换。
+    // 701 的 blur-up 只是对同一张大图做模糊渐变，首帧仍要等大图下载完；
+    // 弱网/慢服（如公益服云盘直链）会空白好几秒。这里前置一级缩略图。
+    final sourceUrl = url!;
+    final mpv = RegExp(r'[?&](maxWidth|maxwidth)=(\d+)').firstMatch(sourceUrl);
+    final canProgressive = progressive && mpv != null;
+    if (canProgressive) {
+      final fullUrl = sourceUrl;
+      final origW = int.tryParse(mpv.group(2) ?? '') ?? 0;
+      final thumbW = (origW / 5).round().clamp(40, 120);
+      final thumbUrl = sourceUrl.replaceFirst(
+        RegExp('[?&](maxWidth|maxwidth)=\d+'),
+        'maxWidth=$thumbW',
+      );
+      return Stack(
+        fit: StackFit.passthrough,
+        children: [
+          // 小图：体积极小（实测 60px≈22KB），几乎立即出图。
+          EmbyImageBlurUp(
+            image: CachedNetworkImageProvider(thumbUrl, headers: headers),
+            width: width,
+            height: height,
+            fit: fit,
+            duration: const Duration(milliseconds: 120),
+            filterQuality: FilterQuality.low,
+            placeholder: placeholder ?? Container(color: Colors.grey[850]),
+            errorWidget: const SizedBox.shrink(),
+          ),
+          // 大图：就绪后淡入覆盖小图（未就绪/失败保持透明，露出小图）。
+          _ProgressiveOverlay(
+            url: fullUrl,
+            headers: headers,
+            cacheWidth: cacheWidth,
+            width: width,
+            height: height,
+            fit: fit,
+            duration: fadeInDuration,
+            filterQuality: filterQuality,
+          ),
+        ],
+      );
+    }
+
     return EmbyImageBlurUp(
       image: ResizeImage.resizeIfNeeded(
         cacheWidth,
@@ -299,6 +350,61 @@ class _DefaultError extends StatelessWidget {
       child: Center(
         child: Icon(Icons.movie, size: 48, color: Colors.grey),
       ),
+    );
+  }
+}
+
+
+/// 820：渐进加载的大图层——就绪后淡入盖住小图；未就绪/失败保持透明。
+///
+/// 用最朴素的 [Image] + `errorBuilder` 而不是 `FadeInImage`：
+/// 后者失败时会抛到 FlutterError，而这里失败必须**安静回落到小图**。
+class _ProgressiveOverlay extends StatelessWidget {
+  const _ProgressiveOverlay({
+    required this.url,
+    required this.headers,
+    required this.cacheWidth,
+    required this.width,
+    required this.height,
+    required this.fit,
+    required this.duration,
+    required this.filterQuality,
+  });
+
+  final String url;
+  final Map<String, String> headers;
+  final int? cacheWidth;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+  final Duration duration;
+  final FilterQuality filterQuality;
+
+  @override
+  Widget build(BuildContext context) {
+    // 「减少动画」：直接切换，不做淡入。
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return Image(
+      image: ResizeImage.resizeIfNeeded(
+        cacheWidth,
+        null,
+        CachedNetworkImageProvider(url, headers: headers),
+      ),
+      width: width,
+      height: height,
+      fit: fit,
+      filterQuality: filterQuality,
+      gaplessPlayback: true,
+      frameBuilder: (context, child, frame, wasSync) {
+        if (wasSync || reduce) return child;
+        return AnimatedOpacity(
+          opacity: frame == null ? 0 : 1,
+          duration: duration,
+          curve: Curves.easeOut,
+          child: child,
+        );
+      },
+      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
     );
   }
 }

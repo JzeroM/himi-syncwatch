@@ -76,3 +76,40 @@ abstract final class AppType {
     return 0;
   }
 }
+
+/// 820：数字排版——全站数字（评分/年份/集号/时长/进度）统一等宽。
+///
+/// 【为什么需要】比例数字在列表滚动或数值变化时会左右跳动（`1` 比 `8`
+/// 窄），等宽数字（tnum）让数值对齐稳定，是细节质感的一部分。
+/// 此前 `tabularFigures` 散落在 8 处各自写，收敛到本类单点。
+abstract final class HimiNumeric {
+  const HimiNumeric._();
+
+  /// 等宽数字（叠在已有 TextStyle 上时用 `copyWith(fontFeatures: ...)`）。
+  static const List<FontFeature> figures = [FontFeature.tabularFigures()];
+
+  /// 给任意样式套上等宽数字。
+  static TextStyle apply(TextStyle style) => style.copyWith(
+        fontFeatures: [
+          ...?style.fontFeatures?.where(
+            (f) => f.feature != 'tnum',
+          ),
+          ...figures,
+        ],
+      );
+
+  /// 常用：数字小标/徽章文字。
+  static TextStyle style({
+    required double fontSize,
+    required Color color,
+    FontWeight weight = FontWeight.w500,
+    double? letterSpacing,
+  }) =>
+      TextStyle(
+        fontSize: fontSize,
+        color: color,
+        fontWeight: weight,
+        letterSpacing: letterSpacing,
+        fontFeatures: figures,
+      );
+}

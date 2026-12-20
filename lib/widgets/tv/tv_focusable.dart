@@ -304,17 +304,24 @@ class _TvFocusableActiveState extends State<_TvFocusableActive>
                 // foregroundDecoration：描边画在 child 之上且不参与布局。
                 // 若用 decoration，border 会按 Container 规则挤占 child 约束，
                 // 聚焦时高内容子项（如媒体库卡片）被压缩而触发布局溢出。
+                // 820 Apple 风焦点态：细描边（2px，此前 3px 显粗）+ 克制
+                // 大扩散光晕（alpha .38、blur 18）+ 轻微上浮（-2px）。
+                // 「上浮」是高级感的关键——被选中的卡在纵向「跳出来」一层，
+                // 而不是只靠一圈粗描边标记。
                 foregroundDecoration: focused
                     ? BoxDecoration(
                         borderRadius: BorderRadius.circular(widget.radius),
-                        border:
-                            Border.all(color: widget.highlightColor, width: 3),
+                        border: Border.all(
+                          color: widget.highlightColor,
+                          width: UiTokens.focusBorderWidth,
+                        ),
                         boxShadow: [
                           BoxShadow(
-                            color:
-                                widget.highlightColor.withValues(alpha: 0.55),
-                            blurRadius: 14,
-                            spreadRadius: 1.5,
+                            color: widget.highlightColor
+                                .withValues(alpha: 0.38),
+                            blurRadius: 18,
+                            spreadRadius: 0,
+                            offset: const Offset(0, 6),
                           ),
                         ],
                       )

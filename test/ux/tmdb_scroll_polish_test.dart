@@ -44,7 +44,9 @@ void main() {
     });
 
     test('每格 TmdbPosterCard 包 RepaintBoundary', () {
-      expect(grid, contains('return RepaintBoundary(child: TmdbPosterCard('));
+      // 820：卡片外面多了 StaggerReveal 错峰入场层，RepaintBoundary 仍在最外层。
+      expect(grid, contains('return RepaintBoundary(child: StaggerReveal('));
+      expect(grid, contains('child: TmdbPosterCard('));
     });
 
     test('cacheExtent 250 对齐首页（688 调优值）', () {

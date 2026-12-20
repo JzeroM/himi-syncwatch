@@ -9,6 +9,7 @@ import 'package:himi_syncwatch/core/transitions/card_expand_transition.dart';
 import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
+import 'package:himi_syncwatch/theme/app_type.dart';
 
 /// 资源海报卡片：完整 2:3 圆角海报（右下评分徽章、左上集数角标），
 /// 标题与年份徽章显示在海报正下方，直接落在页面背景上，不套黑底卡片。
@@ -197,6 +198,8 @@ class PosterCard extends StatelessWidget {
                             color: Colors.white,
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
+                            // 820：集号等宽。
+                            fontFeatures: HimiNumeric.figures,
                           ),
                         ),
                       ),
@@ -272,11 +275,12 @@ class PosterCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                // 820：年份用等宽数字（列表滚动时数值不左右跳）。
+                style: HimiNumeric.apply(TextStyle(
                   color: HimiText.t62(context),
                   fontSize: 11,
                   fontWeight: FontWeight.w500,
-                ),
+                )),
               ),
             ),
           ],

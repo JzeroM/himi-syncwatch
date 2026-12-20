@@ -21,6 +21,7 @@ import 'package:himi_syncwatch/widgets/tv/tv_exclude_editable.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/core/himi_colors.dart';
 import '../../core/ui_tokens.dart';
+import 'package:himi_syncwatch/widgets/stagger_reveal.dart';
 
 /// 全局聚合搜索页：左栏服务器筛选 + 右栏资源卡片。
 ///
@@ -578,7 +579,11 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
           itemCount: results.length,
           itemBuilder: (context, index) {
             final r = results[index];
-            return PosterCard(
+            // 820：搜索结果也走错峰入场（此前瞬间铺满、与分类页节奏不一致）。
+            return StaggerReveal(
+              index: index,
+              itemKey: '${r.item.id}_${r.server.id}',
+              child: PosterCard(
               key: ValueKey('posterCard_${r.item.id}_${r.server.id}'),
               // 773（A）：Hero 标签统一 [posterHeroTag]（详情落点配对）。
               // 旧「来源后缀防同页冲突」退役——同帧重复由 PosterHero 去重
@@ -591,6 +596,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
               accessToken: r.server.accessToken,
               userAgent: r.server.userAgent,
               onTap: () => _openDetail(r),
+              ),
             );
           },
         );

@@ -53,6 +53,7 @@ import 'package:himi_syncwatch/widgets/tv/tv_option_dialog.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_config.dart';
 import 'package:himi_syncwatch/widgets/skeleton.dart';
 import '../../core/ui_tokens.dart';
+import 'package:himi_syncwatch/widgets/stagger_reveal.dart';
 
 class DetailScreen extends ConsumerStatefulWidget {
   final String itemId;
@@ -2598,15 +2599,24 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                 // 含飞牛多信号匹配）；副本 <2 时组件内部自动隐藏。
                 // 753：移到「可用版本」下方（用户拍板版式）。
                 if (item.isMovie || item.isSeries) ...[
-                  TmdbServerSourcesSection(
-                    item: item,
-                    currentServerId:
-                        widget.serverId ?? ref.read(embyConfigProvider)?.id,
+                  // 820：分段揭示——各段错峰淡入上移，进场有「内容依次落位」
+                  // 的节奏（hero 不动，避免与卡片放大转场打架）。
+                  StaggerReveal(
+                    index: 0,
+                    itemKey: '${item.id}-sources',
+                    child: TmdbServerSourcesSection(
+                      item: item,
+                      currentServerId:
+                          widget.serverId ?? ref.read(embyConfigProvider)?.id,
+                    ),
                   ),
                   const SizedBox(height: 18),
                 ],
                 if (item.isSeries && _seasons.isNotEmpty) ...[
-                  SeriesSections(
+                  StaggerReveal(
+                    index: 1,
+                    itemKey: '${item.id}-series',
+                    child: SeriesSections(
                     seasons: _seasons,
                     episodes: _episodes,
                     selectedSeason: _selectedSeason,
@@ -2631,6 +2641,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                     versionBar: showSeriesVersions
                         ? _buildMediaSources(item, episode: targetEp)
                         : null,
+                    ),
                   ),
                 ],
                 // 相似推荐：仅 TV 保留在正文（非 TV 移入底部媒体信息区块顶部）

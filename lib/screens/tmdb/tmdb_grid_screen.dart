@@ -20,6 +20,7 @@ import 'package:himi_syncwatch/widgets/tmdb_poster_card.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_app_bar_icon_button.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/widgets/skeleton.dart';
+import 'package:himi_syncwatch/widgets/stagger_reveal.dart';
 
 enum _PlatformFilter {
   all('全部', null),
@@ -359,7 +360,12 @@ class _TmdbGridScreenState extends ConsumerState<TmdbGridScreen> {
                         delegate: SliverChildBuilderDelegate(
                           (context, index) {
                             final entry = _entries[index];
-                            return RepaintBoundary(child: TmdbPosterCard(
+                            // 820：错峰入场（与分类/搜索统一节奏）。
+                            return RepaintBoundary(child: StaggerReveal(
+                              index: index,
+                              itemKey:
+                                  '${entry.server.id}_${entry.item.id}',
+                              child: TmdbPosterCard(
                               key: ValueKey(
                                 'tmdbGrid_${entry.server.id}_${entry.item.id}',
                               ),
@@ -383,7 +389,7 @@ class _TmdbGridScreenState extends ConsumerState<TmdbGridScreen> {
                               onTap: () => context.push(
                                 '/detail/${entry.item.id}?server=${Uri.encodeComponent(entry.server.id)}&aggregate=true',
                               ),
-                            ));
+                            )));
                           },
                           childCount: _entries.length,
                         ),

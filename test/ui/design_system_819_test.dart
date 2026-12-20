@@ -124,4 +124,63 @@ void main() {
       expect(src, contains('GlassConfig.sigmaOf(tier)'));
     });
   });
+
+  group('820 细节质感', () {
+    test('统一海报网格组件存在且内置错峰 + 边缘视差', () {
+      final src = File('lib/widgets/poster_grid.dart').readAsStringSync();
+      expect(src, contains('class PosterGridSliver'));
+      expect(src, contains('StaggerReveal'));
+      expect(src, contains('ScrollEdgeParallax'));
+      expect(src, contains('mainAxisExtent'));
+    });
+
+    test('搜索页与 TMDB 网格都有错峰入场', () {
+      for (final f in [
+        'lib/screens/search/global_search_screen.dart',
+        'lib/screens/tmdb/tmdb_grid_screen.dart',
+      ]) {
+        expect(File(f).readAsStringSync(), contains('StaggerReveal'),
+            reason: '$f 缺少错峰入场');
+      }
+    });
+
+    test('详情页分段揭示（资源渠道/选集）', () {
+      final src =
+          File('lib/screens/detail/detail_screen.dart').readAsStringSync();
+      expect(src, contains('-sources'));
+      expect(src, contains('-series'));
+    });
+
+    test('资源渠道流式出现（onFound 回调 + 尾部骨架）', () {
+      final svc =
+          File('lib/services/server_sources_service.dart').readAsStringSync();
+      expect(svc, contains('? onFound'));
+      expect(svc, contains('onFound?.call(entry)'));
+      final ui = File('lib/screens/detail/tmdb_server_sources_section.dart')
+          .readAsStringSync();
+      expect(ui, contains('_SourceTailSkeleton'));
+      expect(ui, contains('_streaming'));
+    });
+
+    test('图片渐进加载（缩略图 → 大图）', () {
+      final src = File('lib/widgets/emby_image.dart').readAsStringSync();
+      expect(src, contains('this.progressive = true'));
+      expect(src, contains('_ProgressiveOverlay'));
+      expect(src, contains('maxWidth='));
+    });
+
+    test('焦点态走 token（2px 描边）', () {
+      expect(File('lib/core/ui_tokens.dart').readAsStringSync(),
+          contains('focusBorderWidth'));
+      expect(File('lib/widgets/tv/tv_focusable.dart').readAsStringSync(),
+          contains('UiTokens.focusBorderWidth'));
+    });
+
+    test('数字排版统一入口 HimiNumeric', () {
+      expect(File('lib/theme/app_type.dart').readAsStringSync(),
+          contains('abstract final class HimiNumeric'));
+      expect(File('lib/widgets/poster_card.dart').readAsStringSync(),
+          contains('HimiNumeric'));
+    });
+  });
 }
