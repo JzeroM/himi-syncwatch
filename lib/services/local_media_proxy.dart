@@ -207,8 +207,9 @@ class LocalMediaProxy {
       }
     }
 
-    // 取（或创建）该 URL 的多线程流（key 含 URL + 起始块，切集自动隔离）。
-    final key = '$target|${start ~/ (blockMb * 1024 * 1024)}';
+    // Bug 3 修复：key 只用 URL（不含块偏移），seek 到不同块时复用同一
+    // 流实例，已缓存切片不丢失、旧流不泄漏。
+    final key = target;
     final stream = _mcProxy.streamFor(
       key,
       url: target,
@@ -244,30 +245,46 @@ class LocalMediaProxy {
 
       // 计算本次响应的字节数。
       final respLength = length ??
-          (total != null ? total - start : -1); // -1 = 未知长度（chunked）
+          (total != null ? total - start : -1); // -1 = 未知长度
 
+      final isRange = rangeHeader != null;
       req.response.statusCode =
-          rangeHeader != null ? HttpStatus.partialContent : HttpStatus.ok;
-      if (total != null) {
+          isRange ? HttpStatus.partialContent : HttpStatus.ok;
+      // Bug 5：只在 206 时设 Content-Range（200 不应带，HTTP 规范）。
+      if (isRange && total != null) {
         req.response.headers.set(
           HttpHeaders.contentRangeHeader,
           'bytes $start-${start + (respLength > 0 ? respLength - 1 : 0)}/$total',
         );
-        if (respLength > 0) req.response.contentLength = respLength;
       }
-      req.response.headers.contentType =
-          ContentType.parse('video/x-matroska');
+      if (total != null && respLength > 0) {
+        req.response.contentLength = respLength;
+      }
+      // Bug 4：透传上游 Content-Type（不再硬编码 mkv）。
+      req.response.headers.contentType = ContentType.parse(
+        stream.upstreamContentType ?? 'application/octet-stream',
+      );
       req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
 
       // 流式吐出（16MB 切片逐片就绪即写，起播约 3~4 秒）。
-      final readLen = respLength > 0 ? respLength : 1 << 62; // 62 位上界
+      final readLen = respLength > 0 ? respLength : 1 << 62;
+      var wroteAny = false;
       await for (final chunk in stream.streamRange(start, readLen)) {
         if (req.response.connectionInfo == null) break; // 客户端已断
         req.response.add(chunk);
         await req.response.flush();
+        wroteAny = true;
       }
-    } catch (_) {
-      // 连接中断/上游异常：尽量优雅关闭。
+      // Bug 1：一个字节都没写出来 = 拉取失败，回 502 而非空响应让播放器挂死。
+      if (!wroteAny && respLength != 0) {
+        try {
+          req.response.statusCode = HttpStatus.badGateway;
+          await req.response.close();
+        } catch (_) {}
+        return;
+      }
+    } catch (e) {
+      // Bug 1：streamRange 失败（StateError）也回 502，播放器立即报错。
       try {
         req.response.statusCode = HttpStatus.badGateway;
         await req.response.close();

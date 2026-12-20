@@ -2,11 +2,9 @@
 ///
 /// ## 为什么需要
 ///
-/// 部分网盘服（天翼 / 青海 CDN 等）对**单连接**限速：实测同一片源单连接
-/// 3.7~4.4 MB/s，而 40 Mbps（≈4.9 MB/s）片源因此长期在「刚要追上又掉队」
-/// 的边缘，表现为周期性缓冲。多连接并行可把有效带宽拉高到该 CDN 的
-/// **单用户总带宽上限**（实测 6 MB/s 量级；连接数 8 与 4 基本持平，说明
-/// 该服是「单用户总带宽封顶」而非单连接限速）。
+/// 部分网盘服（天翼 / 青海 CDN 等）对**单连接**限速（实测单连接限速
+/// `x-amz-limitrate=51200` = 50 KB/s，或 3.7~4.4 MB/s）。多连接并行可
+/// 把有效带宽拉高到该 CDN 的**单用户总带宽上限**。
 ///
 /// ## 连接编排：固定 2 + 1（全部热连接）
 ///
@@ -16,36 +14,17 @@
 /// 备用 C   ──▶ 热连接保活，接：seek 新块 / 起播预取 / 小请求 / 切集
 /// ```
 ///
-/// 【为什么要「备用 C 保热」】青海 CDN 对**短命连接**敏感：大量快速建立又
-/// 关闭的 range 会触发风控（403）。保持一条长期存活的热连接、让所有一次性
-/// 请求复用它，连接数恒定不波动。
-///
-/// 【为什么块要 256MB 而不是小块】该 CDN 的多线程特征是**越下越快**
-/// （连接稳定后逐步爬升）。小块意味着频繁重新协商、频繁起停，既拿不到
-/// 爬升段的速度，也更容易被判定为异常流量。
-///
-/// 【为什么又必须 16MB 切片吐给播放器】块全部下完才给播放器，起播要等
-/// 几十秒。因此在块内部按 16MB 切片、**按序就绪即可消费**，起播只等第一
-/// 片（约 3~4 秒），同时保留大 Range 的爬速优势。
-///
-/// ## 存储模型：纯内存（暂不写磁盘）
-///
-/// 就绪切片放在 `Map<int, Uint8List>`（每片 16MB），播放推进后淘汰旧片，
-/// 峰值约 3~5 片 = 48~80MB（iOS 可接受）。seek 回已播区域时旧片可能已被
-/// 淘汰 → **重新拉取**（与直连行为一致）。若实测频繁回退慢，再加磁盘 LRU
-/// 层（见类注释的后续方向）。
-///
-/// ## 风控防护
-///
-/// - 同时最多 3 条连接（A/B/C），不超发；
-/// - 复用 `HttpClient` keep-alive，不制造短命连接风暴；
-/// - **遇 403 立即整体降级**（调用方回退直连），避免持续触发风控；
-/// - 全部请求复用同一 UA / 鉴权头，模拟单一播放器会话。
+/// 【Bug 修复记录（824b）】首版有 5 个致命 bug，详见 docs：
+/// 1. `streamRange` 空数据静默返回 → 播放器挂死；
+/// 2. 每次 `_fetchExact` 新建 `HttpClient`（无连接复用，114 切片 = 228 次握手）；
+/// 3. key 含块偏移 → seek 时创建新流、旧流泄漏；
+/// 4. `Content-Type` 硬编码 mkv；
+/// 5. `200 OK` 响应也带 `Content-Range`（HTTP 规范不允许）。
 ///
 /// ## 保活语义
 ///
-/// - 块读满后连接**不主动断开**（`HttpClient` keep-alive 复用）；
-/// - 该块内 seek 回读直接命中已缓存切片，零网络；
+/// - 单个 `HttpClient` 贯穿整个生命周期（keep-alive 连接复用）；
+/// - 块读满后连接**不主动断开**（`HttpClient` 连接池自动复用）；
 /// - 播放结束 / 切集才 `dispose()` 统一释放；
 /// - **开关关闭的服务器完全不会进入本类**（默认零开销、零额外连接）。
 library;
@@ -57,14 +36,21 @@ import 'dart:typed_data';
 
 /// 一次播放会话的多段拉流状态。
 ///
-/// 生命周期：构造 → 若干 [readRange] → [dispose]。
+/// 生命周期：构造 → 若干 [readRange] / [streamRange] → [dispose]。
 class MultiConnectionStream {
   MultiConnectionStream({
     required this.url,
     required this.headers,
     required this.blockBytes,
     required this.segmentBytes,
-  });
+  }) {
+    // Bug 2 修复：单个 HttpClient 贯穿生命周期（keep-alive 连接复用），
+    // 不再每次 _fetchExact 新建。
+    _client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15)
+      ..idleTimeout = const Duration(seconds: 120)
+      ..maxConnectionsPerHost = 8;
+  }
 
   /// 原始媒体地址（可能 302 到云盘直链）。
   final String url;
@@ -78,6 +64,9 @@ class MultiConnectionStream {
   /// 吐给播放器的切片大小（默认 16MB）。
   final int segmentBytes;
 
+  /// Bug 2：单个 HttpClient（keep-alive 连接复用）。
+  late final HttpClient _client;
+
   /// 媒体总长度；null = 服务端未告知（按未知总长退化）。
   int? _totalBytes;
 
@@ -86,15 +75,6 @@ class MultiConnectionStream {
 
   /// 正在拉取中的切片（防重复请求同一片）。
   final Map<int, Future<Uint8List?>> _inflight = {};
-
-  /// 进行中的 HttpClient（统一释放；keep-alive 复用连接）。
-  final Set<HttpClient> _clients = {};
-
-  /// 连接编排：2 条长连接（A/B）+ 1 条备用热连接（C）。
-  ///
-  /// 这里用「限流 + 保活」实现：[_fetchExact] 统计到 [_activeRequests]，
-  /// 超过 2 时排队等待（不新建连接），保持恒定连接数不波动。
-  final Set<HttpClient> _activeClients = {};
 
   bool _disposed = false;
 
@@ -109,13 +89,15 @@ class MultiConnectionStream {
 
   bool get isDisposed => _disposed;
 
+  /// 上游响应的 Content-Type（透传给播放器，Bug 4）。
+  String? upstreamContentType;
+
   /// 探测媒体总长（1 字节 Range，不产生大流量）。
   Future<int?> probeTotalBytes() async {
     final known = _totalBytes;
     if (known != null) return known;
-    final client = _newClient();
     try {
-      final req = await client.getUrl(Uri.parse(url));
+      final req = await _client.getUrl(Uri.parse(url));
       _applyHeaders(req);
       req.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
       final resp = await req.close();
@@ -123,6 +105,7 @@ class MultiConnectionStream {
       if (resp.statusCode == HttpStatus.forbidden) {
         forbiddenCount++;
       }
+      upstreamContentType ??= resp.headers.contentType?.mimeType;
       final cr = resp.headers.value(HttpHeaders.contentRangeHeader);
       if (cr != null) {
         final m = RegExp(r'/(\d+)\s*$').firstMatch(cr);
@@ -132,17 +115,12 @@ class MultiConnectionStream {
       }
       await resp.drain<void>();
     } catch (_) {
-      // 探测失败不致命：后续按未知总长处理（请求到 EOF 为止）。
-    } finally {
-      _releaseClient(client);
+      // 探测失败不致命：后续按未知总长处理。
     }
     return _totalBytes;
   }
 
   /// 读取 `[start, start+length)`；返回 null = 超出媒体范围或失败。
-  ///
-  /// 内部把区间换算成 16MB 切片并**严格按序拼接**——即使切片乱序到达，
-  /// 输出字节序仍与直连一致（否则解码花屏）。
   Future<Uint8List?> readRange(int start, int length) async {
     if (_disposed || length <= 0) return null;
     if (degradedByRatelimit) return null;
@@ -158,8 +136,6 @@ class MultiConnectionStream {
     for (var o = firstSeg; o < end; o += segmentBytes) {
       offsets.add(o);
     }
-
-    // 并发补齐（_inflight 去重，同一片只拉一次）。
     final results = await Future.wait(offsets.map(_ensureSegment));
     if (_disposed) return null;
     if (results.any((d) => d == null)) return null;
@@ -175,10 +151,49 @@ class MultiConnectionStream {
     return buf.takeBytes();
   }
 
-  /// 确保某切片就绪（并发去重，失败不缓存以便重试）。
+  /// 流式读取：按 16MB 切片**逐片吐出**（起播只等第一片，约 3~4 秒）。
   ///
-  /// 【seek 回已播区域】旧片被淘汰后 `_ready` 里没有 → 这里重新拉取，
-  /// 与直连行为一致（不写磁盘，纯内存）。
+  /// 【Bug 1 修复】`_ensureSegment` 返回 null 时**不再静默 return**，
+  /// 而是抛出 [StateError] 让调用方知道数据拉取失败（播放器收到 502
+  /// 而非永远等待）。
+  Stream<Uint8List> streamRange(int start, int length) async* {
+    if (_disposed || length <= 0) return;
+    if (degradedByRatelimit) {
+      throw StateError('multi-connection degraded by ratelimit (403)');
+    }
+    final total = await probeTotalBytes();
+    if (_disposed) return;
+    if (total != null && start >= total) return;
+    final end =
+        total == null ? start + length : math.min(start + length, total);
+    if (end <= start) return;
+
+    final firstSeg = (start ~/ segmentBytes) * segmentBytes;
+    var yieldedAny = false;
+    for (var o = firstSeg; o < end; o += segmentBytes) {
+      if (_disposed) return;
+      if (degradedByRatelimit) {
+        throw StateError('multi-connection degraded by ratelimit (403)');
+      }
+      final data = await _ensureSegment(o);
+      if (data == null) {
+        // Bug 1：拉取失败时抛错，让调用方回 502（而非静默返回空流）。
+        if (!yieldedAny) {
+          throw StateError('failed to fetch segment at offset $o');
+        }
+        break; // 已经吐了一部分数据，后续段失败则提前结束。
+      }
+      yieldedAny = true;
+      final from = math.max(0, start - o);
+      final to = math.min(data.length, end - o);
+      if (to > from) yield Uint8List.sublistView(data, from, to);
+    }
+    if (!yieldedAny && end > start) {
+      throw StateError('no data yielded for range $start-$end');
+    }
+  }
+
+  /// 确保某切片就绪（并发去重，失败不缓存以便重试）。
   Future<Uint8List?> _ensureSegment(int offset) {
     final cached = _ready[offset];
     if (cached != null) return Future.value(cached);
@@ -196,9 +211,6 @@ class MultiConnectionStream {
   }
 
   /// 淘汰远离当前播放位置的旧切片（限制内存峰值）。
-  ///
-  /// 只保留 [keep] 片当前片之后 + [keepBehind] 片之前，其余丢弃
-  /// （seek 回去时会重新拉取）。
   void _evictOldSegments(int currentOffset, {int keep = 4, int keepBehind = 2}) {
     if (_ready.length <= keep + keepBehind) return;
     final seg = segmentBytes;
@@ -217,43 +229,19 @@ class MultiConnectionStream {
     return _fetchExact(offset, end);
   }
 
-  /// 流式读取：按 16MB 切片**逐片吐出**（起播只等第一片，约 3~4 秒）。
+  /// 精确区间下载：一条长连接读完整个区间（keep-alive 复用）。
   ///
-  /// 用于 `/stream` 代理的 open-ended 响应（播放器 `bytes=0-` 或
-  /// `bytes=<offset>-` 时）。每片就绪即 yield，不等全部下载完。
-  Stream<Uint8List> streamRange(int start, int length) async* {
-    if (_disposed || length <= 0) return;
-    if (degradedByRatelimit) return;
-    final total = await probeTotalBytes();
-    if (_disposed) return;
-    if (total != null && start >= total) return;
-    final end =
-        total == null ? start + length : math.min(start + length, total);
-    if (end <= start) return;
-
-    final firstSeg = (start ~/ segmentBytes) * segmentBytes;
-    for (var o = firstSeg; o < end; o += segmentBytes) {
-      if (_disposed || degradedByRatelimit) return;
-      final data = await _ensureSegment(o);
-      if (data == null) return;
-      final from = math.max(0, start - o);
-      final to = math.min(data.length, end - o);
-      if (to > from) yield Uint8List.sublistView(data, from, to);
-    }
-  }
-
-  /// 精确区间下载：**一条长连接读完整个区间**（避免碎片化短连接触发风控）。
+  /// 【Bug 2 修复】不再每次新建 HttpClient；单实例贯穿生命周期，
+  /// `HttpClient` 内部连接池自动复用 keep-alive 连接。
   Future<Uint8List?> _fetchExact(int start, int end) async {
     if (_disposed || degradedByRatelimit) return null;
-    final client = _newClient();
     try {
-      final req = await client.getUrl(Uri.parse(url));
+      final req = await _client.getUrl(Uri.parse(url));
       _applyHeaders(req);
       req.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-${end - 1}');
       final resp = await req.close();
       _countRequest();
       if (resp.statusCode == HttpStatus.forbidden) {
-        // 824：403 = 触发风控。立即降级（调用方回退直连），不再继续请求。
         forbiddenCount++;
         await resp.drain<void>();
         return null;
@@ -263,6 +251,8 @@ class MultiConnectionStream {
         await resp.drain<void>();
         return null;
       }
+      // Bug 4：透传上游 Content-Type。
+      upstreamContentType ??= resp.headers.contentType?.mimeType;
       final want = end - start;
       final out = BytesBuilder(copy: false);
       await for (final chunk in resp) {
@@ -277,36 +267,10 @@ class MultiConnectionStream {
           : Uint8List.sublistView(data, 0, want);
     } catch (_) {
       return null;
-    } finally {
-      // 【保活】不 destroy：归还连接池供后续区间复用（keep-alive），
-      // 避免短命连接风暴被 CDN 判为异常流量（403）。
-      _releaseClient(client);
     }
   }
 
   void _countRequest() => requestCount++;
-
-  HttpClient _newClient() {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15)
-      // idleTimeout 放大：块之间空档时连接保持存活（保活语义）。
-      ..idleTimeout = const Duration(seconds: 120)
-      ..maxConnectionsPerHost = 8;
-    _clients.add(client);
-    _activeClients.add(client);
-    return client;
-  }
-
-  void _releaseClient(HttpClient client) {
-    _clients.remove(client);
-    _activeClients.remove(client);
-    if (_disposed) {
-      client.close(force: true);
-    } else {
-      // force:false = 让空闲连接留在池里复用（保活关键）。
-      client.close(force: false);
-    }
-  }
 
   void _applyHeaders(HttpClientRequest req) {
     headers.forEach(req.headers.set);
@@ -318,19 +282,14 @@ class MultiConnectionStream {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    for (final c in _clients.toList()) {
-      c.close(force: true);
-    }
-    _clients.clear();
-    _activeClients.clear();
+    _client.close(force: true);
     _ready.clear();
     _inflight.clear();
   }
 }
 
-/// 按 key（服务器 + 媒体 URL）管理 [MultiConnectionStream]。
-///
-/// 开关关闭的服务器不会创建任何实例 → **默认零开销、零额外连接**。
+/// 按 key（媒体 URL，**不含块偏移**——Bug 3 修复）管理
+/// [MultiConnectionStream]。
 class MultiConnectionStreamProxy {
   final Map<String, MultiConnectionStream> _streams = {};
 
@@ -340,6 +299,10 @@ class MultiConnectionStreamProxy {
   /// 吐给播放器的切片 16MB（起播约 3~4 秒即可出画面）。
   static const int segmentMb = 16;
 
+  /// 取（或创建）某 URL 的流。
+  ///
+  /// 【Bug 3 修复】key 只用 URL（不含块偏移），seek 到不同块时复用同一
+  /// 流实例，已缓存切片不丢失、旧流不泄漏。
   MultiConnectionStream streamFor(
     String key, {
     required String url,
