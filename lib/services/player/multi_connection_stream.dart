@@ -17,7 +17,7 @@
 ///
 /// 1. **免拷贝块链表缓冲**（`_ChunkBuffer`）：数据按到达顺序存成 `Uint8List`
 ///    片列表，读取只 `sublistView` 切需要的区间，**不整块复制**；
-/// 2. **挂起块唤醒**：`waitUntil`/`readChunks` 遇到 suspend 的块先 `resume()`
+/// 2. **挂起块唤醒**：`waitUntil`/`readAvailable` 遇到 suspend 的块先 `resume()`
 ///    继续等，不再 `return false` 秒失败；
 /// 3. **跨块不越界**：给播放器的每片 `want` 钳到当前块尾，避免跨块时永久等待；
 /// 4. **背压**：阅读点前缓存超 192MB 就暂停拉取，达到「前 32MB + 后 192MB
@@ -320,50 +320,35 @@ class _BlockLoader {
     return true;
   }
 
-  /// 读 `[start, end)` 拼成单片；不足则等待。返回 null = 无法满足。
-  Future<Uint8List?> read(int start, int end) async {
-    final pieces = await readChunks(start, end);
-    if (pieces.isEmpty) return null;
-    if (pieces.length == 1) return pieces.first;
-    var total = 0;
-    for (final p in pieces) {
-      total += p.length;
-    }
-    final out = Uint8List(total);
-    var o = 0;
-    for (final p in pieces) {
-      out.setRange(o, o + p.length, p);
-      o += p.length;
-    }
-    return out;
-  }
-
-  /// 读 `[start, end)` 的零拷贝子片列表；不足则等待 + 有界重试（Opt #4）。
-  Future<List<Uint8List>> readChunks(int start, int end) async {
-    if (end <= start) return const [];
-    // 越界保护：绝不跨块（跨块会导致 waitUntil 永久等待）。
-    final safeEnd = end > blockEnd + 1 ? blockEnd + 1 : end;
-    if (safeEnd <= start) return const [];
+  /// 【828 提速：起播/续播】等到 [start] 之后至少有 1 字节，就返回已就绪区间
+  /// `[start, min(readOffset, start+cap))` 的零拷贝子片——**不等 cap 凑满**。
+  ///
+  /// 数据一到就吐，首字节秒出（起播/续播不再等 4MB/16MB 整片）。这是「起播
+  /// 和续播很慢」的根治：旧 `readChunks` 等 `waitUntil(start+cap)` 整片凑满
+  /// 才返回，首字节要等 4MB（CDN 爬速 0.55MB/s 时约 7 秒）。
+  /// 出错有界重试（复位重拉 + 退避，Opt #4）。
+  Future<List<Uint8List>> readAvailable(int start, int cap) async {
+    if (_disposed || cap <= 0) return const [];
     for (var attempt = 0; attempt < 3; attempt++) {
       if (_disposed) return const [];
       if (isSuspended) resume();
       if (hasError) {
         if (attempt >= 2) return const [];
-        // 复位重拉（退避）。
-        final backoff = 100 * (1 << attempt);
-        await Future<void>.delayed(Duration(milliseconds: backoff));
+        await Future<void>.delayed(Duration(milliseconds: 100 * (1 << attempt)));
         _resetForRetry();
         continue;
       }
-      final ok = await waitUntil(safeEnd);
-      if (ok) {
-        final pieces = _buf.slice(start, safeEnd);
+      // 只等最小进度（1 字节），不等 cap 凑满——首字节秒出。
+      await waitUntil(start + 1);
+      final hi = math.min(readOffset, start + cap);
+      if (hi > start) {
+        final pieces = _buf.slice(start, hi);
         if (pieces.isNotEmpty) return pieces;
       }
-      if (isExhausted && readOffset < safeEnd) return const []; // 真到 EOF
+      // 没有新数据：真到块尾/EOF 则停，否则退避后重试。
+      if (isExhausted) return const [];
       if (attempt < 2) {
-        await Future<void>.delayed(
-            Duration(milliseconds: 100 * (1 << attempt)));
+        await Future<void>.delayed(Duration(milliseconds: 100 * (1 << attempt)));
       }
     }
     return const [];
@@ -531,11 +516,12 @@ class MultiConnectionStream {
 
   // ── 播放器读取 ────────────────────────────────────────
 
-  /// 流式读取 `[start, start+length)`（零拷贝子片）。
+  /// 流式读取 `[start, start+length)`（零拷贝子片，**数据一到就吐**）。
   ///
-  /// 首片只取 [firstSegmentBytes]（4MB）就先吐出——这是「秒播」的关键；
-  /// 后续按 [segmentBytes]（16MB）切。任何时刻都从块缓冲区按**已读偏移**
-  /// 取数，不等整片凑满；每片 `want` 钳到当前块尾，绝不跨块等待。
+  /// 【828 提速：起播/续播】首字节秒出——内层循环用 `readAvailable` 逐段吐，
+  /// **不等整片（4MB/16MB）凑满**。4MB/16MB 只是软节奏上限（每步最多推进这么多），
+  /// 不再是等待阈值。任何时刻都从块缓冲区按**已读偏移**取数；每片 `want` 钳到
+  /// 当前块尾，绝不跨块等待。
   Stream<Uint8List> streamRange(int start, int length) async* {
     if (_disposed || length <= 0) return;
     if (degradedByRatelimit) {
@@ -566,17 +552,29 @@ class MultiConnectionStream {
       if (want <= 0) {
         throw StateError('block $cursor misaligned');
       }
-      final pieces = await block.readChunks(cursor, cursor + want);
-      if (pieces.isEmpty) {
-        throw StateError('read failed at offset $cursor');
+      final segEnd = cursor + want;
+      final segStart = cursor;
+      // 内层循环：数据一到就吐，不等 segEnd 凑满（起播/续播秒出）。
+      while (cursor < segEnd) {
+        final pieces = await block.readAvailable(cursor, segEnd - cursor);
+        if (pieces.isEmpty) {
+          // 读不到新数据：出错则报，否则（EOF/边界）跳出本段。
+          if (block.hasError) {
+            throw StateError('read failed at offset $cursor');
+          }
+          break;
+        }
+        for (final p in pieces) {
+          if (p.isEmpty) continue;
+          yield p;
+          cursor += p.length;
+        }
+        _afterConsume(cursor);
       }
-      for (final p in pieces) {
-        if (p.isEmpty) continue;
-        yield p;
-        cursor += p.length;
+      if (cursor == segStart) {
+        throw StateError('read failed at offset $cursor'); // 完全没推进
       }
       first = false;
-      _afterConsume(cursor);
     }
   }
 

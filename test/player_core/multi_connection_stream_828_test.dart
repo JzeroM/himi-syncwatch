@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -90,6 +91,46 @@ class _FakeUpstream {
       req.response.add(slice);
       req.response.close().catchError((_) {});
     }
+  }
+
+  Future<void> stop() async {
+    await _server?.close(force: true);
+  }
+}
+
+/// 可控上游：用 StreamController 逐块喂响应（测「数据一到就吐，不等整片」）。
+class _DripUpstream {
+  _DripUpstream(this._body, this.total);
+
+  final Stream<List<int>> _body;
+  final int total;
+  HttpServer? _server;
+  int get port => _server!.port;
+
+  Future<void> start() async {
+    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    _server!.listen((req) {
+      final range = req.headers.value(HttpHeaders.rangeHeader) ?? '';
+      if (range == 'bytes=0-0') {
+        // 探测请求：回 total。
+        req.response.statusCode = HttpStatus.partialContent;
+        req.response.headers
+            .set(HttpHeaders.contentRangeHeader, 'bytes 0-0/$total');
+        req.response.close();
+        return;
+      }
+      // 主拉取：把 _body 逐块喂给响应（chunked，不设 contentLength）。
+      req.response.statusCode = HttpStatus.partialContent;
+      req.response.headers.set(
+          HttpHeaders.contentRangeHeader, 'bytes 0-${total - 1}/$total');
+      _body.listen(
+        req.response.add,
+        onDone: req.response.close,
+        onError: (_) {
+          req.response.close();
+        },
+      );
+    });
   }
 
   Future<void> stop() async {
@@ -281,6 +322,43 @@ void main() {
       expect(body,
           equals(Uint8List.sublistView(data, off, off + 2 * 1024 * 1024)));
     });
+  });
+
+  group('起播/续播提速：首字节不等整片（828）', () {
+    test('源码：streamRange 用 readAvailable 流式，不等整片凑满', () {
+      expect(streamSrc, contains('readAvailable'));
+      expect(streamSrc, isNot(contains('readChunks(cursor, cursor + want)')));
+      // readAvailable 只等最小进度（start + 1），不是等 cap 整片。
+      expect(streamSrc, contains('waitUntil(start + 1)'));
+    });
+
+    test('行为：只喂 64KB 就吐（< 4MB），不等首片凑满', () async {
+      // 上游用 controller 逐块喂，只喂 64KB（远小于首片 4MB）。
+      final ctrl = StreamController<List<int>>();
+      final total = 8 * 1024 * 1024;
+      final up = _DripUpstream(ctrl.stream, total);
+      await up.start();
+      final stream = MultiConnectionStream(
+        url: 'http://127.0.0.1:${up.port}/file.mkv',
+        headers: const {},
+        blockBytes: 256 * 1024 * 1024,
+        segmentBytes: 16 * 1024 * 1024,
+        firstSegmentBytes: 4 * 1024 * 1024,
+      );
+      final it = StreamIterator(stream.streamRange(0, total));
+      // 只喂 64KB（远 < 4MB 首片）。
+      ctrl.add(Uint8List(64 * 1024));
+      // streamRange 应立刻吐出这 64KB，而不等 4MB 凑满（旧实现会等 4MB→超时）。
+      final moved = await it.moveNext().timeout(const Duration(seconds: 5));
+      expect(moved, isTrue, reason: '首字节应随数据到达即吐，不等整片');
+      expect(it.current.length, 64 * 1024);
+      expect(it.current.length, lessThan(4 * 1024 * 1024),
+          reason: '首片应 < 4MB（证明没等整片凑满）');
+      await it.cancel();
+      stream.dispose();
+      await up.stop();
+      await ctrl.close();
+    }, timeout: const Timeout(Duration(seconds: 20)));
   });
 }
 

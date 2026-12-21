@@ -411,21 +411,22 @@ even though contentLength was specified to be greater than 0`。这个异常在�
           └─ 客户端断开(gone) ─► break ─► pauseFetching()
 ```
 
-### 读取子流程 `streamRange`（首片 4MB 秒播 + 零拷贝）
+### 读取子流程 `streamRange`（数据一到就吐，零拷贝）
 
 ```text
 streamRange(start, length):
    cursor = start ; first = true
    ┌──────── while cursor < end ────────┐
    │  block = _blockFor(cursor)          │  ◄─ A/B/C 命中或复用重定向
-   │  want  = first ? 4MB : 16MB         │  ◄─ 首片 4MB，后续 16MB
+   │  want  = first ? 4MB : 16MB         │  ◄─ 软节奏上限（不是等待阈值）
    │          钳到 block.blockEnd+1-cursor│  ◄─ 绝不跨块等待(否则永久挂)
-   │  pieces = block.readChunks(…want)   │
-   │      ├─ waitUntil(已读偏移)          │  ◄─ 遇 suspend→resume 继续等
-   │      ├─ _buf.slice() 零拷贝子片      │  ◄─ sublistView，不整搬
+   │  内层 while cursor < segEnd:        │
+   │    pieces = block.readAvailable(…)  │  ◄─ 只等 1 字节，数据一到就返回
+   │      ├─ waitUntil(cursor+1)         │  ◄─ 遇 suspend→resume 继续等
+   │      ├─ 返回已就绪零拷贝子片          │  ◄─ 不等整片凑满（起播/续播秒出）
    │      └─ 失败→复位重拉+指数退避(≤3次)  │  ◄─ 抗弱网
-   │  yield each piece ──────────────────┼──► 吐给代理
-   │  _afterConsume(cursor)              │  ◄─ 裁剪 + 背压
+   │    yield each piece ───────────────┼──► 吐给代理
+   │    _afterConsume(cursor)            │  ◄─ 裁剪 + 背压
    └─────────────────────────────────────┘
 ```
 
@@ -468,4 +469,26 @@ _ChunkBuffer（免拷贝块链表，不变量 start+len == end）：
 > 把上游大块拉进**免拷贝缓冲**（背压≤224MB）→ 按**已读偏移**切 4MB/16MB **零拷贝**吐回
 > → **chunked 206** 给播放器；出错有界重试、断开即停、403 智能降级，全程**绝不设固定
 > Content-Length**（治闪退）。
+
+## 十二、829：起播/续播很慢——不等整片凑满，数据一到就吐
+
+用户反馈「多线程起播和续播很慢」。根因是 828 的 `streamRange` **每片仍等整片凑满**：
+`readChunks(cursor, cursor+want)` 里 `waitUntil(cursor+want)` 等 `readOffset` 达到
+`cursor + want`（首片 4MB / 后续 16MB）才返回——**首字节要等 4MB 下载完**（CDN 爬速
+0.55MB/s 时约 7 秒）。续播/seek 到未缓冲位置同理。这违背了「不等整片凑满」的初衷
+（827 只把等待粒度从「16MB 切片池」改成「字节偏移」，但 `want` 阈值仍在等满）。
+
+### 829 改法：真流式
+
+| 项 | 做法 |
+|---|---|
+| **`readAvailable(start, cap)`** | 只等**最小进度**（≥1 字节）就返回已就绪区间 `[start, min(readOffset, start+cap))`，**不等 cap 凑满**；带出错有界重试 |
+| **`streamRange` 内层循环** | 用 `readAvailable` 逐段吐，数据一到就 yield，首字节秒出 |
+| **首片立即 flush** | 代理首片（容器头部）立即 flush 秒到播放器，之后 512KB 批量 |
+| **探测并行** | `startAt`（启动下载）与 `probeTotalBytes`（取 total）并行，探测 RTT 移出关键路径 |
+
+4MB/16MB 降级为**软节奏上限**（每步最多推进这么多），不再是等待阈值；「16MB 切片」
+语义保留。回归测试 `multi_connection_stream_828_test.dart` 新增「首字节不等整片」：
+用可控上游只喂 64KB（远 < 4MB），断言 `streamRange` **立刻吐出 64KB**（旧实现会等 4MB
+→ 超时）。全量 6487+ 测试全绿。
 

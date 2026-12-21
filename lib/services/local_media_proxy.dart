@@ -238,6 +238,9 @@ class LocalMediaProxy {
     final subscription = req.response.done.then((_) {}, onError: (_) {});
 
     try {
+      // 【起播提速】先启动首块下载（A 拉当前块 + B 预取 + C 保活），与下面的
+      // total 探测并行——把探测 RTT 移出关键路径，首字节更快。
+      unawaited(stream.startAt(start));
       final total = await stream.probeTotalBytes();
       if (stream.degradedByRatelimit) {
         // 403 风控：立即降级，回 502 让播放器知道连接被拒。
@@ -288,19 +291,17 @@ class LocalMediaProxy {
       );
       req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
 
-      // 启动首块（A 拉当前 256MB 块 + B 预取下一块；C 保活）。
-      unawaited(stream.startAt(start));
-
       // 客户端断开信号（Future.race 让「播放器关连接」能立刻停止拉取）。
       final gone = Completer<void>();
       req.response.done.whenComplete(() {
         if (!gone.isCompleted) gone.complete();
       });
 
-      // 流式吐出：首片 4MB 先出（秒播），其余按 16MB 切片（零拷贝子片）。
-      // 累计 512KB 才 flush 一次，避免小片逐个 syscall。
+      // 流式吐出：数据一到就吐（零拷贝子片）。
+      // 【起播提速】首片立即 flush（容器头部秒到播放器）；之后累计 512KB 才 flush。
       final readLen = respLength > 0 ? respLength : 1 << 62;
       var wroteAny = false;
+      var firstFlushed = false;
       var sinceFlush = 0;
       final iter = StreamIterator(stream.streamRange(start, readLen));
       try {
@@ -311,8 +312,9 @@ class LocalMediaProxy {
           req.response.add(chunk);
           wroteAny = true;
           sinceFlush += chunk.length;
-          if (sinceFlush >= 512 * 1024) {
+          if (!firstFlushed || sinceFlush >= 512 * 1024) {
             await req.response.flush();
+            firstFlushed = true;
             sinceFlush = 0;
           }
         }
