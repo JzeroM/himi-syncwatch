@@ -53,7 +53,6 @@ class _ServiceSettingsSheetState extends ConsumerState<_ServiceSettingsSheet> {
 
   /// 824：多线程加速（本地多段代理），默认关。
   late bool _multiConnEnabled = widget.server.multiConnEnabled;
-  late int _multiConnBlockMb = widget.server.multiConnBlockMb;
 
   /// 始终取列表中的最新配置（重新登录/修改密码后会更新），保证头像与用户名刷新。
   EmbyServerConfig get _server {
@@ -214,42 +213,6 @@ class _ServiceSettingsSheetState extends ConsumerState<_ServiceSettingsSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _multiConnEnabled = !value);
-      showAppToast(context, '设置失败：$e');
-    }
-  }
-
-  /// 824：块大小（128 保守 / 256 提速优先）。
-  Future<void> _pickBlockSize() async {
-    final options = <int>[128, 256];
-    final picked = await showModalBottomSheet<int>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final mb in options)
-              ListTile(
-                title: Text('$mb MB'),
-                subtitle: Text(mb == 256
-                    ? '大块更容易让 CDN 逐步爬速（默认）'
-                    : '块更小，请求更分散，风控风险更低'),
-                trailing: mb == _multiConnBlockMb
-                    ? const Icon(Icons.check)
-                    : null,
-                onTap: () => Navigator.pop(ctx, mb),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (picked == null || !mounted) return;
-    setState(() => _multiConnBlockMb = picked);
-    try {
-      await ref
-          .read(serverRouteServiceProvider)
-          .setMultiConnection(_server, blockMb: picked);
-    } catch (e) {
-      if (!mounted) return;
       showAppToast(context, '设置失败：$e');
     }
   }
@@ -473,23 +436,9 @@ class _ServiceSettingsSheetState extends ConsumerState<_ServiceSettingsSheet> {
                             color: HimiText.t54(context), fontSize: 12),
                       ),
                     ),
-                    if (_multiConnEnabled)
-                      ListTile(
-                        key: const ValueKey('serviceMultiConnBlock'),
-                        leading: const Icon(Icons.layers_outlined),
-                        title: Text(
-                          '分块大小',
-                          style: TextStyle(
-                              color: HimiText.primary(context), fontSize: 15),
-                        ),
-                        subtitle: Text(
-                          '$_multiConnBlockMb MB',
-                          style: TextStyle(
-                              color: HimiText.t54(context), fontSize: 12),
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: _pickBlockSize,
-                      ),
+                    // 827：分块大小已固定 256MB（大 Range 利于 CDN 爬速，
+                    // 普通用户无法从 128/256 的差异中获得可感知收益，
+                    // 反而会困惑——故不再暴露该选项）。
                   ],
                 ),
               ),

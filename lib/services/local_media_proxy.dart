@@ -201,8 +201,6 @@ class LocalMediaProxy {
       return;
     }
     final token = req.uri.queryParameters['t'] ?? tokenFor(uri) ?? '';
-    final blockMb =
-        int.tryParse(req.uri.queryParameters['blockMb'] ?? '') ?? 256;
 
     // 解析播放器的 Range 请求。
     final rangeHeader = req.headers.value(HttpHeaders.rangeHeader);
@@ -230,7 +228,6 @@ class LocalMediaProxy {
         if (token.isNotEmpty) 'X-Emby-Token': token,
         'User-Agent': resolveEmbyUserAgent(null),
       },
-      blockMb: blockMb,
     );
 
     // 播放器关闭连接时释放（避免泄漏）。
@@ -312,6 +309,9 @@ class LocalMediaProxy {
         }
       } finally {
         await iter.cancel();
+        // 827：播放器断开后立即停掉上游拉取（避免「客户端已断仍在拉」，
+        // 那是短命取流、易被 CDN 判异常的直接来源）。
+        await stream.pauseFetching();
       }
       // Bug 1：一个字节都没写出来 = 拉取失败，回 502 而非空响应让播放器挂死。
       if (!wroteAny && respLength != 0) {
