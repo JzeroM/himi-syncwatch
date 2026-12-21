@@ -231,10 +231,11 @@ class LocalMediaProxy {
     );
 
     // 播放器关闭连接时释放（避免泄漏）。
-    final subscription = req.response.done.whenComplete(() {
-      // 只在整段播放结束后释放；切片仍在 _ready 里，下次 seek 可复用。
-      // 这里不立即 dispose——由播放结束/切集路径调用 _mcProxy.release(key)。
-    });
+    //
+    // 【Bug A 加固】`req.response.done` 在播放器 seek 中断请求时会带 error
+    // （连接重置/内容长度不符），`whenComplete` 会原样冒泡；下方 `await subscription`
+    // 若不吞掉它就成了未捕获 zone error → FATAL → 闪退。故用 `onError` 吞掉。
+    final subscription = req.response.done.then((_) {}, onError: (_) {});
 
     try {
       final total = await stream.probeTotalBytes();
@@ -269,15 +270,17 @@ class LocalMediaProxy {
       final isRange = rangeHeader != null;
       req.response.statusCode =
           isRange ? HttpStatus.partialContent : HttpStatus.ok;
-      // Bug 5：只在 206 时设 Content-Range（200 不应带，HTTP 规范）。
-      if (isRange && total != null) {
+      // 206 必带 Content-Range（total 未知用 `*`）——播放器据此算总长/时长。
+      // 【Bug A 修复】不设 Content-Length，改用 chunked 传输：本代理是流式吐出，
+      // 无法保证精确字节数；一旦上游中途失败提前收尾，固定 Content-Length 会让
+      // Dart 抛「No content even though contentLength…」的 FATAL 异常 → app 崩溃。
+      // chunked 下提前收尾是干净关闭，播放器最多重试该 Range，绝不闪退。
+      if (isRange) {
+        final rangeEnd = start + (respLength > 0 ? respLength - 1 : 0);
         req.response.headers.set(
           HttpHeaders.contentRangeHeader,
-          'bytes $start-${start + (respLength > 0 ? respLength - 1 : 0)}/$total',
+          'bytes $start-$rangeEnd/${total ?? '*'}',
         );
-      }
-      if (total != null && respLength > 0) {
-        req.response.contentLength = respLength;
       }
       // Bug 4：透传上游 Content-Type（不再硬编码 mkv）。
       req.response.headers.contentType = ContentType.parse(
@@ -294,9 +297,11 @@ class LocalMediaProxy {
         if (!gone.isCompleted) gone.complete();
       });
 
-      // 流式吐出：首片 4MB 先出（秒播），其余按 16MB 切片。
+      // 流式吐出：首片 4MB 先出（秒播），其余按 16MB 切片（零拷贝子片）。
+      // 累计 512KB 才 flush 一次，避免小片逐个 syscall。
       final readLen = respLength > 0 ? respLength : 1 << 62;
       var wroteAny = false;
+      var sinceFlush = 0;
       final iter = StreamIterator(stream.streamRange(start, readLen));
       try {
         while (await Future.any([iter.moveNext(), gone.future.then((_) => false)])) {
@@ -304,9 +309,14 @@ class LocalMediaProxy {
           final chunk = iter.current;
           if (chunk.isEmpty) continue;
           req.response.add(chunk);
-          await req.response.flush();
           wroteAny = true;
+          sinceFlush += chunk.length;
+          if (sinceFlush >= 512 * 1024) {
+            await req.response.flush();
+            sinceFlush = 0;
+          }
         }
+        if (wroteAny && sinceFlush > 0) await req.response.flush();
       } finally {
         await iter.cancel();
         // 827：播放器断开后立即停掉上游拉取（避免「客户端已断仍在拉」，

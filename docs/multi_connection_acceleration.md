@@ -1,6 +1,6 @@
 # 多线程加速方案（824）：理论与实施
 
-> 状态：**已实施（827 连续缓冲区，边读边播）**（核心代理已就绪，TV 同步 / 403 回退 / 调试面板待补）
+> 状态：**已实施（828 修真机闪退/卡住 + 免拷贝缓冲 + 背压）**（核心代理已就绪，TV 同步 / 403 回退 / 调试面板待补）
 > 最后更新：2026-12-21
 
 ---
@@ -331,4 +331,141 @@ _BlockLoader
 | MPV / libcurl | 并发 4×32KB Range | ✅ 全部 32768B · 573ms |
 | MDK / TV | `bytes=0-1048575` | ✅ 206 · 1.0MB · 1265ms |
 | MDK / TV | seek 有界 Range | ✅ 206 · 977KB · 1107ms |
+
+## 十、828：真机「有网速播不了 / 一直转圈 / 闪退」的根因与修法
+
+真机日志（`himi_logs_30.log`）铁证：
+
+```
+[FATAL] Zone error: HttpException: No content even though contentLength
+        was specified to be greater than 0: 33554432   × 101 次
+mpv[curl] transfer failed: Server returned nothing (no headers, no data)
+mpv[mkv]  Expected element / Corrupt file detected / Invalid EBML length
+转圈看门狗触发
+…（12:34:03 出现 [Boot] 基础初始化 = app 冷启动 → 闪退）
+```
+
+三条根因，逐条对应「闪退」与「卡住」：
+
+### Bug A（闪退）：固定 `Content-Length` + 流式吐不出对应字节
+
+`_proxyStream` 给响应设了 `contentLength = respLength`（如 32MB），但 `streamRange`
+常吐不出这么多字节（尤其 0 字节）。`close()` 时 Dart 抛 `HttpException: No content
+even though contentLength was specified to be greater than 0`。这个异常在响应收尾
+阶段抛出，handler 的 try/catch 抓不到 → 进 zone 成 **FATAL** → app 崩（101 次）。
+
+**修法**：删掉 `contentLength`，改 **chunked** 传输；206 **永远**带 `Content-Range`
+（total 未知用 `*`）。chunked 下提前收尾是干净关闭，播放器最多重试该 Range。
+
+### Bug A 加固：`await subscription` 冒泡 `response.done` 的错误
+
+`req.response.done` 在播放器 **seek 中断请求**时会带 error（连接重置/长度不符），
+`whenComplete` 原样冒泡到 `await subscription`（无 try/catch）→ 同样 zone FATAL。
+**修法**：`req.response.done.then((_) {}, onError: (_) {})` 吞掉。
+
+### Bug B（卡住）：读到被 suspend 的块立即失败 + 跨块永久等待
+
+- mkv 解封装会**探测文件尾部 Cues 索引** → `_blockFor` 为拉尾块 **suspend 了 A（block 0）**
+  → 回头读 22~34MB（仍在 block 0）时 `waitUntil` 遇 `isSuspended` **`return false` 秒失败**
+  → 0 字节 → 触发 Bug A；mkv 在坏流里 resync → corrupt。
+- 给播放器的 `want` 没钳到块尾，跨块时 `waitUntil(块尾之后)` 永久等待 → 45s 超时。
+
+**修法**：`waitUntil`/`readChunks` 遇 suspend 先 `resume()` 继续等；`readChunks` 有界重试
+（复位重拉 + 指数退避）；`want` 钳到 `blockEnd+1-cursor` 绝不跨块。
+
+### 配套优化（全上）
+
+| 项 | 做法 |
+|---|---|
+| **免拷贝缓冲**（治卡顿） | `BytesBuilder`（每次 `toBytes()` 整搬 224MB）→ `_ChunkBuffer` 块链表，`slice` 零拷贝 `sublistView`，只切需要的区间 |
+| **loader 复用**（少 403） | `_blockFor`/`_prepareNext` 用 `retarget()` 重定向复用 C/B，不 `dispose` 重建连接 |
+| **背压内存上限**（要求 7） | 阅读点前缓存 > 192MB 暂停拉取，回落恢复 → 「前 32MB + 后 192MB = 224MB/块」真达标 |
+| **suspend 真省双流** | `suspend()` 现在 `pause()` 底层订阅（挂起块不再后台拉满 256MB），连接不断开 |
+| **403 智能降级** | 容忍一次瞬态 403（`>=2` 才判风控），避免误杀 |
+
+### 回归测试（`test/player_core/multi_connection_stream_828_test.dart`）
+
+- 源码守卫：不设 `contentLength = respLength`、206 必带 `Content-Range`、
+  `response.done` 吞错、suspend 唤醒、有界重试、跨块钳制、retarget 复用、背压 192MB；
+- 行为（假上游端到端）：mpv/Erika/MDK 请求序列 → **206 + Content-Range + 无
+  Content-Length + 数据逐字节正确**；上游 500 → 干净 502 不挂不崩；
+- 跨块（小 `blockBytes` 强制边界）：整读 10MB 跨两块逐字节正确、seek 到块起点续读正确。
+
+## 十一、方案流程图（828 实现）
+
+### 总览：播放器 ↔ 本地代理 ↔ 3 条长连接 ↔ 上游
+
+```text
+播放器 (mpv / Erika / MDK)
+   │  HTTP Range: bytes=X-Y  或  bytes=X- (开放式)
+   ▼
+┌────────────────────────────────────────────────────────────┐
+│ LocalMediaProxy._proxyStream   /stream?u=<上游>&t=<token>   │
+└────────────────────────────────────────────────────────────┘
+   ├─① 解析 Range ──► start / length
+   ├─② probeTotalBytes() [单飞] ──bytes=0-0──► 上游 ──► total
+   ├─③ respLength = length ?? min(32MB, total-start)   (开放式限 32MB)
+   ├─④ 回 206 + Content-Range: bytes start-end/total    (chunked，不设 Content-Length)
+   ├─⑤ unawaited(startAt(start)) ──► 启动 A + 预取 B + 保活 C
+   └─⑥ streamRange(start, readLen) ──逐片──► resp.add(累计 512KB 才 flush)
+          └─ 客户端断开(gone) ─► break ─► pauseFetching()
+```
+
+### 读取子流程 `streamRange`（首片 4MB 秒播 + 零拷贝）
+
+```text
+streamRange(start, length):
+   cursor = start ; first = true
+   ┌──────── while cursor < end ────────┐
+   │  block = _blockFor(cursor)          │  ◄─ A/B/C 命中或复用重定向
+   │  want  = first ? 4MB : 16MB         │  ◄─ 首片 4MB，后续 16MB
+   │          钳到 block.blockEnd+1-cursor│  ◄─ 绝不跨块等待(否则永久挂)
+   │  pieces = block.readChunks(…want)   │
+   │      ├─ waitUntil(已读偏移)          │  ◄─ 遇 suspend→resume 继续等
+   │      ├─ _buf.slice() 零拷贝子片      │  ◄─ sublistView，不整搬
+   │      └─ 失败→复位重拉+指数退避(≤3次)  │  ◄─ 抗弱网
+   │  yield each piece ──────────────────┼──► 吐给代理
+   │  _afterConsume(cursor)              │  ◄─ 裁剪 + 背压
+   └─────────────────────────────────────┘
+```
+
+### 连接编排 `_blockFor`（固定 2+1，全热连接）
+
+```text
+_blockFor(offset):
+   A 覆盖 offset? ──► 用 A
+   B 覆盖 offset? ──► B 升 A，原 A 转 B 续预取
+   C 覆盖 offset? ──► C 升 A
+   都不覆盖 ──► C.retarget(新块)   ◄─ 复用连接，不 dispose 重建(少 403)
+                └─► A/B 最远者 suspend()  ◄─ 暂停拉取但不断开
+
+三条长连接（各发 1 次 256MB 长 Range，吃 CDN 爬速）：
+   A ── bytes=blockStart-blockEnd  当前块连续读
+   B ── bytes=nextStart-nextEnd    预取下一块（顺序播放零等待）
+   C ── 保活 / seek 接管 / 断点续拉  空闲每 30s 发 1KB 小 Range
+```
+
+### 缓冲与内存（`_ChunkBuffer` 免拷贝 + 背压）
+
+```text
+_ChunkBuffer（免拷贝块链表，不变量 start+len == end）：
+   [已消费]│[保留 32MB][ 前瞻 ≤ 192MB ]
+   trimBefore : 裁掉阅读点前 32MB 之外
+   背压       : 前瞻 > 192MB → pause 订阅；回落 → resume
+   ──► 单块内存 ≤ 224MB (32+192)   〔用户要求 7〕
+```
+
+### 错误 / 降级分支
+
+```text
+上游 403 风控 ──► forbiddenCount≥2 才判降级(容忍 1 次瞬态) ──► 502 让播放器回退直连
+上游 500/断流 ──► readChunks 有界重试(退避) ──仍失败──► streamRange 抛 ──► 干净 502
+客户端 seek 中断 ──► gone ─► break ─► pauseFetching() ─► response.done 吞错(不 FATAL)
+任何提前收尾 ──► chunked 干净关闭（绝不「No content…」FATAL）──► 播放器重试该 Range
+```
+
+> **一句话串起来**：播放器的 Range 进代理 → 单飞探测 total → **A/B/C 三条 256MB 长连接**
+> 把上游大块拉进**免拷贝缓冲**（背压≤224MB）→ 按**已读偏移**切 4MB/16MB **零拷贝**吐回
+> → **chunked 206** 给播放器；出错有界重试、断开即停、403 智能降级，全程**绝不设固定
+> Content-Length**（治闪退）。
 

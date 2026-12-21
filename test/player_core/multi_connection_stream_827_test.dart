@@ -57,10 +57,20 @@ void main() {
       expect(MultiConnectionStreamProxy.firstSegmentMb, 4);
     });
 
-    test('是连续缓冲区（BytesBuilder），不是 16MB 切片池', () {
-      expect(src, contains('final BytesBuilder _buf'));
+    test('是连续缓冲区（免拷贝块链表），不是 16MB 切片池', () {
+      // 827+：连续缓冲从 BytesBuilder 升级为免拷贝 _ChunkBuffer（零拷贝切片），
+      // 但「连续缓冲、非切片池」的需求语义不变。
+      expect(src, contains('final _ChunkBuffer _buf'));
+      expect(src, contains('class _ChunkBuffer'));
+      expect(src, contains('Uint8List.sublistView')); // 零拷贝切片
       expect(src, isNot(contains('_pool')));
       expect(src, isNot(contains('_partial')));
+    });
+
+    test('缓冲区内存上限 224MB = 前 32MB + 后 192MB（要求 7）', () {
+      expect(src, contains('_keepBehindBytes = 32 * 1024 * 1024'));
+      expect(src, contains('_maxAheadBytes = 192 * 1024 * 1024'));
+      expect(src, contains('_maxBufferBytes = 224 * 1024 * 1024'));
     });
 
     test('按 readOffset 等待（waitUntil），不等整片凑满', () {

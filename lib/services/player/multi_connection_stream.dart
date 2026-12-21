@@ -1,4 +1,4 @@
-/// 827：多线程加速——本地多段长连接拉流 + **连续缓冲区**（连续读，按偏移取）。
+/// 827+：多线程加速——本地多段长连接拉流 + **免拷贝连续缓冲区**。
 ///
 /// ## 前几版为什么播不了（复盘）
 ///
@@ -8,22 +8,30 @@
 /// 短命 Range（1.8GB = 114 次）→ 吃不到 CDN 爬速 + 踩中风控 403 |
 /// | 826 | 改成 256MB 长连接了，但播放器读数据仍要**等 16MB 切片凑满**
 /// 才入池 → 首片要等 5~10 秒；而首片其实只要 4MB 就够开播 → 一直转圈 |
+/// | 827 | 连续缓冲区，按「已读偏移」取数，首片 4MB 即出。但仍有两个真机崩溃：
+/// ① 读到被 suspend 的块**立即失败**（mkv 探测尾部会 suspend A 块，回读 22~34MB
+/// 就拿不到数据）；② 读取用了 `_buf.toBytes()` **整缓冲区拷贝**（每次搬 224MB）→
+/// 卡顿 + GC 抖动 |
 ///
-/// 本版核心改变：**不再有「切片」这个等待粒度**。
-/// 每条长连接一启动就把读到的字节连续追加进自己的缓冲区，
-/// 播放器要多少就从「已读到哪」里取多少——读到 4MB 就能立刻开播。
+/// ## 本版（827+）核心
 ///
-/// 用户提的「256MB 拼成 16MB 的 tmp 实时处理」在本实现里的含义是：
-/// **绝不把 256MB 整块丢给播放器**（这里按 4MB 首片 / 16MB 后续分块吐），
-/// 但**等待粒度是字节偏移**，不是凑满 16MB。
+/// 1. **免拷贝块链表缓冲**（`_ChunkBuffer`）：数据按到达顺序存成 `Uint8List`
+///    片列表，读取只 `sublistView` 切需要的区间，**不整块复制**；
+/// 2. **挂起块唤醒**：`waitUntil`/`readChunks` 遇到 suspend 的块先 `resume()`
+///    继续等，不再 `return false` 秒失败；
+/// 3. **跨块不越界**：给播放器的每片 `want` 钳到当前块尾，避免跨块时永久等待；
+/// 4. **背压**：阅读点前缓存超 192MB 就暂停拉取，达到「前 32MB + 后 192MB
+///    = 224MB/块」的内存上限（要求 7）；
+/// 5. **出错有界重试**：块出错复位重拉（指数退避），抗弱网抖动。
 ///
 /// ## 用户拍板的 4 条要求（逐条对应）
 ///
 /// 1. **2~3 个独立不重叠的 256MB Range** → `_BlockLoader` 一次
 ///    `bytes=blockStart-blockEnd`，连续读到底；
 /// 2. **额外一条把瞬态变长期** → 固定 3 条（A/B/C）；seek 由 C 接管，
-///    A/B 中最远者 **suspend 挂起（不断开）**；C 空闲每 30s 发 1KB 保活；
-/// 3. **256MB 拼成小片实时给播放器** → 首片 4MB / 后续 16MB 从缓冲区切出；
+///    A/B 中最远者 **suspend 挂起（暂停拉取、不断开）**；C 空闲每 30s 发 1KB 保活；
+/// 3. **256MB 拼成小片实时给播放器** → 首片 4MB / 后续 16MB 从缓冲区切出
+///    （零拷贝子片）；
 /// 4. **缓存完成也不断开** → `isExhausted` 只标状态，`idleTimeout=300s`，
 ///    只有 `dispose()` 才关。
 library;
@@ -33,22 +41,105 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-/// 一条 256MB 的长 Range 连接 + 它自己的连续缓冲区。
+/// 免拷贝连续缓冲区：按到达顺序存块，读取零拷贝切片，可裁剪已消费前缀。
+///
+/// 不变量：`start + buffered == end`，即 `[start, end)` 内字节连续无洞。
+class _ChunkBuffer {
+  final List<Uint8List> _chunks = <Uint8List>[];
+
+  /// 首片首字节的绝对偏移。
+  int _start = 0;
+
+  int get start => _start;
+
+  /// 已缓冲末尾（不含）的绝对偏移。
+  int get end => _start + _length;
+
+  int _length = 0;
+
+  int get length => _length;
+
+  bool get isEmpty => _chunks.isEmpty;
+
+  /// 追加一片（[data] 就是上游 chunk，不复制）。
+  void add(Uint8List data) {
+    if (data.isEmpty) return;
+    _chunks.add(data);
+    _length += data.length;
+  }
+
+  /// 重置到空，并把起点设为 [absStart]。
+  void reset(int absStart) {
+    _chunks.clear();
+    _length = 0;
+    _start = absStart;
+  }
+
+  /// 取 `[absStart, absEnd)` 的零拷贝子片（跨片则逐片返回 sublistView）。
+  List<Uint8List> slice(int absStart, int absEnd) {
+    final res = <Uint8List>[];
+    if (absEnd <= absStart) return res;
+    if (absStart < _start || absEnd > end) return res; // 越界：调用方先保证就绪
+    var cursor = _start;
+    for (final c in _chunks) {
+      final cStart = cursor;
+      final cEnd = cursor + c.length;
+      cursor = cEnd;
+      if (cEnd <= absStart) continue; // 整片在前
+      if (cStart >= absEnd) break; // 整片在后
+      final from = (absStart > cStart ? absStart : cStart) - cStart;
+      final to = (absEnd < cEnd ? absEnd : cEnd) - cStart;
+      res.add(Uint8List.sublistView(c, from, to));
+    }
+    return res;
+  }
+
+  /// 裁掉 [absKeepFrom] 之前的字节（只挪索引/切片，不整体复制）。
+  void trimBefore(int absKeepFrom) {
+    if (absKeepFrom <= _start) return;
+    if (absKeepFrom >= end) {
+      // 全部裁掉（异常兜底，正常消费不会走到这）。
+      _chunks.clear();
+      _length = 0;
+      _start = absKeepFrom < end ? end : absKeepFrom;
+      return;
+    }
+    while (_chunks.isNotEmpty) {
+      final c = _chunks.first;
+      final cEnd = _start + c.length;
+      if (cEnd <= absKeepFrom) {
+        _start = cEnd;
+        _length -= c.length;
+        _chunks.removeAt(0);
+      } else {
+        final drop = absKeepFrom - _start;
+        if (drop > 0) {
+          _chunks[0] = Uint8List.sublistView(c, drop);
+          _start = absKeepFrom;
+          _length -= drop;
+        }
+        break;
+      }
+    }
+  }
+}
+
+/// 一条 256MB 的长 Range 连接 + 它自己的免拷贝连续缓冲区。
 class _BlockLoader {
   _BlockLoader({
     required this.url,
     required this.headers,
     required this.client,
-    required this.blockStart,
+    required int blockStart,
     required this.blockBytes,
-  });
+  }) : _blockStart = blockStart;
 
   final String url;
   final Map<String, String> headers;
   final HttpClient client;
 
-  /// 块起点（256MB 对齐）。
-  final int blockStart;
+  /// 块起点（256MB 对齐）；`retarget` 可重定向（Opt #3：复用连接）。
+  int _blockStart;
 
   /// 块大小（固定 256MB）。
   final int blockBytes;
@@ -56,49 +147,61 @@ class _BlockLoader {
   /// 已读到的绝对偏移（= 缓冲区可读到的末尾）。
   int readOffset = 0;
 
-  /// 连续缓冲区（从 [blockStart] 起累积；按需裁掉已消费前缀）。
-  final BytesBuilder _buf = BytesBuilder(copy: false);
+  /// 免拷贝连续缓冲区。
+  final _ChunkBuffer _buf = _ChunkBuffer();
 
-  /// 缓冲区里第一个字节对应的绝对偏移（裁剪后可能 > blockStart）。
-  int _bufStart = 0;
+  /// 消费点（播放器已读到的绝对偏移）——用于裁剪与背压。
+  int _consumePoint = 0;
 
   bool isExhausted = false;
   bool isActive = false;
   bool isSuspended = false;
   bool hasError = false;
 
-  bool _disposed = false;
-  StreamSubscription<List<int>>? _sub;
+  /// 出错次数（Opt #4：退避重试）。
+  int errorCount = 0;
 
-  /// 数据到达通知（等待者各自 await 这个 future）。
+  bool _disposed = false;
+  bool _throttled = false;
+  StreamSubscription<List<int>>? _sub;
   Completer<void> _tick = Completer<void>();
 
-  /// 缓冲区上限：前 32MB + 后 192MB（约一个块，见类注释）。
+  /// 保留「阅读点前 32MB」之后的数据（要求 7：前 32MB）。
   static const int _keepBehindBytes = 32 * 1024 * 1024;
+
+  /// 阅读点前最多再缓存 192MB（要求 7：后 192MB）；超过即背压暂停拉取。
+  static const int _maxAheadBytes = 192 * 1024 * 1024;
+
+  /// 单块缓冲上限 224MB（要求 7：32 + 192）。
   static const int _maxBufferBytes = 224 * 1024 * 1024;
 
-  int get blockEnd => blockStart + blockBytes - 1;
+  int get blockStart => _blockStart;
 
-  /// 已读到的绝对偏移（不含）。
-  int get availableEnd => math.max(readOffset, _bufStart);
+  int get blockEnd => _blockStart + blockBytes - 1;
+
+  /// 缓冲字节数。
+  int get bufferedBytes => _buf.length;
+
+  bool get overLimit => _buf.length > _maxBufferBytes;
 
   String get stateLabel {
     if (_disposed) return '已释放';
     if (hasError) return '出错';
     if (isExhausted) return '已读满(保活)';
     if (isSuspended) return '挂起';
+    if (_throttled) return '背压暂停';
     if (isActive) return '读取中';
     return '等待';
   }
 
-  bool covers(int offset) => offset >= blockStart && offset <= blockEnd;
+  bool covers(int offset) => offset >= _blockStart && offset <= blockEnd;
 
-  /// 启动（或从断点续拉）。幂等。
+  /// 启动（或从断点续拉）。幂等；挂起中不启动（避免双连接）。
   Future<void> start() async {
-    if (_disposed || isExhausted || isActive) return;
+    if (_disposed || isExhausted || isActive || isSuspended) return;
     isActive = true;
-    isSuspended = false;
-    final from = readOffset > blockStart ? readOffset : blockStart;
+    hasError = false;
+    final from = readOffset > _blockStart ? readOffset : _blockStart;
     if (from > blockEnd) {
       isExhausted = true;
       isActive = false;
@@ -111,26 +214,36 @@ class _BlockLoader {
       req.maxRedirects = 5;
       req.headers.set(HttpHeaders.rangeHeader, 'bytes=$from-$blockEnd');
       final resp = await req.close();
+      if (_disposed) {
+        await resp.drain<void>();
+        isActive = false;
+        return;
+      }
       if (resp.statusCode != HttpStatus.ok &&
           resp.statusCode != HttpStatus.partialContent) {
         await resp.drain<void>();
         isActive = false;
         hasError = true;
+        errorCount++;
         _notify();
         return;
       }
-      if (readOffset == 0) readOffset = from;
-      if (_bufStart == 0) _bufStart = from;
+      if (_buf.isEmpty) {
+        _buf.reset(from);
+        readOffset = from;
+      }
       _sub = resp.listen(
         (chunk) {
           if (_disposed) return;
           final data = chunk is Uint8List ? chunk : Uint8List.fromList(chunk);
+          if (data.isEmpty) return;
           _buf.add(data);
           readOffset += data.length;
           if (readOffset > blockEnd) {
             isExhausted = true;
             isActive = false;
           }
+          _applyThrottle();
           _notify();
         },
         onDone: () {
@@ -141,13 +254,16 @@ class _BlockLoader {
         onError: (_) {
           isActive = false;
           hasError = true;
+          errorCount++;
           _notify();
         },
         cancelOnError: true,
       );
+      _syncSub();
     } catch (_) {
       isActive = false;
       hasError = true;
+      errorCount++;
       _notify();
     }
   }
@@ -158,57 +274,153 @@ class _BlockLoader {
     if (!t.isCompleted) t.complete();
   }
 
+  /// 挂起/背压共同决定底层订阅是否暂停（suspend 真省双流，不断开）。
+  void _syncSub() {
+    final sub = _sub;
+    if (sub == null) return;
+    final shouldPause = isSuspended || _throttled;
+    if (shouldPause && !sub.isPaused) sub.pause();
+    if (!shouldPause && sub.isPaused) sub.resume();
+  }
+
+  /// 背压：阅读点前缓存超 192MB 暂停拉取，回落后恢复（要求 7）。
+  void _applyThrottle() {
+    final ahead = readOffset - _consumePoint;
+    final want = ahead > _maxAheadBytes;
+    if (want != _throttled) {
+      _throttled = want;
+      _syncSub();
+    }
+  }
+
   /// 等待 readOffset 增长到 [target]（或出错/读满/超时）。
-  Future<bool> waitUntil(int target, {Duration timeout = const Duration(seconds: 45)}) async {
+  ///
+  /// 【Bug B 修复】遇到**挂起**的块先唤醒继续等（不能 `return false` 秒失败），
+  /// 否则 mkv 探测尾部 suspend 了 A 块后，回读 22~34MB 拿不到数据 → 崩。
+  Future<bool> waitUntil(int target,
+      {Duration timeout = const Duration(seconds: 45)}) async {
     final deadline = DateTime.now().add(timeout);
     while (readOffset < target) {
       if (_disposed || hasError) return false;
       if (isExhausted) return readOffset >= target;
       if (DateTime.now().isAfter(deadline)) return false;
-      if (!isActive && !isSuspended) unawaited(start());
-      if (isSuspended) return false; // 挂起的块不主动推进
+      if (isSuspended) {
+        // 唤醒：这次读取确实需要它，resume 继续拉。
+        resume();
+      } else if (_throttled) {
+        // 读点超前到背压区之外：放行拉取。
+        _throttled = false;
+        _syncSub();
+        if (!isActive) unawaited(start());
+      } else if (!isActive) {
+        unawaited(start());
+      }
       await _tick.future.timeout(const Duration(seconds: 2), onTimeout: () {});
     }
     return true;
   }
 
-  /// 读 `[start, end)`；不足则等待。返回 null = 无法满足。
+  /// 读 `[start, end)` 拼成单片；不足则等待。返回 null = 无法满足。
   Future<Uint8List?> read(int start, int end) async {
-    final ok = await waitUntil(end);
-    if (!ok) return null;
-    final bytes = _buf.toBytes();
-    final from = start - _bufStart;
-    final to = end - _bufStart;
-    if (from < 0 || to > bytes.length || to <= from) return null;
-    // 裁剪：只保留「当前阅读点前 32MB」之后的数据，控制内存。
-    return Uint8List.sublistView(bytes, from, to);
+    final pieces = await readChunks(start, end);
+    if (pieces.isEmpty) return null;
+    if (pieces.length == 1) return pieces.first;
+    var total = 0;
+    for (final p in pieces) {
+      total += p.length;
+    }
+    final out = Uint8List(total);
+    var o = 0;
+    for (final p in pieces) {
+      out.setRange(o, o + p.length, p);
+      o += p.length;
+    }
+    return out;
+  }
+
+  /// 读 `[start, end)` 的零拷贝子片列表；不足则等待 + 有界重试（Opt #4）。
+  Future<List<Uint8List>> readChunks(int start, int end) async {
+    if (end <= start) return const [];
+    // 越界保护：绝不跨块（跨块会导致 waitUntil 永久等待）。
+    final safeEnd = end > blockEnd + 1 ? blockEnd + 1 : end;
+    if (safeEnd <= start) return const [];
+    for (var attempt = 0; attempt < 3; attempt++) {
+      if (_disposed) return const [];
+      if (isSuspended) resume();
+      if (hasError) {
+        if (attempt >= 2) return const [];
+        // 复位重拉（退避）。
+        final backoff = 100 * (1 << attempt);
+        await Future<void>.delayed(Duration(milliseconds: backoff));
+        _resetForRetry();
+        continue;
+      }
+      final ok = await waitUntil(safeEnd);
+      if (ok) {
+        final pieces = _buf.slice(start, safeEnd);
+        if (pieces.isNotEmpty) return pieces;
+      }
+      if (isExhausted && readOffset < safeEnd) return const []; // 真到 EOF
+      if (attempt < 2) {
+        await Future<void>.delayed(
+            Duration(milliseconds: 100 * (1 << attempt)));
+      }
+    }
+    return const [];
+  }
+
+  /// 出错复位：清错、从 readOffset 续拉。
+  void _resetForRetry() {
+    if (_disposed) return;
+    hasError = false;
+    isSuspended = false;
+    isActive = false;
+    _throttled = false;
+    unawaited(start());
   }
 
   /// 裁剪已消费前缀（由上层在推进播放位置时调用）。
   void trimBefore(int absOffset) {
-    final keepFrom = absOffset - _keepBehindBytes;
-    if (keepFrom <= _bufStart) return;
-    final bytes = _buf.toBytes();
-    final drop = keepFrom - _bufStart;
-    if (drop <= 0 || drop >= bytes.length) return;
-    final rest = Uint8List.sublistView(bytes, drop);
-    _buf.clear();
-    _buf.add(Uint8List.fromList(rest));
-    _bufStart = keepFrom;
+    _consumePoint = absOffset > _consumePoint ? absOffset : _consumePoint;
+    _buf.trimBefore(absOffset - _keepBehindBytes);
+    _applyThrottle(); // 消费推进后解除背压
   }
-
-  int get bufferedBytes => _buf.length;
-
-  bool get overLimit => _buf.length > _maxBufferBytes;
 
   void suspend() {
     isSuspended = true;
     isActive = false;
+    _syncSub(); // 暂停拉取但不断开（真省双流）
   }
 
   void resume() {
     if (_disposed || isExhausted) return;
     isSuspended = false;
+    if (_sub != null) {
+      _throttled = false;
+      _syncSub();
+      isActive = true;
+      _notify();
+    } else if (!isActive) {
+      unawaited(start());
+    }
+  }
+
+  /// 重定向到新块（Opt #3：复用连接 + 对象，不 dispose 重建）。
+  void retarget(int newBlockStart) {
+    if (_disposed) return;
+    if (newBlockStart == _blockStart && !hasError) return;
+    _sub?.cancel();
+    _sub = null;
+    _buf.reset(newBlockStart);
+    readOffset = newBlockStart;
+    _consumePoint = newBlockStart;
+    isExhausted = false;
+    isActive = false;
+    isSuspended = false;
+    hasError = false;
+    _throttled = false;
+    _blockStart = newBlockStart;
+    _notify();
     unawaited(start());
   }
 
@@ -217,7 +429,7 @@ class _BlockLoader {
     _disposed = true;
     await _sub?.cancel();
     _sub = null;
-    _buf.clear();
+    _buf.reset(0);
     _notify();
   }
 }
@@ -265,19 +477,23 @@ class MultiConnectionStream {
 
   int requestCount = 0;
   int forbiddenCount = 0;
-  bool get degradedByRatelimit => forbiddenCount > 0;
+
+  /// Opt #5：容忍一次瞬态 403（`>=2` 才判风控），配合退避。
+  bool get degradedByRatelimit => forbiddenCount >= 2;
   bool get isDisposed => _disposed;
   String? upstreamContentType;
 
   String get connectionStatus {
-    String s(_BlockLoader? l, String n) => l == null ? '$n=空闲' : '$n=${l.stateLabel}';
-    final buf = (['_a', '_b', '_c'].isEmpty) ? 0 : _bufferedTotal;
+    String s(_BlockLoader? l, String n) =>
+        l == null ? '$n=空闲' : '$n=${l.stateLabel}';
     return '${s(_a, 'A')} ${s(_b, 'B')} ${s(_c, 'C')} '
-        '缓冲=${(buf / 1024 / 1024).round()}MB 请求=$requestCount';
+        '缓冲=${(_bufferedTotal / 1024 / 1024).round()}MB 请求=$requestCount';
   }
 
   int get _bufferedTotal =>
-      (_a?.bufferedBytes ?? 0) + (_b?.bufferedBytes ?? 0) + (_c?.bufferedBytes ?? 0);
+      (_a?.bufferedBytes ?? 0) +
+      (_b?.bufferedBytes ?? 0) +
+      (_c?.bufferedBytes ?? 0);
 
   // ── 探测 ──────────────────────────────────────────────
 
@@ -315,11 +531,11 @@ class MultiConnectionStream {
 
   // ── 播放器读取 ────────────────────────────────────────
 
-  /// 流式读取 `[start, start+length)`。
+  /// 流式读取 `[start, start+length)`（零拷贝子片）。
   ///
   /// 首片只取 [firstSegmentBytes]（4MB）就先吐出——这是「秒播」的关键；
   /// 后续按 [segmentBytes]（16MB）切。任何时刻都从块缓冲区按**已读偏移**
-  /// 取数，不等整片凑满。
+  /// 取数，不等整片凑满；每片 `want` 钳到当前块尾，绝不跨块等待。
   Stream<Uint8List> streamRange(int start, int length) async* {
     if (_disposed || length <= 0) return;
     if (degradedByRatelimit) {
@@ -338,19 +554,27 @@ class MultiConnectionStream {
       if (degradedByRatelimit) {
         throw StateError('multi-connection degraded by ratelimit (403)');
       }
-      final want = first
-          ? math.min(firstSegmentBytes, end - cursor)
-          : math.min(segmentBytes, end - cursor);
       final block = await _blockFor(cursor);
       if (block == null) {
         throw StateError('no block available for offset $cursor');
       }
-      final data = await block.read(cursor, cursor + want);
-      if (data == null || data.isEmpty) {
+      // 跨块钳制：want 不越过块尾（否则 waitUntil 永久等待）。
+      final wantRaw = first
+          ? math.min(firstSegmentBytes, end - cursor)
+          : math.min(segmentBytes, end - cursor);
+      final want = math.min(wantRaw, block.blockEnd + 1 - cursor);
+      if (want <= 0) {
+        throw StateError('block $cursor misaligned');
+      }
+      final pieces = await block.readChunks(cursor, cursor + want);
+      if (pieces.isEmpty) {
         throw StateError('read failed at offset $cursor');
       }
-      yield data;
-      cursor += data.length;
+      for (final p in pieces) {
+        if (p.isEmpty) continue;
+        yield p;
+        cursor += p.length;
+      }
       first = false;
       _afterConsume(cursor);
     }
@@ -366,7 +590,7 @@ class MultiConnectionStream {
     }
   }
 
-  /// 找到（或启动）覆盖 [offset] 的块。
+  /// 找到（或复用/启动）覆盖 [offset] 的块。
   Future<_BlockLoader?> _blockFor(int offset) async {
     if (_a != null && _a!.covers(offset) && !_a!.hasError) {
       if (!_a!.isActive && !_a!.isExhausted && !_a!.isSuspended) {
@@ -397,19 +621,21 @@ class MultiConnectionStream {
       return _a;
     }
 
-    // 都没有：用 C 拉新块；A/B 中最远者挂起（要求 4：不断开）。
+    // 都没有：用 C 拉新块；A/B 中最远者挂起（要求 2/4：不断开）。
     final blockStart = (offset ~/ blockBytes) * blockBytes;
     if (_c != null) {
-      await _c!.dispose();
+      // Opt #3：retarget 复用 C 的连接 + 对象，不 dispose 重建。
+      _c!.retarget(blockStart);
+    } else {
+      _c = _BlockLoader(
+        url: url,
+        headers: headers,
+        client: _client,
+        blockStart: blockStart,
+        blockBytes: blockBytes,
+      );
+      unawaited(_c!.start());
     }
-    _c = _BlockLoader(
-      url: url,
-      headers: headers,
-      client: _client,
-      blockStart: blockStart,
-      blockBytes: blockBytes,
-    );
-    unawaited(_c!.start());
 
     final distA = _a == null ? 1 << 62 : (blockStart - _a!.blockStart).abs();
     final distB = _b == null ? 1 << 62 : (blockStart - _b!.blockStart).abs();
@@ -429,21 +655,18 @@ class MultiConnectionStream {
     final nextStart = a.blockStart + blockBytes;
     if (_totalBytes != null && nextStart >= _totalBytes!) return;
     if (_b != null && _b!.blockStart == nextStart && !_b!.hasError) return;
-    final old = _b;
-    _b = _BlockLoader(
-      url: url,
-      headers: headers,
-      client: _client,
-      blockStart: nextStart,
-      blockBytes: blockBytes,
-    );
-    unawaited(_b!.start());
-    // 旧 B 挂起（不断开），随后被复用或统一释放。
-    old?.suspend();
-    if (old != null && _c == null) {
-      _c = old; // 留作备用连接（要求 2：连接数恒定 3）。
-    } else if (old != null) {
-      unawaited(old.dispose());
+    if (_b != null) {
+      // Opt #3：复用 B 重定向到下一块。
+      _b!.retarget(nextStart);
+    } else {
+      _b = _BlockLoader(
+        url: url,
+        headers: headers,
+        client: _client,
+        blockStart: nextStart,
+        blockBytes: blockBytes,
+      );
+      unawaited(_b!.start());
     }
   }
 
