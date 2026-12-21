@@ -31,6 +31,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import 'package:himi_syncwatch/services/emby_user_agent.dart';
+import 'package:himi_syncwatch/services/log_service.dart';
 import 'package:himi_syncwatch/services/media_auth_headers.dart';
 import 'package:himi_syncwatch/services/player/multi_connection_stream.dart';
 
@@ -238,10 +239,12 @@ class LocalMediaProxy {
     final subscription = req.response.done.then((_) {}, onError: (_) {});
 
     try {
-      // 【起播提速】先启动首块下载（A 拉当前块 + B 预取 + C 保活），与下面的
-      // total 探测并行——把探测 RTT 移出关键路径，首字节更快。
+      // 【起播提速】先启动首块下载（A 拉当前块 + B 预取 + C 保活），从读点下载；
+      // total 由块响应带回填（`totalReady`），免单独探测 RTT。
+      final sw = Stopwatch()..start();
       unawaited(stream.startAt(start));
-      final total = await stream.probeTotalBytes();
+      final total = await stream.totalReady();
+      final probeMs = sw.elapsedMilliseconds;
       if (stream.degradedByRatelimit) {
         // 403 风控：立即降级，回 502 让播放器知道连接被拒。
         req.response.statusCode = HttpStatus.badGateway;
@@ -303,14 +306,18 @@ class LocalMediaProxy {
       var wroteAny = false;
       var firstFlushed = false;
       var sinceFlush = 0;
+      var firstByteMs = -1;
+      var totalWritten = 0;
       final iter = StreamIterator(stream.streamRange(start, readLen));
       try {
         while (await Future.any([iter.moveNext(), gone.future.then((_) => false)])) {
           if (gone.isCompleted) break;
           final chunk = iter.current;
           if (chunk.isEmpty) continue;
+          if (firstByteMs < 0) firstByteMs = sw.elapsedMilliseconds;
           req.response.add(chunk);
           wroteAny = true;
+          totalWritten += chunk.length;
           sinceFlush += chunk.length;
           if (!firstFlushed || sinceFlush >= 512 * 1024) {
             await req.response.flush();
@@ -325,6 +332,14 @@ class LocalMediaProxy {
         // 那是短命取流、易被 CDN 判异常的直接来源）。
         await stream.pauseFetching();
       }
+      // 【诊断打点】起播/续播各阶段耗时——定位是探测/块首字节/CDN 爬速哪段慢。
+      LogService().log(
+        'MultiConn',
+        '${start > 0 ? "续播/seek" : "起播"} start=$start '
+        'totalReady=${probeMs}ms 首字节=${firstByteMs}ms '
+        '总写=${(totalWritten / 1024 / 1024).round()}MB '
+        '总耗=${sw.elapsedMilliseconds}ms',
+      );
       // Bug 1：一个字节都没写出来 = 拉取失败，回 502 而非空响应让播放器挂死。
       if (!wroteAny && respLength != 0) {
         try {

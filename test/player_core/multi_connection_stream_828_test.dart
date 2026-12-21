@@ -360,6 +360,41 @@ void main() {
       await ctrl.close();
     }, timeout: const Timeout(Duration(seconds: 20)));
   });
+
+  group('续播/seek 提速：按读点下载（O(X)→O(1)）', () {
+    test('源码：块从读点下载（readFrom），非 blockStart', () {
+      expect(streamSrc, contains('readFrom'));
+      expect(streamSrc, contains('readOffset = readFrom ?? blockStart'));
+      expect(streamSrc, contains('_refetchFrom')); // 回退/空洞重拉兜底
+    });
+
+    test('行为：seek 到块中段，上游从读点拉（bytes=X-），非块起点', () async {
+      final data = _pattern(10 * 1024 * 1024); // 10MB
+      final up = _FakeUpstream(data);
+      await up.start();
+      // 4MB 块 → seek 到 5MB（块起点 4MB）。旧实现从 4MB 拉，读 5MB 要等 4→5MB。
+      final stream = MultiConnectionStream(
+        url: 'http://127.0.0.1:${up.port}/file.mkv',
+        headers: const {},
+        blockBytes: 4 * 1024 * 1024,
+        segmentBytes: 2 * 1024 * 1024,
+        firstSegmentBytes: 1 * 1024 * 1024,
+      );
+      const seekTo = 5 * 1024 * 1024; // 5242880
+      final out = BytesBuilder(copy: false);
+      await for (final c in stream.streamRange(seekTo, 1024 * 1024)) {
+        out.add(c);
+      }
+      // 上游主拉取 Range 应从读点 5MB 开始，而非块起点 4MB。
+      expect(up.ranges.any((r) => r.startsWith('bytes=$seekTo-')), isTrue,
+          reason: '应从读点 5MB 下载（bytes=5242880-），而非块起点 4MB：${up.ranges}');
+      // 数据正确（读点起 1MB）。
+      expect(out.toBytes(),
+          equals(Uint8List.sublistView(data, seekTo, seekTo + 1024 * 1024)));
+      stream.dispose();
+      await up.stop();
+    });
+  });
 }
 
 /// 把响应读成完整字节。

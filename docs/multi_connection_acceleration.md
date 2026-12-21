@@ -492,3 +492,34 @@ _ChunkBuffer（免拷贝块链表，不变量 start+len == end）：
 用可控上游只喂 64KB（远 < 4MB），断言 `streamRange` **立刻吐出 64KB**（旧实现会等 4MB
 → 超时）。全量 6487+ 测试全绿。
 
+## 十三、830：「还是慢」——续播按读点下载 + 起播免探测
+
+829 流式修复后用户仍反馈「两种都慢」。两个残留根因：
+
+### 续播/seek 到位置 X：块从 `blockStart` 下载的 O(X) 延迟
+
+829 只治了「等整片」，但 `_BlockLoader.readOffset=0` → `start()` 从 `blockStart`
+拉 `bytes=blockStart-blockEnd`。读点 X 在块中段时，要等 `blockStart→X` 全下完：
+
+```
+续播到 400MB（块 256~512MB）→ 从 256MB 开始下 → 等 256→400MB（144MB ≈ 48s）
+```
+
+**830 改法（O(X)→O(1)）**：按读点下载——`_BlockLoader` 加 `readFrom`，`readOffset`
+= 读点，`start()` 从读点拉 `bytes=X-blockEnd`（续播/seek 立即出首字节）。回退读
+（`< _buf.start` 的洞）由 `readAvailable` 检测后 `_refetchFrom` 从该点重拉兜底。
+顺序播放（读点=块起点）不变。
+
+### 起播（从 0）：头部等独立探测 RTT
+
+`_proxyStream` 曾 `await probeTotalBytes()`（单独 `bytes=0-0`）才发头部。830 改为
+`totalReady()`：**块响应的 Content-Range 本就带 total**，`onTotal` 回填后免单独探测；
+兜底并发探测，谁先回填谁完成。并加**诊断打点**（`MultiConn` 日志：totalReady/首字节/
+总写/总耗），真机定位是探测、块首字节还是 CDN 爬速慢。
+
+> 起播从 0 的剩余 ~1-2s 主要是 CDN 连接+302 跳转+爬速到首帧（约 1MB），属固有；
+> 打点日志可确认。续播/seek 的 O(X) 已根治（按读点下载）。
+
+回归测试新增「续播/seek 按读点下载」：seek 到块中段，断言上游收到 `bytes=5242880-`
+（读点）而非块起点 `bytes=4194304-`，且数据逐字节正确。
+

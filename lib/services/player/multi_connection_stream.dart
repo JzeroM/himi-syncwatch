@@ -132,7 +132,10 @@ class _BlockLoader {
     required this.client,
     required int blockStart,
     required this.blockBytes,
-  }) : _blockStart = blockStart;
+    int? readFrom,
+    this.onTotal,
+  })  : _blockStart = blockStart,
+        readOffset = readFrom ?? blockStart;
 
   final String url;
   final Map<String, String> headers;
@@ -144,8 +147,13 @@ class _BlockLoader {
   /// 块大小（固定 256MB）。
   final int blockBytes;
 
-  /// 已读到的绝对偏移（= 缓冲区可读到的末尾）。
-  int readOffset = 0;
+  /// 已读到的绝对偏移（= 缓冲区可读到的末尾）。**初始为「读点」**——从读点
+  /// 下载（而非块起点），治续播/seek 到块中段要等 `blockStart→X` 全下完的
+  /// O(X) 延迟（续播到 400MB 曾要先下 144MB ≈ 48s）。
+  int readOffset;
+
+  /// 块响应的 Content-Range 带 total 时回调（起播提速：免单独探测）。
+  final void Function(int? total)? onTotal;
 
   /// 免拷贝连续缓冲区。
   final _ChunkBuffer _buf = _ChunkBuffer();
@@ -227,6 +235,12 @@ class _BlockLoader {
         errorCount++;
         _notify();
         return;
+      }
+      // 起播提速：从块响应的 Content-Range 取 total，回填给上层（免单独探测）。
+      final cr = resp.headers.value(HttpHeaders.contentRangeHeader);
+      if (cr != null) {
+        final m = RegExp(r'/(\d+)\s*$').firstMatch(cr);
+        if (m != null) onTotal?.call(int.tryParse(m.group(1) ?? ''));
       }
       if (_buf.isEmpty) {
         _buf.reset(from);
@@ -338,6 +352,12 @@ class _BlockLoader {
         _resetForRetry();
         continue;
       }
+      // 回退/空洞：按读点下载后，回退读到缓冲起点之前会留洞 → 从 start 重拉。
+      if (start < _buf.start) {
+        _refetchFrom(start);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        continue;
+      }
       // 只等最小进度（1 字节），不等 cap 凑满——首字节秒出。
       await waitUntil(start + 1);
       final hi = math.min(readOffset, start + cap);
@@ -360,6 +380,22 @@ class _BlockLoader {
     hasError = false;
     isSuspended = false;
     isActive = false;
+    _throttled = false;
+    unawaited(start());
+  }
+
+  /// 回退/空洞重拉：从 [absStart] 重新下载（治按读点下载后回退读不到的洞）。
+  void _refetchFrom(int absStart) {
+    if (_disposed) return;
+    _sub?.cancel();
+    _sub = null;
+    _buf.reset(absStart);
+    readOffset = absStart;
+    _consumePoint = absStart;
+    isExhausted = false;
+    isActive = false;
+    isSuspended = false;
+    hasError = false;
     _throttled = false;
     unawaited(start());
   }
@@ -391,14 +427,16 @@ class _BlockLoader {
   }
 
   /// 重定向到新块（Opt #3：复用连接 + 对象，不 dispose 重建）。
-  void retarget(int newBlockStart) {
+  /// [readFrom] = 读点（从读点下载，治续播 O(X)）；默认从块起点。
+  void retarget(int newBlockStart, {int? readFrom}) {
     if (_disposed) return;
     if (newBlockStart == _blockStart && !hasError) return;
     _sub?.cancel();
     _sub = null;
-    _buf.reset(newBlockStart);
-    readOffset = newBlockStart;
-    _consumePoint = newBlockStart;
+    final rp = readFrom ?? newBlockStart;
+    _buf.reset(rp);
+    readOffset = rp;
+    _consumePoint = rp;
     isExhausted = false;
     isActive = false;
     isSuspended = false;
@@ -451,6 +489,7 @@ class MultiConnectionStream {
 
   int? _totalBytes;
   Future<int?>? _probeFuture;
+  Completer<int?>? _totalCompleter;
 
   /// 固定 3 条连接（要求 2）。
   _BlockLoader? _a;
@@ -488,6 +527,24 @@ class MultiConnectionStream {
     return _probeFuture ??= _doProbe();
   }
 
+  /// 设置 total（块响应或探测回填）。首个来源完成 [totalReady]。
+  void _setTotal(int? t) {
+    if (t == null || _totalBytes != null) return;
+    _totalBytes = t;
+    final c = _totalCompleter;
+    if (c != null && !c.isCompleted) c.complete(t);
+  }
+
+  /// total 就绪即返回（起播提速）：块响应本就带 total，回填后**免单独探测**；
+  /// 兜底并发探测，谁先回填谁完成；超时回 null（`Content-Range` 用 `*`）。
+  Future<int?> totalReady() {
+    if (_totalBytes != null) return Future.value(_totalBytes);
+    final c = _totalCompleter ??= Completer<int?>();
+    unawaited(probeTotalBytes()); // 兜底探测（并行）
+    return c.future
+        .timeout(const Duration(seconds: 6), onTimeout: () => _totalBytes);
+  }
+
   Future<int?> _doProbe() async {
     try {
       final req = await _client.getUrl(Uri.parse(url));
@@ -502,9 +559,9 @@ class MultiConnectionStream {
       final cr = resp.headers.value(HttpHeaders.contentRangeHeader);
       if (cr != null) {
         final m = RegExp(r'/(\d+)\s*$').firstMatch(cr);
-        if (m != null) _totalBytes = int.tryParse(m.group(1) ?? '');
+        if (m != null) _setTotal(int.tryParse(m.group(1) ?? ''));
       } else if (resp.statusCode == HttpStatus.ok && resp.contentLength > 0) {
-        _totalBytes = resp.contentLength;
+        _setTotal(resp.contentLength);
       }
       await resp.drain<void>();
     } catch (_) {
@@ -619,11 +676,11 @@ class MultiConnectionStream {
       return _a;
     }
 
-    // 都没有：用 C 拉新块；A/B 中最远者挂起（要求 2/4：不断开）。
+    // 都没有：用 C 拉新块（从读点 offset 下载，治续播 O(X)）；A/B 中最远者挂起。
     final blockStart = (offset ~/ blockBytes) * blockBytes;
     if (_c != null) {
       // Opt #3：retarget 复用 C 的连接 + 对象，不 dispose 重建。
-      _c!.retarget(blockStart);
+      _c!.retarget(blockStart, readFrom: offset);
     } else {
       _c = _BlockLoader(
         url: url,
@@ -631,6 +688,8 @@ class MultiConnectionStream {
         client: _client,
         blockStart: blockStart,
         blockBytes: blockBytes,
+        readFrom: offset,
+        onTotal: _setTotal,
       );
       unawaited(_c!.start());
     }
@@ -654,7 +713,7 @@ class MultiConnectionStream {
     if (_totalBytes != null && nextStart >= _totalBytes!) return;
     if (_b != null && _b!.blockStart == nextStart && !_b!.hasError) return;
     if (_b != null) {
-      // Opt #3：复用 B 重定向到下一块。
+      // Opt #3：复用 B 重定向到下一块（预取从块起点）。
       _b!.retarget(nextStart);
     } else {
       _b = _BlockLoader(
@@ -663,6 +722,7 @@ class MultiConnectionStream {
         client: _client,
         blockStart: nextStart,
         blockBytes: blockBytes,
+        onTotal: _setTotal,
       );
       unawaited(_b!.start());
     }
@@ -678,6 +738,8 @@ class MultiConnectionStream {
         client: _client,
         blockStart: blockStart,
         blockBytes: blockBytes,
+        readFrom: offset,
+        onTotal: _setTotal,
       );
       unawaited(_a!.start());
     } else if (!_a!.covers(offset)) {
