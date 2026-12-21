@@ -35,7 +35,6 @@ class PosterGridSliver<T> extends StatelessWidget {
     required this.itemKey,
     this.padding,
     this.spacing = UiTokens.gapSm,
-    this.edgeParallax = true,
   });
 
   final List<T> items;
@@ -51,9 +50,6 @@ class PosterGridSliver<T> extends StatelessWidget {
 
   /// 横竖间距（默认 8）。
   final double spacing;
-
-  /// 821：边缘视差已下沉到 PosterCard 自身；本字段保留兼容但不再使用。
-  final bool edgeParallax;
 
   /// 按可用宽度与期望列宽算列数（下限 2，避免窄屏单列）。
   static int columnsFor(
@@ -95,8 +91,8 @@ class PosterGridSliver<T> extends StatelessWidget {
                 child: StaggerReveal(
                   index: index,
                   itemKey: itemKey(items[index]),
-                  // 821：边缘视差已内置在 PosterCard 自身（覆盖所有海报入口），
-                  // 此处不再包一层，避免双重缩放。
+                  // 831：已移除「边缘沉入」视差（PosterCard 不再有缩放/淡出），
+                  // 此处本就不包视差层。
                   child: itemBuilder(context, items[index], index),
                 ),
               ),

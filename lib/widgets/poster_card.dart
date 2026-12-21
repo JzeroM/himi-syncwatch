@@ -10,7 +10,6 @@ import 'package:himi_syncwatch/widgets/poster_hero.dart';
 import 'package:himi_syncwatch/widgets/tv/tv_focusable.dart';
 import 'package:himi_syncwatch/core/himi_text.dart';
 import 'package:himi_syncwatch/theme/app_type.dart';
-import 'package:himi_syncwatch/widgets/scroll_edge_parallax.dart';
 
 /// 资源海报卡片：完整 2:3 圆角海报（右下评分徽章、左上集数角标），
 /// 标题与年份徽章显示在海报正下方，直接落在页面背景上，不套黑底卡片。
@@ -91,13 +90,9 @@ class PosterCard extends StatelessWidget {
     // 803：点击时记录卡片矩形 → 详情路由做「缩放铺满 + 渐隐揭示」
     // （[CardExpandOrigin]：全入口零改动，路由层取起点）。
     return Builder(builder: (cardCtx) {
-    // 820/821：滚动边缘视差——贴屏幕上下边缘的卡片轻微退缩 + 淡出，
-    // 形成「中央浮起、边缘沉入」的纵深。放在卡片自身（而非各页面网格）
-    // 才能覆盖首页横向行、详情相似推荐等所有海报入口。
-    return ScrollEdgeParallax(
-      edgeScale: 0.92,
-      fadeZone: 140,
-      child: TvFocusable(
+    // 831：移除「边缘沉入」（贴边退缩 + 淡出的滚动视差）——用户要求海报恒定
+    // 亮度/尺寸，不随贴边发暗。直接用 TvFocusable（焦点缩放）。
+    return TvFocusable(
       radius: 12,
       onTap: onTap == null
           ? null
@@ -292,7 +287,6 @@ class PosterCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
       ),
     );
     });

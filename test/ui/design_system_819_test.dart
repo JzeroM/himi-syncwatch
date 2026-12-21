@@ -182,12 +182,12 @@ void main() {
           contains('HimiNumeric'));
     });
 
-    test('821：边缘视差内置在 PosterCard（覆盖所有海报入口）', () {
+    test('831：已移除「边缘沉入」视差（不随贴边发暗/退缩）', () {
       final card = File('lib/widgets/poster_card.dart').readAsStringSync();
-      expect(card, contains('ScrollEdgeParallax'));
-      // 幅度必须真机可感知（0.97 用户反馈「不够明显」）。
-      expect(card, contains('edgeScale: 0.92'));
-      expect(card, contains('fadeZone: 140'));
+      // 海报卡不再有任何边缘缩放/淡出——恒定亮度/尺寸。
+      expect(card, isNot(contains('ScrollEdgeParallax')));
+      expect(card, isNot(contains('edgeScale')));
+      expect(card, isNot(contains('fadeZone')));
     });
   });
 }
