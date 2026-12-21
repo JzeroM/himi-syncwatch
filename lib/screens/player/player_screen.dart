@@ -6035,6 +6035,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         }
       }
 
+      // 826：切集/换源前释放上一份多线程流（关闭其 3 条长连接，防泄漏）。
+      if (_currentPlayUrl.isNotEmpty && _currentPlayUrl != streamUrl) {
+        LocalMediaProxy.instance.releaseMultiConnection(_currentPlayUrl);
+      }
       _currentPlayUrl = streamUrl;
       _currentToken = token;
       // 700：原生面板图片鉴权 token（选集封面请求头注入；随状态帧下发）
@@ -6576,7 +6580,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   void _scheduleStreamOpenWatchdog(String url) {
     _streamOpenWatchdogTimer?.cancel();
     final expectedUrl = url;
-    _streamOpenWatchdogTimer = Timer(const Duration(seconds: 15), () async {
+    // 826：多线程代理模式下首片要等 256MB 长连接读到 4MB（弱网 10s+），
+    // 15s 会误判「打不开」。放宽到 45s；代理自身失败会回 502 提前暴露。
+    _streamOpenWatchdogTimer = Timer(const Duration(seconds: 45), () async {
       _streamOpenWatchdogTimer = null;
       if (!mounted || _disposed) return;
       // 已切到别的源/集：本次看门狗作废。
@@ -10610,6 +10616,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   @override
   void dispose() {
+    // 826：播放结束——关闭多线程代理的全部长连接。
+    LocalMediaProxy.instance.releaseAllMultiConnections();
     // 818：流打开失败看门狗（页面销毁后不得再弹提示/回退路由）。
     _streamOpenWatchdogTimer?.cancel();
     _streamOpenWatchdogTimer = null;

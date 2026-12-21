@@ -25,6 +25,7 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -64,6 +65,18 @@ class LocalMediaProxy {
 
   /// 824：多线程代理状态（调试面板显示）。
   String get multiConnStatus => _mcProxy.statusSummary();
+
+  /// 826：释放某媒体地址的多线程流（切集/播放结束时调用，关闭 3 条长连接）。
+  ///
+  /// [url] 传**原始媒体地址**（不是本地代理 URL）——proxylike 用它与
+  /// `streamFor` 的 key 对齐。
+  void releaseMultiConnection(String url) {
+    if (url.isEmpty) return;
+    _mcProxy.release(url);
+  }
+
+  /// 826：释放全部（退出播放器 / 关闭开关）。
+  void releaseAllMultiConnections() => _mcProxy.releaseAll();
 
   /// 代理根地址（`http://127.0.0.1:<port>`）；未启动返回 null。
   String? get baseUrl {
@@ -244,8 +257,17 @@ class LocalMediaProxy {
       }
 
       // 计算本次响应的字节数。
-      final respLength = length ??
-          (total != null ? total - start : -1); // -1 = 未知长度
+      //
+      // 【826 关键】开放式请求（`bytes=X-`，length == null）**不能**按
+      // 剩余全长返回——那会让一个请求持续拉 1.8GB、占满全部连接，播放器
+      // 再也拿不到数据（这正是「播不了/卡住」的直接原因）。
+      // 限长 32MB（2 片）后，播放器读完会按标准 Range 语义再发新请求。
+      const int maxOpenEndedBytes = 32 * 1024 * 1024;
+      final computed = length ??
+          (total != null
+              ? math.min(maxOpenEndedBytes, total - start)
+              : maxOpenEndedBytes);
+      final respLength = computed;
 
       final isRange = rangeHeader != null;
       req.response.statusCode =
@@ -266,14 +288,30 @@ class LocalMediaProxy {
       );
       req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
 
-      // 流式吐出（16MB 切片逐片就绪即写，起播约 3~4 秒）。
+      // 启动首块（A 拉当前 256MB 块 + B 预取下一块；C 保活）。
+      unawaited(stream.startAt(start));
+
+      // 客户端断开信号（Future.race 让「播放器关连接」能立刻停止拉取）。
+      final gone = Completer<void>();
+      req.response.done.whenComplete(() {
+        if (!gone.isCompleted) gone.complete();
+      });
+
+      // 流式吐出：首片 4MB 先出（秒播），其余按 16MB 切片。
       final readLen = respLength > 0 ? respLength : 1 << 62;
       var wroteAny = false;
-      await for (final chunk in stream.streamRange(start, readLen)) {
-        if (req.response.connectionInfo == null) break; // 客户端已断
-        req.response.add(chunk);
-        await req.response.flush();
-        wroteAny = true;
+      final iter = StreamIterator(stream.streamRange(start, readLen));
+      try {
+        while (await Future.any([iter.moveNext(), gone.future.then((_) => false)])) {
+          if (gone.isCompleted) break;
+          final chunk = iter.current;
+          if (chunk.isEmpty) continue;
+          req.response.add(chunk);
+          await req.response.flush();
+          wroteAny = true;
+        }
+      } finally {
+        await iter.cancel();
       }
       // Bug 1：一个字节都没写出来 = 拉取失败，回 502 而非空响应让播放器挂死。
       if (!wroteAny && respLength != 0) {
