@@ -92,7 +92,9 @@ void main() {
     });
 
     test('push 覆盖观察者接线（go_router observers）', () {
-      expect(router, contains('observers: <NavigatorObserver>[shellPushObserver]'));
+      // 832：observers 增挂 PageOpenTraceObserver（PagePerf 首开打点），
+      // ShellPushObserver 仍在（覆盖收起逻辑不许被挤掉）。
+      expect(router, contains('shellPushObserver, PageOpenTraceObserver()'));
       expect(shell, contains('ShellPushObserver.visibility'));
     });
 

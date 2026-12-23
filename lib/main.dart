@@ -28,6 +28,7 @@ import 'package:himi_syncwatch/services/local_avatar_store.dart';
 import 'package:himi_syncwatch/services/app_icon_service.dart';
 import 'package:himi_syncwatch/services/cache/himi_image_cache_manager.dart';
 import 'package:himi_syncwatch/services/cache/image_cache_tuning.dart';
+import 'package:himi_syncwatch/services/debug/page_open_trace.dart';
 import 'package:himi_syncwatch/services/fvp_options.dart';
 import 'package:himi_syncwatch/services/env_service.dart';
 import 'package:himi_syncwatch/services/local_media_proxy.dart';
@@ -390,6 +391,7 @@ Future<void> _bootstrap() async {
   // 首帧」，实现却在 runApp 前 await）：首帧画完立即后台跑，首次出现
   // 玻璃面板时大概率已就绪（未就绪则占位帧/白闪一次，与旧版最坏一致）。
   WidgetsBinding.instance.addPostFrameCallback((_) async {
+    final warmupSw = Stopwatch()..start();
     try {
       await LiquidGlassWidgets.initialize(
         // 766：显式 always——1.26.0 起 `auto` 在安卓跳过全部 shader 预载
@@ -406,8 +408,13 @@ Future<void> _bootstrap() async {
           ? GlassWarmUpMode.always
           : GlassWarmUpMode.auto,
       ).timeout(const Duration(seconds: 3));
+      // 832：GlassPerf 打点——预载实际耗时（定位「启动期被 shader 编译
+      // 拖住」；配合 PagePerf 首开打点交叉裁决）。
+      LogService().log('GlassPerf',
+          'shader 预载完成 耗时=${warmupSw.elapsedMilliseconds}ms');
     } catch (e, st) {
-      LogService().log('FATAL', '液态玻璃预热失败/超时（降级继续）: $e\n$st');
+      LogService().log('FATAL',
+          '液态玻璃预热失败/超时（降级继续）耗时=${warmupSw.elapsedMilliseconds}ms: $e\n$st');
     }
   });
 
@@ -425,11 +432,17 @@ Future<void> _bootstrap() async {
   // 713（P0）：帧级打点——addPostFrameCallback 的「首帧完成」只是 UI 线程
   // 提交绘制指令；**像素上屏**耗时在 raster 线程（着色器编译就发生在这）。
   // 逐帧落 build/raster 耗时（前 12 帧），启动黑箱直接看 rasterDuration。
+  // 832：持续喂 PageOpenTrace（[PagePerf] 首开打点）——前 12 帧的 Boot
+  // 打点保留，之后帧只在有活跃首开追踪时消费（每路由只报一次，不刷屏）。
   {
     var frameNo = 0;
     WidgetsBinding.instance.addTimingsCallback((timings) {
       for (final t in timings) {
-        if (frameNo >= 12) return;
+        PageOpenTrace.instance.onFrame(
+          buildMs: t.buildDuration.inMilliseconds,
+          rasterMs: t.rasterDuration.inMilliseconds,
+        );
+        if (frameNo >= 12) continue;
         frameNo++;
         LogService().log(
             'Boot',

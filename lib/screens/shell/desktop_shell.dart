@@ -12,6 +12,7 @@ import 'package:himi_syncwatch/screens/shell/shell_side_drawer.dart'
 import 'package:himi_syncwatch/services/shell/shell_push_observer.dart';
 import 'package:himi_syncwatch/services/window_controls.dart';
 import 'package:himi_syncwatch/widgets/glass/glass_container.dart';
+import 'package:himi_syncwatch/widgets/glass/glass_shader_zone.dart';
 import 'package:himi_syncwatch/widgets/room_menu_button.dart';
 import 'package:himi_syncwatch/widgets/server_title_dropdown.dart';
 import 'package:himi_syncwatch/widgets/slide_hide.dart';
@@ -135,14 +136,18 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
                 child: SlideHide(
                   visible: _chromeVisible,
                   hideOffset: const Offset(0, -1.2),
-                  child: Row(
-                    children: [
-                      const ServerTitleDropdown(
-                        height: DesktopShellLayout.capsuleHeight,
-                      ),
-                      const Spacer(),
-                      DesktopSearchCapsule(frosted: _frosted),
-                    ],
+                  // 832：标题胶囊 + 搜索胶囊（含滚动磨砂态）保留 standard
+                  // shader——根层 minimal 钉档在此子树抬回 standard。
+                  child: GlassShaderZone(
+                    child: Row(
+                      children: [
+                        const ServerTitleDropdown(
+                          height: DesktopShellLayout.capsuleHeight,
+                        ),
+                        const Spacer(),
+                        DesktopSearchCapsule(frosted: _frosted),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -154,30 +159,33 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
                 child: SlideHide(
                   visible: _chromeVisible,
                   hideOffset: const Offset(-2, 0),
-                  child: DesktopCapsuleDock(
-                    key: const ValueKey('desktopContentDock'),
-                    currentIndex: widget.currentIndex,
-                    onSelect: widget.onSelect,
-                    items: [
-                      DesktopCapsuleItem(
-                        label: '首页',
-                        iconAsset: NavIcons.outlines[0],
-                        activeIconAsset: NavIcons.selected[0],
-                        tabIndex: 0,
-                      ),
-                      DesktopCapsuleItem(
-                        label: '收藏',
-                        iconAsset: NavIcons.outlines[1],
-                        activeIconAsset: NavIcons.selected[1],
-                        tabIndex: 1,
-                      ),
-                      DesktopCapsuleItem(
-                        label: '资源',
-                        iconAsset: NavIcons.outlines[2],
-                        activeIconAsset: NavIcons.selected[2],
-                        tabIndex: 2,
-                      ),
-                    ],
+                  // 832：内容胶囊坞（首页/收藏/资源）+ 水滴指示保留 shader。
+                  child: GlassShaderZone(
+                    child: DesktopCapsuleDock(
+                      key: const ValueKey('desktopContentDock'),
+                      currentIndex: widget.currentIndex,
+                      onSelect: widget.onSelect,
+                      items: [
+                        DesktopCapsuleItem(
+                          label: '首页',
+                          iconAsset: NavIcons.outlines[0],
+                          activeIconAsset: NavIcons.selected[0],
+                          tabIndex: 0,
+                        ),
+                        DesktopCapsuleItem(
+                          label: '收藏',
+                          iconAsset: NavIcons.outlines[1],
+                          activeIconAsset: NavIcons.selected[1],
+                          tabIndex: 1,
+                        ),
+                        DesktopCapsuleItem(
+                          label: '资源',
+                          iconAsset: NavIcons.outlines[2],
+                          activeIconAsset: NavIcons.selected[2],
+                          tabIndex: 2,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -190,8 +198,11 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
                 child: SlideHide(
                   visible: _chromeVisible,
                   hideOffset: const Offset(0, 1.5),
-                  child: const _DesktopRoomCapsule(
-                    key: ValueKey('desktopRoomDock'),
+                  // 832：房间圆胶囊保留 shader。
+                  child: GlassShaderZone(
+                    child: const _DesktopRoomCapsule(
+                      key: ValueKey('desktopRoomDock'),
+                    ),
                   ),
                 ),
               ),
@@ -203,24 +214,27 @@ class _DesktopShellLayoutState extends ConsumerState<DesktopShellLayout> {
                 child: SlideHide(
                   visible: _chromeVisible,
                   hideOffset: const Offset(2, 0),
-                  child: DesktopCapsuleDock(
-                    key: const ValueKey('desktopToolsDock'),
-                    currentIndex: widget.currentIndex,
-                    onSelect: widget.onSelect,
-                    items: [
-                      DesktopCapsuleItem(
-                        label: '声网',
-                        iconAsset: NavIcons.outlines[3],
-                        activeIconAsset: NavIcons.selected[3],
-                        tabIndex: 3,
-                      ),
-                      DesktopCapsuleItem(
-                        label: '设置',
-                        iconAsset: NavIcons.outlines[4],
-                        activeIconAsset: NavIcons.selected[4],
-                        tabIndex: 4,
-                      ),
-                    ],
+                  // 832：工具胶囊坞（声网/设置）保留 shader。
+                  child: GlassShaderZone(
+                    child: DesktopCapsuleDock(
+                      key: const ValueKey('desktopToolsDock'),
+                      currentIndex: widget.currentIndex,
+                      onSelect: widget.onSelect,
+                      items: [
+                        DesktopCapsuleItem(
+                          label: '声网',
+                          iconAsset: NavIcons.outlines[3],
+                          activeIconAsset: NavIcons.selected[3],
+                          tabIndex: 3,
+                        ),
+                        DesktopCapsuleItem(
+                          label: '设置',
+                          iconAsset: NavIcons.outlines[4],
+                          activeIconAsset: NavIcons.selected[4],
+                          tabIndex: 4,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:himi_syncwatch/core/himi_colors.dart';
 import 'package:himi_syncwatch/core/no_barrier_page.dart';
+import 'package:himi_syncwatch/services/debug/page_open_trace.dart';
 import 'package:himi_syncwatch/services/player/mpv_session_platform.dart';
 import 'package:himi_syncwatch/screens/home/home_screen.dart';
 import 'package:himi_syncwatch/core/transitions/card_expand_transition.dart';
@@ -56,15 +57,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ref.read(shellNavVisibilityProvider.notifier).hideFor(kShellNavHideRoute);
   // 787：分支内 push（设置子页等）也要收起桌面壳胶囊——每分支一个
   // 实例（计数器类级共享，根/分支任一 Navigator 的 push 都算）。
+  // 832：分支内一并挂 PagePerf 首开打点（设置子页等分支内路由）。
   List<NavigatorObserver> branchObservers() => [
         ShellNavRouteObserver(onReturnToRoot, onPushSubPage: onPushSubPage),
         ShellPushObserver(),
+        PageOpenTraceObserver(),
       ];
 
   return GoRouter(
     // 786：根级 push 页（详情/搜索/播放等）覆盖 shell 时收起悬浮胶囊；
     // 分支内 push（设置子页等）由 mobile 底部导航自己处理，不计入。
-    observers: <NavigatorObserver>[shellPushObserver],
+    // 832：挂 PagePerf 首开打点（根 push 路由 + 初始路由）。
+    observers: <NavigatorObserver>[shellPushObserver, PageOpenTraceObserver()],
     navigatorKey: routerKey,
     initialLocation: '/',
     routes: [

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:himi_syncwatch/core/ui_tokens.dart';
@@ -44,14 +45,30 @@ class HimiSyncApp extends ConsumerWidget {
     // TV 端局域网同步常驻服务（tvMode 时启动 HTTP 配对/同步 + UDP 广播）
     ref.watch(tvSyncProvider);
 
+    // 832：Windows 按 liquid_glass_widgets 官方定位钉档——根层把全 Windows
+    // 钉在 minimal（BackdropFilter 磨砂、零 shader），页面首开排除 shader
+    // 现场编译嫌疑；首页胶囊子树（desktop_shell 的 GlassShaderZone）再钉回
+    // standard 轻量 shader 真折射。
+    //
+    // min=max=initial + allowStepUp=false = **静态钉档**：floor=ceiling，
+    // Phase 2 基准被 initialQuality 跳过、Phase 3 hysteresis 无处可去——
+    // 703e R1 拍板「移除热降档、观感恒定」的语义不受影响。
+    // warmUpMode 保持 auto（官方：Windows 只预载 standard，767 已对齐）。
+    // Skia/Web 兜底：给包内 GlassEffect 提供背景采样键（Impeller 不需要）。
+    final glassCeiling =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
     return LiquidGlassWidgets.wrap(
       // MaterialApp 必须桥接 ThemeMode 亮度，否则 OS 深浅色与
       // 应用主题不一致时玻璃描边/投影会消失（包文档要求）。
       brightnessResolver: Theme.maybeBrightnessOf,
       theme: const GlassThemeData.ios27(),
-      // 703e R1：不开 adaptiveQuality（拍板移除热降档）——玻璃观感恒定，
-      // 不随帧压力降档（降档会悄悄劣化水滴透镜）。
-      // Skia/Web 兜底：给包内 GlassEffect 提供背景采样键（Impeller 不需要）。
+      adaptiveQuality: glassCeiling,
+      adaptiveConfig: const GlassAdaptiveScopeConfig(
+        minQuality: GlassQuality.minimal,
+        maxQuality: GlassQuality.minimal,
+        initialQuality: GlassQuality.minimal,
+        allowStepUp: false,
+      ),
       child: LiquidGlassScope(
         child: MaterialApp.router(
           title: 'HIMI',
