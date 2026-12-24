@@ -163,6 +163,9 @@ String? ambientBackdropUrl(String? url) {
   return uri.replace(queryParameters: query).toString();
 }
 
+/// 833：轮播图直接清晰显示——**不走** 701 blur-up（先模糊后渐清晰）与
+/// 820 渐进（先小图后大图）两层过渡（用户拍板去除，仅限轮播；
+/// 全站其它 EmbyImage 保持两层机制不变）。
 Widget embyHeroImageBuilder(
   String url, {
   BoxFit fit = BoxFit.cover,
@@ -176,6 +179,8 @@ Widget embyHeroImageBuilder(
     fit: fit,
     cacheWidth: cacheWidth,
     filterQuality: filterQuality,
+    progressive: false, // 833：关 820 先小图后大图
+    fadeInDuration: Duration.zero, // 833：关 701 blur-up（直接清晰）
     placeholder: transparent ? const SizedBox.shrink() : null,
     errorWidget: errorWidget ?? (transparent ? const SizedBox.shrink() : null),
   );

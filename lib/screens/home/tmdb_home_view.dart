@@ -147,6 +147,10 @@ class _HomeListState extends ConsumerState<_HomeList> {
       fit: fit,
       cacheWidth: cacheWidth,
       accessToken: entry.server.accessToken,
+      // 833：轮播直接清晰——关 701 blur-up 与 820 渐进（与
+      // embyHeroImageBuilder 同拍板，TMDB/TV 轮播同款）。
+      progressive: false,
+      fadeInDuration: Duration.zero,
       placeholder: transparent ? const SizedBox.shrink() : null,
       errorWidget: errorWidget ?? const SizedBox.shrink(),
     );

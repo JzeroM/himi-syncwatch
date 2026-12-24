@@ -284,8 +284,12 @@ class _EmbyImageBlurUpState extends State<EmbyImageBlurUp>
         }
         if (!_revealed) {
           _revealed = true;
-          if (wasSynchronouslyLoaded || Motion.reduced(context)) {
-            // 缓存命中 / 减少动画：直接清晰。
+          if (wasSynchronouslyLoaded ||
+              Motion.reduced(context) ||
+              // 833：Duration.zero = 显式关 blur-up（轮播用）——直接清晰，
+              // 不起过渡（否则网络帧首达会闪一帧 σ6 模糊 + 占位垫底）。
+              widget.duration == Duration.zero) {
+            // 缓存命中 / 减少动画 / 显式零时长：直接清晰。
             _controller.value = 1;
           } else {
             _controller.duration = Motion.of(context, widget.duration);
