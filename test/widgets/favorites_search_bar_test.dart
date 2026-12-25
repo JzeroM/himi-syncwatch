@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:himi_syncwatch/core/himi_colors.dart';
 import 'package:himi_syncwatch/widgets/favorites_search_bar.dart';
 
 /// 721：收藏页票券形搜索条守卫。
@@ -88,6 +89,65 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('favoritesSearchButton')));
       await tester.testTextInput.receiveAction(TextInputAction.search);
       expect(calls, isEmpty);
+    });
+
+    testWidgets('835 亮色：高不透明浅白底 + 清晰描边 + 深色文字（看清）', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(brightness: Brightness.light),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 340,
+              child: FavoritesSearchBar(
+                accent: const Color(0xFF8B5CF6),
+                onSearch: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ));
+      final container = tester.widget<Container>(
+        find.descendant(
+          of: find.byType(FavoritesSearchBar),
+          matching: find.byType(Container),
+        ).first,
+      );
+      final deco = container.decoration! as BoxDecoration;
+      expect(deco.color, const Color(0xE6FFFFFF),
+          reason: '亮色搜索框需高不透明浅白底（不能透明融进氛围底）');
+      expect(deco.border, isNotNull, reason: '亮色需清晰描边标识搜索框边界');
+
+      final field = tester.widget<TextField>(
+        find.byKey(const ValueKey('favoritesSearchField')),
+      );
+      expect(field.style!.color, HimiColors.light.textPrimary);
+      expect(field.decoration!.hintStyle!.color, HimiColors.light.text54);
+    });
+
+    testWidgets('暗色保持白 10% 无描边（零回归）', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 340,
+              child: FavoritesSearchBar(
+                accent: const Color(0xFF86E3D6),
+                onSearch: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ));
+      final container = tester.widget<Container>(
+        find.descendant(
+          of: find.byType(FavoritesSearchBar),
+          matching: find.byType(Container),
+        ).first,
+      );
+      final deco = container.decoration! as BoxDecoration;
+      expect(deco.color, HimiColors.dark.inputFill);
+      expect(deco.border, isNull);
     });
   });
 }

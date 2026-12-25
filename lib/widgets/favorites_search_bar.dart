@@ -54,12 +54,19 @@ class _FavoritesSearchBarState extends State<FavoritesSearchBar> {
 
   @override
   Widget build(BuildContext context) {
+    final hc = HimiColors.of(context);
+    final light = !hc.isDark;
     return ClipPath(
       clipper: const TicketClipper(),
       child: Container(
         height: TicketClipper.height,
         padding: const EdgeInsets.only(left: 14, right: 6),
-        color: HimiColors.of(context).inputFill,
+        // 799：亮色氛围底上白 10% 填充几乎看不见 → 高不透明浅白底 + 清晰
+        // 描边（对齐全局搜索）；暗色保持原白 10% 无描边零回归。
+        decoration: BoxDecoration(
+          color: light ? const Color(0xE6FFFFFF) : hc.inputFill,
+          border: light ? Border.all(color: hc.border) : null,
+        ),
         child: Row(
           children: [
             TintableIcon(

@@ -112,6 +112,20 @@ void main() {
       expect(HimiColors.dark.textSecondary, Colors.white.withValues(alpha: 0.70));
       expect(HimiColors.dark.pageBg, const Color(0xFF0F1116));
     });
+
+    test('835 亮色 inputFill 必须完全不透明（防 6 位 hex 丢 FF 变全透明）', () {
+      // 旧值 Color(0xF2F4F9) 只有 6 位 hex → Dart 解析为 alpha=0，
+      // 收藏页票券搜索框等直接用它作底色 → 亮色下整块消失看不清。
+      expect(HimiColors.light.inputFill, const Color(0xFFF2F4F9));
+      expect(HimiColors.light.inputFill.a, 1.0);
+      final src = File('lib/core/himi_colors.dart').readAsStringSync();
+      final bad = RegExp(r'Color\(0x[0-9A-Fa-f]{6}\)')
+          .allMatches(src)
+          .map((m) => m.group(0))
+          .toList();
+      expect(bad, isEmpty,
+          reason: 'Color 必须 0xAARRGGBB；6 位 hex 会变成 alpha=0 全透明: $bad');
+    });
   });
 
   group('795 主题构建：亮/暗两套 ThemeData', () {

@@ -154,7 +154,7 @@ class HimiColors {
     panelBg: Color(0x1FFFFFFF),
     popupBg: Color(0xF2FFFFFF),
     cardBg: Color(0x29FFFFFF),
-    inputFill: Color(0xF2F4F9),
+    inputFill: Color(0xFFF2F4F9),
     border: Color(0xE6A9B6CA),
     divider: Color(0xFFD9DFEA),
     shadow: Color(0x2E000000),
