@@ -14034,10 +14034,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         onTap: () {},
         child: Container(
           padding: EdgeInsets.fromLTRB(
-            16,
-            10,
-            16,
-            12 + MediaQuery.of(context).padding.bottom,
+            NativePlayerTheme.barPadH,
+            NativePlayerTheme.barPadTop,
+            NativePlayerTheme.barPadH,
+            NativePlayerTheme.barPadBottom +
+                MediaQuery.of(context).padding.bottom,
           ),
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -14094,10 +14095,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         onTap: () {},
         child: Container(
           padding: EdgeInsets.fromLTRB(
-            16,
-            10,
-            16,
-            12 + MediaQuery.of(context).padding.bottom,
+            NativePlayerTheme.barPadH,
+            NativePlayerTheme.barPadTop,
+            NativePlayerTheme.barPadH,
+            NativePlayerTheme.barPadBottom +
+                MediaQuery.of(context).padding.bottom,
           ),
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -14146,7 +14148,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               // ExcludeFocus 屏蔽 Slider 内部焦点节点（防同 rect 双候选，
               // 触摸拖动不受影响）。数显拆分至进度条左右两侧（同水平中线），
               // 焦点环仍只框滑杆本体
-              ValueListenableBuilder2<Duration, Duration>(
+              SizedBox(
+                height: NativePlayerTheme.bottomProgressRowHeight,
+                child: ValueListenableBuilder2<Duration, Duration>(
                 first: _positionNotifier,
                 second: _durationNotifier,
                 builder: (context, pos, dur, _) {
@@ -14238,10 +14242,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   );
                 },
               ),
-              const SizedBox(height: 8),
+              ),
+              const SizedBox(height: NativePlayerTheme.bottomRowGap),
               // 字幕/音轨/倍速选择器已移至右侧玻璃浮层（SelectorSidePanel）
               // 手机版：传输组居中、右组贴右；TV/桌面：传输组置左、右组贴右。
-              PlayerBottomRow(
+              SizedBox(
+                height: NativePlayerTheme.bottomControlRowHeight,
+                child: PlayerBottomRow(
                 centered: phoneControls,
                 transport: [
                   // 传输控制组：上一集 / 播放暂停 / 下一集。无剧集导航（电影/
@@ -14547,6 +14554,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     ),
                   ],
                 ],
+              ),
               ),
             ],
           ),

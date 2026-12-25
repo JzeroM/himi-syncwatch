@@ -88,11 +88,17 @@ internal object NPTheme {
     const val LOGO_WIDTH = 240
     const val LOGO_HEIGHT = 44
 
-    /** 控制条内容左右内边距（Flutter `padding: fromLTRB(16, 10, 16, 12)`）。 */
+    /** 控制条内容左右内边距（Flutter `padding: fromLTRB(16, 10, 16, 8)`）。 */
     const val BAR_PAD_H = 16
 
     const val BAR_PAD_TOP = 10
-    const val BAR_PAD_BOTTOM = 12
+    const val BAR_PAD_BOTTOM = 8
+
+    /** 834 底栏纵向节奏（与 Dart NativePlayerTheme / 鸿蒙同值，含房间模式）。 */
+    const val CONTROL_ROW_HEIGHT = 38
+    const val CONTROL_PROGRESS_GAP = 8
+    const val PROGRESS_ROW_HEIGHT = 28
+    const val PROGRESS_BADGE_GAP = 4
 
     /** 时间数显列宽：`56/78`（≥1h 用 78）。 */
     const val TIME_CELL = 56

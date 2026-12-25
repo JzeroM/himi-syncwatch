@@ -138,10 +138,20 @@ abstract final class NativePlayerTheme {
   /// 底栏渐变实端（black@0.85，Flutter `_buildControls`）。
   static const Color barBottomSolid = Color(0xD9000000);
 
-  /// 控制条内边距（Flutter `EdgeInsets.fromLTRB(16, 10, 16, 12)`）。
+  /// 控制条内边距（Flutter `EdgeInsets.fromLTRB(16, 10, 16, 8)`）。
   static const double barPadH = 16;
   static const double barPadTop = 10;
-  static const double barPadBottom = 12;
+  static const double barPadBottom = 8;
+
+  /// 834 底栏纵向节奏（三端统一，含房间模式 / 锁定态底栏）：
+  /// 控件行 38 · 控件行↔进度行 8 · 进度行 28 · 进度行↔徽章行 4。
+  ///
+  /// 不变式：进度条中心距底 = 8+38+8+14 = 68；
+  /// 徽章胶囊下缘距底 = 8+38+8+28+4 = 86。
+  static const double bottomControlRowHeight = 38;
+  static const double bottomRowGap = 8;
+  static const double bottomProgressRowHeight = 28;
+  static const double bottomBadgeGap = 4;
 
   /// 时间文本列宽（`56/78`）。
   static const double timeCellWidth = 56;

@@ -102,6 +102,23 @@ void main() {
         kotlinInt('BAR_PAD_BOTTOM'),
         NativePlayerTheme.barPadBottom.round(),
       );
+      // 834：底栏纵向节奏三端统一（含房间模式 / 锁定态底栏）。
+      expect(
+        kotlinInt('CONTROL_ROW_HEIGHT'),
+        NativePlayerTheme.bottomControlRowHeight.round(),
+      );
+      expect(
+        kotlinInt('CONTROL_PROGRESS_GAP'),
+        NativePlayerTheme.bottomRowGap.round(),
+      );
+      expect(
+        kotlinInt('PROGRESS_ROW_HEIGHT'),
+        NativePlayerTheme.bottomProgressRowHeight.round(),
+      );
+      expect(
+        kotlinInt('PROGRESS_BADGE_GAP'),
+        NativePlayerTheme.bottomBadgeGap.round(),
+      );
       expect(kotlinInt('TIME_CELL'), NativePlayerTheme.timeCellWidth.round());
       expect(
         kotlinInt('TIME_CELL_WIDE'),

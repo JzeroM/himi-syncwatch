@@ -1077,7 +1077,11 @@ class NativePlayerScreenView(
      * 结构等价 Flutter `PlayerBottomRow(centered: true)`——两个 `Expanded`
      * 让传输组**精确居中**，trailing 槽可用宽 = `(行宽-传输组)/2`。
      */
-    private val buttonRow = LinearLayout(context)
+    private val buttonRow = LinearLayout(context).apply {
+        // 834：控件行高 38（统一三端），传输按钮容器 44 居中溢出 3dp，
+        // 不许裁切（否则 36sp 字形上下残缺）。
+        clipChildren = false
+    }
     private val transportGroup = LinearLayout(context)
     private val prevButton = TextView(context)
     private val playPauseButton = TextView(context)
@@ -2011,7 +2015,12 @@ class NativePlayerScreenView(
         // 695：媒体徽章行（进度条上方居中、玻璃矩形圆角胶囊、不遮挡标识图；
         // 仅非房间，产品拍板）。内容由 updateMediaBadges() 按状态推送刷新——
         // 组装时 mediaInfoJson 常为空（首帧），只挂容器，勿在此处建内容。
-        bottomBar.addView(mediaBadgeRow, lp(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        // 834：徽章行与进度行间距 4（对齐 Flutter MediaBadgeRow bottom）。
+        bottomBar.addView(
+            mediaBadgeRow,
+            LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                .also { it.bottomMargin = dp(NPTheme.PROGRESS_BADGE_GAP) },
+        )
 
         // 进度条行：时间(56/78) · Slider · 时间
         seekRow.orientation = LinearLayout.HORIZONTAL
@@ -2020,7 +2029,7 @@ class NativePlayerScreenView(
         positionLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         positionLabel.gravity = Gravity.CENTER_VERTICAL or Gravity.END
         positionLabel.text = "00:00"
-        seekRow.addView(positionLabel, lp(dp(NPTheme.TIME_CELL), dp(40)))
+        seekRow.addView(positionLabel, lp(dp(NPTheme.TIME_CELL), dp(NPTheme.PROGRESS_ROW_HEIGHT)))
 
         // 玻璃滑杆（自绘，GlassSeekBarView）：值即毫秒，范围随状态推进设置。
         seekBar.minValue = 0f
@@ -2029,7 +2038,7 @@ class NativePlayerScreenView(
         seekBar.isEnabled = false
         seekRow.addView(
             seekBar,
-            LinearLayout.LayoutParams(0, dp(28), 1f).also {
+            LinearLayout.LayoutParams(0, dp(NPTheme.PROGRESS_ROW_HEIGHT), 1f).also {
                 it.marginStart = dp(8)
                 it.marginEnd = dp(8)
             },
@@ -2039,8 +2048,8 @@ class NativePlayerScreenView(
         durationLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         durationLabel.gravity = Gravity.CENTER_VERTICAL or Gravity.START
         durationLabel.text = "00:00"
-        seekRow.addView(durationLabel, lp(dp(NPTheme.TIME_CELL), dp(40)))
-        bottomBar.addView(seekRow, lp(LayoutParams.MATCH_PARENT, dp(40)))
+        seekRow.addView(durationLabel, lp(dp(NPTheme.TIME_CELL), dp(NPTheme.PROGRESS_ROW_HEIGHT)))
+        bottomBar.addView(seekRow, lp(LayoutParams.MATCH_PARENT, dp(NPTheme.PROGRESS_ROW_HEIGHT)))
 
         // leading 组（锁钮）：定宽 = 时间数显列宽（56/78），锁钮**列内居中**
         // （照抄鸿蒙 ControlRow：width=cellW + textAlign Center，与进度条左
@@ -2296,11 +2305,12 @@ class NativePlayerScreenView(
             buttonRow.addView(transportGroup)
             buttonRow.addView(trailingBox)
         }
-        // 控件行与进度条行间距 8（Flutter SizedBox(height: 8)）。
+        // 控件行与进度条行间距 8（Flutter SizedBox(height: 8)）；
+        // 行高统一 38（834 三端一致，原 TRANSPORT_PLAY+8=44 偏高）。
         bottomBar.addView(
             buttonRow,
-            LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(NPTheme.TRANSPORT_PLAY + 8))
-                .also { it.topMargin = dp(8) },
+            LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(NPTheme.CONTROL_ROW_HEIGHT))
+                .also { it.topMargin = dp(NPTheme.CONTROL_PROGRESS_GAP) },
         )
 
     }

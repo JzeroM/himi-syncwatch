@@ -100,6 +100,13 @@ const BORDER_FOCUS: BorderOptions = { width: 3, color: FOCUS_RING_COLOR, radius:
 /** 控件自动隐藏延时（播放中）。与 Flutter `controlsAutoHideAfter` 一致（5s）。 */
 const AUTO_HIDE_MS = 5000;
 
+/** 834：底栏纵向节奏（与 Dart NativePlayerTheme / 安卓 NPTheme 同值，含房间模式）。 */
+const BOTTOM_BAR_PAD_BOTTOM = 8;
+const BOTTOM_CONTROL_ROW_HEIGHT = 38;
+const BOTTOM_ROW_GAP = 8;
+const BOTTOM_PROGRESS_ROW_HEIGHT = 28;
+const BOTTOM_BADGE_GAP = 4;
+
 /** 进度刷新周期（与本地插值配合，独立于 Dart 快照频率）。 */
 const TICK_MS = 250;
 
@@ -257,6 +264,7 @@ struct ProgressRow {
       })
       : undefined)
     .width('100%')
+    .height(BOTTOM_PROGRESS_ROW_HEIGHT)
     .alignItems(VerticalAlign.Center);
   }
 }
@@ -2398,12 +2406,12 @@ export struct HimiNativePlayerView {
             }
             .alignItems(HorizontalAlign.Start)
             .width('100%')
-            // 底栏避让手势条（Flutter：`12 + MediaQuery.padding.bottom`）。
+            // 底栏避让手势条（Flutter：`8 + MediaQuery.padding.bottom`）。
             .padding({
               left: 16,
               right: 16,
               top: 10,
-              bottom: 14 + HimiMpvNativeHost.getInstance().safeAreaBottom,
+              bottom: BOTTOM_BAR_PAD_BOTTOM + HimiMpvNativeHost.getInstance().safeAreaBottom,
             })
             // Flutter _buildControls：transparent → black@0.85 自上而下渐变。
             .linearGradient({
@@ -2680,7 +2688,7 @@ export struct HimiNativePlayerView {
         .justifyContent(FlexAlign.Center);
       }
       .width('100%')
-      .padding({ left: 16, right: 16, top: 10, bottom: 12 })
+      .padding({ left: 16, right: 16, top: 10, bottom: BOTTOM_BAR_PAD_BOTTOM })
       .justifyContent(FlexAlign.Start);
     }
     .width('100%')
@@ -2890,7 +2898,7 @@ export struct HimiNativePlayerView {
       .width('100%')
       .justifyContent(FlexAlign.End)
       .visibility(this.state().isRoom ? Visibility.None : Visibility.Visible)
-      .margin({ bottom: 4 })
+      .margin({ bottom: BOTTOM_BADGE_GAP })
 
       ProgressRow({
         durationMs: this.durationMs,
@@ -2909,7 +2917,12 @@ export struct HimiNativePlayerView {
         },
       });
 
-      this.ControlRow();
+      // 834：进度行与控件行间距 8（对齐 Flutter SizedBox(8) / 安卓 topMargin）。
+      Row() {
+        this.ControlRow();
+      }
+      .width('100%')
+      .margin({ top: BOTTOM_ROW_GAP });
     }
     .alignItems(HorizontalAlign.Start)
     .width('100%');
@@ -2947,7 +2960,7 @@ export struct HimiNativePlayerView {
             .fontSize(22)
             .fontColor('#B3FFFFFF')
             .width(this.durationMs >= 3600000 ? 78 : 56)
-            .height(44)
+            .height(BOTTOM_CONTROL_ROW_HEIGHT)
             .textAlign(TextAlign.Center)
             .onClick((): void => {
               this.pokeAutoHide();
@@ -3138,6 +3151,7 @@ export struct HimiNativePlayerView {
       });
     }
     .width('100%')
+    .height(BOTTOM_CONTROL_ROW_HEIGHT)
     .alignItems(VerticalAlign.Center);
   }
 
@@ -3289,7 +3303,7 @@ export struct HimiNativePlayerView {
       .fontFamily(NativePlayerIcons.FONT_FAMILY)
       .fontSize(size)
       .fontColor(enabled ? Color.White : '#3DFFFFFF')
-      .padding(4)
+      .padding({ left: 4, right: 4, top: 1, bottom: 1 })
       // 【不设 focusOnTouch】触摸获焦会画系统焦点框——真机「点击控件
       // 带选择框」（真机回归）。TV 遥控器导航仍可获焦显示焦点环。
       .focusable(enabled)

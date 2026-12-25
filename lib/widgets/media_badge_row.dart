@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'glass/glass_container.dart';
 import '../core/ui_tokens.dart';
+import '../services/player/native/native_player_theme.dart';
 
 /// 695：媒体信息徽章行（进度条上方）——玻璃**圆角矩形**胶囊、靠右对齐、
 /// 胶囊间等距；无徽章时不占位。仅非房间模式由调用方门控。
@@ -14,7 +15,7 @@ class MediaBadgeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     if (badges.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: NativePlayerTheme.bottomBadgeGap),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
