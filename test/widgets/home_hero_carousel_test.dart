@@ -39,7 +39,11 @@ void main() {
 
     expect(controller.page, 0);
     await tester.pump(const Duration(seconds: 8));
+    // 836（方案 D）：自动切换走 800ms 叠化，结束才 jump 到下一页。
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(controller.page, 0, reason: '叠化中尚未跳到下一页');
     await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
     expect(controller.page, 1);
 
     await tester.pumpWidget(const SizedBox());
@@ -55,7 +59,8 @@ void main() {
     expect(controller.page, 1);
 
     await tester.pump(const Duration(seconds: 8));
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump();
     expect(controller.page, 0, reason: '末页应回卷首页');
 
     await tester.pumpWidget(const SizedBox());

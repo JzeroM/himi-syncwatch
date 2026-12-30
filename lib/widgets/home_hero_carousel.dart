@@ -191,6 +191,10 @@ Widget embyHeroImageBuilder(
 /// 页码由外层 [controller] 驱动；切页通过 [onPageChanged] 通知外层更新
 /// 虚化背景与当前索引。用户手动拖动会重置自动计时。
 class HomeHeroCarousel extends StatefulWidget {
+  /// 836（方案 D）：自动切换的叠化时长（正常 / TV 轻量档）。
+  static const Duration transitionDuration = Duration(milliseconds: 800);
+  static const Duration leanTransitionDuration = Duration(milliseconds: 600);
+
   const HomeHeroCarousel({
     super.key,
     required this.items,
@@ -403,13 +407,21 @@ class HomeHeroCarousel extends StatefulWidget {
   State<HomeHeroCarousel> createState() => _HomeHeroCarouselState();
 }
 
-class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
+class _HomeHeroCarouselState extends State<HomeHeroCarousel>
+    with SingleTickerProviderStateMixin {
   Timer? _timer;
   int _index = 0;
+  int? _transitionTarget;
+  int? _previousIndex;
+  late final AnimationController _crossfade = AnimationController(
+    vsync: this,
+    duration: HomeHeroCarousel.transitionDuration,
+  );
 
   @override
   void initState() {
     super.initState();
+    _crossfade.addStatusListener(_onCrossfadeStatus);
     _schedule();
   }
 
@@ -417,10 +429,18 @@ class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
   void didUpdateWidget(covariant HomeHeroCarousel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.items.length != widget.items.length) {
+      _cancelTransition();
       _index =
           _index.clamp(0, widget.items.isEmpty ? 0 : widget.items.length - 1);
       _schedule();
     }
+  }
+
+  void _cancelTransition() {
+    _crossfade.stop();
+    _crossfade.value = 0;
+    _transitionTarget = null;
+    _previousIndex = null;
   }
 
   void _schedule() {
@@ -431,21 +451,67 @@ class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
 
   void _advance() {
     if (!mounted || widget.items.length < 2) return;
+    if (_transitionTarget != null) return;
     final next = (_index + 1) % widget.items.length;
-    // 700（背景方案换代）：背景改沉浸式氛围（取色 128px 轻量 + id 缓存），
-    // 旧「预热背景海报 + heroTone 首色」链路退役。
-    widget.controller.animateToPage(
-      next,
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.easeInOut,
-    );
-    // 兜底：animateToPage 未触发 onPageChanged 时仍继续轮播
     _schedule();
+    // 836（方案 D）：减少动画时直接切页；其余走叠化过渡（不再 420ms 整页横推）。
+    if (Motion.reduced(context)) {
+      _index = next;
+      widget.onPageChanged(next);
+      if (widget.controller.hasClients) {
+        widget.controller.jumpToPage(next);
+      }
+      if (mounted) setState(() {});
+      return;
+    }
+    _startAutoTransition(next);
+  }
+
+  void _startAutoTransition(int next) {
+    _previousIndex = _index;
+    setState(() {
+      _index = next;
+      _transitionTarget = next;
+    });
+    widget.onPageChanged(next);
+    _crossfade.duration = widget.lean
+        ? HomeHeroCarousel.leanTransitionDuration
+        : HomeHeroCarousel.transitionDuration;
+    _crossfade.forward(from: 0);
+  }
+
+  void _onCrossfadeStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || _transitionTarget == null) {
+      return;
+    }
+    _completeTransition();
+  }
+
+  void _completeTransition() {
+    final target = _transitionTarget;
+    if (target == null) return;
+    _crossfade.stop();
+    _crossfade.value = 0;
+    _transitionTarget = null;
+    _previousIndex = null;
+    if (widget.controller.hasClients) {
+      widget.controller.jumpToPage(target);
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _onPageChanged(int i) {
+    _schedule();
+    if (i == _index) return;
+    if (mounted) setState(() => _index = i);
+    widget.onPageChanged(i);
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _crossfade.removeStatusListener(_onCrossfadeStatus);
+    _crossfade.dispose();
     super.dispose();
   }
 
@@ -453,65 +519,121 @@ class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
   Widget build(BuildContext context) {
     final items = widget.items;
     if (items.isEmpty) return SizedBox(height: widget.height);
+    final target = _transitionTarget;
+    final reduced = Motion.reduced(context);
+    final targetSlide = target == null
+        ? null
+        : _HeroSlide(
+            item: items[target],
+            imageBuilder: widget.imageBuilder,
+            onTap: widget.onTap,
+            ratingsService: widget.ratingsService,
+            wide: widget.wide,
+            lean: widget.lean,
+            interval: widget.interval,
+            active: false,
+            revealContent: !widget.lean && !reduced,
+          );
     return SizedBox(
       height: widget.height,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              // 手动拖动：重置计时，避免拖动中/刚结束后被自动切走
-              if (n is ScrollStartNotification || n is UserScrollNotification) {
-                widget.onUserInteract?.call();
-                _schedule();
-              }
-              return false;
-            },
-            child: PageView.builder(
-              controller: widget.controller,
-              itemCount: items.length,
-              // 700（流畅度）：相邻页常驻预热——自动翻页不再闪白/掉帧
-              //（旧预热链路随背景方案换代退役，此处补回最简路径）。
-              allowImplicitScrolling: true,
-              onPageChanged: (i) {
-                _index = i;
-                widget.onPageChanged(i);
-                _schedule();
+          IgnorePointer(
+            ignoring: _transitionTarget != null,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                // 手动拖动：重置计时，避免拖动中/刚结束后被自动切走
+                if (n is ScrollStartNotification ||
+                    n is UserScrollNotification) {
+                  if (_transitionTarget != null) {
+                    _completeTransition();
+                  }
+                  widget.onUserInteract?.call();
+                  _schedule();
+                }
+                return false;
               },
-              itemBuilder: (context, index) {
-                // 687：滚动视差——背景图随页面切换以 0.5 倍速平移，
-                // 制造纵深（前景文字保持原位）。系统减少动画时关闭。
-                // 700（动效）：视差下沉到 _HeroSlide 内部**分层差速**——
-                // 图层快、文字层慢，翻页更有立体纵深（不再是整页同速平移）。
-                final slide = _HeroSlide(
-                  item: items[index],
-                  imageBuilder: widget.imageBuilder,
-                  onTap: widget.onTap,
-                  ratingsService: widget.ratingsService,
-                  wide: widget.wide,
-                  lean: widget.lean,
-                  interval: widget.interval,
-                );
-                if (widget.lean || Motion.reduced(context)) return slide;
-                return AnimatedBuilder(
-                  animation: widget.controller,
-                  builder: (context, child) {
-                    double delta = 0;
-                    if (widget.controller.hasClients &&
-                        widget.controller.position.haveDimensions) {
-                      final page = widget.controller.page ?? index.toDouble();
-                      delta = (index - page).clamp(-1.0, 1.0);
-                    }
-                    return _ParallaxScope(
-                      dx: delta * 60,
-                      child: child!,
-                    );
-                  },
-                  child: slide,
-                );
-              },
+              child: PageView.builder(
+                controller: widget.controller,
+                itemCount: items.length,
+                // 700（流畅度）：相邻页常驻预热——自动翻页不再闪白/掉帧
+                //（旧预热链路随背景方案换代退役，此处补回最简路径）。
+                allowImplicitScrolling: true,
+                onPageChanged: _onPageChanged,
+                itemBuilder: (context, index) {
+                  final active = index == _index ||
+                      (_transitionTarget != null && index == _previousIndex);
+                  // 687：滚动视差——背景图随页面切换以 0.5 倍速平移，
+                  // 制造纵深（前景文字保持原位）。系统减少动画时关闭。
+                  // 700（动效）：视差下沉到 _HeroSlide 内部**分层差速**——
+                  // 图层快、文字层慢，翻页更有立体纵深（不再是整页同速平移）。
+                  final slide = _HeroSlide(
+                    item: items[index],
+                    imageBuilder: widget.imageBuilder,
+                    onTap: widget.onTap,
+                    ratingsService: widget.ratingsService,
+                    wide: widget.wide,
+                    lean: widget.lean,
+                    interval: widget.interval,
+                    active: active,
+                  );
+                  if (widget.lean || Motion.reduced(context)) return slide;
+                  return AnimatedBuilder(
+                    animation: widget.controller,
+                    builder: (context, child) {
+                      double delta = 0;
+                      if (widget.controller.hasClients &&
+                          widget.controller.position.haveDimensions) {
+                        final page = widget.controller.page ?? index.toDouble();
+                        delta = (index - page).clamp(-1.0, 1.0);
+                      }
+                      // 836（方案 D）：手动滑动也带淡入淡出 + 轻缩放，
+                      // 不再是直直硬推；静止当前页 delta=0 → 原样显示。
+                      final opacity =
+                          (1.0 - delta.abs() * 0.45).clamp(0.0, 1.0);
+                      final scale = delta >= 0
+                          ? 1.0 + 0.05 * delta
+                          : 1.0 + 0.03 * (-delta);
+                      return Opacity(
+                        opacity: opacity.toDouble(),
+                        child: Transform.scale(
+                          scale: scale.toDouble(),
+                          child: _ParallaxScope(
+                            dx: delta * 60,
+                            child: child!,
+                          ),
+                        ),
+                      );
+                    },
+                    child: slide,
+                  );
+                },
+              ),
             ),
           ),
+          // 836（方案 D）：自动切换叠化层——新图原位渐显 + 轻缩放，
+          // 旧页在下方同步渐隐；结束后跳到目标页并移除覆盖层。
+          if (targetSlide != null)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _crossfade,
+                  builder: (context, child) {
+                    final raw = _crossfade.value;
+                    final t = widget.lean
+                        ? raw
+                        : Curves.easeInOutCubic.transform(raw);
+                    final scale = widget.lean ? 1.0 : 1.05 - 0.05 * t;
+                    return Opacity(
+                      opacity: t.clamp(0.0, 1.0),
+                      child: Transform.scale(scale: scale, child: child),
+                    );
+                  },
+                  child: targetSlide,
+                ),
+              ),
+            ),
           if (items.length > 1)
             Positioned(
               left: 0,
@@ -545,6 +667,8 @@ class _HeroSlide extends StatelessWidget {
     this.wide = false,
     this.lean = false,
     this.interval = const Duration(seconds: 8),
+    this.active = true,
+    this.revealContent = false,
   });
   final HomeHeroItem item;
   final HomeHeroImageBuilder imageBuilder;
@@ -552,6 +676,13 @@ class _HeroSlide extends StatelessWidget {
   final HeroRatingsSource? ratingsService;
   final bool wide;
   final bool lean;
+
+  /// 836（方案 D）：当前是否处于激活展示期——Ken Burns 只在激活后启动，
+  /// 预构建的相邻页不再提前放大完。
+  final bool active;
+
+  /// 836（方案 D）：叠化层启用文字错峰入场（正常 PageView 页直出，不重播）。
+  final bool revealContent;
 
   /// 786：停留时长（= 父级切页间隔），驱动 Ken Burns 缩放节奏。
   final Duration interval;
@@ -677,14 +808,14 @@ class _HeroSlide extends StatelessWidget {
                   : Transform.translate(
                       // 图层：视差全量平移（前景快、制造贴前纵深）。
                       offset: Offset(dx, 0),
-                      // 786：图层包 KenBurns（B 停留微缩放）+ 淡入（C 翻页
-                      // 150ms）双动效；减少动画时直出。
-                      child: Motion.reduced(context)
+                      // 836（方案 D）：停留下慢缩放只在激活期启动；减少动画 /
+                      // TV 轻量档直出（叠化层单独做透明度过渡）。
+                      child: (Motion.reduced(context) || lean)
                           ? _heroImageLayer(item, bg, dx, width, dpr, heroW,
                               wide: wide, imageBuilder: imageBuilder)
                           : _KenBurnsFade(
                               duration: interval,
-                              // 新页淡入（C）：每页首建渐显，翻页不生硬切换。
+                              active: active,
                               child: _heroImageLayer(item, bg, dx, width, dpr,
                                   heroW,
                                   wide: wide, imageBuilder: imageBuilder),
@@ -724,8 +855,11 @@ class _HeroSlide extends StatelessWidget {
               child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (logo != null && logo.isNotEmpty)
-                  SizedBox(
+                _RevealIn(
+                  reveal: revealContent,
+                  delayMs: 0,
+                  child: logo != null && logo.isNotEmpty
+                    ? SizedBox(
                     // 708：高度随平台宽（180→54 / 360→108），contain 保比例。
                     height: logoDisplayW > 180 ? 108 : 54,
                     child: imageBuilder(
@@ -752,8 +886,7 @@ class _HeroSlide extends StatelessWidget {
                       ),
                     ),
                   )
-                else
-                  Text(
+                : Text(
                     item.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -767,39 +900,67 @@ class _HeroSlide extends StatelessWidget {
                       shadows: HomeHeroCarousel.lightTextShadows,
                     ),
                   ),
+                ),
                 if (rating != null || year != null || genres.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  _MetaRow(rating: rating, year: year, genres: genres),
+                  _RevealIn(
+                    reveal: revealContent,
+                    delayMs: 90,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 8),
+                        _MetaRow(rating: rating, year: year, genres: genres),
+                      ],
+                    ),
+                  ),
                 ],
                 if (overview != null && overview.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  // 简介：最多 2 行，三点省略号仅末行（698 N13；与详情简介
-                  // 同款 DotsEllipsisText）。
-                  DotsEllipsisText(
-                    overview,
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 13,
-                      height: 1.5,
-                      shadows: HomeHeroCarousel.lightTextShadows,
+                  _RevealIn(
+                    reveal: revealContent,
+                    delayMs: 160,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 8),
+                        // 简介：最多 2 行，三点省略号仅末行（698 N13；与详情
+                        // 简介同款 DotsEllipsisText）。
+                        DotsEllipsisText(
+                          overview,
+                          maxLines: 2,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 13,
+                            height: 1.5,
+                            shadows: HomeHeroCarousel.lightTextShadows,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
                 if (query != null && ratingsService != null) ...[
-                  const SizedBox(height: 8),
-                  // 多平台评分徽章行（698）：品牌图标 + 分数，缺哪枚隐藏哪枚。
-                  HeroRatingsLoader(
-                    query: query,
-                    service: ratingsService!,
-                    iconSize: 15,
-                    alignment: WrapAlignment.center,
-                    textStyle: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      shadows: HomeHeroCarousel.lightTextShadows,
+                  _RevealIn(
+                    reveal: revealContent,
+                    delayMs: 230,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 8),
+                        // 多平台评分徽章行（698）：品牌图标 + 分数，缺哪枚隐藏。
+                        HeroRatingsLoader(
+                          query: query,
+                          service: ratingsService!,
+                          iconSize: 15,
+                          alignment: WrapAlignment.center,
+                          textStyle: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            shadows: HomeHeroCarousel.lightTextShadows,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -1071,55 +1232,103 @@ class HomeHeroBackground extends StatelessWidget {
 /// - 淡入：`Opacity` 0→1（150ms）——翻页不生硬跳变；
 /// - 噪点：4px 网格伪随机种子（固定 seed，静态；RepaintBoundary 只画一次），
 ///   白/黑各约 3% 透明度平铺——8-bit 渐变的色带条纹消失。
-class _KenBurnsFade extends StatefulWidget {
-  const _KenBurnsFade({required this.child, required this.duration});
+class _KenBurnsFade extends StatelessWidget {
+  const _KenBurnsFade({
+    required this.child,
+    required this.duration,
+    this.active = true,
+  });
 
   final Widget child;
   final Duration duration;
+  final bool active;
 
   @override
-  State<_KenBurnsFade> createState() => _KenBurnsFadeState();
+  Widget build(BuildContext context) {
+    final hold = duration == Duration.zero
+        ? const Duration(seconds: 6)
+        : duration;
+    // 836（方案 D）：只在 active 时从 1.0 缓慢放大到 1.04；预构建的相邻页
+    // 保持 1.0 静止，避免还没上屏就把缩放跑完。key 随 active 切换重建，
+    // 保证成为当前页时从头开始。
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('kenBurns-$active'),
+      tween: Tween(begin: 1.0, end: active ? 1.04 : 1.0),
+      duration: active ? hold : Duration.zero,
+      curve: Curves.easeOut,
+      builder: (context, scale, child) => Transform.scale(
+        scale: scale,
+        child: child,
+      ),
+      child: child,
+    );
+  }
 }
 
-class _KenBurnsFadeState extends State<_KenBurnsFade> {
-  double _fade = 0;
+/// 836（方案 D）：文字错峰入场——叠化层中标题/元信息/简介依次淡入并轻上浮。
+/// reveal=false 时直出（正常 PageView 页与 TV 轻量档零开销）。
+class _RevealIn extends StatefulWidget {
+  const _RevealIn({
+    required this.child,
+    required this.reveal,
+    this.delayMs = 0,
+  });
+
+  final Widget child;
+  final bool reveal;
+  final int delayMs;
+
+  static const int durationMs = 340;
+
+  @override
+  State<_RevealIn> createState() => _RevealInState();
+}
+
+class _RevealInState extends State<_RevealIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: widget.delayMs + _RevealIn.durationMs),
+  );
 
   @override
   void initState() {
     super.initState();
-    // 首帧后渐显（C）。
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() => _fade = 1);
-    });
+    if (widget.reveal) {
+      _controller.forward();
+    } else {
+      _controller.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final hold = widget.duration == Duration.zero
-        ? const Duration(seconds: 6)
-        : widget.duration;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // Ken Burns（B）：缩放锚点居中，溢出由 Stack/Hero 裁掉。
-        TweenAnimationBuilder<double>(
-          tween: Tween(begin: 1.0, end: 1.04),
-          duration: hold,
-          curve: Curves.easeOut,
-          builder: (context, scale, child) =>
-              Transform.scale(scale: scale, child: child),
-          child: widget.child,
-        ),
-        // 翻页淡入（C）：渐变覆盖层随首建渐隐（只作用于显示，不影响缩放）。
-        IgnorePointer(
-          child: AnimatedOpacity(
-            opacity: _fade == 0 ? 1 : 0,
-            duration: const Duration(milliseconds: 150),
-            curve: Curves.easeOut,
-            child: const ColoredBox(color: Colors.black),
+    if (!widget.reveal) return widget.child;
+    final total = widget.delayMs + _RevealIn.durationMs;
+    final start = total <= 0 ? 0.0 : widget.delayMs / total;
+    final anim = CurvedAnimation(
+      parent: _controller,
+      curve: Interval(start, 1.0, curve: Curves.easeOutCubic),
+    );
+    return AnimatedBuilder(
+      animation: anim,
+      builder: (context, child) {
+        final v = anim.value;
+        return Opacity(
+          opacity: v,
+          child: Transform.translate(
+            offset: Offset(0, (1 - v) * 10),
+            child: child,
           ),
-        ),
-      ],
+        );
+      },
+      child: widget.child,
     );
   }
 }

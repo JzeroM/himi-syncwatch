@@ -411,7 +411,7 @@ void main() {
       }
     });
 
-    test('UaImage 保比解码（desiredSize 强拉变形修复）+ logo 左上对齐', () {
+    test('UaImage 保比解码（desiredSize 强拉变形修复）+ logo 居中', () {
       final ua = File(
               'plugins/himi_mpv_ohos/ohos/src/main/ets/components/native/UaImage.ets')
           .readAsStringSync();
@@ -425,8 +425,8 @@ void main() {
       final view = File(
               'plugins/himi_mpv_ohos/ohos/src/main/ets/components/native/HimiNativePlayerView.ets')
           .readAsStringSync();
-      // logo 对齐安卓 FIT_START（等比 + 左上）：fill=false 内容自适应模式
-      expect(view, contains('imageAlign: Alignment.TopStart'));
+      // 836：logo 居中（对齐 MDK EmbyImage 默认 center）：fill=false 自适应
+      expect(view, contains('imageAlign: Alignment.Center'));
       expect(view, contains('fill: false'));
     });
 

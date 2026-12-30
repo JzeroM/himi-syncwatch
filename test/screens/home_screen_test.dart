@@ -1433,13 +1433,14 @@ void main() {
     final before = controller().page!.round();
 
     await tester.pump(const Duration(seconds: 8));
-    await tester.pump(const Duration(milliseconds: 500));
+    // 836（方案 D）：自动切换走 800ms 叠化，结束才 jump 到下一页。
+    await tester.pump(const Duration(milliseconds: 900));
     expect(controller().page, isNot(before.toDouble()),
         reason: '满间隔应自动切到下一页');
 
     // 收尾：等下一轮定时器走完并停掉（widget 销毁时 cancel）
     await tester.pump(const Duration(seconds: 8));
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 900));
 
     // 698 N43：切页触发 tone 提取 → 消化其超时 Timer。
     await tester.pump(const Duration(milliseconds: 2600));

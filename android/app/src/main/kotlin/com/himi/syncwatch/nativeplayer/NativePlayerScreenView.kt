@@ -2007,8 +2007,9 @@ class NativePlayerScreenView(
         applyBarInsets()
         bottomBar.background = barGradient(topSolid = false)
 
-        // 标题艺术字（Logo）：进度条上方左对齐，无图时占位 4dp 保持布局稳定。
-        logoImage.scaleType = ImageView.ScaleType.FIT_START
+        // 标题艺术字（Logo）：240×44 框内居中（对齐 Flutter MDK EmbyImage
+        // 默认 Alignment.center；旧 FIT_START 贴左 16dp 观感太靠左）。
+        logoImage.scaleType = ImageView.ScaleType.FIT_CENTER
         bottomBar.addView(logoImage, lp(dp(NPTheme.LOGO_WIDTH), dp(NPTheme.LOGO_HEIGHT)))
         logoSpacer.visibility = GONE
         bottomBar.addView(logoSpacer, lp(LayoutParams.MATCH_PARENT, dp(4)))

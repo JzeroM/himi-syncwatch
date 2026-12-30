@@ -2395,7 +2395,8 @@ export struct HimiNativePlayerView {
             Column() {
               if (this.logoUrl.length > 0) {
                 // 699：UA 白名单网关拦截 → UaImage（带 User-Agent 下载）。
-                UaImage({ url: this.logoUrl, desiredWidth: 480, desiredHeight: 88, fit: ImageFit.Contain, imageAlign: Alignment.TopStart, fill: false })
+                // 836：Logo 在 240×44 框内居中（对齐 Flutter MDK EmbyImage 默认 center）。
+                UaImage({ url: this.logoUrl, desiredWidth: 480, desiredHeight: 88, fit: ImageFit.Contain, imageAlign: Alignment.Center, fill: false })
                   .width(240)
                   .height(44)
                   .margin({ bottom: 4 });

@@ -55,14 +55,16 @@ void main() {
   });
 
   group('786 轮播观感增强', () {
-    test('Ken Burns + 翻页淡入 + 去色带噪点', () {
+    test('Ken Burns + 翻页淡入 + 去色带噪点（836 方案 D 叠化）', () {
       expect(carousel, contains('_KenBurnsFade'));
-      expect(carousel, contains('Tween(begin: 1.0, end: 1.04)'),
-          reason: '停留期缓慢放大 4%');
-      expect(carousel, contains('AnimatedOpacity'),
-          reason: '新页 150ms 淡入');
+      expect(carousel, contains('active ? 1.04 : 1.0'),
+          reason: '停留期缓慢放大 4%，且只在激活页启动');
+      expect(carousel, contains('_RevealIn'),
+          reason: '叠化层文字错峰淡入（替代旧黑罩 150ms）');
+      expect(carousel, contains('transitionDuration = Duration(milliseconds: 800)'),
+          reason: '自动切换叠化 800ms');
+      expect(carousel, contains('easeInOutCubic'));
       expect(carousel, contains('_HeroGrain'), reason: '噪点去色带');
-      expect(carousel, contains("duration: const Duration(milliseconds: 150)"));
     });
 
     test('图片采样 high（轮播 + 详情 hero）', () {

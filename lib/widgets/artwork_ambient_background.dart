@@ -94,8 +94,10 @@ class _ArtworkState extends ConsumerState<ArtworkAmbientBackground> {
       _resolve(id, art?.url);
     }
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeInOut,
+      // 836（方案 D）：与首页轮播叠化同一节奏（800ms），避免前景已换、
+      // 背景氛围慢半拍。
+      duration: const Duration(milliseconds: 800),
+      curve: Curves.easeInOutCubic,
       decoration: BoxDecoration(
         gradient: ambientGradient(_tint, brightness: brightness),
       ),

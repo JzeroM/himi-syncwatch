@@ -150,14 +150,14 @@ void main() {
       expect(g.colors[2], ambientGlow(kAmbientBase), reason: '底部微光（a′）');
     });
 
-    testWidgets('AnimatedContainer 400ms 过渡（不硬切）', (tester) async {
+    testWidgets('AnimatedContainer 800ms 过渡（与轮播叠化同节奏）', (tester) async {
       final container = await pump(tester, f: fetcher());
       container.read(ambientArtworkProvider.notifier).state =
           (id: 'a', url: 'http://n/a');
       await tester.pumpAndSettle();
       final anim = tester.widget<AnimatedContainer>(find.byType(AnimatedContainer));
-      expect(anim.duration, const Duration(milliseconds: 400));
-      expect(anim.curve, Curves.easeInOut);
+      expect(anim.duration, const Duration(milliseconds: 800));
+      expect(anim.curve, Curves.easeInOutCubic);
     });
   });
 }

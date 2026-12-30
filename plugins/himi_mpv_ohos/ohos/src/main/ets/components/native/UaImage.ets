@@ -25,7 +25,7 @@ export struct UaImage {
   fit: ImageFit = ImageFit.Cover;
   /** 圆角（容器 + 图片同裁）。 */
   radius: number = 0;
-  /** 图片对齐（默认居中；logo 场景用 TopStart 对齐安卓 FIT_START）。
+  /** 图片对齐（默认居中；836 起 logo 也用 Center，对齐 MDK center）。
    *  仅 fill=false 时生效（ArkTS Image 无 alignment 属性，对齐走 Stack）。
    *  【命名】不得叫 `align`——撞 CustomComponent 基类保留属性（编译错
    *  not assignable to the same property in base type 'CustomComponent'）。 */
@@ -128,8 +128,7 @@ export struct UaImage {
             .objectFit(this.fit)
             .borderRadius(this.radius);
         } else {
-          // 内容等比自适应（constraintSize 限框）+ Stack 对齐——
-          // 安卓 FIT_START（等比 + 左上）的 ArkTS 等价实现。
+          // 内容等比自适应（constraintSize 限框）+ Stack 对齐（默认中心）。
           Image(this.pixelMap)
             .constraintSize({ maxWidth: '100%', maxHeight: '100%' })
             .objectFit(this.fit)
