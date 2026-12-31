@@ -80,13 +80,13 @@ void main() {
     });
   });
 
-  group('③ 版本清单（766：0.2.1 → 0.3.9 升级，SHA 同步换新）', () {
-    test('ERIKA_NATIVE_VERSION 仍为 0.3.9', () {
+  group('③ 版本清单（837：0.3.9 → 0.4.0 升级，SHA 同步换新）', () {
+    test('ERIKA_NATIVE_VERSION 为 0.4.0', () {
       final props = File(
         'third_party/erika_flutter/native_artifacts.properties',
       ).readAsStringSync();
-      expect(props, contains('ERIKA_NATIVE_VERSION=0.3.9'),
-          reason: '低于 0.3.9 = 字幕延迟/Ended 事件/超分新档缺失');
+      expect(props, contains('ERIKA_NATIVE_VERSION=0.4.0'),
+          reason: '0.4.0 才有 iOS 倍速爆音修复 / setSubtitleLayout / httpProxy / HLS');
     });
 
     test('五个 Apple 平台的 SHA256 均已声明', () {

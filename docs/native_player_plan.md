@@ -5345,41 +5345,42 @@ ArtCNN / MetalFX / VSR / FSR1，R8F64 桌面专用已规避）；续播 `open(st
 
 **注意**：Erika 仅 iOS（694 起 Android TV 已移除），本阶段改动只作用于 iOS 播放栈。
 
-### Phase 767（待办）：iOS 倍速「电流声」= 上游 0.3.9 未在 iOS 走 tempo 阶段
+### Phase 767（已完成 837）：iOS 倍速「电流声」= 上游 0.3.9 未在 iOS 走 tempo 阶段
 
-**现象**：iOS（Erika 单引擎）倍速播放（rate≠1）时，音频有类似电流/点击的杂音；与片源无关，是 iOS 路径结构性问题。
+**现象**：iOS（Erika 单引擎）倍速播放（rate≠1）时，音频有类似电流/点击的杂音
+（与片源无关，iOS 路径结构性）。
 
-**根因（上游 bug，已定位）**：
+**根因（上游 bug）**：0.3.9 的 iOS AudioQueue 输出只在 ring buffer 层简单变速，
+没有时间伸缩（SoundTouch tempo）阶段 → 倍速时 PCM 不连续 → 电流声。
 
-- 0.3.9 的 iOS AudioQueue 输出 `crates/erika/src/apple.rs`：`push()` 直接
-  `buffer.push_frame(frame)`，`set_playback_rate` 仅 `buffer.set_playback_rate(rate)`
-  （ring buffer 层简单变速），**没有时间伸缩（SoundTouch tempo）阶段** → 倍速时
-  PCM 不连续/被简单重采样 → 电流声。
-- 上游修复 `173b002 fix(audio): eliminate clicks and underruns during playback-rate
-  changes`（2026-12-18，作者 MCDFSteve，**main 上、未发版**）：
-  - iOS 引入 `AudioTempoStage`（SoundTouch），`push` 前 `tempo.process(frame)` →
-    `push_prepared_frame`；
-  - `set_playback_rate` 同步 tempo + buffer；新增 `can_accept_audio_frame` 背压；
-  - 同改 `crates/erika/src/audio.rs`(+507/-49)、`playback.rs`、
-    android/linux/ohos/windows。
-- ⚠️ PR #306/#308 **仅 web 后端**（`media.wasm` 内编 SoundTouch），**不改 iOS**；
-  PR 正文明确 `macOS/iOS/Windows/Android/OpenHarmony: untouched`，勿误判为已修。
+**结论：上游 liberika v0.4.0（2026-12-30）已修**——发布说明「音频：切换倍速不再
+爆音或断流」「原生音频输出由独立线程持有，渲染停顿时继续工作」，贡献者 MCDFSteve
+（即 173b002）。上游没有发 0.3.10，直接跳到 0.4.0。
 
-**处理决定**：等上游发 **v0.3.10**（含 173b002 的预编译 artifact）再升级 vendored，
-不自建源码构建（源码构建需 macOS + `xtask deps build --all` 编 ffmpeg/dav1d/libass…，
-首编 0.5–2h，成本高且需验 ABI）。
+**837 落地**：
 
-**升级 SOP（v0.3.10 发布后执行）**：
+1. vendored `erika_flutter` 0.3.9 → **0.4.0**（`third_party/erika_flutter`）
+2. 重打补丁：`pubspec.yaml` 裁 `android/windows/linux/ohos`（817 瘦身 + 鸿蒙只用
+   MPV）**并新增裁 `web`**（0.4.0 新增 Web 支持，项目无 Web 目标）；删除
+   `linux/`、`web/`、`lib/src/web/`、`lib/erika_flutter_web.dart`、
+   `erika_transport_web.dart`，`lib/erika_flutter.dart` 去 web 导出，
+   `erika_video_view.dart` 去掉 web 视图条件导入；`android/erika-native.gradle`
+   继续不打包 `libc++_shared.so`
+3. `native_artifacts.properties` → `ERIKA_NATIVE_VERSION=0.4.0` + 各平台新 SHA
+   （iOS `eb0a5a3f…`）
+4. 顺带接入 0.4.0 新能力：
+   - `setSubtitleLayout(ErikaSubtitleLayout.output)`——字幕相对**完整输出（含
+     黑边）**定位，与 MPV `subtitle.margin.y` 同语义（2.39:1 / 竖屏不再顶上黑边）
+   - `open(httpProxy:)`——`SystemProxy.erikaHttpProxyFromEnv()` 解析
+     `HTTPS_PROXY/HTTP_PROXY/ALL_PROXY` → `http://host:port`（丢凭据/路径，
+     非法返回 null 交给原生兜底）
+   - HTTP(S) HLS 原生直通：播放 URL 原样交给 Erika（含鉴权头），不做 m3u8 特判
+5. 守卫：`test/player_core/erika_040_upgrade_test.dart`（版本/布局/代理/HLS/选轨）、
+   `erika_vendor_patch_guard_test`（含 web 裁剪）、`erika_prebuilt_url_test`、
+   `erika_download_url_test`、`system_proxy_test`（代理形态）
 
-1. 重新 vendored 上游 `erika_flutter` 0.3.10 到 `third_party/erika_flutter`
-2. 重打两处本地补丁（`pubspec.yaml` 裁 linux/ohos 平台、android gradle 不打包
-   `libc++_shared`；见 `erika_vendor_patch_guard_test`）
-3. `third_party/erika_flutter/native_artifacts.properties`：
-   `ERIKA_NATIVE_VERSION=0.3.10` + 更新各平台 SHA（尤其 `ERIKA_IOS_SHA256`）
-4. 跑 `test/services/erika_vendor_patch_guard_test.dart` + 全量回归
-5. 真机验证：iPhone 分别 1.25x / 1.5x / 2x 听电流声是否消失
-
-**跟踪**：盯 https://github.com/AimesSoft/liberika/releases（现最新 v0.3.9，等 v0.3.10）。
+**待真机验证**：iPhone 1.25x / 1.5x / 2x 无电流声/断流；渲染卡顿时音频不断；
+2.39:1 宽银幕字幕位置与位图字幕不裁切；默认音轨/字幕与面板一致。
 
 ### Phase 817：安装包瘦身（每端只装自己的引擎）
 

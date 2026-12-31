@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 
 import 'erika_event.dart';
 import 'gif_export_native.dart';
+import 'platform/erika_transport.dart';
+import 'platform/erika_transport_factory.dart';
 
 enum ErikaGifExportQuality {
   normal(0),
@@ -341,10 +343,27 @@ const int kErikaSubtitleOverrideAll =
     kErikaSubtitleOverrideMargins |
     kErikaSubtitleOverrideBlur;
 
+/// Coordinate space used by subtitles during playback and frame export.
+enum ErikaSubtitleLayout {
+  /// Keep subtitles inside the video picture (default).
+  picture(0),
+
+  /// Use the whole output, including the black bars around the video.
+  output(1);
+
+  const ErikaSubtitleLayout(this.nativeValue);
+
+  final int nativeValue;
+}
+
 enum ErikaOutputMode {
   sdr(0),
   appleEdr(1),
   extendedLinear(2),
+
+  /// Chooses output based on the source and the attached display. On Android,
+  /// opaque HDR content can use a directly composed Vulkan HDR10 SurfaceView.
+  /// SDR content and unsupported HDR paths use SDR output.
   auto(3);
 
   const ErikaOutputMode(this.nativeValue);
@@ -432,6 +451,10 @@ enum ErikaOutputFallbackReason {
   scrgbDataSpaceVerificationFailed(6, 'scrgb_dataspace_verification_failed'),
   surfaceConfigureFailed(7, 'surface_configure_failed'),
   legacyAppleEdrUnsupported(8, 'legacy_apple_edr_unsupported'),
+  hdr10SurfaceFormatUnavailable(9, 'hdr10_surface_format_unavailable'),
+  bt2020PqDataSpaceVerificationFailed(
+      10, 'bt2020_pq_dataspace_verification_failed'),
+  hdr10OpaqueSurfaceRequired(11, 'hdr10_opaque_surface_required'),
   unknown(-1, 'unknown');
 
   const ErikaOutputFallbackReason(this.nativeValue, this.label);
@@ -450,6 +473,9 @@ enum ErikaOutputFallbackReason {
       6 => ErikaOutputFallbackReason.scrgbDataSpaceVerificationFailed,
       7 => ErikaOutputFallbackReason.surfaceConfigureFailed,
       8 => ErikaOutputFallbackReason.legacyAppleEdrUnsupported,
+      9 => ErikaOutputFallbackReason.hdr10SurfaceFormatUnavailable,
+      10 => ErikaOutputFallbackReason.bt2020PqDataSpaceVerificationFailed,
+      11 => ErikaOutputFallbackReason.hdr10OpaqueSurfaceRequired,
       _ => ErikaOutputFallbackReason.unknown,
     };
   }
@@ -1245,7 +1271,7 @@ class ErikaPlayer {
         'must be finite and in [1, 10000]; omit it for system-auto headroom',
       );
     }
-    _eventSubscription ??= _events.receiveBroadcastStream().listen(
+    _eventSubscription ??= _channel.receiveBroadcastStream().listen(
       _dispatchNativeEvent,
       onError: (Object error, StackTrace stackTrace) {
         debugPrint('ErikaPlayer event stream error: $error');
@@ -1253,8 +1279,7 @@ class ErikaPlayer {
     );
   }
 
-  static const MethodChannel _channel = MethodChannel('erika_flutter/player');
-  static const EventChannel _events = EventChannel('erika_flutter/events');
+  static final ErikaTransport _channel = createErikaTransport();
   static const int windowOverlayViewId = -1;
   static final Map<int, StreamController<ErikaPlayerEvent>> _controllers =
       <int, StreamController<ErikaPlayerEvent>>{};
@@ -1320,6 +1345,30 @@ class ErikaPlayer {
     return _requireActiveAfter(player);
   }
 
+  /// The trimmed proxy, or null when blank. Throws [ArgumentError] unless it
+  /// looks like `http://host[:port]`; native code checks it in full.
+  @visibleForTesting
+  static String? validateHttpProxy(String? httpProxy) {
+    final value = httpProxy?.trim();
+    if (value == null || value.isEmpty) {
+      return null;
+    }
+    // The error never includes the value: it may hold credentials.
+    if (!_httpProxyPattern.hasMatch(value)) {
+      throw ArgumentError(
+        'must be an http://host:port proxy, without credentials, '
+        'path or any other scheme',
+        'httpProxy',
+      );
+    }
+    return value;
+  }
+
+  static final RegExp _httpProxyPattern = RegExp(
+    r'^http://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9_.-]+)(:[0-9]{1,5})?/?$',
+    caseSensitive: false,
+  );
+
   /// Opens [uri] for playback.
   ///
   /// [httpReadAheadBytes] overrides the HTTP(S) read-ahead window for this
@@ -1331,6 +1380,11 @@ class ErikaPlayer {
   /// without a network request. Null or zero uses the native 16 MiB default.
   /// Size it from the bitrate for high-bitrate media (a -10 s skip at 71 Mbps
   /// covers ~89 MB). Local files ignore the value.
+  ///
+  /// [httpProxy] sends this open's HTTP(S) requests through an
+  /// `http://host:port` proxy; loopback hosts are never proxied. Null or blank
+  /// uses the `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` environment variables.
+  ///
   /// [startPosition] opens the media there instead of at its start: the
   /// engine seeks before presenting, so the first frame shown is the one at
   /// that position. Returns whether this native library takes it (false: the
@@ -1340,9 +1394,11 @@ class ErikaPlayer {
     Map<String, String>? httpHeaders,
     int? httpReadAheadBytes,
     int? httpBackBufferBytes,
+    String? httpProxy,
     ErikaMediaMetadata? metadata,
     Duration? startPosition,
   }) async {
+    final proxy = validateHttpProxy(httpProxy);
     if (httpReadAheadBytes != null && httpReadAheadBytes < 0) {
       throw ArgumentError.value(
         httpReadAheadBytes,
@@ -1367,6 +1423,7 @@ class ErikaPlayer {
         'httpReadAheadBytes': httpReadAheadBytes,
       if (httpBackBufferBytes != null && httpBackBufferBytes > 0)
         'httpBackBufferBytes': httpBackBufferBytes,
+      if (proxy != null) 'httpProxy': proxy,
       'metadata': metadata?.toMap(),
     };
     var startTaken = startPosition == null || startPosition <= Duration.zero;
@@ -1535,6 +1592,19 @@ class ErikaPlayer {
   /// [loadUpscalerModel].
   Future<void> clearUpscalerModel() async {
     await _invokeForPlayer('clearUpscalerModel');
+  }
+
+  /// Changes the subtitle canvas without resizing video or danmaku.
+  /// Returns false if the loaded runtime does not support this setting.
+  Future<bool> setSubtitleLayout(ErikaSubtitleLayout layout) async {
+    try {
+      final reply = await invokeJson('setSubtitleLayout', {
+        'layout': layout.nativeValue,
+      });
+      return reply['ok'] == true;
+    } on UnsupportedError {
+      return false;
+    }
   }
 
   Future<void> setSubtitleScale(double scale) async {

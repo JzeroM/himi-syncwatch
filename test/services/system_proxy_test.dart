@@ -35,5 +35,25 @@ HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Internet Settings
           reason: 'URL 前缀与尾斜杠剥掉');
       expect(SystemProxy.parseProxyServer(''), 'DIRECT');
     });
+
+    test('837 erikaHttpProxyFrom：环境变量形态 → Erika http://host:port', () {
+      expect(SystemProxy.erikaHttpProxyFrom('http://127.0.0.1:7890'),
+          'http://127.0.0.1:7890');
+      expect(SystemProxy.erikaHttpProxyFrom('127.0.0.1:7890'),
+          'http://127.0.0.1:7890', reason: '裸 host:port 补 http://');
+      expect(SystemProxy.erikaHttpProxyFrom('socks5://h:1080'),
+          'http://h:1080', reason: '只取 host:port（Erika 只认 http://）');
+      expect(SystemProxy.erikaHttpProxyFrom('http://user:pass@p:8080'),
+          'http://p:8080', reason: '凭据必须丢弃（Erika 不接受凭据）');
+      expect(SystemProxy.erikaHttpProxyFrom('http://p:8080/'),
+          'http://p:8080', reason: '尾路径丢弃');
+      expect(SystemProxy.erikaHttpProxyFrom('DIRECT'), isNull);
+      expect(SystemProxy.erikaHttpProxyFrom(''), isNull);
+      expect(SystemProxy.erikaHttpProxyFrom(null), isNull);
+      expect(SystemProxy.erikaHttpProxyFrom('not a proxy'), isNull,
+          reason: '非法形态不给原生传（避免 open 抛错）');
+      expect(SystemProxy.erikaHttpProxyFrom('http://[::1]:7890'),
+          'http://[::1]:7890', reason: 'IPv6 方括号保留');
+    });
   });
 }

@@ -13,6 +13,7 @@ import '../abstract_player.dart';
 import '../player_data_models.dart';
 import '../player_enums.dart';
 import '../track_selection_queue.dart';
+import '../../services/system_proxy.dart';
 import 'erika_subtitle_mapping.dart';
 import 'erika_upscaler_mapping.dart';
 
@@ -758,6 +759,9 @@ class NipaErikaAdapter extends AbstractPlayer
     // 823：显式给 HTTP 预读/回退窗口（原生默认只有 2 MiB，见字段注释）。
     final readAheadBytes = (readAheadMb.clamp(0, 4096)) * 1024 * 1024;
     final backBufferBytes = (backBufferMb.clamp(0, 8192)) * 1024 * 1024;
+    // 837（0.4.0）：单次 open 的 HTTP(S) 代理（系统代理环境变量解析，
+    // null = 交给原生自读环境变量；loopback 原生永不代理）。
+    final httpProxy = SystemProxy.erikaHttpProxyFromEnv();
     bool startTaken;
     try {
       startTaken = await _player.open(
@@ -765,6 +769,7 @@ class NipaErikaAdapter extends AbstractPlayer
         httpHeaders: headers.isEmpty ? null : headers,
         httpReadAheadBytes: readAheadBytes,
         httpBackBufferBytes: backBufferBytes,
+        httpProxy: httpProxy,
         startPosition: startDuration,
       );
     } catch (error) {
@@ -781,6 +786,7 @@ class NipaErikaAdapter extends AbstractPlayer
         httpHeaders: headers.isEmpty ? null : headers,
         httpReadAheadBytes: readAheadBytes,
         httpBackBufferBytes: backBufferBytes,
+        httpProxy: httpProxy,
       );
     }
     _subtitleTrace('prepare open complete media=$_media startTaken=$startTaken');
@@ -973,10 +979,18 @@ class NipaErikaAdapter extends AbstractPlayer
     }
     final marginY = patch.marginY;
     if (marginY != null) {
-      _fireSubtitleOp(() => _player.setSubtitleStyle(
-            marginVertical: marginY,
-            overrideMask: kErikaSubtitleOverrideMargins,
-          ));
+      _fireSubtitleOp(() async {
+        // 837：0.4.0 字幕画布切到「完整输出」（含黑边），与 MPV margin.y 同语义。
+        final ok = await _player.setSubtitleLayout(kErikaSubtitleLayoutForMargin);
+        if (!ok) {
+          debugPrint('Erika: setSubtitleLayout 不被原生运行时接受，'
+              '按画面内定位（旧行为）');
+        }
+        await _player.setSubtitleStyle(
+          marginVertical: marginY,
+          overrideMask: kErikaSubtitleOverrideMargins,
+        );
+      });
     }
     final delayMs = patch.delayMs;
     if (delayMs != null) {

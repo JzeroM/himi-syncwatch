@@ -95,8 +95,8 @@ void main() {
     });
   });
 
-  group('④ 原生产物 SHA 钉死（0.3.9 内容校验）', () {
-    // 0.3.9 升级时原生产物整体换新，SHA 从 0.2.1 时代值同步为 0.3.9 值；
+  group('④ 原生产物 SHA 钉死（0.4.0 内容校验）', () {
+    // 0.4.0 升级时原生产物整体换新，SHA 从 0.2.1 时代值同步为 0.3.9 值；
     // 此处钉死防止同版本内产物被静默替换。升级 erika_flutter 时同步更新。
     test('native_artifacts.properties 仍声明 windows/ohos SHA', () {
       final props = File(
@@ -105,13 +105,13 @@ void main() {
       expect(
         props,
         contains(
-          'ERIKA_WINDOWS_X64_SHA256=e5841cc3c117abc1ad83d99818304afe449d734f38598e96053fbc9bd58a6908',
+          'ERIKA_WINDOWS_X64_SHA256=ac284d3425ec59cd35c66f28c0672583c71ea30a469b5f48b959cb8869adf122',
         ),
       );
       expect(
         props,
         contains(
-          'ERIKA_OPENHARMONY_ARM64_SHA256=c2eae11d3142bec9169ebc9fd33f14077b9dc2d9b29a6744ef07dae2f765defb',
+          'ERIKA_OPENHARMONY_ARM64_SHA256=bb982c50a896b2f0d81e334113561ace7b82cb86eee43dcf3d585cb0436654f6',
         ),
       );
     });

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:erika_flutter/erika_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -8,8 +9,7 @@ void main() {
       'LICENSE',
       'CHANGELOG.md',
       'README.md',
-      'example/pubspec.yaml',
-      'example/lib/main.dart',
+      // [PATCH himi] example/ 不随 vendored 副本同步（体积/无消费方）。
       'native/include/erika.h',
       'native_artifacts.properties',
     ]) {
@@ -33,6 +33,19 @@ void main() {
     ]) {
       expect(File(path).readAsStringSync(), contains(version), reason: path);
     }
+  });
+
+  // [PATCH himi] web 支持已裁剪（项目无 Web 目标），本契约测试随之删除。
+  test('Web runtime is not registered in this vendored copy', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    // 只要求插件声明里没有 web 平台（注释里提到文件名不算）。
+    final pluginSection = pubspec
+        .split('flutter:')
+        .last
+        .split('\n')
+        .where((l) => !l.trimLeft().startsWith('#'))
+        .join('\n');
+    expect(pluginSection, isNot(contains('erika_flutter_web.dart')));
   });
 
   test('published documentation does not link outside the package', () {

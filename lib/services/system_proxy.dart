@@ -119,6 +119,39 @@ class SystemProxy {
     return [...proxies, 'DIRECT'].join('; ');
   }
 
+  /// 837：解析成 Erika `open(httpProxy:)` 要求的形态 `http://host[:port]`。
+  ///
+  /// 只取环境变量（与原生兜底同源），读不到 / `DIRECT` / 剥不出 host 时返回
+  /// null（= 交给原生自己读环境变量，行为不变）。凭据与路径一律丢弃——
+  /// Erika 只接受 `http://host[:port]`，带凭据会被拒。
+  static String? erikaHttpProxyFromEnv() {
+    final env = Platform.environment;
+    final raw = env['HTTPS_PROXY'] ??
+        env['https_proxy'] ??
+        env['HTTP_PROXY'] ??
+        env['http_proxy'] ??
+        env['ALL_PROXY'] ??
+        env['all_proxy'];
+    return erikaHttpProxyFrom(raw);
+  }
+
+  /// 纯函数：`http://p:8080` / `p:8080` / `socks5://h:1` → `http://p:8080`；
+  /// 空 / `DIRECT` / 非法返回 null（可单测）。
+  static String? erikaHttpProxyFrom(String? raw) {
+    if (raw == null) return null;
+    final hp = _hostPortOf(raw);
+    if (hp.isEmpty || hp.toUpperCase() == 'DIRECT') return null;
+    // 丢凭据（user:pass@host:port → host:port）。
+    final at = hp.lastIndexOf('@');
+    final hostPort = at >= 0 ? hp.substring(at + 1) : hp;
+    // 校验 host（IPv4/域名/IPv6 方括号）与可选端口。
+    if (!RegExp(r'^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9_.-]+)(:[0-9]{1,5})?$')
+        .hasMatch(hostPort)) {
+      return null;
+    }
+    return 'http://$hostPort';
+  }
+
   /// 剥协议前缀（用户填 `http://p:8080` 也认）→ `host:port`。
   static String _hostPortOf(String raw) {
     var s = raw.trim();
