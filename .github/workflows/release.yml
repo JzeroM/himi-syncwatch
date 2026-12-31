@@ -35,7 +35,12 @@ jobs:
           # （不是分支名）→ 按分支查不到 → fallback 到 main → main 上最近
           # 成功 run（11-14）的 artifact 已过期被清 → 下载 0 个 →
           # build-android 报「缺少 full-arm64-v8a.jar」。
-          # 现在选 run 的标准 = **存在未过期的 android-libmpv-* 产物**，
+          # 现在选 run 的标准 = **存在未过期的完整 android-libmpv-* 产物**
+          #（arm64-v8a / armeabi-v7a / x86_64 三份齐全）。
+          # 【837】不再要求整个 mpv-kernels run conclusion == success：
+          # release 只消费 Android 内核 jar（Windows 发布用 shinchiro 的
+          # libmpv，不依赖 kernels 的 windows-mpv job）。Windows 冷构建受
+          # 容器头文件更新影响失败时，不应阻塞三平台发布。
           # 查询链：当前 ref → main → 全库兜底。
           find_run() {
             local branch="$1"
@@ -43,12 +48,12 @@ jobs:
             if [ -n "$branch" ]; then q="$q&branch=$branch"; fi
             local ids
             ids=$(gh api "$q" \
-              --jq '[.workflow_runs[] | select(.conclusion == "success") | .id] | .[]')
+              --jq '[.workflow_runs[].id] | .[]')
             for id in $ids; do
               local n
               n=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$id/artifacts" \
                 --jq '[.artifacts[] | select((.name | startswith("android-libmpv-")) and (.expired | not))] | length')
-              if [ "$n" -gt 0 ]; then
+              if [ "$n" -ge 3 ]; then
                 echo "$id"
                 return 0
               fi

@@ -117,4 +117,13 @@ void main() {
       );
     }
   });
+
+  test('kernels 查找只要求未过期且三份齐全的 android 产物（837）', () {
+    final kernels = jobSection('kernels');
+    // Windows 冷构建失败不应阻塞发布：release 不消费 windows-mpv 产物
+    expect(kernels, isNot(contains('select(.conclusion == "success")')));
+    expect(kernels, contains('(.expired | not)'));
+    expect(kernels, contains('startswith("android-libmpv-")'));
+    expect(kernels, contains(r'"$n" -ge 3'), reason: '必须三 ABI 齐全');
+  });
 }

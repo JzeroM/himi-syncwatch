@@ -72,6 +72,42 @@ pin(sys.argv[2], 'https://github.com/FFmpeg/FFmpeg.git', sys.argv[5])
 retag(sys.argv[3], sys.argv[6])
 PY
 
+# 【837 新头文件根因】Arch 容器 vulkan-headers 已把 VK_KHR_portability_subset
+# 标为 permanently disabled 并从头文件删除，而 FFmpeg n9.0.2 的
+# libavutil/hwcontext_vulkan.c 无条件引用 VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME
+# → 编译失败。用 ifdef 包住该可选扩展条目（头文件不提供就跳过，Windows 不需要）。
+cat >"$SRC/patch_ffmpeg_portability.sh" <<'EOS'
+#!/bin/sh
+set -e
+f=libavutil/hwcontext_vulkan.c
+[ -f "$f" ] || { echo "找不到 $f" >&2; exit 1; }
+if grep -q '#ifdef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME' "$f"; then
+  exit 0
+fi
+python3 - "$f" <<'PY'
+import pathlib
+import re
+import sys
+
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+line = next((l for l in s.splitlines(True)
+             if 'VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME' in l
+             and 'FF_VK_EXT_PORTABILITY_SUBSET' in l), None)
+if line is None:
+    raise SystemExit("hwcontext_vulkan.c 结构已变，portability 补丁失败")
+indent = re.match(r'\s*', line).group(0)
+block = (f"{indent}#ifdef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME\n"
+         f"{line}{indent}#endif\n")
+s = s.replace(line, block, 1)
+p.write_text(s)
+PY
+EOS
+if ! grep -q 'patch_ffmpeg_portability' "$SRC/packages/ffmpeg.cmake"; then
+  sed -i "/GIT_TAG/a\    PATCH_COMMAND \${EXEC} sh $SRC/patch_ffmpeg_portability.sh" \
+    "$SRC/packages/ffmpeg.cmake"
+fi
+
 sed -i '/-Dsubrandr=enabled/d; /-Dlibcurl=enabled/d; s/-Dvapoursynth=enabled/-Dvapoursynth=disabled/' "$SRC/packages/mpv.cmake"
 # HIMI 不使用 mpv JS 脚本；mujs 在 Arch 容器里构建不稳定，直接关闭。
 # Lua/OSC 仍保留（luajit 不受影响）。
