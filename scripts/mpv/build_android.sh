@@ -48,6 +48,24 @@ checkout_ref "$SCRIPTS/deps/libass" "$ANDROID_LIBASS_COMMIT"
 checkout_ref "$SCRIPTS/deps/dav1d" "$ANDROID_DAV1D_COMMIT"
 git -C "$SCRIPTS/deps/libplacebo" submodule update --init --recursive --depth 1
 
+# 【837 CI 根因】mbedtls 静态库被链接进 libmpv.so，但上游 mbedtls.sh 调
+# `make no_test` 时未定义 SHARED → mbedtls Makefile 只在 SHARED 时加
+# -fPIC → 非 PIC 的 ssl_tls13_keys.o 触发
+# `relocation R_AARCH64_ADR_PREL_PG_HI21 cannot be used against symbol
+# 'mbedtls_ssl_tls13_labels'; recompile with -fPIC` → libmpv.so 链接失败。
+# 强制给 mbedtls 编译加 -fPIC（三个 ABI 统一）。
+log "为 mbedtls 强制注入 -fPIC（静态库要链进 libmpv.so）"
+MBEDTLS_SCRIPT="$SCRIPTS/scripts/mbedtls.sh"
+if grep -q 'CFLAGS="-fPIC -O2"' "$MBEDTLS_SCRIPT"; then
+  log "mbedtls.sh 已含 -fPIC 注入"
+elif grep -q 'make -j\$cores no_test' "$MBEDTLS_SCRIPT"; then
+  sed -i 's/make -j\$cores no_test/make -j$cores no_test CFLAGS="-fPIC -O2"/' "$MBEDTLS_SCRIPT"
+else
+  die "mbedtls.sh 结构已变，-fPIC 注入失败"
+fi
+grep -q 'CFLAGS="-fPIC -O2"' "$MBEDTLS_SCRIPT" \
+  || die "mbedtls.sh 未注入 -fPIC（非 PIC 静态库无法链进 libmpv.so）"
+
 # 【697 真机根因】mpv-android 上游不构建 shaderc —— 因为它把 libplacebo 的
 # Vulkan 关掉了（`-Dvulkan=disabled`），从不需要 SPIR-V 编译器。我们打开了
 # Vulkan，就必须补上：libplacebo `src/glsl/spirv.c` 的 `pl_spirv_create()`
